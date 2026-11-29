@@ -12,7 +12,10 @@ enum FitLogIntentBridge {
         static let pendingLogSet = "fitlog.intent.pendingLogSet"
         static let pendingStartWorkoutName = "fitlog.intent.pendingStartWorkoutName"
         static let pendingRestTimerSeconds = "fitlog.intent.pendingRestTimerSeconds"
+        static let pendingUsePreviousExerciseLastWarmupRestTime = "fitlog.intent.pendingUsePreviousExerciseLastWarmupRestTime"
         static let exerciseLibrarySnapshot = "fitlog.intent.exerciseLibrarySnapshot"
+        static let spheneSessionSnapshot = "fitlog.intent.spheneSessionSnapshot"
+        static let spheneRestEndsAt = "fitlog.intent.spheneRestEndsAt"
     }
 
     struct PendingLogSet: Codable, Equatable {
@@ -25,6 +28,73 @@ enum FitLogIntentBridge {
     struct ExerciseSnapshotEntry: Codable, Equatable {
         var id: UUID
         var name: String
+    }
+
+    /// In-progress snapshot for Sphene Siri use-previous-exercise-last-warmup-rest /
+    /// previous-exercise-last-warmup-rest / previous-exercise-warmup-sets-logged.
+    /// Distinct from hiddeniteSessionSnapshot, kunziteSessionSnapshot,
+    /// morganiteSessionSnapshot, berylSessionSnapshot,
+    /// kyaniteSessionSnapshot, ioliteSessionSnapshot,
+    /// azuriteSessionSnapshot, malachiteSessionSnapshot,
+    /// hematiteSessionSnapshot, sunstoneSessionSnapshot,
+    /// larimarSessionSnapshot, turquoiseSessionSnapshot,
+    /// coralSessionSnapshot, amberSessionSnapshot, jadeSessionSnapshot,
+    /// fluoriteSessionSnapshot, obsidianSessionSnapshot,
+    /// zirconSessionSnapshot, spinelSessionSnapshot,
+    /// alexandriteSessionSnapshot, moonstoneSessionSnapshot,
+    /// tanzaniteSessionSnapshot, aquamarineSessionSnapshot,
+    /// tourmalineSessionSnapshot, jasperSessionSnapshot,
+    /// lapisHistorySnapshot, peridotFinishSnapshot, onyxNextPlanSnapshot,
+    /// garnetLibrarySnapshot, amethystTomorrowSnapshot,
+    /// emeraldStrengthSnapshot, sapphireTodaySnapshot, rubyRepeatSnapshot,
+    /// citrineLastLoadSnapshot, and topaz LastSavedWorkoutSnapshot.
+    struct SpheneSessionSnapshot: Codable, Equatable {
+        var inProgressWorkoutName: String?
+        var focusedExerciseName: String?
+        var focusedIsIncomplete: Bool
+        var focusedIsPlaceholder: Bool
+        var previousExerciseName: String?
+        var previousIsIncomplete: Bool
+        var previousIsPlaceholder: Bool
+        var lastWarmupRestSeconds: Int?
+        var lastWarmupRestExerciseName: String?
+        var warmupSetsLogged: Int
+        var canUseLastWarmupRest: Bool
+        var restEndsAtEpoch: TimeInterval?
+        var hasOpenPlaceholder: Bool
+        var isReadyToFinish: Bool
+
+        init(
+            inProgressWorkoutName: String? = nil,
+            focusedExerciseName: String? = nil,
+            focusedIsIncomplete: Bool = false,
+            focusedIsPlaceholder: Bool = false,
+            previousExerciseName: String? = nil,
+            previousIsIncomplete: Bool = false,
+            previousIsPlaceholder: Bool = false,
+            lastWarmupRestSeconds: Int? = nil,
+            lastWarmupRestExerciseName: String? = nil,
+            warmupSetsLogged: Int = 0,
+            canUseLastWarmupRest: Bool = false,
+            restEndsAtEpoch: TimeInterval? = nil,
+            hasOpenPlaceholder: Bool = false,
+            isReadyToFinish: Bool = false
+        ) {
+            self.inProgressWorkoutName = inProgressWorkoutName
+            self.focusedExerciseName = focusedExerciseName
+            self.focusedIsIncomplete = focusedIsIncomplete
+            self.focusedIsPlaceholder = focusedIsPlaceholder
+            self.previousExerciseName = previousExerciseName
+            self.previousIsIncomplete = previousIsIncomplete
+            self.previousIsPlaceholder = previousIsPlaceholder
+            self.lastWarmupRestSeconds = lastWarmupRestSeconds
+            self.lastWarmupRestExerciseName = lastWarmupRestExerciseName
+            self.warmupSetsLogged = warmupSetsLogged
+            self.canUseLastWarmupRest = canUseLastWarmupRest
+            self.restEndsAtEpoch = restEndsAtEpoch
+            self.hasOpenPlaceholder = hasOpenPlaceholder
+            self.isReadyToFinish = isReadyToFinish
+        }
     }
 
     private static var defaults: UserDefaults { .standard }
@@ -46,6 +116,38 @@ enum FitLogIntentBridge {
 
     static func queueRestTimer(seconds: Int) {
         defaults.set(seconds, forKey: Key.pendingRestTimerSeconds)
+    }
+
+    static func queueUsePreviousExerciseLastWarmupRestTime() {
+        defaults.set(true, forKey: Key.pendingUsePreviousExerciseLastWarmupRestTime)
+    }
+
+    static func publishSpheneRestEndsAt(_ date: Date?) {
+        if let date, SpheneAskFitLog.remainingRestSeconds(restEndsAt: date) != nil {
+            defaults.set(date.timeIntervalSince1970, forKey: Key.spheneRestEndsAt)
+        } else {
+            defaults.removeObject(forKey: Key.spheneRestEndsAt)
+        }
+    }
+
+    static func loadSpheneRestEndsAt() -> Date? {
+        guard let epoch = defaults.object(forKey: Key.spheneRestEndsAt) as? Double else {
+            return nil
+        }
+        return Date(timeIntervalSince1970: epoch)
+    }
+
+    static func publishSpheneSessionSnapshot(_ snapshot: SpheneSessionSnapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        defaults.set(data, forKey: Key.spheneSessionSnapshot)
+    }
+
+    static func loadSpheneSessionSnapshot() -> SpheneSessionSnapshot? {
+        guard
+            let data = defaults.data(forKey: Key.spheneSessionSnapshot),
+            let snapshot = try? JSONDecoder().decode(SpheneSessionSnapshot.self, from: data)
+        else { return nil }
+        return snapshot
     }
 
     static func publishExerciseLibrary(_ exercises: [ExerciseSnapshotEntry]) {
@@ -83,5 +185,12 @@ enum FitLogIntentBridge {
         guard let value = defaults.object(forKey: Key.pendingRestTimerSeconds) as? Int else { return nil }
         defaults.removeObject(forKey: Key.pendingRestTimerSeconds)
         return value
+    }
+
+    static func consumePendingUsePreviousExerciseLastWarmupRestTime() -> Bool {
+        guard defaults.object(forKey: Key.pendingUsePreviousExerciseLastWarmupRestTime) != nil else { return false }
+        let queued = defaults.bool(forKey: Key.pendingUsePreviousExerciseLastWarmupRestTime)
+        defaults.removeObject(forKey: Key.pendingUsePreviousExerciseLastWarmupRestTime)
+        return queued
     }
 }

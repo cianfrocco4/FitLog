@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishSpheneSessionSnapshot()
+    }
+
+    func publishSpheneSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = SpheneAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadSpheneRestEndsAt()
+        )
+        FitLogIntentBridge.publishSpheneSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {
