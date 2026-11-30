@@ -12,7 +12,10 @@ enum FitLogIntentBridge {
         static let pendingLogSet = "fitlog.intent.pendingLogSet"
         static let pendingStartWorkoutName = "fitlog.intent.pendingStartWorkoutName"
         static let pendingRestTimerSeconds = "fitlog.intent.pendingRestTimerSeconds"
+        static let pendingUseNextExerciseLastWarmupRestTime = "fitlog.intent.pendingUseNextExerciseLastWarmupRestTime"
         static let exerciseLibrarySnapshot = "fitlog.intent.exerciseLibrarySnapshot"
+        static let andalusiteSessionSnapshot = "fitlog.intent.andalusiteSessionSnapshot"
+        static let andalusiteRestEndsAt = "fitlog.intent.andalusiteRestEndsAt"
     }
 
     struct PendingLogSet: Codable, Equatable {
@@ -25,6 +28,74 @@ enum FitLogIntentBridge {
     struct ExerciseSnapshotEntry: Codable, Equatable {
         var id: UUID
         var name: String
+    }
+
+    /// In-progress snapshot for Andalusite Siri use-next-exercise-last-warmup-rest /
+    /// next-exercise-last-warmup-rest / next-exercise-warmup-sets-logged.
+    /// Distinct from spheneSessionSnapshot, hiddeniteSessionSnapshot,
+    /// kunziteSessionSnapshot, morganiteSessionSnapshot,
+    /// berylSessionSnapshot, kyaniteSessionSnapshot,
+    /// ioliteSessionSnapshot, azuriteSessionSnapshot,
+    /// malachiteSessionSnapshot, hematiteSessionSnapshot,
+    /// sunstoneSessionSnapshot, larimarSessionSnapshot,
+    /// turquoiseSessionSnapshot, coralSessionSnapshot,
+    /// amberSessionSnapshot, jadeSessionSnapshot,
+    /// fluoriteSessionSnapshot, obsidianSessionSnapshot,
+    /// zirconSessionSnapshot, spinelSessionSnapshot,
+    /// alexandriteSessionSnapshot, moonstoneSessionSnapshot,
+    /// tanzaniteSessionSnapshot, aquamarineSessionSnapshot,
+    /// tourmalineSessionSnapshot, jasperSessionSnapshot,
+    /// lapisHistorySnapshot, peridotFinishSnapshot, onyxNextPlanSnapshot,
+    /// garnetLibrarySnapshot, amethystTomorrowSnapshot,
+    /// emeraldStrengthSnapshot, sapphireTodaySnapshot, rubyRepeatSnapshot,
+    /// citrineLastLoadSnapshot, and topaz LastSavedWorkoutSnapshot.
+    struct AndalusiteSessionSnapshot: Codable, Equatable {
+        var inProgressWorkoutName: String?
+        var focusedExerciseName: String?
+        var focusedIsIncomplete: Bool
+        var focusedIsPlaceholder: Bool
+        var nextExerciseName: String?
+        var nextIsIncomplete: Bool
+        var nextIsPlaceholder: Bool
+        var lastWarmupRestSeconds: Int?
+        var lastWarmupRestExerciseName: String?
+        var warmupSetsLogged: Int
+        var canUseLastWarmupRest: Bool
+        var restEndsAtEpoch: TimeInterval?
+        var hasOpenPlaceholder: Bool
+        var isReadyToFinish: Bool
+
+        init(
+            inProgressWorkoutName: String? = nil,
+            focusedExerciseName: String? = nil,
+            focusedIsIncomplete: Bool = false,
+            focusedIsPlaceholder: Bool = false,
+            nextExerciseName: String? = nil,
+            nextIsIncomplete: Bool = false,
+            nextIsPlaceholder: Bool = false,
+            lastWarmupRestSeconds: Int? = nil,
+            lastWarmupRestExerciseName: String? = nil,
+            warmupSetsLogged: Int = 0,
+            canUseLastWarmupRest: Bool = false,
+            restEndsAtEpoch: TimeInterval? = nil,
+            hasOpenPlaceholder: Bool = false,
+            isReadyToFinish: Bool = false
+        ) {
+            self.inProgressWorkoutName = inProgressWorkoutName
+            self.focusedExerciseName = focusedExerciseName
+            self.focusedIsIncomplete = focusedIsIncomplete
+            self.focusedIsPlaceholder = focusedIsPlaceholder
+            self.nextExerciseName = nextExerciseName
+            self.nextIsIncomplete = nextIsIncomplete
+            self.nextIsPlaceholder = nextIsPlaceholder
+            self.lastWarmupRestSeconds = lastWarmupRestSeconds
+            self.lastWarmupRestExerciseName = lastWarmupRestExerciseName
+            self.warmupSetsLogged = warmupSetsLogged
+            self.canUseLastWarmupRest = canUseLastWarmupRest
+            self.restEndsAtEpoch = restEndsAtEpoch
+            self.hasOpenPlaceholder = hasOpenPlaceholder
+            self.isReadyToFinish = isReadyToFinish
+        }
     }
 
     private static var defaults: UserDefaults { .standard }
@@ -46,6 +117,38 @@ enum FitLogIntentBridge {
 
     static func queueRestTimer(seconds: Int) {
         defaults.set(seconds, forKey: Key.pendingRestTimerSeconds)
+    }
+
+    static func queueUseNextExerciseLastWarmupRestTime() {
+        defaults.set(true, forKey: Key.pendingUseNextExerciseLastWarmupRestTime)
+    }
+
+    static func publishAndalusiteRestEndsAt(_ date: Date?) {
+        if let date, AndalusiteAskFitLog.remainingRestSeconds(restEndsAt: date) != nil {
+            defaults.set(date.timeIntervalSince1970, forKey: Key.andalusiteRestEndsAt)
+        } else {
+            defaults.removeObject(forKey: Key.andalusiteRestEndsAt)
+        }
+    }
+
+    static func loadAndalusiteRestEndsAt() -> Date? {
+        guard let epoch = defaults.object(forKey: Key.andalusiteRestEndsAt) as? Double else {
+            return nil
+        }
+        return Date(timeIntervalSince1970: epoch)
+    }
+
+    static func publishAndalusiteSessionSnapshot(_ snapshot: AndalusiteSessionSnapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        defaults.set(data, forKey: Key.andalusiteSessionSnapshot)
+    }
+
+    static func loadAndalusiteSessionSnapshot() -> AndalusiteSessionSnapshot? {
+        guard
+            let data = defaults.data(forKey: Key.andalusiteSessionSnapshot),
+            let snapshot = try? JSONDecoder().decode(AndalusiteSessionSnapshot.self, from: data)
+        else { return nil }
+        return snapshot
     }
 
     static func publishExerciseLibrary(_ exercises: [ExerciseSnapshotEntry]) {
@@ -83,5 +186,12 @@ enum FitLogIntentBridge {
         guard let value = defaults.object(forKey: Key.pendingRestTimerSeconds) as? Int else { return nil }
         defaults.removeObject(forKey: Key.pendingRestTimerSeconds)
         return value
+    }
+
+    static func consumePendingUseNextExerciseLastWarmupRestTime() -> Bool {
+        guard defaults.object(forKey: Key.pendingUseNextExerciseLastWarmupRestTime) != nil else { return false }
+        let queued = defaults.bool(forKey: Key.pendingUseNextExerciseLastWarmupRestTime)
+        defaults.removeObject(forKey: Key.pendingUseNextExerciseLastWarmupRestTime)
+        return queued
     }
 }

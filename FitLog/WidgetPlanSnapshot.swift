@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishAndalusiteSessionSnapshot()
+    }
+
+    func publishAndalusiteSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = AndalusiteAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadAndalusiteRestEndsAt()
+        )
+        FitLogIntentBridge.publishAndalusiteSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {
