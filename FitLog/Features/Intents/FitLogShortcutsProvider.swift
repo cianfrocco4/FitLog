@@ -40,5 +40,38 @@ struct FitLogShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Rest Timer",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: UseThisExerciseLastDropSetRestTimeIntent(),
+            phrases: [
+                "Use this exercise last drop set rest in \(.applicationName)",
+                "Set rest to this exercise last drop set rest in \(.applicationName)",
+                "Use this lift last drop set rest in \(.applicationName)"
+            ],
+            shortTitle: "Use This Exercise Last Drop Set Rest Time",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
+            intent: ThisExerciseLastDropSetRestQueryIntent(),
+            phrases: [
+                "This exercise last drop set rest in \(.applicationName)",
+                "What was last drop set rest this exercise in \(.applicationName)",
+                "Last drop set rest this exercise in \(.applicationName)"
+            ],
+            shortTitle: "This Exercise Last Drop Set Rest",
+            systemImageName: "timer"
+        )
+
+        AppShortcut(
+            intent: ThisExerciseDropSetsLoggedQueryIntent(),
+            phrases: [
+                "This exercise drop sets logged in \(.applicationName)",
+                "How many drop sets this exercise in \(.applicationName)",
+                "Drop sets logged this exercise in \(.applicationName)"
+            ],
+            shortTitle: "This Exercise Drop Sets Logged",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
