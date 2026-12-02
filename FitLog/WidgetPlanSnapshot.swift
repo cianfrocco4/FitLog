@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishEpidoteSessionSnapshot()
+    }
+
+    func publishEpidoteSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = EpidoteAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadEpidoteRestEndsAt()
+        )
+        FitLogIntentBridge.publishEpidoteSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {
