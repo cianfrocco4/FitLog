@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishClinozoisiteSessionSnapshot()
+    }
+
+    func publishClinozoisiteSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = ClinozoisiteAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadClinozoisiteRestEndsAt()
+        )
+        FitLogIntentBridge.publishClinozoisiteSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {
