@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishChalcopyriteSessionSnapshot()
+    }
+
+    func publishChalcopyriteSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = ChalcopyriteAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadChalcopyriteRestEndsAt()
+        )
+        FitLogIntentBridge.publishChalcopyriteSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {

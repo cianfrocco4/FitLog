@@ -40,5 +40,38 @@ struct FitLogShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Rest Timer",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: UseNextExerciseLastFailureRestTimeIntent(),
+            phrases: [
+                "Use next exercise last failure rest in \(.applicationName)",
+                "Set rest to next exercise last failure rest in \(.applicationName)",
+                "Use next lift last failure rest in \(.applicationName)"
+            ],
+            shortTitle: "Use Next Exercise Last Failure Rest Time",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
+            intent: NextExerciseLastFailureRestQueryIntent(),
+            phrases: [
+                "Next exercise last failure rest in \(.applicationName)",
+                "What was last failure rest next exercise in \(.applicationName)",
+                "Last failure rest next exercise in \(.applicationName)"
+            ],
+            shortTitle: "Next Exercise Last Failure Rest",
+            systemImageName: "timer"
+        )
+
+        AppShortcut(
+            intent: NextExerciseFailureSetsLoggedQueryIntent(),
+            phrases: [
+                "Next exercise failure sets logged in \(.applicationName)",
+                "How many failure sets next exercise in \(.applicationName)",
+                "Failure sets logged next exercise in \(.applicationName)"
+            ],
+            shortTitle: "Next Exercise Failure Sets Logged",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
