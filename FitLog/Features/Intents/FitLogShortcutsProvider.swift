@@ -40,5 +40,38 @@ struct FitLogShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Rest Timer",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: UseThisWorkoutLastFailureRestTimeIntent(),
+            phrases: [
+                "Use this workout last failure rest in \(.applicationName)",
+                "Set rest to this workout last failure rest in \(.applicationName)",
+                "Use last failure rest this workout in \(.applicationName)"
+            ],
+            shortTitle: "Use This Workout Last Failure Rest Time",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
+            intent: ThisWorkoutLastFailureRestQueryIntent(),
+            phrases: [
+                "This workout last failure rest in \(.applicationName)",
+                "What was last failure rest this workout in \(.applicationName)",
+                "Last failure rest this workout in \(.applicationName)"
+            ],
+            shortTitle: "This Workout Last Failure Rest",
+            systemImageName: "timer"
+        )
+
+        AppShortcut(
+            intent: ThisWorkoutFailureSetsLoggedQueryIntent(),
+            phrases: [
+                "This workout failure sets logged in \(.applicationName)",
+                "How many failure sets this workout in \(.applicationName)",
+                "Failure sets logged this workout in \(.applicationName)"
+            ],
+            shortTitle: "This Workout Failure Sets Logged",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
