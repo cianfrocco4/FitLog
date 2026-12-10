@@ -21,6 +21,17 @@ extension DataManager {
         if WidgetSnapshotStore.writeIfChanged(payload) {
             WidgetCenter.shared.reloadAllTimelines()
         }
+        publishVanadiniteSessionSnapshot()
+    }
+
+    func publishVanadiniteSessionSnapshot() {
+        let active = sessionStore.loadActiveSession()
+        let inProgress = (active?.endTime == nil) ? active : nil
+        let snapshot = VanadiniteAskFitLog.querySnapshot(
+            inProgress: inProgress,
+            restEndsAt: FitLogIntentBridge.loadVanadiniteRestEndsAt()
+        )
+        FitLogIntentBridge.publishVanadiniteSessionSnapshot(snapshot)
     }
 
     private func resolvedTodayPlanTitle() -> String? {
