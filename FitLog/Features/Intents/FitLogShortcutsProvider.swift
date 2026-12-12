@@ -40,5 +40,38 @@ struct FitLogShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Rest Timer",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: UseThisWorkoutLastAmrapRestTimeIntent(),
+            phrases: [
+                "Use this workout last AMRAP rest in \(.applicationName)",
+                "Set rest to this workout last AMRAP rest in \(.applicationName)",
+                "Use last AMRAP rest this workout in \(.applicationName)"
+            ],
+            shortTitle: "Use This Workout Last AMRAP Rest Time",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
+            intent: ThisWorkoutLastAmrapRestQueryIntent(),
+            phrases: [
+                "This workout last AMRAP rest in \(.applicationName)",
+                "What was last AMRAP rest this workout in \(.applicationName)",
+                "Last AMRAP rest this workout in \(.applicationName)"
+            ],
+            shortTitle: "This Workout Last AMRAP Rest",
+            systemImageName: "timer"
+        )
+
+        AppShortcut(
+            intent: ThisWorkoutAmrapSetsLoggedQueryIntent(),
+            phrases: [
+                "This workout AMRAP sets logged in \(.applicationName)",
+                "How many AMRAP sets this workout in \(.applicationName)",
+                "AMRAP sets logged this workout in \(.applicationName)"
+            ],
+            shortTitle: "This Workout AMRAP Sets Logged",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
