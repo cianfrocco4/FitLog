@@ -40,5 +40,38 @@ struct FitLogShortcutsProvider: AppShortcutsProvider {
             shortTitle: "Rest Timer",
             systemImageName: "timer"
         )
+
+        AppShortcut(
+            intent: UsePreviousExerciseLastTimedRestTimeIntent(),
+            phrases: [
+                "Use previous exercise last timed rest in \(.applicationName)",
+                "Set rest to previous exercise last timed rest in \(.applicationName)",
+                "Use last lift last timed rest in \(.applicationName)"
+            ],
+            shortTitle: "Use Previous Exercise Last Timed Rest Time",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
+            intent: PreviousExerciseLastTimedRestQueryIntent(),
+            phrases: [
+                "Previous exercise last timed rest in \(.applicationName)",
+                "What was last timed rest previous exercise in \(.applicationName)",
+                "Last timed rest previous exercise in \(.applicationName)"
+            ],
+            shortTitle: "Previous Exercise Last Timed Rest",
+            systemImageName: "timer"
+        )
+
+        AppShortcut(
+            intent: PreviousExerciseTimedSetsLoggedQueryIntent(),
+            phrases: [
+                "Previous exercise timed sets logged in \(.applicationName)",
+                "How many timed sets previous exercise in \(.applicationName)",
+                "Timed sets logged previous exercise in \(.applicationName)"
+            ],
+            shortTitle: "Previous Exercise Timed Sets Logged",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
