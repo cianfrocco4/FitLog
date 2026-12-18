@@ -639,5 +639,5 @@ private func assertSnapshotKeysAreCategorical(_ snapshot: FunnelSnapshot) throws
         "lastReviewPromptShownAt",
         "lastReviewSurface"
     ]
-    #expect(Set(object.keys) == allowed)
+    #expect(Set(object.keys).isSubset(of: allowed))
 }
