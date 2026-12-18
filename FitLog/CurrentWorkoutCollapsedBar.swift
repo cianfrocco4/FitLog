@@ -88,14 +88,14 @@ struct CurrentWorkoutCollapsedBar: View {
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
                                     .background(FitlogPalette.caution)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(FitlogPalette.onBrightFill)
                                     .clipShape(Capsule())
                             } else {
                                 Text("Now")
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
                                     .background(FitlogPalette.success)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(FitlogPalette.onBrightFill)
                                     .clipShape(Capsule())
                             }
                         }
@@ -112,7 +112,7 @@ struct CurrentWorkoutCollapsedBar: View {
                     Text(currentVM.workoutElapsedFormatted)
                         .font(.system(.body, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(FitlogPalette.ice)
+                        .foregroundStyle(FitlogPalette.accent)
                         .minimumScaleFactor(0.8)
                     Button {
                         dismissSwipeHint()

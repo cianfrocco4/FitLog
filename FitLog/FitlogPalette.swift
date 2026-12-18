@@ -48,6 +48,9 @@ enum FitlogPalette {
     /// Recover / deload and destructive actions.
     static var destructive: Color { dynamic(dark: rgb(239, 68, 68), light: rgb(185, 28, 28)) }
 
+    /// Label on a bright emerald or amber chip. Dark on the bright dark-mode fills, white on the darker light-mode fills.
+    static var onBrightFill: Color { dynamic(dark: rgb(11, 15, 20), light: rgb(255, 255, 255)) }
+
     static var chartPrimary: Color { accent }
     static var chartSecondary: Color { dynamic(dark: rgb(125, 211, 252), light: rgb(3, 105, 161)) }
 

@@ -398,6 +398,9 @@ struct WorkoutShareCardView: View {
                     )
                 )
             }
+            if let score = readinessScore {
+                items.append(StatItem(title: "Readiness", value: "\(score)"))
+            }
             return items
         }
 

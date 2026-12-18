@@ -15,7 +15,7 @@ struct CoachLocalTipCard: View {
             Text("AI COACH")
                 .font(.caption.weight(.bold))
                 .tracking(1.1)
-                .foregroundStyle(FitlogPalette.ice)
+                .foregroundStyle(FitlogPalette.accent)
             Label(tip.title, systemImage: tip.systemImage)
                 .font(.headline)
                 .foregroundStyle(FitlogPalette.primaryText)

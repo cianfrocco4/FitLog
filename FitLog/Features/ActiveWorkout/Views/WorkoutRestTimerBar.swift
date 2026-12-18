@@ -26,7 +26,7 @@ struct WorkoutRestTimerBar: View {
 
     private var ringColor: Color {
         if remainingSeconds <= 10 { return FitlogPalette.destructive }
-        return FitlogPalette.ice
+        return FitlogPalette.accent
     }
 
     var body: some View {
@@ -54,7 +54,7 @@ struct WorkoutRestTimerBar: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Rest Timer")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.ice)
+                    .foregroundStyle(FitlogPalette.accent)
                 Text("Swipe left or right to add or subtract 15 seconds")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

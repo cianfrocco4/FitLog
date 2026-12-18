@@ -71,4 +71,26 @@ struct ReadinessComponent: Identifiable, Equatable, Sendable {
         guard isAvailable else { return 0 }
         return score * weight
     }
+
+    /// Tile text. Prefers the value captured at scoring time, then a measurement still present in a cached detail string.
+    var tileMeasurement: String? {
+        if let compactValue, !compactValue.isEmpty { return compactValue }
+        guard isAvailable else { return nil }
+        return Self.measurement(in: detail, kind: kind)
+    }
+
+    private static func measurement(in detail: String, kind: ReadinessComponentKind) -> String? {
+        let pattern: String
+        switch kind {
+        case .hrv: pattern = #"\d+ ms"#
+        case .restingHeartRate: pattern = #"\d+ bpm"#
+        case .sleep: pattern = #"\d+h(?: \d+m)?"#
+        case .trainingLoad: return nil
+        }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(detail.startIndex..., in: detail)
+        guard let match = regex.firstMatch(in: detail, range: range),
+              let swiftRange = Range(match.range, in: detail) else { return nil }
+        return String(detail[swiftRange])
+    }
 }

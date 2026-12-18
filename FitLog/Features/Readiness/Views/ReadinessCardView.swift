@@ -28,7 +28,7 @@ struct ReadinessCardView: View {
                             Text("Updating readiness…")
                                 .font(.subheadline)
                                 .foregroundStyle(FitlogPalette.secondaryText)
-                        } else if let score {
+                        } else if let score, score.isMeasured {
                             Text(statusTitle(for: score.band))
                                 .font(.caption.weight(.bold))
                                 .tracking(0.8)
@@ -37,6 +37,12 @@ struct ReadinessCardView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(FitlogPalette.secondaryText)
                                 .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        } else if let score {
+                            Text(score.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(FitlogPalette.secondaryText)
+                                .lineLimit(3)
                                 .multilineTextAlignment(.leading)
                         } else {
                             Text("Training load only until Apple Health is connected.")
@@ -55,7 +61,7 @@ struct ReadinessCardView: View {
             .accessibilityLabel(readinessAccessibilityLabel)
             .accessibilityHint("Opens readiness details and how your score is calculated")
 
-            if let score, !isLoading {
+            if let score, !isLoading, score.isMeasured {
                 metricTiles(for: score)
             }
 
@@ -98,9 +104,13 @@ struct ReadinessCardView: View {
         .carbideCardChrome()
     }
 
+    private var measuredScore: ReadinessScore? {
+        guard let score, score.isMeasured else { return nil }
+        return score
+    }
+
     private var readinessGauge: some View {
-        let value = score?.score ?? 0
-        let color = score.map { statusColor(for: $0.band) } ?? FitlogPalette.steel
+        let color = measuredScore.map { statusColor(for: $0.band) } ?? FitlogPalette.steel
         return ZStack {
             ChamferedHexagon()
                 .stroke(color.opacity(0.35), lineWidth: 8)
@@ -108,12 +118,12 @@ struct ReadinessCardView: View {
                 .stroke(color, lineWidth: 2.5)
                 .shadow(color: color.opacity(0.55), radius: 8)
             VStack(spacing: 2) {
-                Text(isLoading ? "—" : "\(value)")
+                Text(isLoading || measuredScore == nil ? "—" : "\(measuredScore?.score ?? 0)")
                     .font(.system(size: 28, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(color)
-                if let score, !isLoading {
-                    Text(statusTitle(for: score.band))
+                if let measuredScore, !isLoading {
+                    Text(statusTitle(for: measuredScore.band))
                         .font(.system(size: 8, weight: .bold))
                         .tracking(0.4)
                         .multilineTextAlignment(.center)
@@ -138,7 +148,7 @@ struct ReadinessCardView: View {
                         .font(.caption2.weight(.semibold))
                         .tracking(0.8)
                         .foregroundStyle(FitlogPalette.secondaryText)
-                    Text(component?.compactValue ?? "—")
+                    Text(component?.tileMeasurement ?? "—")
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(FitlogPalette.primaryText)
@@ -154,7 +164,7 @@ struct ReadinessCardView: View {
                         .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
                 )
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(tileTitle(kind)) \(component?.compactValue ?? "unavailable")")
+                .accessibilityLabel("\(tileTitle(kind)) \(component?.tileMeasurement ?? "unavailable")")
             }
         }
     }
@@ -189,8 +199,11 @@ struct ReadinessCardView: View {
         if isLoading {
             return "Updating readiness"
         }
-        if let score {
+        if let score, score.isMeasured {
             return "Readiness score \(score.score) out of 100. \(score.band.displayTitle)."
+        }
+        if let score {
+            return "Readiness score unavailable. \(score.summary)"
         }
         return "Readiness score unavailable"
     }
