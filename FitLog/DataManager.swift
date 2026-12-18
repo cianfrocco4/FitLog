@@ -2478,9 +2478,14 @@ final class DataManager {
             _ = saveWorkouts()
         }
         if !sessionsToAdd.isEmpty {
+            // `saveSessions` rewrites every session row, including the in-progress workout.
+            let activeSession = sessionStore.loadActiveSession()
             completedSessions.append(contentsOf: sessionsToAdd)
             if !sessionStore.saveSessions(completedSessions) {
                 persistenceFailureReporter.report("Could not save workout history.")
+            }
+            if let activeSession {
+                _ = sessionStore.upsertActiveSession(activeSession)
             }
             var importedExerciseIDs = Set<UUID>()
             for session in sessionsToAdd {
@@ -2491,7 +2496,7 @@ final class DataManager {
                 }
             }
             for exerciseID in importedExerciseIDs {
-                reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: nil)
+                reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: activeSession)
             }
         }
     }

@@ -426,6 +426,7 @@ enum DataTransferService {
         var out: [String] = []
         var current = ""
         var inQuotes = false
+        var atFieldStart = true
         var i = line.startIndex
         while i < line.endIndex {
             let ch = line[i]
@@ -434,14 +435,23 @@ enum DataTransferService {
                 if inQuotes, next < line.endIndex, line[next] == "\"" {
                     current.append("\"")
                     i = next
+                } else if inQuotes {
+                    inQuotes = false
+                } else if atFieldStart {
+                    inQuotes = true
                 } else {
-                    inQuotes.toggle()
+                    current.append(ch)
                 }
+                if !inQuotes { atFieldStart = false }
             } else if ch == delimiter, !inQuotes {
                 out.append(current)
                 current = ""
+                atFieldStart = true
             } else {
                 current.append(ch)
+                if !(atFieldStart && ch.isWhitespace) {
+                    atFieldStart = false
+                }
             }
             i = line.index(after: i)
         }
@@ -549,6 +559,7 @@ enum DataTransferService {
         var records: [String] = []
         var current = ""
         var inQuotes = false
+        var atFieldStart = true
         var index = text.startIndex
         while index < text.endIndex {
             let character = text[index]
@@ -558,8 +569,13 @@ enum DataTransferService {
                 if inQuotes, next < text.endIndex, text[next] == "\"" {
                     current.append("\"")
                     index = next
+                } else if inQuotes {
+                    inQuotes = false
+                    atFieldStart = false
+                } else if atFieldStart {
+                    inQuotes = true
                 } else {
-                    inQuotes.toggle()
+                    atFieldStart = false
                 }
             } else if !inQuotes, character == "\n" || character == "\r" {
                 if character == "\r" {
@@ -570,8 +586,16 @@ enum DataTransferService {
                 }
                 records.append(current)
                 current = ""
+                atFieldStart = true
             } else {
                 current.append(character)
+                if !inQuotes {
+                    if character == "," || character == ";" {
+                        atFieldStart = true
+                    } else if !(atFieldStart && character.isWhitespace) {
+                        atFieldStart = false
+                    }
+                }
             }
             index = text.index(after: index)
         }
