@@ -362,6 +362,16 @@ struct FunnelAnalyticsTests {
         #expect(sinkText(harness.sink).contains(localized) == false)
         #expect(sinkText(harness.sink).contains("ada@example.com") == false)
 
+        let connectOnly = "Could not connect to the App Store."
+        harness.service.track(.purchaseFailed, properties: ["message": connectOnly])
+        #expect(harness.sink.events.last?.properties == ["code": "network_error"])
+        #expect(!sinkText(harness.sink).contains(connectOnly))
+
+        let storeCopy = "This product is unavailable in the App Store."
+        harness.service.track(.purchaseFailed, properties: ["message": storeCopy])
+        #expect(harness.sink.events.last?.properties == ["code": "store_problem"])
+        #expect(!sinkText(harness.sink).contains(storeCopy))
+
         let cancelled = NSError(
             domain: SKErrorDomain,
             code: SKError.Code.paymentCancelled.rawValue,

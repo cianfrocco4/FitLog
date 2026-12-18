@@ -41,7 +41,7 @@ enum PurchaseFailureCode: String, Sendable, Equatable {
             return .notAllowed
         }
         if lower.contains("network") || lower.contains("internet") || lower.contains("offline")
-            || lower.contains("timed out") || lower.contains("timeout") {
+            || lower.contains("timed out") || lower.contains("timeout") || lower.contains("connect") {
             return .networkError
         }
         if lower.contains("not configured") { return .notConfigured }
