@@ -278,10 +278,10 @@ struct CoachLocalTipEngineTests {
         let recent = engine.tip(for: input(sessionsLast7Days: 1, lastSessionDate: day(1), trainedDays: [day(1)]))
         #expect(recent.kind == .consistency)
         #expect(recent.title == "Keep the streak going")
-        #expect(recent.message.contains("1 training day in the last 7 days"))
+        #expect(recent.message.contains("1 session in the last 7 days"))
 
         let plural = engine.tip(for: input(sessionsLast7Days: 2, lastSessionDate: day(1), trainedDays: [day(1), day(3)]))
-        #expect(plural.message.contains("2 training days in the last 7 days"))
+        #expect(plural.message.contains("2 sessions in the last 7 days"))
 
         let quiet = engine.tip(for: input(
             sessionsLast7Days: 0,
