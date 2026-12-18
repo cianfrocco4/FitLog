@@ -485,6 +485,7 @@ struct WorkoutCompletionSummaryView: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @State private var appearHapticTick = 0
     @State private var reviewGate = CompletionShareReviewGate()
+    @State private var reviewProbeReason: String?
     #if canImport(UIKit)
     @State private var shareRoute: CompletionShareRoute?
     @State private var textShareItems: [Any] = []
@@ -493,6 +494,15 @@ struct WorkoutCompletionSummaryView: View {
     var body: some View {
         NavigationStack {
             List {
+                if let reviewProbeReason, FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+                    Section {
+                        Label("In-app review prompt", systemImage: "star.fill")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityIdentifier(FitLogA11yID.reviewPrompt)
+                            .accessibilityLabel("In-app review prompt \(reviewProbeReason)")
+                            .accessibilityValue(reviewProbeReason)
+                    }
+                }
                 if summary.cardioSegmentCount > 0 {
                     Section("Cardio") {
                         CardioCompletionRingView(
@@ -629,6 +639,7 @@ struct WorkoutCompletionSummaryView: View {
                         } label: {
                             Label("Image", systemImage: "photo")
                         }
+                        .accessibilityIdentifier(FitLogA11yID.completionImageShare)
                         .accessibilityLabel("Image")
                         .accessibilityHint("Opens a preview to share a workout card")
                         #else
@@ -660,9 +671,17 @@ struct WorkoutCompletionSummaryView: View {
                 // `.task` cancels if this view goes away. Text and image share set
                 // `shareVisible` before their sheets appear, so this resume does not
                 // ask for a review while either sheet is up.
-                try? await Task.sleep(nanoseconds: CompletionShareReviewGate.settleBeforeReviewNanoseconds)
+                // The UI-test probe uses a longer settle so a slow simulator can open
+                // the share preview before this timer. Production stays at one second.
+                let settle = FitLogUITestLaunch.shouldSurfaceReviewPrompt
+                    ? UInt64(30_000_000_000)
+                    : CompletionShareReviewGate.settleBeforeReviewNanoseconds
+                try? await Task.sleep(nanoseconds: settle)
                 guard !Task.isCancelled else { return }
                 deliverReview(reviewGate.completionSettled())
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogUITestReviewPrompted)) { note in
+                reviewProbeReason = note.userInfo?[FitLogUITestLaunch.reviewProbeReasonKey] as? String
             }
             .onDisappear {
                 if reviewGate.shareVisible {

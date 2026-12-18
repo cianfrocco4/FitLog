@@ -43,6 +43,7 @@ struct HomeStartWorkoutSheet: View {
                             }
                         }
                         .accessibilityHint("Starts today's scheduled workout")
+                        .accessibilityIdentifier(FitLogA11yID.startLibrary(scheduled.name))
                     } header: {
                         Text("Recommended")
                     }
@@ -69,6 +70,7 @@ struct HomeStartWorkoutSheet: View {
                                     }
                                 }
                             }
+                            .accessibilityIdentifier(FitLogA11yID.startLibrary(workout.name))
                         }
                     } header: {
                         Text("Recent")

@@ -434,6 +434,19 @@ final class UserPreferences: ObservableObject {
         hasUnresolvedPurchaseFailure = false
     }
 
+    /// UI-test review probe: eligible completion, no leftover cooldown from an earlier launch.
+    func prepareForUITestReviewProbe() {
+        lastAppStoreReviewPromptAt = nil
+        hasLoggedPersonalRecord = false
+        hasUnresolvedPurchaseFailure = false
+        if appLaunchCount < 2 {
+            let needed = 2 - appLaunchCount
+            for _ in 0..<needed {
+                recordAppLaunch()
+            }
+        }
+    }
+
     /// UI tests: avoid blocking flows with onboarding or coach UI.
     func applyUITestDefaults() {
         hasCompletedOnboarding = true

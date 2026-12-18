@@ -11,6 +11,8 @@
 //  Daily living: `-fitlog-ui-daily-living -fitlog-ui-persistent-store -fitlog-ui-persona <id>`
 //  (does not reset; each persona has its own FitLogData-sim-*.store).
 //  Reviews: `-fitlog-ui-write-review` writes likes/dislikes/bugs to Documents JSONL.
+//  In-app review probe: `-fitlog-ui-surface-review` shows a test marker instead of StoreKit.
+//  Optional `-fitlog-ui-readiness-score <1-100>` seeds today's readiness snapshot.
 //
 
 import Foundation
@@ -60,6 +62,30 @@ enum FitLogUITestLaunch {
             || ProcessInfo.processInfo.environment["FITLOG_UI_WRITE_REVIEW"] == "1"
     }
 
+    /// UI tests only. Replaces the system review dialog with an in-app marker the test can see.
+    /// Production launches never set this, and StoreKit is still skipped for every other UI test.
+    static var shouldSurfaceReviewPrompt: Bool {
+        isActive && (
+            ProcessInfo.processInfo.arguments.contains("-fitlog-ui-surface-review")
+            || ProcessInfo.processInfo.environment["FITLOG_UI_SURFACE_REVIEW"] == "1"
+        )
+    }
+
+    /// Optional readiness score (1...100) seeded into today's snapshot so share-card tests can opt in.
+    static var readinessScore: Int? {
+        let raw: String?
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-fitlog-ui-readiness-score"), index + 1 < args.count {
+            raw = args[index + 1]
+        } else {
+            raw = ProcessInfo.processInfo.environment["FITLOG_UI_READINESS_SCORE"]
+        }
+        guard let raw, let value = Int(raw), (1...100).contains(value) else { return nil }
+        return value
+    }
+
+    static let reviewProbeReasonKey = "reason"
+
     static var persona: FitLogSimulatedUserPersona? {
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-fitlog-ui-persona"), idx + 1 < args.count {
@@ -78,4 +104,9 @@ enum FitLogUITestLaunch {
         }
         return "FitLogData.store"
     }
+}
+
+extension Notification.Name {
+    /// Posted when the UI-test review probe records a prompt StoreKit would have shown.
+    static let fitlogUITestReviewPrompted = Notification.Name("fitlog.uitest.reviewPrompted")
 }

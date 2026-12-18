@@ -110,7 +110,7 @@ jobs:
             echo
             echo "- \`FitLogUITests\` — \`testLaunchShowsMainTabBar\`, \`testDeleteAccountFlowReturnsToSignIn\`, \`testFirstRunOnboardingTwoPathAndHomeHero\`"
             echo "- \`FitLogUITestsLaunchTests\` — \`testLaunch\`"
-            echo "- \`FitLogUserJourneyUITests\` — \`testTabBarNavigationSmoke\`, \`testCreatePushAWorkoutFromHome\`, \`testCoachTabShowsComposerAndPremiumGate\`, \`testHistoryAndPlanTabsLoad\`"
+            echo "- \`FitLogUserJourneyUITests\` — \`testTabBarNavigationSmoke\`, \`testCreatePushAWorkoutFromHome\`, \`testCoachTabShowsComposerAndPremiumGate\`, \`testHistoryAndPlanTabsLoad\`, \`testCompleteWorkoutOpensCarbideShareCardAndDefersReview\`"
             echo
             echo "New methods added to those classes run on the next CI build."
           } >> "$GITHUB_STEP_SUMMARY"

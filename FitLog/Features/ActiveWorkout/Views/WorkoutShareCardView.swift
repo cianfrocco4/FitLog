@@ -53,6 +53,7 @@ struct WorkoutShareCardView: View {
         .overlay { frameOverlay }
         .clipped()
         .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier(FitLogA11yID.shareCard)
         .accessibilityLabel(accessibilitySummary)
     }
 

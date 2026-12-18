@@ -108,6 +108,8 @@ struct SimulatedUserLivingDayTests {
         #expect(!FitLogUITestLaunch.isDailyLiving)
         #expect(!FitLogUITestLaunch.usesPersistentPersonaStore)
         #expect(!FitLogUITestLaunch.shouldWriteReview)
+        #expect(!FitLogUITestLaunch.shouldSurfaceReviewPrompt)
+        #expect(FitLogUITestLaunch.readinessScore == nil)
     }
 
     private func makeEmptyManager() throws -> DataManager {

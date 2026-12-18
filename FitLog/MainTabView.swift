@@ -202,6 +202,9 @@ struct MainTabView: View {
                     userPreferences.resetFirstRunExperience()
                 } else if FitLogUITestLaunch.shouldSkipOnboarding {
                     userPreferences.applyUITestDefaults()
+                    if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+                        userPreferences.prepareForUITestReviewProbe()
+                    }
                 }
             } else {
                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
@@ -359,7 +362,7 @@ struct MainTabView: View {
         for summary: WorkoutCompletionSummary,
         deferForUpcomingPaywall: Bool
     ) {
-        guard !FitLogUITestLaunch.isActive else { return }
+        guard !FitLogUITestLaunch.isActive || FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return }
         let upcomingPaywall = deferForUpcomingPaywall && AppStoreReviewPromptPolicy.blocksForPaywall(
             paywallPresented: false,
             isPremium: entitlementStore.isPremium,
@@ -396,14 +399,30 @@ struct MainTabView: View {
             if let persona = FitLogUITestLaunch.persona {
                 FitLogSimulatedUserSeeder.seed(persona, into: dataVM)
             }
-            return
+        } else {
+            var tickOutcome: FitLogSimulatedUserLivingDay.Outcome?
+            if FitLogUITestLaunch.isDailyLiving, let persona = FitLogUITestLaunch.persona {
+                tickOutcome = FitLogSimulatedUserLivingDay.runTick(persona, into: dataVM)
+            }
+            if FitLogUITestLaunch.shouldWriteReview, let persona = FitLogUITestLaunch.persona {
+                _ = FitLogSimulatedUserReviewer.run(persona, into: dataVM, tickOutcome: tickOutcome)
+            }
         }
-        var tickOutcome: FitLogSimulatedUserLivingDay.Outcome?
-        if FitLogUITestLaunch.isDailyLiving, let persona = FitLogUITestLaunch.persona {
-            tickOutcome = FitLogSimulatedUserLivingDay.runTick(persona, into: dataVM)
-        }
-        if FitLogUITestLaunch.shouldWriteReview, let persona = FitLogUITestLaunch.persona {
-            _ = FitLogSimulatedUserReviewer.run(persona, into: dataVM, tickOutcome: tickOutcome)
-        }
+        seedUITestReadinessIfRequested()
+    }
+
+    private func seedUITestReadinessIfRequested() {
+        guard let score = FitLogUITestLaunch.readinessScore else { return }
+        let dayKey = TrainingProgramState.dayKey(for: Date())
+        let snapshot = ReadinessScore(
+            id: UUID(),
+            dayKey: dayKey,
+            computedAt: Date(),
+            score: score,
+            band: .good,
+            summary: "UI test readiness",
+            components: []
+        )
+        try? dataVM.readinessStore.upsert(snapshot)
     }
 }

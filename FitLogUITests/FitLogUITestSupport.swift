@@ -17,7 +17,9 @@ enum FitLogUITestSupport {
         _ app: XCUIApplication,
         persona: String? = nil,
         skipOnboarding: Bool = true,
-        forceOnboarding: Bool = false
+        forceOnboarding: Bool = false,
+        surfaceReviewPrompt: Bool = false,
+        readinessScore: Int? = nil
     ) {
         app.launchArguments.append("-fitlog-ui-testing")
         app.launchArguments.append("-fitlog-ui-reset-store")
@@ -34,6 +36,15 @@ enum FitLogUITestSupport {
             app.launchArguments.append(contentsOf: ["-fitlog-ui-persona", persona])
             app.launchEnvironment["FITLOG_UI_PERSONA"] = persona
         }
+        if surfaceReviewPrompt {
+            app.launchArguments.append("-fitlog-ui-surface-review")
+            app.launchEnvironment["FITLOG_UI_SURFACE_REVIEW"] = "1"
+        }
+        if let readinessScore {
+            let score = String(readinessScore)
+            app.launchArguments.append(contentsOf: ["-fitlog-ui-readiness-score", score])
+            app.launchEnvironment["FITLOG_UI_READINESS_SCORE"] = score
+        }
     }
 
     @MainActor
@@ -41,11 +52,20 @@ enum FitLogUITestSupport {
         persona: String? = nil,
         skipOnboarding: Bool = true,
         forceOnboarding: Bool = false,
+        surfaceReviewPrompt: Bool = false,
+        readinessScore: Int? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        configure(app, persona: persona, skipOnboarding: skipOnboarding, forceOnboarding: forceOnboarding)
+        configure(
+            app,
+            persona: persona,
+            skipOnboarding: skipOnboarding,
+            forceOnboarding: forceOnboarding,
+            surfaceReviewPrompt: surfaceReviewPrompt,
+            readinessScore: readinessScore
+        )
         app.launch()
         if forceOnboarding || !skipOnboarding {
             return app
@@ -134,6 +154,47 @@ enum FitLogUITestSupport {
                 name + ",",
                 name + " "
             )
+        )
+    }
+
+    /// Taps the first hittable match. Elements behind a sheet stay in the tree and are skipped.
+    @MainActor
+    static func tapFirstHittable(
+        in app: XCUIApplication,
+        matching predicate: NSPredicate,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let query = app.descendants(matching: .any).matching(predicate)
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            for index in 0..<query.count {
+                let element = query.element(boundBy: index)
+                if element.exists, element.isHittable {
+                    element.tap()
+                    return
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTFail("No hittable element for \(predicate)", file: file, line: line)
+    }
+
+    @MainActor
+    static func tapFirstHittable(
+        in app: XCUIApplication,
+        identifier: String,
+        timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        tapFirstHittable(
+            in: app,
+            matching: NSPredicate(format: "identifier == %@", identifier),
+            timeout: timeout,
+            file: file,
+            line: line
         )
     }
 
