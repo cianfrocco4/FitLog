@@ -103,6 +103,18 @@ struct HomeView: View {
         })
     }
 
+    /// One last-working-weight line per library workout. Built once per Home refresh
+    /// so each row reads a string instead of scanning session history.
+    private var lastWorkingWeightLines: [UUID: String] {
+        LastWorkingWeightSummary.summaryLinesByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises,
+            unit: userPreferences.weightDisplayUnit,
+            localNames: dataVM.exerciseLocalDisplayNames
+        )
+    }
+
     private var shouldShowCardioGetStartedCard: Bool {
         !userPreferences.dismissedCardioGetStartedBanner && !dataVM.hasLoggedCardio()
     }
@@ -559,6 +571,7 @@ struct HomeView: View {
     @ViewBuilder
     private var homeWorkoutsLibrarySection: some View {
         if !isFirstRunHome {
+            let weightLines = lastWorkingWeightLines
             Section {
                 if dataVM.userWorkouts.isEmpty {
                     homeEmptyWorkoutsCallout
@@ -569,6 +582,7 @@ struct HomeView: View {
                     ForEach(homePreviewWorkouts) { workout in
                         HomeWorkoutListRow(
                             workout: workout,
+                            lastWorkingWeightLine: weightLines[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
@@ -579,6 +593,7 @@ struct HomeView: View {
                             .environment(dataVM)
                             .environment(currentVM)
                             .environmentObject(aiService)
+                            .environmentObject(userPreferences)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "rectangle.stack")
@@ -602,6 +617,7 @@ struct HomeView: View {
                     ForEach(dataVM.userWorkouts) { workout in
                         HomeWorkoutListRow(
                             workout: workout,
+                            lastWorkingWeightLine: weightLines[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
@@ -612,6 +628,7 @@ struct HomeView: View {
                     ForEach(filteredWorkouts) { workout in
                         HomeWorkoutListRow(
                             workout: workout,
+                            lastWorkingWeightLine: weightLines[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
@@ -1454,6 +1471,8 @@ private struct HomeWorkoutListRow: View {
     @EnvironmentObject var aiService: AIService
 
     let workout: Workout
+    /// Precomputed `Last: 185 lb × 8 · Bench Press` line. Nil when this workout has no working-set history.
+    var lastWorkingWeightLine: String?
     @Binding var workoutToRename: Workout?
     @Binding var renameText: String
     let onStartLibrary: (Workout) -> Void
@@ -1506,6 +1525,18 @@ private struct HomeWorkoutListRow: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if let lastWorkingWeightLine {
+                            Text(lastWorkingWeightLine)
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .foregroundStyle(FitlogPalette.secondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .accessibilityLabel(
+                                    lastWorkingWeightLine
+                                        .replacingOccurrences(of: "×", with: " by ")
+                                        .replacingOccurrences(of: "·", with: ",")
+                                )
+                        }
                         Text(lastDoneText)
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
@@ -1554,6 +1585,7 @@ private struct HomeWorkoutLibraryView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @EnvironmentObject var aiService: AIService
+    @EnvironmentObject var userPreferences: UserPreferences
 
     @State private var workoutSearchText = ""
     @State private var workoutToRename: Workout?
@@ -1569,6 +1601,16 @@ private struct HomeWorkoutLibraryView: View {
         return dataVM.userWorkouts.filter { $0.name.localizedCaseInsensitiveContains(searchTrimmed) }
     }
 
+    private var lastWorkingWeightLines: [UUID: String] {
+        LastWorkingWeightSummary.summaryLinesByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises,
+            unit: userPreferences.weightDisplayUnit,
+            localNames: dataVM.exerciseLocalDisplayNames
+        )
+    }
+
     private func startWorkoutFromLibrary(_ library: Workout) {
         let toStart = library.hasFlexibleSlots ? dataVM.sessionInstance(from: library) : library
         currentVM.startWorkoutResolvingConflict(toStart, sessionPlanOrigin: .workout(library.id)) {
@@ -1577,10 +1619,12 @@ private struct HomeWorkoutLibraryView: View {
     }
 
     var body: some View {
+        let weightLines = lastWorkingWeightLines
         List {
             ForEach(displayedWorkouts) { workout in
                 HomeWorkoutListRow(
                     workout: workout,
+                    lastWorkingWeightLine: weightLines[workout.id],
                     workoutToRename: $workoutToRename,
                     renameText: $renameText,
                     onStartLibrary: startWorkoutFromLibrary
