@@ -431,7 +431,8 @@ struct WorkoutCompletionSummaryView: View {
     @State private var appearHapticTick = 0
     @State private var reviewGate = CompletionShareReviewGate()
     #if canImport(UIKit)
-    @State private var showSharePreview = false
+    @State private var shareRoute: CompletionShareRoute?
+    @State private var textShareItems: [Any] = []
     #endif
 
     var body: some View {
@@ -560,12 +561,14 @@ struct WorkoutCompletionSummaryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack {
-                        ShareLink(item: summary.shareLines(displayUnit: userPreferences.weightDisplayUnit)) {
+                        #if canImport(UIKit)
+                        Button {
+                            beginTextShare()
+                        } label: {
                             Label("Text", systemImage: "square.and.arrow.up")
                         }
                         .accessibilityLabel("Text")
                         .accessibilityHint("Shares a text summary of this workout")
-                        #if canImport(UIKit)
                         Button {
                             beginImageShare()
                         } label: {
@@ -573,6 +576,12 @@ struct WorkoutCompletionSummaryView: View {
                         }
                         .accessibilityLabel("Image")
                         .accessibilityHint("Opens a preview to share a workout card")
+                        #else
+                        ShareLink(item: summary.shareLines(displayUnit: userPreferences.weightDisplayUnit)) {
+                            Label("Text", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Text")
+                        .accessibilityHint("Shares a text summary of this workout")
                         #endif
                     }
                 }
@@ -593,15 +602,16 @@ struct WorkoutCompletionSummaryView: View {
                 ).post()
             }
             .task {
-                // `.task` cancels if this view goes away. Image share sets `shareVisible`
-                // first, so a resume during the preview does not ask for a review.
+                // `.task` cancels if this view goes away. Text and image share set
+                // `shareVisible` before their sheets appear, so this resume does not
+                // ask for a review while either sheet is up.
                 try? await Task.sleep(nanoseconds: CompletionShareReviewGate.settleBeforeReviewNanoseconds)
                 guard !Task.isCancelled else { return }
                 deliverReview(reviewGate.completionSettled())
             }
             .onDisappear {
                 if reviewGate.shareVisible {
-                    // The preview dismiss path asks for the review. Drop a stuck hold
+                    // The share sheet's dismiss path asks for the review. Drop a stuck hold
                     // if this completion surface is going away underneath it.
                     AppStoreReviewPrompting.live.cancelShareHold()
                     return
@@ -609,11 +619,17 @@ struct WorkoutCompletionSummaryView: View {
                 deliverReview(reviewGate.completionDismissed())
             }
             #if canImport(UIKit)
-            .sheet(isPresented: $showSharePreview, onDismiss: handleSharePreviewDismiss) {
-                WorkoutSharePreviewSheet(
-                    summary: summary,
-                    displayUnit: userPreferences.weightDisplayUnit
-                )
+            .sheet(item: $shareRoute, onDismiss: handleShareDismiss) { route in
+                switch route {
+                case .text:
+                    ActivityShareSheet(items: textShareItems)
+                        .ignoresSafeArea()
+                case .imagePreview:
+                    WorkoutSharePreviewSheet(
+                        summary: summary,
+                        displayUnit: userPreferences.weightDisplayUnit
+                    )
+                }
             }
             #endif
         }
@@ -625,13 +641,23 @@ struct WorkoutCompletionSummaryView: View {
     }
 
     #if canImport(UIKit)
-    private func beginImageShare() {
-        reviewGate.shareBecameVisible()
-        AppStoreReviewPrompting.live.setSharePresentationActive(true)
-        showSharePreview = true
+    private func beginTextShare() {
+        holdReviewForShare()
+        textShareItems = [summary.shareLines(displayUnit: userPreferences.weightDisplayUnit)]
+        shareRoute = .text
     }
 
-    private func handleSharePreviewDismiss() {
+    private func beginImageShare() {
+        holdReviewForShare()
+        shareRoute = .imagePreview
+    }
+
+    private func holdReviewForShare() {
+        reviewGate.shareBecameVisible()
+        AppStoreReviewPrompting.live.setSharePresentationActive(true)
+    }
+
+    private func handleShareDismiss() {
         let flushed = AppStoreReviewPrompting.live.setSharePresentationActive(false)
         if flushed {
             reviewGate.markRequested()
@@ -641,3 +667,12 @@ struct WorkoutCompletionSummaryView: View {
     }
     #endif
 }
+
+#if canImport(UIKit)
+private enum CompletionShareRoute: String, Identifiable {
+    case text
+    case imagePreview
+
+    var id: String { rawValue }
+}
+#endif
