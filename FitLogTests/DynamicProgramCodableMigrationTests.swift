@@ -195,10 +195,14 @@ final class DynamicProgramCodableMigrationTests: XCTestCase {
         let roundTrip = try XCTUnwrap(versionedDecode(DynamicProgramState.self, from: blob))
         XCTAssertEqual(roundTrip.rotationPhaseOffset, 2)
 
-        let json = try XCTUnwrap(String(data: blob, encoding: .utf8))
-        let stripped = json.replacingOccurrences(of: ",\"rotationPhaseOffset\":2", with: "")
-        XCTAssertFalse(stripped.contains("rotationPhaseOffset"))
-        let decoded = try XCTUnwrap(versionedDecode(DynamicProgramState.self, from: Data(stripped.utf8)))
+        // Drop the key from the object. String matching the encoded commas is sensitive to key order.
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: blob) as? [String: Any])
+        var payload = try XCTUnwrap(object["data"] as? [String: Any])
+        payload.removeValue(forKey: "rotationPhaseOffset")
+        var stripped = object
+        stripped["data"] = payload
+        let strippedData = try JSONSerialization.data(withJSONObject: stripped)
+        let decoded = try XCTUnwrap(versionedDecode(DynamicProgramState.self, from: strippedData))
         XCTAssertEqual(decoded.rotationPhaseOffset, 0)
         XCTAssertEqual(decoded.program.name, "Legacy")
     }
