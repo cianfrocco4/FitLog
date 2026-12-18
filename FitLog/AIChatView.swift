@@ -39,13 +39,13 @@ struct AIChatView: View {
                     errorBannerView(err)
                 }
 
-                if !entitlementStore.isPremium {
-                    freeCoachCards
-                }
-
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
+                            if !entitlementStore.isPremium {
+                                freeCoachCards
+                            }
+
                             if viewModel.isConversationEmpty {
                                 emptyStateHero
                             }
@@ -62,9 +62,10 @@ struct AIChatView: View {
                         }
                         .padding()
                     }
-                    .defaultScrollAnchor(.bottom)
+                    .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: viewModel.messages.count) { _, _ in
+                        guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
                         scrollToBottom(proxy: proxy)
                     }
                     .onChange(of: viewModel.isStreaming) { _, streaming in
@@ -280,8 +281,6 @@ struct AIChatView: View {
                 )
             }
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
     }
 
     private var shouldShowCoachUpgradeCard: Bool {
