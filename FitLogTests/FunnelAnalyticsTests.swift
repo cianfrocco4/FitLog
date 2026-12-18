@@ -93,7 +93,7 @@ struct FunnelAnalyticsTests {
         let idfa = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
         let sessionID = UUID()
 
-        #expect(harness.service.track(.onboardingCompleted, properties: [
+        harness.service.track(.onboardingCompleted, properties: [
             "path": "skip",
             "email": email,
             "user_id": "user-123",
@@ -103,22 +103,22 @@ struct FunnelAnalyticsTests {
             "transaction_id": "1000001",
             "receipt": "base64receipt",
             "count": "999"
-        ]))
-        #expect(harness.service.track(.workoutLogged, properties: [
+        ])
+        harness.service.track(.workoutLogged, properties: [
             "email": email,
             "session_id": sessionID.uuidString
-        ]))
+        ])
         #expect(harness.service.trackPaywallViewed(
             feature: "notAFeature",
             source: email,
             presentationID: "presentation-pii"
         ))
         #expect(harness.service.trackReviewPromptShown(surface: email))
-        #expect(harness.service.track(.trialStarted, properties: [
+        harness.service.track(.trialStarted, properties: [
             "channel": "revenuecat",
             "app_user_id": anonymous,
             "product_id": email
-        ], dedupeViaTrialWith: nil))
+        ], dedupeViaTrialWith: nil)
 
         #expect(harness.sink.properties(for: .onboardingCompleted) == [["count": "1", "path": "skip"]])
         #expect(harness.sink.properties(for: .paywallViewed) == [["count": "1"]])

@@ -17,6 +17,9 @@ struct FirstRunOnboardingTests {
         prefs.markSpotlightTourCompleted()
         prefs.coachMarkHomeDismissed = true
         prefs.hasLoggedFirstWorkout = true
+        prefs.recordAppStoreReviewPrompt(at: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = prefs.registerFirstPersonalRecordIfNeeded(personalRecordCount: 1)
+        prefs.recordPurchaseFailure()
 
         prefs.resetFirstRunExperience()
 
@@ -24,6 +27,9 @@ struct FirstRunOnboardingTests {
         #expect(!prefs.spotlightTourCompleted)
         #expect(!prefs.coachMarkHomeDismissed)
         #expect(!prefs.hasLoggedFirstWorkout)
+        #expect(prefs.lastAppStoreReviewPromptAt == nil)
+        #expect(!prefs.hasLoggedPersonalRecord)
+        #expect(!prefs.hasUnresolvedPurchaseFailure)
     }
 
     @Test @MainActor func applyUITestDefaults_skipsOnboardingAndSpotlight() {

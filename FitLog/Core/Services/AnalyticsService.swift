@@ -113,7 +113,7 @@ final class AnalyticsService {
 
     init(
         sink: any AnalyticsSink,
-        store: FunnelAnalyticsStore = FunnelAnalyticsStore(),
+        store: FunnelAnalyticsStore,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.sink = sink
@@ -126,9 +126,8 @@ final class AnalyticsService {
         funnelStore.snapshot
     }
 
-    @discardableResult
-    func track(_ event: AnalyticsEvent, properties: [String: String] = [:]) -> Bool {
-        emit(event, properties: properties, dedupeKey: nil, occurredAt: nil)
+    func track(_ event: AnalyticsEvent, properties: [String: String] = [:]) {
+        _ = emit(event, properties: properties, dedupeKey: nil, occurredAt: nil)
     }
 
     @discardableResult
@@ -220,3 +219,5 @@ final class AnalyticsService {
         return true
     }
 }
+
+extension AnalyticsService: AnalyticsSink {}

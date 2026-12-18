@@ -190,7 +190,7 @@ final class FunnelAnalyticsStore {
                 state.firstReviewPromptShownAt = timestamp
             }
             state.lastReviewPromptShownAt = timestamp
-            if let surface = safe["surface"] {
+            if let surface = safe["surface"] ?? safe["reason"] {
                 state.lastReviewSurface = surface
             }
         }

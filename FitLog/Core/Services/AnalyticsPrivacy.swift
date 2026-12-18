@@ -217,7 +217,7 @@ enum AnalyticsPrivacy {
             return safeToken(value)
         case (.trialStarted, "channel"):
             return TrialBillingChannel(rawValue: value)?.rawValue
-        case (.reviewPromptShown, "surface"):
+        case (.reviewPromptShown, "surface"), (.reviewPromptShown, "reason"):
             return safeToken(value)
         default:
             return nil
