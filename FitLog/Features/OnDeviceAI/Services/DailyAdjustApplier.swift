@@ -13,8 +13,9 @@ enum DailyAdjustApplier {
         _ proposal: DailyAdjustmentProposal,
         dataVM: DataManager,
         dayKey: String,
-        overlayStore: ReadinessDailyPlanOverlayStore = .shared
+        overlayStore: ReadinessDailyPlanOverlayStore? = nil
     ) -> String {
+        let overlayStore = overlayStore ?? .shared
         var applied: [String] = []
         for change in proposal.changes {
             switch change.kind {

@@ -879,6 +879,45 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
     }
 
+    @ViewBuilder
+    private func exercisePillStrip(logs: [ExerciseLog]) -> some View {
+        let appliesReadinessOverlay = todayOverlayApplies
+        WorkoutExercisePillStrip(
+            logs: logs,
+            expandedExerciseIndex: $expandedExerciseIndex,
+            activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
+            appliesReadinessOverlay: appliesReadinessOverlay,
+            displayName: { dataVM.displayName(for: $0) },
+            isExerciseCompleted: { isExerciseCompleted($0) },
+            isExerciseActive: { isExerciseActive($0) },
+            supersetLetter: { supersetLetter(for: $0) },
+            repGoal: { repGoalText(for: $0) },
+            onSelectExercise: { _ in
+                if sheetDetent != FitlogWorkoutSheetDetent.expanded {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        sheetDetent = FitlogWorkoutSheetDetent.expanded
+                    }
+                }
+            },
+            onAddExercise: { showQuickAddExercise = true },
+            onQuickSwap: { swapSheetExerciseIndex = $0 },
+            onToggleSuperset: { idx in
+                guard logs.indices.contains(idx),
+                      let exId = logs[idx].workoutExercise.exerciseId else { return }
+                currentVM.toggleSupersetExercise(exerciseId: exId)
+            },
+            onMarkCompleted: { idx in
+                guard logs.indices.contains(idx),
+                      let exId = logs[idx].workoutExercise.exerciseId else { return }
+                currentVM.markExerciseCompleted(exerciseId: exId)
+            },
+            onRemoveExercise: { idx in
+                guard logs.indices.contains(idx) else { return }
+                removeExerciseAtListIndex(idx, rowId: logs[idx].workoutExercise.id)
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -927,40 +966,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 restCompleteNextUpBanner
 
                 if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
-                    WorkoutExercisePillStrip(
-                        logs: logs,
-                        expandedExerciseIndex: $expandedExerciseIndex,
-                        activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
-                        appliesReadinessOverlay: todayOverlayApplies,
-                        displayName: { dataVM.displayName(for: $0) },
-                        isExerciseCompleted: { isExerciseCompleted($0) },
-                        isExerciseActive: { isExerciseActive($0) },
-                        supersetLetter: { supersetLetter(for: $0) },
-                        repGoal: { repGoalText(for: $0) },
-                        onSelectExercise: { _ in
-                            if sheetDetent != FitlogWorkoutSheetDetent.expanded {
-                                withAnimation(.easeInOut(duration: 0.35)) {
-                                    sheetDetent = FitlogWorkoutSheetDetent.expanded
-                                }
-                            }
-                        },
-                        onAddExercise: { showQuickAddExercise = true },
-                        onQuickSwap: { swapSheetExerciseIndex = $0 },
-                        onToggleSuperset: { idx in
-                            guard logs.indices.contains(idx),
-                                  let exId = logs[idx].workoutExercise.exerciseId else { return }
-                            currentVM.toggleSupersetExercise(exerciseId: exId)
-                        },
-                        onMarkCompleted: { idx in
-                            guard logs.indices.contains(idx),
-                                  let exId = logs[idx].workoutExercise.exerciseId else { return }
-                            currentVM.markExerciseCompleted(exerciseId: exId)
-                        },
-                        onRemoveExercise: { idx in
-                            guard logs.indices.contains(idx) else { return }
-                            removeExerciseAtListIndex(idx, rowId: logs[idx].workoutExercise.id)
-                        }
-                    )
+                    exercisePillStrip(logs: logs)
                 }
 
                 // Keep the list mounted at every detent. Swapping to a peek placeholder when
