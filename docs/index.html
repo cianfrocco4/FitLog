@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workout Log AI: Free iPhone Workout Log with Daily Readiness</title>
+  <meta name="description" content="A local-first strength and lifting log for iPhone. Logging is free, with no account required. Get a daily readiness score from training load plus optional Apple Health sleep, HRV, and resting heart rate. Optional Premium AI Coach.">
+  <link rel="canonical" href="https://cianfrocco4.github.io/FitLog/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Workout Log AI">
+  <meta property="og:title" content="Workout Log AI: Free workout logging. Train by how recovered you are today.">
+  <meta property="og:description" content="Your log, not a social network. Free logging, no account required, workouts stored on your iPhone. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach that suggests while you decide.">
+  <meta property="og:url" content="https://cianfrocco4.github.io/FitLog/">
+
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Workout Log AI: Free workout logging. Train by how recovered you are today.">
+  <meta name="twitter:description" content="Free logging, no account required. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach.">
+
+  <meta name="apple-itunes-app" content="app-id=6759616774">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Workout Log AI",
+    "operatingSystem": "iOS 18.0 or later",
+    "applicationCategory": "HealthApplication",
+    "url": "https://apps.apple.com/us/app/workout-log-ai/id6759616774",
+    "offers": [
+      {
+        "@type": "Offer",
+        "name": "Free",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "name": "Premium Monthly",
+        "price": "5.99",
+        "priceCurrency": "USD"
+      },
+      {
+        "@type": "Offer",
+        "name": "Premium Annual",
+        "price": "49.99",
+        "priceCurrency": "USD"
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --text: #333;
+      --heading: #333;
+      --muted: #666;
+      --link: #007AFF;
+      --link-pressed: #005ec4;
+      --bg: #fff;
+      --surface: #f6f6f8;
+      --line: #e5e5ea;
+      --accent: #007AFF;
+      --button: #0066CC;
+      --on-accent: #fff;
+      --yes: #1a7f37;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --max: 1080px;
+      --gutter: 24px;
+      --focus: 3px solid #007AFF;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text: #f2f2f7;
+        --heading: #f2f2f7;
+        --muted: #aeaeb2;
+        --link: #0A84FF;
+        --link-pressed: #409cff;
+        --bg: #000;
+        --surface: #1c1c1e;
+        --line: #38383a;
+        --accent: #0A84FF;
+        --button: #0066CC;
+        --on-accent: #fff;
+        --yes: #32d74b;
+        --shadow: none;
+        --focus: 3px solid #0A84FF;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    a { color: var(--link); }
+    a:hover { color: var(--link-pressed); }
+    a:focus-visible,
+    summary:focus-visible {
+      outline: var(--focus);
+      outline-offset: 3px;
+    }
+
+    .skip {
+      position: absolute;
+      left: 12px;
+      top: -48px;
+      background: var(--button);
+      color: var(--on-accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      z-index: 5;
+    }
+    .skip:focus { top: 12px; color: var(--on-accent); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .wrap {
+      width: min(var(--max), 100%);
+      margin-inline: auto;
+      padding-inline: var(--gutter);
+      box-sizing: border-box;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: saturate(1.2) blur(12px);
+    }
+
+    .nav-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 20px;
+      min-height: 60px;
+      min-width: 0;
+      max-width: 100%;
+      padding: 8px 0;
+    }
+
+    .wordmark {
+      color: var(--heading);
+      font-weight: 700;
+      text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+    .wordmark:hover { color: var(--heading); }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 18px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .nav-links a {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+    .nav-links a:hover { text-decoration: underline; }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: var(--button);
+      color: var(--on-accent);
+      font-weight: 600;
+      text-decoration: none;
+      line-height: 1.2;
+    }
+    .button:hover { color: var(--on-accent); filter: brightness(0.92); text-decoration: none; }
+    .button:focus-visible { outline: var(--focus); outline-offset: 3px; }
+    .nav-links .button { padding-inline: 14px; }
+    .nav-links .button:hover { text-decoration: none; }
+
+    .hero {
+      display: grid;
+      gap: 36px;
+      align-items: center;
+      padding: 40px 0 28px;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      color: var(--heading);
+      font-size: clamp(1.85rem, 4vw, 2.55rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      color: var(--heading);
+      font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      color: var(--heading);
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .lede, .section-intro {
+      margin: 0;
+      font-size: 1.05rem;
+      max-width: 42rem;
+    }
+
+    .cta-row { margin: 22px 0 0; }
+    .cta-note, .hint, .micro, .note {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .cta-note { margin: 10px 0 0; }
+    .micro {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 0;
+      margin: 16px 0 0;
+      padding: 0;
+      min-width: 0;
+      max-width: 100%;
+      list-style: none;
+    }
+    .micro li { min-width: 0; }
+    .micro li:not(:last-child)::after {
+      content: "·";
+      margin: 0 0.45em;
+      color: var(--muted);
+    }
+    .hint { margin: 10px 0 0; max-width: 40rem; }
+
+    .stage {
+      display: grid;
+      grid-template-columns: minmax(0, 220px) minmax(88px, 132px);
+      justify-content: center;
+      align-items: end;
+      gap: 12px;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .phone {
+      width: 100%;
+      max-width: 230px;
+      padding: 10px;
+      border-radius: 32px;
+      background: #1c1c1e;
+      color: #f2f2f7;
+      box-shadow: var(--shadow);
+    }
+
+    .screen {
+      border-radius: 24px;
+      background: #111113;
+      padding: 16px 14px 18px;
+    }
+
+    .island {
+      width: 72px;
+      height: 18px;
+      margin: 0 auto 14px;
+      border-radius: 999px;
+      background: #000;
+    }
+
+    .screen-kicker, .widget-kicker, .panel-kicker {
+      margin: 0;
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #aeaeb2;
+    }
+
+    .screen-title, .panel-title {
+      margin: 2px 0 12px;
+      color: inherit;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .ring {
+      width: 96px;
+      height: 96px;
+      margin: 4px auto 8px;
+      border-radius: 50%;
+      background: conic-gradient(#5ee0b5 0 281deg, #3a3a3c 281deg 360deg);
+      display: grid;
+      place-items: center;
+    }
+
+    .ring span {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: #111113;
+      display: grid;
+      place-items: center;
+      font-size: 1.45rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .band {
+      margin: 0 0 12px;
+      text-align: center;
+      font-size: 0.92rem;
+    }
+
+    .metrics, .log-list, .chat, .summary-stats {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .metrics li, .log-list li, .summary-stats li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.86rem;
+    }
+
+    .widget {
+      width: 100%;
+      max-width: 132px;
+      margin-bottom: 28px;
+      padding: 14px 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .widget strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 2rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .widget p:last-child { margin: 4px 0 0; color: var(--muted); font-size: 0.82rem; }
+
+    .band-section, .pricing, .faq, .footer-cta {
+      padding: 18px 0 8px;
+    }
+
+    .section-head { margin-bottom: 22px; }
+
+    .columns {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card, .panel, details {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .card, .panel { padding: 18px 18px 16px; min-width: 0; }
+
+    .card p:last-child, .panel p:last-child { margin-bottom: 0; }
+
+    .pill {
+      margin: 16px 0 8px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+      border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+    }
+
+    .workflow { display: grid; gap: 28px; padding-bottom: 12px; }
+
+    .feature {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .feature .visual { order: -1; }
+
+    .feature ul { margin: 12px 0; padding-left: 1.2em; }
+    .feature li { margin: 0.2em 0; }
+    .kicker-label {
+      margin: 0 0 6px;
+      color: var(--link);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .panel { color: var(--text); }
+    .panel-dark {
+      background: #16161a;
+      color: #f2f2f7;
+      border-color: #2c2c2e;
+    }
+    .panel-dark .panel-title { color: #fff; }
+    .panel-dark .panel-kicker { color: #aeaeb2; }
+
+    .log-list li strong { font-weight: 600; }
+    .rest {
+      margin: 10px 0 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      color: var(--link);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chat li {
+      margin: 0 0 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+    .chat .coach {
+      background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+      border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+    }
+    .who {
+      display: block;
+      margin-bottom: 2px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .pr-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #ffe14a;
+      color: #1d1d1f;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      max-width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--bg);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: break-word;
+    }
+
+    thead th {
+      background: var(--surface);
+      font-size: 0.95rem;
+    }
+
+    tbody th { font-weight: 600; width: 46%; }
+    td { width: 27%; }
+    td.yes { color: var(--yes); font-weight: 600; }
+    td.no { color: var(--muted); }
+
+    tr:last-child th, tr:last-child td { border-bottom: 0; }
+
+    .price { font-variant-numeric: tabular-nums; }
+
+    .footnote { margin: 12px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+    .faq-list { display: grid; gap: 10px; }
+
+    details { padding: 0; background: var(--bg); }
+    summary {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--heading);
+      list-style: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: "+";
+      margin-left: auto;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    details[open] summary::after { content: "–"; }
+    details p { margin: 0; padding: 0 16px 16px; }
+
+    .closing {
+      margin-top: 28px;
+      padding: 28px 0 36px;
+      border-top: 1px solid var(--line);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin: 18px 0 12px;
+      padding: 0;
+      min-width: 0;
+      max-width: 100%;
+      list-style: none;
+    }
+
+    .footer-links a { min-height: 44px; display: inline-flex; align-items: center; }
+
+    .legal {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      max-width: 46rem;
+    }
+
+    @media (min-width: 800px) {
+      .hero {
+        grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+        padding: 64px 0 36px;
+        gap: 48px;
+      }
+
+      .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+      .feature {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
+        gap: 40px;
+        align-items: center;
+      }
+
+      .feature .visual { order: 0; }
+      .feature:nth-child(even) .visual { order: -1; }
+    }
+
+    @media (max-width: 480px) {
+      .cta-row .button { width: 100%; }
+    }
+
+    @media (max-width: 420px) {
+      .widget { margin-bottom: 12px; }
+      .widget strong { font-size: 1.45rem; }
+      .ring { width: 78px; height: 78px; }
+      .ring span { width: 60px; height: 60px; font-size: 1.2rem; }
+      th, td {
+        padding: 10px 8px;
+        font-size: 0.86rem;
+        overflow-wrap: anywhere;
+      }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="wordmark" href="#top">Workout Log AI</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="support.html">Support</a>
+        <a href="privacy-policy.html">Privacy</a>
+        <a href="terms-of-use.html">Terms</a>
+        <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download<span class="sr-only"> Workout Log AI free on the App Store</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <p class="eyebrow">Free iPhone workout log · Strength, HRV &amp; readiness</p>
+          <h1 id="hero-title">Log every set for free. Train by how recovered you are today.</h1>
+          <p class="lede">Workout Log AI is a local-first lifting log for iPhone. Logging is free and needs no account. Your workouts are stored on your iPhone with SwiftData. Each day you get a readiness score from your training load, plus sleep, HRV, and resting heart rate from Apple Health if you choose to connect it.</p>
+          <p class="cta-row">
+            <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download free on the App Store</a>
+          </p>
+          <p class="cta-note">Try it without a card. Keep logging free.</p>
+          <ul class="micro">
+            <li>No account required to log</li>
+            <li>Rest timer with Live Activity</li>
+            <li>Readiness widget</li>
+            <li>iOS 18 or later</li>
+          </ul>
+          <p class="hint">Can’t find it in App Store search? Open the link above or search <strong>WorkoutLogAI</strong> as one word.</p>
+        </div>
+
+        <figure class="stage">
+          <figcaption class="sr-only">Illustration of the Workout Log AI Home screen with today’s readiness score, and the readiness widget beside it.</figcaption>
+          <div class="phone" aria-hidden="true">
+            <div class="screen">
+              <div class="island"></div>
+              <p class="screen-kicker">Today</p>
+              <p class="screen-title">Readiness</p>
+              <div class="ring"><span>78</span></div>
+              <p class="band">Good readiness</p>
+              <ul class="metrics">
+                <li><span>Training load</span><span>Normal</span></li>
+                <li><span>Sleep</span><span>7h 10m</span></li>
+                <li><span>HRV</span><span>In range</span></li>
+                <li><span>Resting HR</span><span>In range</span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="widget" aria-hidden="true">
+            <p class="widget-kicker">Widget</p>
+            <strong>78</strong>
+            <p>Good readiness</p>
+          </div>
+        </figure>
+      </section>
+
+      <section class="band-section" aria-labelledby="switch-title">
+        <div class="section-head">
+          <h2 id="switch-title">Why lifters switch</h2>
+          <p class="section-intro">A log should help you train, not get in your way.</p>
+        </div>
+        <div class="columns">
+          <article class="card">
+            <h3>Your log, not a social network.</h3>
+            <p>No social feed, no followers, no discovery tab. Open the app, log your sets, see your progress, get back to the bar.</p>
+          </article>
+          <article class="card">
+            <h3>No consent wall to log a workout.</h3>
+            <p>Start logging right away. Sign in with Apple is optional, and you never need an account to log a workout.</p>
+          </article>
+          <article class="card">
+            <h3>AI that suggests, you decide.</h3>
+            <p>The optional Premium AI Coach and program generator make suggestions. Programs arrive as previews you review, edit, and apply. Your plan stays yours, and nothing changes unless you say so.</p>
+          </article>
+        </div>
+        <p class="pill"><strong>Try it without a card. Keep logging free.</strong> Logging, the rest timer, plans, today’s readiness score, and the widget don’t cost anything.</p>
+      </section>
+
+      <section class="workflow" aria-labelledby="workflow-title">
+        <div class="section-head">
+          <h2 id="workflow-title">Built for the time between sets</h2>
+        </div>
+
+        <article class="feature">
+          <div class="copy">
+            <h3>See last time’s numbers while you log today’s</h3>
+            <p>While you log, Workout Log AI shows what you did for that exercise last session, so you know exactly what to beat. Tap to log a set, and the rest timer starts with a Live Activity on your Lock Screen and Dynamic Island. When rest ends, it moves you on, with Stay, Done, or Skip if you want to change course. Prefer hands-free? Siri and Shortcuts can start a workout, log a set, or start the rest timer.</p>
+            <ul>
+              <li>Last-session sets beside today’s</li>
+              <li>Rest timer + Live Activity</li>
+              <li>App Shortcuts and Siri logging</li>
+              <li>Templates, custom exercises, and split builder</li>
+              <li>Cardio logging with intervals</li>
+            </ul>
+          </div>
+          <figure class="visual">
+            <figcaption class="sr-only">Illustration of logging a set with last session’s sets shown for comparison.</figcaption>
+            <div class="panel" aria-hidden="true">
+              <p class="panel-kicker">Active workout</p>
+              <p class="panel-title">Bench press</p>
+              <ul class="log-list">
+                <li><span>Last session</span><strong>185 lb × 5</strong></li>
+                <li><span>Today, set 1</span><strong>185 lb × 5</strong></li>
+              </ul>
+              <p class="rest">Rest 1:30</p>
+            </div>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="copy">
+            <h3>Train by how recovered you are today.</h3>
+            <p>Every day, Workout Log AI gives you a Readiness Score based on your recent training load. If you connect Apple Health, it also factors in your sleep, heart rate variability (HRV), and resting heart rate, compared against your own baseline. The score is calculated on your iPhone. Add the readiness widget to your Home Screen to see it at a glance and jump straight into the app.</p>
+            <p class="note">Apple Health is optional. Without it, readiness still works from your training load. Readiness is general fitness guidance, not medical advice.</p>
+            <ul>
+              <li>Free for everyone</li>
+              <li>Training load + optional sleep, HRV, resting HR</li>
+              <li>Computed on device</li>
+              <li>Home Screen widget with shortcut into the app</li>
+            </ul>
+          </div>
+          <figure class="visual">
+            <figcaption class="sr-only">Illustration of today’s readiness score with sleep, HRV, and resting heart rate inputs.</figcaption>
+            <div class="panel" aria-hidden="true">
+              <p class="panel-kicker">Readiness</p>
+              <p class="panel-title">78 · Good readiness</p>
+              <ul class="log-list">
+                <li><span>Training load</span><strong>Normal</strong></li>
+                <li><span>Sleep</span><strong>Optional</strong></li>
+                <li><span>HRV</span><strong>Optional</strong></li>
+                <li><span>Resting HR</span><strong>Optional</strong></li>
+              </ul>
+            </div>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="copy">
+            <p class="kicker-label">Premium</p>
+            <h3>AI that suggests, you decide.</h3>
+            <p>Premium adds an AI Coach you can ask about your training, plus program generation, daily plan adjustments, exercise substitutions, and form tips. Suggestions are there for you to accept, change, or ignore. Generated programs show up as previews you review and edit before applying them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed.</p>
+            <ul>
+              <li>Coach chat</li>
+              <li>Program generation with editable previews</li>
+              <li>Adjust today’s plan</li>
+              <li>Form tips and substitutions</li>
+            </ul>
+            <p class="note">AI coaching is general fitness guidance, not medical advice.</p>
+          </div>
+          <figure class="visual">
+            <figcaption class="sr-only">Illustration of an AI Coach suggestion shown for review.</figcaption>
+            <div class="panel" aria-hidden="true">
+              <p class="panel-kicker">AI Coach</p>
+              <p class="panel-title">Suggestion</p>
+              <ul class="chat">
+                <li><span class="who">You</span>How should I train today?</li>
+                <li class="coach"><span class="who">Coach</span>Here’s a program preview. Review and edit it before you apply anything.</li>
+              </ul>
+            </div>
+          </figure>
+        </article>
+
+        <article class="feature">
+          <div class="copy">
+            <h3>Know when you hit a PR, and share it</h3>
+            <p>Workout Log AI tracks personal records for max weight, estimated 1RM, and best set volume, plus cardio records for distance, pace, duration, and calories. When you finish a workout, you get a summary you can share as text or as an image card. Streaks on the Home screen keep your consistency visible.</p>
+            <ul>
+              <li>Max weight, estimated 1RM, best set volume</li>
+              <li>Cardio PRs</li>
+              <li>Text and image share</li>
+              <li>Day, week, and cardio streaks</li>
+            </ul>
+          </div>
+          <figure class="visual">
+            <figcaption class="sr-only">Illustration of a workout summary card with a PR badge. The card does not include a link.</figcaption>
+            <div class="panel panel-dark" aria-hidden="true">
+              <p class="panel-kicker">Workout Log AI</p>
+              <p class="panel-title">Push <span class="pr-badge">PR</span></p>
+              <ul class="summary-stats">
+                <li><span>Time</span><span>52 min</span></li>
+                <li><span>Sets</span><span>18</span></li>
+                <li><span>Volume</span><span>8,420 lb</span></li>
+                <li><span>Bench press</span><span>PR</span></li>
+              </ul>
+            </div>
+          </figure>
+        </article>
+      </section>
+
+      <section class="pricing" aria-labelledby="pricing-title">
+        <div class="section-head">
+          <h2 id="pricing-title">Logging stays free. Premium is optional.</h2>
+          <p class="section-intro">Try it without a card. Keep logging free. Upgrade only if you want the AI Coach and deeper analysis.</p>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <caption class="sr-only">Free and Premium compared. Prices in US dollars.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                <th scope="col">Free</th>
+                <th scope="col">Premium</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Price</th>
+                <td class="price">$0</td>
+                <td class="price"><strong>$5.99/month</strong> or <strong>$49.99/year</strong>, each with a 14-day free trial</td>
+              </tr>
+              <tr>
+                <th scope="row">Account</th>
+                <td>Not required</td>
+                <td>Not required</td>
+              </tr>
+              <tr>
+                <th scope="row">Workout logging, rest timer, Live Activity</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Last-session context while logging</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Templates, manual plans, custom exercises, split builder</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Cardio logging</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Today’s Readiness Score</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Home Screen readiness widget</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">History</th>
+                <td>Last 14 days</td>
+                <td>Unlimited</td>
+              </tr>
+              <tr>
+                <th scope="row">PR tracking and workout summary sharing</th>
+                <td class="yes">Yes</td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">AI Coach chat</th>
+                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Program generation, form tips, workout suggestions</th>
+                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Readiness trends (7–90 days)</th>
+                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Advanced analytics</th>
+                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
+                <td class="yes">Yes</td>
+              </tr>
+              <tr>
+                <th scope="row">Data export</th>
+                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
+                <td class="yes">Yes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="footnote">Prices are in US dollars and may vary by country or region. Premium is an auto-renewing subscription billed through the App Store. The 14-day free trial applies to new subscribers where offered. Manage or cancel anytime in iOS Settings. <a href="terms-of-use.html">Terms of Use</a> · <a href="privacy-policy.html">Privacy Policy</a></p>
+      </section>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <div class="section-head">
+          <h2 id="faq-title">Questions lifters ask</h2>
+        </div>
+        <div class="faq-list">
+          <details name="faq">
+            <summary>Do I need an account?</summary>
+            <p>No. No consent wall to log a workout: you can start logging right away without signing in. Sign in with Apple is optional.</p>
+          </details>
+          <details name="faq">
+            <summary>Is logging really free?</summary>
+            <p>Yes. Try it without a card. Keep logging free. Workout logging, the rest timer and Live Activity, plans and templates, today’s readiness score, the widget, and 14 days of history are free. Premium is optional and adds the AI Coach, program generation, readiness trends, advanced analytics, unlimited history, and export, for $5.99/month or $49.99/year with a 14-day free trial.</p>
+          </details>
+          <details name="faq">
+            <summary>Does it need an Apple Watch?</summary>
+            <p>No. Workout Log AI is an iPhone app (iOS 18 or later), and it doesn’t have an Apple Watch app. If you wear an Apple Watch or another device that writes sleep, HRV, or resting heart rate to Apple Health, the app can read that data on your iPhone to improve your readiness score, if you choose to connect Apple Health. Without any Health data, readiness still works from your training load.</p>
+          </details>
+          <details name="faq">
+            <summary>How does the AI Coach work?</summary>
+            <p>The AI Coach is part of Premium. It suggests: coach chat answers, program previews, daily plan adjustments, substitutions, and form tips. You decide what to use, and programs only apply after you review them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed. It’s general fitness guidance, not medical advice.</p>
+          </details>
+          <details name="faq">
+            <summary>Where is my data stored?</summary>
+            <p>Your workouts, history, programs, body measurements, and progress photos are stored on your iPhone with SwiftData. Readiness is calculated on your device. If you use optional Premium AI features, the app may send workout context such as exercise names and workout structure to our AI service to generate a response. For full details, see the <a href="privacy-policy.html">Privacy Policy</a>.</p>
+          </details>
+        </div>
+      </section>
+
+      <footer class="closing">
+        <h2>Ready to log your next session?</h2>
+        <p class="cta-row">
+          <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download free on the App Store</a>
+        </p>
+        <p class="hint">Can’t find it? Search <strong>WorkoutLogAI</strong> as one word.</p>
+        <ul class="footer-links">
+          <li><a href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">App Store</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="privacy-policy.html">Privacy Policy</a></li>
+          <li><a href="terms-of-use.html">Terms of Use</a></li>
+          <li><a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></li>
+        </ul>
+        <p class="legal">Terms of Use points to Apple’s Standard EULA, the same terms the app links to.</p>
+        <p class="legal">Workout Log AI provides general fitness guidance only. Readiness scores and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program.</p>
+        <p class="legal">© 2026 Anthony Cianfrocco · Workout Log AI</p>
+      </footer>
+    </div>
+  </main>
+</body>
+</html>
