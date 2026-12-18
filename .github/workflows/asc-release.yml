@@ -1,0 +1,109 @@
+# Submit or release an iOS App Store version after Xcode Cloud uploads a
+# signed TestFlight build from main. This workflow does not upload a binary.
+#
+# Setup: docs/ASC_RELEASE.md
+name: ASC Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check is read-only. submit attaches a build and sends it to App Review. release publishes a MANUAL version in Pending Developer Release."
+        required: true
+        type: choice
+        options:
+          - check
+          - submit
+          - release
+        default: check
+      version:
+        description: "Marketing version (CFBundleShortVersionString), e.g. 1.0.2. Submit defaults to the selected build's preRelease version."
+        required: false
+        type: string
+      build_number:
+        description: "CFBundleVersion to attach. Submit defaults to the latest VALID TestFlight build."
+        required: false
+        type: string
+      release_type:
+        description: "AFTER_APPROVAL releases automatically once Apple approves. MANUAL waits for the release action."
+        required: true
+        type: choice
+        options:
+          - AFTER_APPROVAL
+          - MANUAL
+        default: AFTER_APPROVAL
+      whats_new:
+        description: "What's New text. Empty uses APP_STORE_METADATA.md when its heading version matches. Use \\n for line breaks."
+        required: false
+        type: string
+      locale:
+        description: "App Store localization to update"
+        required: false
+        type: string
+        default: en-US
+      dry_run:
+        description: "Validate and print the plan. Does not create, update, attach, submit, or release."
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - scripts/asc/**
+      - scripts/asc-release/**
+      - scripts/asc-review-intake/**
+      - .github/workflows/asc-release.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run ASC unit tests
+        run: node --test scripts/asc/*.test.mjs scripts/asc-release/*.test.mjs
+
+  app-store-connect:
+    name: App Store Connect
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run App Store Connect action
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_APP_ID: ${{ secrets.APP_STORE_CONNECT_APP_ID }}
+          # Short-circuit so pull_request runs never read the workflow_dispatch inputs context.
+          ASC_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'check' }}
+          ASC_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}
+          ASC_BUILD_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.build_number || '' }}
+          ASC_RELEASE_TYPE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type || 'AFTER_APPROVAL' }}
+          ASC_WHATS_NEW: ${{ github.event_name == 'workflow_dispatch' && inputs.whats_new || '' }}
+          ASC_LOCALE: ${{ github.event_name == 'workflow_dispatch' && inputs.locale || 'en-US' }}
+          ASC_DRY_RUN: ${{ github.event_name != 'workflow_dispatch' && '1' || (inputs.dry_run && '1' || '0') }}
+        run: node scripts/asc-release/run.mjs

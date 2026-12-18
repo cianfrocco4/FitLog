@@ -44,7 +44,7 @@ See [REVENUECAT_SETUP.md](REVENUECAT_SETUP.md) for product IDs, entitlement `pre
 
 - Version: `MARKETING_VERSION` in `FitLog.xcodeproj` (currently **1.0.1**). This becomes `CFBundleShortVersionString`.
 - After Apple **approves** a version, that train is closed. Bump `MARKETING_VERSION` on the app, widgets, and Live Activity targets (e.g. 1.0 → 1.0.1) **before** the next Xcode Cloud upload. Reusing a closed version fails with **ITMS-90186** / **ITMS-90062**.
-- Then create a matching iOS version in App Store Connect (App Store tab → **+ Version**) so the new build can be submitted.
+- Then create a matching iOS version in App Store Connect (App Store tab → **+ Version**) so the new build can be submitted. The **ASC Release** workflow can create that version, attach the Xcode Cloud build, and submit it. See [ASC_RELEASE.md](ASC_RELEASE.md).
 - Build: Xcode Cloud auto-increments `CFBundleVersion`. For local archives, increment `CURRENT_PROJECT_VERSION` for each re-upload.
 - Archive: Release configuration with `REVENUECAT_API_KEY` set
 
