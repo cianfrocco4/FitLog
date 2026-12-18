@@ -377,12 +377,14 @@ struct ThirdPartyCSVImportProgressionTests {
             ]
         )
         #expect(summary.sessions.count == 2)
-        #expect(summary.sessions.allSatisfy { $0.workout.name == "Push" })
+        let allNamedPush = summary.sessions.allSatisfy { $0.workout.name == "Push" }
+        #expect(allNamedPush)
         let hours = Set(summary.sessions.map { Calendar.current.component(.hour, from: $0.startTime) })
         #expect(hours == Set([7, 18]))
         let calendar = Calendar.current
         #expect(calendar.isDate(summary.sessions[0].startTime, inSameDayAs: summary.sessions[1].startTime))
-        #expect(summary.sessions.allSatisfy { $0.endTime != nil && $0.isCompleted })
+        let allCompleted = summary.sessions.allSatisfy { $0.endTime != nil && $0.isCompleted }
+        #expect(allCompleted)
     }
 
     // MARK: - Linking, merge, progression
@@ -597,7 +599,8 @@ struct ThirdPartyCSVImportProgressionTests {
         let sets = ProgressionAdvisor.lastWorkingSets(forExerciseId: bench.id, from: dm.completedSessions, limit: 5)
         #expect(sets.map(\.weight) == [135.0, 135.0, 100.0])
         #expect(sets.map(\.reps) == [10, 8, 8])
-        #expect(sets.allSatisfy { $0.setType == .working })
+        let allWorkingTypes = sets.allSatisfy { $0.setType == .working }
+        #expect(allWorkingTypes)
     }
 
     @Test func warmupHeavierThanWorkingSetsDoesNotSetTheTopWeight() throws {
@@ -615,8 +618,10 @@ struct ThirdPartyCSVImportProgressionTests {
         #expect(suggestion?.suggestedWeight == 140.0)
 
         let working = ProgressionAdvisor.lastWorkingSets(forExerciseId: bench.id, from: dm.completedSessions)
-        #expect(working.allSatisfy { $0.weight == 135 })
-        #expect(working.allSatisfy(\.countsTowardLoadPRMetrics))
+        let workingWeightsAre135 = working.allSatisfy { $0.weight == 135 }
+        #expect(workingWeightsAre135)
+        let workingSetsCountTowardLoad = working.allSatisfy(\.countsTowardLoadPRMetrics)
+        #expect(workingSetsCountTowardLoad)
     }
 
     @Test func bodyweightImportDoesNotSuggestProgression() throws {
@@ -639,7 +644,9 @@ struct ThirdPartyCSVImportProgressionTests {
     // MARK: - Fixtures
 
     private func makeDataManager() throws -> DataManager {
-        let container = try FitLogTests.makeInMemoryContainer()
+        let schema = Schema(FitLogSchemaV6.models)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
         return DataManager(modelContainer: container)
     }
 
