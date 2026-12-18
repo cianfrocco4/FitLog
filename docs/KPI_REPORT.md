@@ -58,6 +58,8 @@ Actions → **KPI report** → **Run workflow**.
 
 The schedule is Friday 12:00 UTC (07:00 EST / 08:00 EDT).
 
+A lookback of 7 is the seven complete UTC dates ending yesterday. The report clock (`as_of_utc`) is when the job ran. Sales, RevenueCat chart ranges, and analytics event dates all use that same inclusive window. A sales day that Apple has not published yet leaves the sales totals `null`. They are not filled with the days that did download.
+
 The job summary is the Markdown report. The `kpi-report` artifact contains `kpi-report.json` and `kpi-report.md` (kept 90 days). Scheduled runs and manual runs with `post_issue` comment on one open issue with that title. They do not open a new issue every week.
 
 Local dry run, no keys:
@@ -100,13 +102,13 @@ Rates are ratios from 0 to 1. `net_mrr` is `gross_mrr × 0.85` (Apple Small Busi
 | `net_mrr` | Derived: `gross_mrr × 0.85` | `gross_mrr` is null |
 | `arr` | RevenueCat v2 chart `arr` latest, else overview `arr`, else derived `gross_mrr × 12` | No MRR and no ARR payload |
 | `period_gross_revenue` | RevenueCat v2 `GET /v2/projects/{id}/metrics/revenue?revenue_type=revenue` for the lookback window | That call failed or RevenueCat is not configured. The 28-day overview revenue number is not substituted |
-| `period_net_proceeds` | RevenueCat v2 `revenue_type=proceeds`, else ASC `GET /v1/salesReports` Developer Proceeds | Both unavailable. Sales needs `APP_STORE_CONNECT_VENDOR_NUMBER` and Sales access |
-| `refund_count` | RevenueCat v2 chart `refunds` transaction-count series, else negative Units on the ASC daily sales report | Chart series is unlabeled (not guessed) and no sales report was read |
-| `refund_amount` | RevenueCat v2 chart `refunds` revenue series, else absolute negative Developer Proceeds | Same as refund count |
+| `period_net_proceeds` | RevenueCat v2 `revenue_type=proceeds`, else ASC sales `Units × Developer Proceeds` when every day in the window downloaded and every money row is USD | Both unavailable, the window is missing a day, or proceeds are not all USD. Sales needs `APP_STORE_CONNECT_VENDOR_NUMBER` |
+| `refund_count` | RevenueCat v2 chart `refunds` transaction-count series, else negative Units on a complete ASC sales window | Chart series is unlabeled (not guessed) or the sales window is incomplete |
+| `refund_amount` | RevenueCat v2 chart `refunds` revenue series, else the absolute value of `Units × Developer Proceeds` on refund rows, USD only | Unlabeled, non-USD, or an incomplete sales window |
 | `active_subscribers_by_plan` | RevenueCat v2 chart `actives`, segmented by product id. Lifetime can also come from `non-subscription_purchases` | No product segment. An absent product stays null |
 | `new_paid_by_plan` | RevenueCat v2 chart `actives_new` totals in the window, by product id. Lifetime falls back to `non-subscription_purchases` | No product segment |
 | `lifetime_units_sold` | Object `{ period, cumulative }`. `period` is the lifetime product on `non-subscription_purchases`, else an ASC sales row whose SKU is `workoutlogai_premium_lifetime`. `cumulative` is null until an all-time source exists | The whole field is null when neither number was observed. An omitted sales row is not zero |
-| `first_time_downloads` | ASC Analytics report **App Store Downloads**, Download Type = First-time | Analytics permission, the report is not generated yet, or the column is absent. Sales app units are not copied here |
+| `first_time_downloads` | ASC Analytics **App Store Downloads Standard**, Download Type = First-time. Rows are filtered by the file's Date column. A later instance replaces an earlier restatement of the same date | Analytics permission, the report is not generated yet, the file has no Date column, or a segment failed to download. A partial download is not published as the total. Sales app units are not copied here |
 | `trials_started` | RevenueCat v2 chart `trials_new`, summed over the window | Chart missing or empty. An active-trial snapshot is not used |
 | `active_trials` | RevenueCat v2 chart `trials` latest, else overview `active_trials` | RevenueCat unavailable |
 | `trial_to_paid_conversions` | RevenueCat v2 chart `trial_conversion` | Chart missing or unlabeled |

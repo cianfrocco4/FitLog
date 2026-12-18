@@ -21,8 +21,9 @@ import {
 } from "./finance.mjs";
 import { ascGetText, ascSend, downloadSignedReport, rcGet } from "./http.mjs";
 import {
+  chooseAnalyticsReports,
+  combineAnalyticsInstances,
   findProductSegmentId,
-  mergeAnalytics,
   mergeSalesSummaries,
   parseChartBody,
   parseOverviewMetrics,
@@ -87,11 +88,25 @@ export function addUtcDays(date, days) {
   return next;
 }
 
+/** Last `lookbackDays` complete UTC dates, ending yesterday. Both ends are inclusive. */
 export function windowFor(asOf, lookbackDays) {
+  const end = addUtcDays(asOf, -1);
+  const start = addUtcDays(end, -(lookbackDays - 1));
   return {
-    start: isoDate(addUtcDays(asOf, -lookbackDays)),
-    end: isoDate(asOf),
+    start: isoDate(start),
+    end: isoDate(end),
   };
+}
+
+export function datesInWindow(window) {
+  const dates = [];
+  let cursor = new Date(`${window.start}T00:00:00.000Z`);
+  const end = new Date(`${window.end}T00:00:00.000Z`);
+  while (cursor.getTime() <= end.getTime()) {
+    dates.push(isoDate(cursor));
+    cursor = addUtcDays(cursor, 1);
+  }
+  return dates;
 }
 
 export function readAscCredentials(env) {
@@ -179,29 +194,12 @@ function mapVersion(item) {
   };
 }
 
-function reportKind(name) {
-  const text = String(name || "").toLowerCase();
-  if (text.includes("discovery") && text.includes("engagement")) return "engagement";
-  if (text.includes("download")) return "downloads";
-  if (text.includes("crash")) return "crashes";
-  if (text.includes("session")) return "sessions";
-  return null;
-}
-
 function planFields(signal) {
   if (signal === "actives") return ["active_subscribers_by_plan"];
   if (signal === "activesNew") return ["new_paid_by_plan"];
   if (signal === "nonSubscription") return ["lifetime_units_sold"];
   if (signal === "retention") return ["renewal_rate_by_plan", "m12_annual_renewal_rate"];
   return [];
-}
-
-function salesDates(asOf, lookbackDays) {
-  const dates = [];
-  for (let offset = lookbackDays; offset >= 1; offset -= 1) {
-    dates.push(isoDate(addUtcDays(asOf, -offset)));
-  }
-  return dates;
 }
 
 function vendorIssue() {
@@ -419,7 +417,7 @@ async function collectAppStore({ token, creds, window, lookbackDays, now, issues
   }
 
   const ratings = await lookupRatings(creds.appId, reviews, reviewsOk, errors);
-  const sales = await collectSales({ token, creds, lookbackDays, now, issues, errors });
+  const sales = await collectSales({ token, creds, window, issues, errors });
   const analytics = await collectAnalytics(token, creds.appId, window, issues, errors);
 
   const signals = {
@@ -503,26 +501,32 @@ async function lookupRatings(appId, reviews, reviewsOk, errors) {
   return ratings;
 }
 
-async function collectSales({ token, creds, lookbackDays, now, issues, errors }) {
+function emptySales(status) {
+  return {
+    status,
+    read: false,
+    days: null,
+    app_units: null,
+    update_units: null,
+    proceeds: null,
+    refund_units: null,
+    refund_proceeds: null,
+    saw_lifetime_sku: false,
+    lifetime_units: null,
+  };
+}
+
+async function collectSales({ token, creds, window, issues, errors }) {
   if (!creds.vendorNumber) {
     issues.push(vendorIssue());
-    return {
-      status: "skipped",
-      read: false,
-      days: null,
-      app_units: null,
-      update_units: null,
-      proceeds: null,
-      refund_units: null,
-      refund_proceeds: null,
-      saw_lifetime_sku: false,
-      lifetime_units: null,
-    };
+    return emptySales("skipped");
   }
 
+  const dates = datesInWindow(window);
   const parts = [];
-  let stopped = false;
-  for (const date of salesDates(now, lookbackDays)) {
+  const missingDates = [];
+  let denied = false;
+  for (const date of dates) {
     const params = new URLSearchParams({
       "filter[frequency]": "DAILY",
       "filter[reportType]": "SALES",
@@ -535,54 +539,58 @@ async function collectSales({ token, creds, lookbackDays, now, issues, errors })
       const text = await ascGetText(token, `/v1/salesReports?${params}`);
       parts.push(summarizeSalesTsv(text));
     } catch (err) {
+      missingDates.push(date);
       if (err.status === 404) continue;
       errors.push({ id: "sales_reports", status: err.status ?? null, message: err.message });
       if (err.status === 401 || err.status === 403) {
+        denied = true;
         issues.push({
           id: "app_store_connect_sales",
           kind: "permission",
           detail: `${err.message} Sales and Trends requires a key with access to sales reports (Admin, Finance, or Sales).`,
           fields: ["period_net_proceeds", "refund_count", "refund_amount", "lifetime_units_sold"],
         });
+        break;
       }
-      stopped = true;
-      break;
     }
   }
 
+  const complete = missingDates.length === 0 && parts.length === dates.length;
   const merged = mergeSalesSummaries(parts);
-  if (!merged) {
-    if (!stopped) {
+  if (!complete || !merged) {
+    if (!denied) {
       issues.push({
         id: "app_store_connect_sales",
         kind: "unavailable",
-        detail: `No daily SALES summary was available for the ${lookbackDays} days before ${isoDate(now)}. Apple usually publishes a daily report the next day.`,
+        detail:
+          `Daily SALES summaries are missing for ${missingDates.join(", ") || "the lookback window"}. ` +
+          "A missing day is not treated as zero, and a partial download is not used as the period total.",
         fields: ["period_net_proceeds", "refund_count", "refund_amount", "lifetime_units_sold"],
       });
     }
-    return {
-      status: "partial",
-      read: false,
-      days: null,
-      app_units: null,
-      update_units: null,
-      proceeds: null,
-      refund_units: null,
-      refund_proceeds: null,
-      saw_lifetime_sku: false,
-      lifetime_units: null,
-    };
+    return emptySales("partial");
+  }
+
+  const moneyReady = merged.moneyReady && merged.proceeds != null;
+  if (!moneyReady) {
+    issues.push({
+      id: "app_store_connect_sales_currency",
+      kind: "unavailable",
+      detail:
+        "ASC sales Developer Proceeds is only summed when every money row has Currency of Proceeds USD. Mixed or unlabeled currencies stay null instead of being added together.",
+      fields: ["period_net_proceeds", "refund_amount"],
+    });
   }
 
   return {
-    status: stopped ? "partial" : "ok",
+    status: moneyReady ? "ok" : "partial",
     read: true,
     days: merged.days,
     app_units: merged.appUnits,
     update_units: merged.updateUnits,
-    proceeds: roundMoney(merged.proceeds),
+    proceeds: moneyReady ? roundMoney(merged.proceeds) : null,
     refund_units: merged.refundUnits,
-    refund_proceeds: roundMoney(merged.refundProceeds),
+    refund_proceeds: moneyReady ? roundMoney(merged.refundProceeds) : null,
     saw_lifetime_sku: merged.sawLifetimeSku,
     lifetime_units: merged.lifetimeUnits,
   };
@@ -655,46 +663,43 @@ async function collectAnalytics(token, appId, window, issues, errors) {
       `/v1/analyticsReportRequests/${requestId}/reports?limit=200`,
       { maxPages: 3 }
     );
-    const picked = {};
-    for (const report of data) {
-      const name = report.attributes?.name || report.id;
-      analytics.reports_seen.push(name);
-      const kind = reportKind(name);
-      if (kind && !picked[kind]) picked[kind] = report;
+    for (const report of data) analytics.reports_seen.push(report.attributes?.name || report.id);
+    const picked = chooseAnalyticsReports(data);
+    analytics.report_variants = Object.fromEntries(
+      Object.entries(picked).map(([kind, report]) => [kind, report.variant])
+    );
+
+    const loaded = {};
+    for (const [kind, report] of Object.entries(picked)) {
+      loaded[kind] = await loadAnalyticsReport(token, report, window, errors);
     }
 
-    const parts = [];
-    let downloads = 0;
-    for (const report of Object.values(picked)) {
-      const instances = await listInstances(token, report.id, window);
-      for (const instance of instances) {
-        if (downloads >= 20) break;
-        const segments = await listSegments(token, instance.id);
-        for (const segment of segments.slice(0, 3)) {
-          if (downloads >= 20) break;
-          const url = segment.attributes?.url;
-          if (!url) continue;
-          downloads += 1;
-          try {
-            const text = await downloadSignedReport(url);
-            parts.push(summarizeAnalyticsCsv(text));
-          } catch (err) {
-            analytics.status = "partial";
-            errors.push({ id: "analytics_segment", status: null, message: err.message });
-          }
-        }
-      }
+    const engagement = loaded.engagement;
+    const downloadsReport = loaded.downloads;
+    const crashesReport = loaded.crashes;
+    const sessionsReport = loaded.sessions;
+    const engagementMetrics = publishAnalytics(engagement);
+    const downloadMetrics = publishAnalytics(downloadsReport);
+    const crashMetrics = publishAnalytics(crashesReport);
+    const sessionMetrics = publishAnalytics(sessionsReport);
+    analytics.impressions = engagementMetrics.impressions;
+    analytics.product_page_views = engagementMetrics.productPageViews;
+    analytics.first_time_downloads = downloadMetrics.firstTimeDownloads;
+    analytics.crashes = crashMetrics.crashes;
+    analytics.sessions = sessionMetrics.sessions;
+    analytics.unique_devices = crashMetrics.uniqueDevices;
+    if (analytics.crashes != null && analytics.sessions != null && analytics.sessions > 0) {
+      analytics.crashes_per_1000_sessions = (analytics.crashes / analytics.sessions) * 1000;
     }
-
-    const merged = mergeAnalytics(parts);
-    analytics.impressions = merged.impressions;
-    analytics.product_page_views = merged.productPageViews;
-    analytics.first_time_downloads = merged.firstTimeDownloads;
-    analytics.crashes = merged.crashes;
-    analytics.sessions = merged.sessions;
-    analytics.unique_devices = merged.uniqueDevices;
-    if (merged.crashes != null && merged.sessions != null && merged.sessions > 0) {
-      analytics.crashes_per_1000_sessions = (merged.crashes / merged.sessions) * 1000;
+    if ([engagement, downloadsReport, crashesReport, sessionsReport].some((item) => item && !item.complete)) {
+      analytics.status = "partial";
+      issues.push({
+        id: "app_store_connect_analytics_incomplete",
+        kind: "unavailable",
+        detail:
+          "An analytics instance was undated, failed to download, or was truncated. Measures from that report stay null so a partial sum is not reported as the lookback total. Rows are filtered by the Date column, and a later instance replaces an earlier restatement of the same date.",
+        fields,
+      });
     }
 
     if (!picked.downloads) {
@@ -728,25 +733,78 @@ async function collectAnalytics(token, appId, window, issues, errors) {
   }
 }
 
+function publishAnalytics(loaded) {
+  if (!loaded?.complete) {
+    return {
+      impressions: null,
+      productPageViews: null,
+      firstTimeDownloads: null,
+      crashes: null,
+      sessions: null,
+      uniqueDevices: null,
+    };
+  }
+  return loaded.metrics;
+}
+
+async function loadAnalyticsReport(token, report, window, errors) {
+  const listed = await listInstances(token, report.id, window);
+  if (listed.truncated) {
+    return { complete: false, metrics: null };
+  }
+  const instances = [];
+  for (const instance of listed.data) {
+    const processingDate = instance.attributes?.processingDate;
+    if (!processingDate) continue;
+    const segments = await listSegments(token, instance.id);
+    if (segments.truncated) return { complete: false, metrics: null };
+    const summaries = [];
+    let complete = true;
+    if (!segments.data.length) complete = false;
+    for (const segment of segments.data) {
+      const url = segment.attributes?.url;
+      if (!url) {
+        complete = false;
+        continue;
+      }
+      try {
+        const text = await downloadSignedReport(url);
+        summaries.push(summarizeAnalyticsCsv(text));
+      } catch (err) {
+        complete = false;
+        errors.push({ id: "analytics_segment", status: null, message: err.message });
+      }
+    }
+    instances.push({ processingDate, complete, summaries });
+  }
+  const metrics = combineAnalyticsInstances(instances, window);
+  return { complete: metrics.complete, metrics };
+}
+
 async function listInstances(token, reportId, window) {
-  const { data } = await ascGetAll(
+  const listed = await ascGetAll(
     token,
     `/v1/analyticsReports/${reportId}/instances?filter[granularity]=DAILY&limit=200`,
-    { maxPages: 2 }
+    { maxPages: 5 }
   );
-  return data.filter((item) => {
-    const date = item.attributes?.processingDate;
-    return Boolean(date) && date >= window.start && date <= window.end;
-  });
+  const start = isoDate(addUtcDays(new Date(`${window.start}T00:00:00.000Z`), -2));
+  const end = isoDate(addUtcDays(new Date(`${window.end}T00:00:00.000Z`), 5));
+  return {
+    truncated: listed.truncated,
+    data: listed.data.filter((item) => {
+      const date = item.attributes?.processingDate;
+      return Boolean(date) && date >= start && date <= end;
+    }),
+  };
 }
 
 async function listSegments(token, instanceId) {
-  const { data } = await ascGetAll(
+  const listed = await ascGetAll(
     token,
-    `/v1/analyticsReportInstances/${instanceId}/segments?limit=10`,
-    { maxPages: 1 }
+    `/v1/analyticsReportInstances/${instanceId}/segments?limit=200`,
+    { maxPages: 5 }
   );
-  return data;
+  return listed;
 }
 
 async function collectRevenueCat({ env, window, issues }) {

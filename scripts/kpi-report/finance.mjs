@@ -145,32 +145,36 @@ export function assembleFinance(signals, meta) {
 
   let period_net_proceeds = rc.revenue?.proceeds ?? null;
   let proceedsSource = period_net_proceeds == null ? "missing" : "revenuecat";
-  if (period_net_proceeds == null && store.salesRead) {
-    period_net_proceeds = roundMoney(store.salesProceeds ?? 0);
+  if (period_net_proceeds == null && store.salesProceeds != null) {
+    period_net_proceeds = roundMoney(store.salesProceeds);
     proceedsSource = "app_store_connect";
   }
   fieldSources.period_net_proceeds = proceedsSource;
   fieldNotes.period_net_proceeds =
     proceedsSource === "app_store_connect"
-      ? "ASC salesReports SUMMARY Developer Proceeds for the lookback window. Used because RevenueCat proceeds was not returned."
-      : "RevenueCat v2 GET /metrics/revenue?revenue_type=proceeds. Falls back to ASC salesReports Developer Proceeds only when that report was downloaded.";
+      ? "ASC salesReports SUMMARY, Units × per-unit Developer Proceeds, USD only, for every completed day in the lookback window. A partial window is not used."
+      : "RevenueCat v2 GET /metrics/revenue?revenue_type=proceeds. Falls back to a complete USD ASC sales window only when that total was calculated.";
 
   const refundCountSeries = seriesMatching(charts.refunds, /count|transaction|number of refund/i);
   const refundAmountSeries = seriesMatching(charts.refunds, /revenue|amount|proceeds/i);
   let refund_count = refundCountSeries?.total ?? null;
   let refund_amount = refundAmountSeries?.total ?? null;
-  let refundSource = refund_count != null || refund_amount != null ? "revenuecat" : "missing";
-  if (refund_count == null && refund_amount == null && store.salesRead) {
-    refund_count = store.salesRefundUnits ?? 0;
-    refund_amount = roundMoney(store.salesRefundProceeds ?? 0);
-    refundSource = "app_store_connect";
+  let refundCountSource = refund_count == null ? "missing" : "revenuecat";
+  let refundAmountSource = refund_amount == null ? "missing" : "revenuecat";
+  if (refund_count == null && store.salesRefundUnits != null) {
+    refund_count = store.salesRefundUnits;
+    refundCountSource = "app_store_connect";
   }
-  fieldSources.refund_count = refund_count == null ? "missing" : refundSource;
-  fieldSources.refund_amount = refund_amount == null ? "missing" : refundSource;
+  if (refund_amount == null && store.salesRefundProceeds != null) {
+    refund_amount = roundMoney(store.salesRefundProceeds);
+    refundAmountSource = "app_store_connect";
+  }
+  fieldSources.refund_count = refundCountSource;
+  fieldSources.refund_amount = refundAmountSource;
   fieldNotes.refund_count =
-    "RevenueCat v2 chart `refunds` transaction-count series, otherwise negative Units on the ASC daily sales report. Unlabeled chart series are not guessed.";
+    "RevenueCat v2 chart `refunds` transaction-count series, otherwise negative Units on a complete ASC sales window. Unlabeled chart series are not guessed.";
   fieldNotes.refund_amount =
-    "RevenueCat v2 chart `refunds` revenue series, otherwise the absolute value of negative Developer Proceeds on the ASC daily sales report.";
+    "RevenueCat v2 chart `refunds` revenue series, otherwise the absolute value of Units × per-unit Developer Proceeds on refund rows, USD only.";
 
   const active_subscribers_by_plan = fillPlanMap(charts.actives, "latest");
   const lifetimeActive = planValue(charts.nonSubscription, "workoutlogai_premium_lifetime", "latest");

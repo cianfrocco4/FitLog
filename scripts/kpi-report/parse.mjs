@@ -84,21 +84,50 @@ function hasHeader(headers, ...names) {
   return headerName(headers, ...names) != null;
 }
 
-/**
- * One analytics report instance (CSV or TSV). Columns that are absent stay
- * null. Columns that exist sum to a number, including zero when no rows match.
- */
-export function summarizeAnalyticsCsv(text) {
-  const { headers, rows } = parseDelimited(text);
-  const result = {
-    rowCount: rows.length,
-    headers,
+const ANALYTICS_METRIC_KEYS = [
+  "impressions",
+  "productPageViews",
+  "firstTimeDownloads",
+  "crashes",
+  "sessions",
+  "uniqueDevices",
+];
+
+function emptyAnalyticsMetrics() {
+  return {
     impressions: null,
     productPageViews: null,
     firstTimeDownloads: null,
     crashes: null,
-    uniqueDevices: null,
     sessions: null,
+    uniqueDevices: null,
+  };
+}
+
+function addMetric(bucket, key, amount) {
+  if (amount == null || !bucket) return;
+  bucket[key] = (bucket[key] ?? 0) + amount;
+}
+
+function eventDate(value) {
+  const text = String(value ?? "").trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+/**
+ * One analytics report file. Totals stay null when the column is absent.
+ * When a Date column exists, byDate holds the same measures per event date.
+ * A file with no Date column cannot be placed in the lookback window.
+ */
+export function summarizeAnalyticsCsv(text) {
+  const { headers, rows } = parseDelimited(text);
+  const dated = hasHeader(headers, "Date");
+  const result = {
+    rowCount: rows.length,
+    headers,
+    dated,
+    byDate: dated ? {} : null,
+    ...emptyAnalyticsMetrics(),
   };
   if (!headers.length) return result;
 
@@ -106,70 +135,161 @@ export function summarizeAnalyticsCsv(text) {
   const hasEvent = hasHeader(headers, "Event");
   const hasPageType = hasHeader(headers, "Page Type");
   const hasDownloadType = hasHeader(headers, "Download Type");
+  const hasCrashes = hasHeader(headers, "Crashes");
+  const hasDevices = hasHeader(headers, "Unique Devices");
+  const hasSessions = hasHeader(headers, "Sessions", "Session Count");
 
-  if (hasDownloadType && hasCounts) {
-    let downloads = 0;
-    for (const row of rows) {
+  const bucketFor = (date) => {
+    if (!dated || !date) return null;
+    if (!result.byDate[date]) result.byDate[date] = emptyAnalyticsMetrics();
+    return result.byDate[date];
+  };
+
+  for (const row of rows) {
+    const date = dated ? eventDate(cell(row, headers, "Date")) : null;
+    if (dated && !date) continue;
+    const bucket = bucketFor(date);
+
+    if (hasDownloadType && hasCounts) {
+      if (result.firstTimeDownloads == null) result.firstTimeDownloads = 0;
+      if (bucket && bucket.firstTimeDownloads == null) bucket.firstTimeDownloads = 0;
       const type = String(cell(row, headers, "Download Type") ?? "");
-      if (!/first[\s-]*time/i.test(type)) continue;
-      const count = parseNumber(cell(row, headers, "Counts"));
-      if (count != null) downloads += count;
+      if (/first[\s-]*time/i.test(type)) {
+        const count = parseNumber(cell(row, headers, "Counts"));
+        addMetric(result, "firstTimeDownloads", count);
+        addMetric(bucket, "firstTimeDownloads", count);
+      }
     }
-    result.firstTimeDownloads = downloads;
-  }
 
-  if (hasEvent && hasCounts) {
-    let impressions = 0;
-    let pageViews = 0;
-    for (const row of rows) {
+    if (hasEvent && hasCounts) {
       const event = String(cell(row, headers, "Event") ?? "").trim().toLowerCase();
       const count = parseNumber(cell(row, headers, "Counts"));
-      if (count == null) continue;
-      if (event === "impression") impressions += count;
-      if (event === "page view" || event === "pageview") {
-        if (hasPageType) {
-          const pageType = String(cell(row, headers, "Page Type") ?? "");
-          if (!/product/i.test(pageType)) continue;
+      if (event === "impression" || event === "page view" || event === "pageview") {
+        if (result.impressions == null) result.impressions = 0;
+        if (result.productPageViews == null) result.productPageViews = 0;
+        if (bucket) {
+          if (bucket.impressions == null) bucket.impressions = 0;
+          if (bucket.productPageViews == null) bucket.productPageViews = 0;
         }
-        pageViews += count;
+      }
+      if (count != null && event === "impression") {
+        addMetric(result, "impressions", count);
+        addMetric(bucket, "impressions", count);
+      }
+      const productPage =
+        !hasPageType || /product/i.test(String(cell(row, headers, "Page Type") ?? ""));
+      if (count != null && (event === "page view" || event === "pageview") && productPage) {
+        addMetric(result, "productPageViews", count);
+        addMetric(bucket, "productPageViews", count);
       }
     }
-    result.impressions = impressions;
-    result.productPageViews = pageViews;
-  }
 
-  if (hasHeader(headers, "Crashes")) {
-    let crashes = 0;
-    for (const row of rows) {
-      const count = parseNumber(cell(row, headers, "Crashes"));
-      if (count != null) crashes += count;
+    if (hasCrashes) {
+      if (result.crashes == null) result.crashes = 0;
+      if (bucket && bucket.crashes == null) bucket.crashes = 0;
+      addMetric(result, "crashes", parseNumber(cell(row, headers, "Crashes")));
+      addMetric(bucket, "crashes", parseNumber(cell(row, headers, "Crashes")));
     }
-    result.crashes = crashes;
-  }
 
-  if (hasHeader(headers, "Unique Devices")) {
-    let devices = 0;
-    let any = false;
-    for (const row of rows) {
-      const count = parseNumber(cell(row, headers, "Unique Devices"));
-      if (count != null) {
-        devices += count;
-        any = true;
-      }
+    if (hasDevices) {
+      if (result.uniqueDevices == null) result.uniqueDevices = 0;
+      if (bucket && bucket.uniqueDevices == null) bucket.uniqueDevices = 0;
+      addMetric(result, "uniqueDevices", parseNumber(cell(row, headers, "Unique Devices")));
+      addMetric(bucket, "uniqueDevices", parseNumber(cell(row, headers, "Unique Devices")));
     }
-    result.uniqueDevices = any ? devices : 0;
-  }
 
-  if (hasHeader(headers, "Sessions", "Session Count")) {
-    let sessions = 0;
-    for (const row of rows) {
-      const count = parseNumber(cell(row, headers, "Sessions", "Session Count"));
-      if (count != null) sessions += count;
+    if (hasSessions) {
+      if (result.sessions == null) result.sessions = 0;
+      if (bucket && bucket.sessions == null) bucket.sessions = 0;
+      addMetric(result, "sessions", parseNumber(cell(row, headers, "Sessions", "Session Count")));
+      addMetric(bucket, "sessions", parseNumber(cell(row, headers, "Sessions", "Session Count")));
     }
-    result.sessions = sessions;
   }
 
   return result;
+}
+
+/**
+ * Segments of one instance are partitions and are summed.
+ * A later instance that restates the same event date replaces the earlier one.
+ * Rows outside the lookback window are dropped. Undated or incomplete
+ * instances produce null measures rather than a partial total.
+ */
+export function combineAnalyticsInstances(instances, window) {
+  const totals = emptyAnalyticsMetrics();
+  const byDate = new Map();
+  let complete = true;
+
+  for (const instance of instances) {
+    if (!instance.complete) complete = false;
+    const summed = {};
+    for (const summary of instance.summaries || []) {
+      if (!summary?.dated || !summary.byDate) {
+        complete = false;
+        continue;
+      }
+      for (const [date, metrics] of Object.entries(summary.byDate)) {
+        if (!summed[date]) summed[date] = emptyAnalyticsMetrics();
+        for (const key of ANALYTICS_METRIC_KEYS) addMetric(summed[date], key, metrics[key]);
+      }
+    }
+    for (const [date, metrics] of Object.entries(summed)) {
+      const previous = byDate.get(date);
+      if (!previous || String(instance.processingDate) >= previous.processingDate) {
+        byDate.set(date, { processingDate: String(instance.processingDate), metrics });
+      }
+    }
+  }
+
+  if (!complete) return { complete: false, dates: 0, ...totals };
+
+  let dates = 0;
+  for (const [date, entry] of byDate) {
+    if (date < window.start || date > window.end) continue;
+    dates += 1;
+    for (const key of ANALYTICS_METRIC_KEYS) {
+      if (key === "uniqueDevices") continue;
+      addMetric(totals, key, entry.metrics[key]);
+    }
+  }
+  if (dates === 1) {
+    const only = [...byDate.entries()].find(([date]) => date >= window.start && date <= window.end);
+    totals.uniqueDevices = only ? only[1].metrics.uniqueDevices : null;
+  }
+  return { complete: true, dates, ...totals };
+}
+
+export function reportKind(name) {
+  const text = String(name || "").toLowerCase();
+  if (text.includes("discovery") && text.includes("engagement")) return "engagement";
+  if (text.includes("download")) return "downloads";
+  if (text.includes("crash")) return "crashes";
+  if (text.includes("session")) return "sessions";
+  return null;
+}
+
+function reportVariant(name) {
+  const text = String(name || "").toLowerCase();
+  if (text.includes("detailed")) return "detailed";
+  if (text.includes("standard")) return "standard";
+  return "unspecified";
+}
+
+/** Prefer the Standard analytics report over Detailed when both exist. */
+export function chooseAnalyticsReports(reports) {
+  const rank = { standard: 0, unspecified: 1, detailed: 2 };
+  const picked = new Map();
+  for (const report of reports) {
+    const name = report?.name || report?.attributes?.name || "";
+    const kind = reportKind(name);
+    if (!kind) continue;
+    const variant = reportVariant(name);
+    const current = picked.get(kind);
+    if (!current || rank[variant] < rank[current.variant]) {
+      picked.set(kind, { id: report.id, name, variant, kind });
+    }
+  }
+  return Object.fromEntries(picked);
 }
 
 const APP_UNIT_TYPES = new Set(["1", "1F", "1T", "1E"]);
@@ -177,11 +297,16 @@ const UPDATE_UNIT_TYPES = new Set(["7", "7F", "7T", "7E"]);
 const LIFETIME_SKU = "workoutlogai_premium_lifetime";
 
 /**
- * One daily Sales SUMMARY TSV. lifetimeUnits stays null when the lifetime
- * SKU never appears — an omitted product is not a measured zero.
+ * One daily Sales SUMMARY TSV.
+ * Apple's Developer Proceeds column is the per-unit amount. The row total is
+ * Units × Developer Proceeds. Refund rows keep a positive per-unit proceeds
+ * and a negative Units value.
+ * lifetimeUnits stays null when the lifetime SKU never appears.
+ * proceeds stays null unless every money row is explicitly USD.
  */
 export function summarizeSalesTsv(text) {
   const { headers, rows } = parseDelimited(text);
+  const hasCurrency = hasHeader(headers, "Currency of Proceeds");
   const summary = {
     rowCount: rows.length,
     headers,
@@ -193,24 +318,41 @@ export function summarizeSalesTsv(text) {
     lifetimeUnits: null,
     sawLifetimeSku: false,
     hasSkuColumn: hasHeader(headers, "SKU", "Parent Identifier"),
+    moneyReady: true,
   };
-  if (!headers.length) return summary;
+  if (!headers.length) {
+    summary.moneyReady = false;
+    summary.proceeds = null;
+    summary.refundProceeds = null;
+    return summary;
+  }
 
   for (const row of rows) {
     const units = parseNumber(cell(row, headers, "Units"));
-    const proceeds = parseNumber(cell(row, headers, "Developer Proceeds"));
+    const perUnit = parseNumber(cell(row, headers, "Developer Proceeds"));
+    const extended = units != null && perUnit != null ? units * perUnit : null;
     const type = String(cell(row, headers, "Product Type Identifier") ?? "").trim();
     const sku = String(cell(row, headers, "SKU") ?? "").trim();
     const parent = String(cell(row, headers, "Parent Identifier") ?? "").trim();
     if (units != null && APP_UNIT_TYPES.has(type)) summary.appUnits += units;
     if (units != null && UPDATE_UNIT_TYPES.has(type)) summary.updateUnits += units;
-    if (proceeds != null) summary.proceeds += proceeds;
+    if (extended != null) {
+      const currency = hasCurrency
+        ? String(cell(row, headers, "Currency of Proceeds") ?? "").trim().toUpperCase()
+        : "";
+      if (currency !== "USD") summary.moneyReady = false;
+      summary.proceeds += extended;
+      if (extended < 0) summary.refundProceeds += Math.abs(extended);
+    }
     if (units != null && units < 0) summary.refundUnits += Math.abs(units);
-    if (proceeds != null && proceeds < 0) summary.refundProceeds += Math.abs(proceeds);
     if (sku === LIFETIME_SKU || parent === LIFETIME_SKU) {
       summary.sawLifetimeSku = true;
       summary.lifetimeUnits = (summary.lifetimeUnits ?? 0) + (units ?? 0);
     }
+  }
+  if (!summary.moneyReady) {
+    summary.proceeds = null;
+    summary.refundProceeds = null;
   }
   return summary;
 }
@@ -226,44 +368,23 @@ export function mergeSalesSummaries(parts) {
     refundProceeds: 0,
     lifetimeUnits: null,
     sawLifetimeSku: false,
+    moneyReady: parts.every((part) => part.moneyReady),
   };
   for (const part of parts) {
     merged.appUnits += part.appUnits;
     merged.updateUnits += part.updateUnits;
-    merged.proceeds += part.proceeds;
     merged.refundUnits += part.refundUnits;
-    merged.refundProceeds += part.refundProceeds;
+    if (part.proceeds != null) merged.proceeds += part.proceeds;
+    if (part.refundProceeds != null) merged.refundProceeds += part.refundProceeds;
     if (part.sawLifetimeSku) {
       merged.sawLifetimeSku = true;
       merged.lifetimeUnits = (merged.lifetimeUnits ?? 0) + (part.lifetimeUnits ?? 0);
     }
   }
-  return merged;
-}
-
-export function mergeAnalytics(parts) {
-  const merged = {
-    files: parts.length,
-    impressions: null,
-    productPageViews: null,
-    firstTimeDownloads: null,
-    crashes: null,
-    sessions: null,
-    uniqueDevices: null,
-  };
-  const add = (key, value) => {
-    if (value == null) return;
-    merged[key] = (merged[key] ?? 0) + value;
-  };
-  for (const part of parts) {
-    add("impressions", part.impressions);
-    add("productPageViews", part.productPageViews);
-    add("firstTimeDownloads", part.firstTimeDownloads);
-    add("crashes", part.crashes);
-    add("sessions", part.sessions);
+  if (!merged.moneyReady) {
+    merged.proceeds = null;
+    merged.refundProceeds = null;
   }
-  const withDevices = parts.filter((part) => part.uniqueDevices != null);
-  if (withDevices.length === 1) merged.uniqueDevices = withDevices[0].uniqueDevices;
   return merged;
 }
 

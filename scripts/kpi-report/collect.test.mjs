@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 
 import { FINANCE_KEYS } from "./catalog.mjs";
-import { collectReport } from "./collect.mjs";
+import { collectReport, datesInWindow, windowFor } from "./collect.mjs";
 import { assertRevenueCatUrl } from "./http.mjs";
 import { parseArgs, resolveDryRun, main } from "./run.mjs";
 import { renderMarkdown } from "./format.mjs";
@@ -305,11 +305,20 @@ describe("assertRevenueCatUrl", () => {
   });
 });
 
-describe("sales report partial failure", () => {
-  it("uses a downloaded sales file and ignores a 404 day", async () => {
+describe("windowFor", () => {
+  it("covers exactly lookbackDays complete dates ending yesterday", () => {
+    const window = windowFor(new Date("2026-12-18T12:00:00.000Z"), 7);
+    assert.equal(window.start, "2026-12-11");
+    assert.equal(window.end, "2026-12-17");
+    assert.equal(datesInWindow(window).length, 7);
+  });
+});
+
+describe("sales report window", () => {
+  it("does not treat a missing sales day as a finished period", async () => {
     const keys = pem();
-    const header = "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tParent Identifier";
-    const row = "workoutlogai_premium_lifetime\tIA1\t3\t99.99\tworkoutlogai_premium_lifetime";
+    const header = "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tParent Identifier\tCurrency of Proceeds";
+    const row = "workoutlogai_premium_lifetime\tIA1\t3\t33.33\tworkoutlogai_premium_lifetime\tUSD";
     installFetch(async (url) => {
       if (url.includes("itunes.apple.com")) return jsonResponse({ resultCount: 0, results: [] });
       if (url.includes("analyticsReportRequests")) {
@@ -327,12 +336,37 @@ describe("sales report partial failure", () => {
       now: new Date("2026-12-18T12:00:00.000Z"),
       lookbackDays: 2,
     });
-    assert.equal(report.app_store_connect.sales.status, "ok");
-    assert.equal(report.app_store_connect.sales.days, 1);
+    assert.equal(report.app_store_connect.sales.status, "partial");
+    assert.equal(report.finance.lifetime_units_sold, null);
+    assert.equal(report.finance.period_net_proceeds, null);
+    assert.ok(report.missing_sources.some((source) => source.id === "app_store_connect_sales"));
+  });
+
+  it("uses Units times per-unit USD proceeds when every day in the window is present", async () => {
+    const keys = pem();
+    const header = "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tParent Identifier\tCurrency of Proceeds";
+    const row = "workoutlogai_premium_lifetime\tIA1\t3\t33.33\tworkoutlogai_premium_lifetime\tUSD";
+    installFetch(async (url) => {
+      if (url.includes("itunes.apple.com")) return jsonResponse({ resultCount: 0, results: [] });
+      if (url.includes("analyticsReportRequests")) {
+        return jsonResponse({ errors: [{ code: "FORBIDDEN_ERROR", detail: "no analytics" }] }, 403);
+      }
+      if (url.includes("salesReports")) {
+        if (url.includes("2026-12-17")) return textResponse(`${header}\n${row}\n`);
+        return textResponse(`${header}\n`);
+      }
+      if (url.includes("appStoreVersions") || url.includes("customerReview")) return jsonResponse({ data: [] });
+      return jsonResponse({ data: { id: "123", attributes: { name: "Workout Log AI", bundleId: "com.acianfrocco.FitLog" } } });
+    });
+    const report = await collectReport({
+      env: { ...ascEnv(keys.pem), APP_STORE_CONNECT_VENDOR_NUMBER: "87654321" },
+      now: new Date("2026-12-18T12:00:00.000Z"),
+      lookbackDays: 2,
+    });
+    assert.equal(report.app_store_connect.sales.days, 2);
     assert.equal(report.finance.lifetime_units_sold.period, 3);
     assert.equal(report.finance.lifetime_units_sold.cumulative, null);
     assert.equal(report.finance.period_net_proceeds, 99.99);
-    assert.equal(report.finance.first_time_downloads, null);
     assert.equal(report.field_sources.period_net_proceeds, "app_store_connect");
   });
 });

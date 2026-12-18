@@ -3,6 +3,8 @@ import zlib from "node:zlib";
 import { describe, it } from "node:test";
 
 import {
+  chooseAnalyticsReports,
+  combineAnalyticsInstances,
   findProductSegmentId,
   gunzipIfNeeded,
   parseChartBody,
@@ -47,22 +49,35 @@ describe("summarizeAnalyticsCsv", () => {
 });
 
 describe("summarizeSalesTsv", () => {
-  it("sums app units, refunds, and lifetime SKU rows without inventing a missing SKU", () => {
+  it("multiplies per-unit proceeds by units and treats a positive refund price as a refund", () => {
     const tsv = [
-      "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tParent Identifier",
-      "workoutlogai\t1\t5\t0.00\t",
-      "workoutlogai\t7\t2\t0.00\t",
-      "workoutlogai\t1\t-1\t-0.50\t",
-      "other_iap\tIA1\t4\t3.00\tother_iap",
+      "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tParent Identifier\tCurrency of Proceeds",
+      "workoutlogai\t1\t5\t0.00\t\tUSD",
+      "workoutlogai\t7\t2\t0.00\t\tUSD",
+      "workoutlogai\t1\t-1\t0.70\t\tUSD",
+      "other_iap\tIA1\t4\t0.85\tother_iap\tUSD",
     ].join("\n");
     const summary = summarizeSalesTsv(tsv);
     assert.equal(summary.appUnits, 4);
     assert.equal(summary.updateUnits, 2);
     assert.equal(summary.refundUnits, 1);
-    assert.equal(summary.refundProceeds, 0.5);
-    assert.equal(summary.proceeds, 2.5);
+    assert.equal(summary.refundProceeds, 0.7);
+    assert.equal(summary.proceeds, 2.7);
+    assert.equal(summary.moneyReady, true);
     assert.equal(summary.sawLifetimeSku, false);
     assert.equal(summary.lifetimeUnits, null);
+  });
+
+  it("does not add proceeds across currencies", () => {
+    const tsv = [
+      "Units\tDeveloper Proceeds\tCurrency of Proceeds",
+      "2\t1.00\tUSD",
+      "1\t1.00\tEUR",
+    ].join("\n");
+    const summary = summarizeSalesTsv(tsv);
+    assert.equal(summary.moneyReady, false);
+    assert.equal(summary.proceeds, null);
+    assert.equal(summary.refundProceeds, null);
   });
 
   it("keeps an explicit zero lifetime row as zero", () => {
@@ -73,6 +88,51 @@ describe("summarizeSalesTsv", () => {
     const summary = summarizeSalesTsv(tsv);
     assert.equal(summary.sawLifetimeSku, true);
     assert.equal(summary.lifetimeUnits, 0);
+  });
+});
+
+describe("combineAnalyticsInstances", () => {
+  it("keeps the later restatement of an event date and drops dates outside the window", () => {
+    const early = summarizeAnalyticsCsv(
+      [
+        "Date,Download Type,Counts",
+        "2026-12-16,First-time download,4",
+        "2026-12-10,First-time download,9",
+      ].join("\n")
+    );
+    const later = summarizeAnalyticsCsv(
+      ["Date,Download Type,Counts", "2026-12-16,First-time download,6"].join("\n")
+    );
+    const combined = combineAnalyticsInstances(
+      [
+        { processingDate: "2026-12-17", complete: true, summaries: [early] },
+        { processingDate: "2026-12-18", complete: true, summaries: [later] },
+      ],
+      { start: "2026-12-11", end: "2026-12-17" }
+    );
+    assert.equal(combined.complete, true);
+    assert.equal(combined.firstTimeDownloads, 6);
+  });
+
+  it("returns null measures when an instance failed to download", () => {
+    const summary = summarizeAnalyticsCsv("Date,Download Type,Counts\n2026-12-16,First-time download,4\n");
+    const combined = combineAnalyticsInstances(
+      [{ processingDate: "2026-12-17", complete: false, summaries: [summary] }],
+      { start: "2026-12-16", end: "2026-12-16" }
+    );
+    assert.equal(combined.complete, false);
+    assert.equal(combined.firstTimeDownloads, null);
+  });
+});
+
+describe("chooseAnalyticsReports", () => {
+  it("prefers the Standard report over Detailed", () => {
+    const picked = chooseAnalyticsReports([
+      { id: "d1", attributes: { name: "App Store Downloads Detailed" } },
+      { id: "s1", attributes: { name: "App Store Downloads Standard" } },
+    ]);
+    assert.equal(picked.downloads.id, "s1");
+    assert.equal(picked.downloads.variant, "standard");
   });
 });
 
