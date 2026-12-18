@@ -1,0 +1,125 @@
+# Weekly Workout Log AI KPI report (App Store Connect + RevenueCat).
+# Setup: docs/KPI_REPORT.md
+#
+# Reuses APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_ID,
+# APP_STORE_CONNECT_PRIVATE_KEY, and APP_STORE_CONNECT_APP_ID.
+# Optional: APP_STORE_CONNECT_VENDOR_NUMBER (Sales reports).
+# Optional, required for subscription KPIs:
+#   REVENUECAT_API_KEY (secret sk_… key, not the public appl_ SDK key)
+#   REVENUECAT_PROJECT_ID (proj…)
+# Missing RevenueCat secrets do not fail the job. Those metrics stay null.
+name: KPI report
+
+on:
+  schedule:
+    # Friday 12:00 UTC (07:00 EST / 08:00 EDT), ahead of a US morning weekly brief.
+    - cron: "0 12 * * 5"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build the report without calling App Store Connect or RevenueCat."
+        required: false
+        type: boolean
+        default: false
+      lookback_days:
+        description: "Lookback window in days (1–31). Default 7."
+        required: false
+        type: string
+        default: "7"
+      post_issue:
+        description: "Comment on the standing KPI issue. Ignored when dry_run is true."
+        required: false
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - scripts/kpi-report/**
+      - scripts/asc/**
+      - .github/workflows/kpi-report.yml
+      - docs/KPI_REPORT.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kpi-report-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run KPI unit tests
+        run: node --test scripts/kpi-report/*.test.mjs
+
+  report:
+    name: Collect KPI report
+    needs: unit-tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Collect KPIs
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_APP_ID: ${{ secrets.APP_STORE_CONNECT_APP_ID }}
+          APP_STORE_CONNECT_VENDOR_NUMBER: ${{ secrets.APP_STORE_CONNECT_VENDOR_NUMBER }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
+          REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
+          KPI_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          KPI_LOOKBACK_DAYS: ${{ github.event_name == 'workflow_dispatch' && inputs.lookback_days || '7' }}
+          KPI_OUT_DIR: kpi-reports
+        run: node scripts/kpi-report/run.mjs
+
+      - name: Write job summary
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -f kpi-reports/kpi-report.md ]]; then
+            cat kpi-reports/kpi-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "KPI report was not written. See the Collect KPIs step." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload KPI report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kpi-report
+          path: |
+            kpi-reports/kpi-report.json
+            kpi-reports/kpi-report.md
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Post KPI issue comment
+        if: github.event_name != 'workflow_dispatch' || (inputs.post_issue && inputs.dry_run == false)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const post = require('./scripts/kpi-report/post-issue.cjs');
+            await post({ github, context, core });
