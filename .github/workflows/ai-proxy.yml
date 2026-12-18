@@ -1,0 +1,29 @@
+# Node contract tests for the FitLog AI proxy. iOS CI does not run this package.
+name: AI proxy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Proxy unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run proxy tests
+        working-directory: backend
+        run: npm test

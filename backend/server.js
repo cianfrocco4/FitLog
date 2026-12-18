@@ -4,7 +4,7 @@
  *
  * Env:
  *   OPENAI_API_KEY              (required for /v1/chat/completions)
- *   OPENAI_MODEL                (optional) e.g. gpt-4o-mini. Default: gpt-4o-mini
+ *   OPENAI_MODEL                (optional) e.g. gpt-6-luna. Default: gpt-6-luna
  *   MUSCLEWIKI_API_KEY          (required for /v1/form-guide/* routes)
  *   FITLOG_PROXY_SHARED_SECRET  (required in production / when REQUIRE_PROXY_SECRET=1)
  *   REQUIRE_PROXY_SECRET        (optional) "1" to fail closed without secret even outside production
@@ -13,7 +13,7 @@
  *   FORM_GUIDE_RATE_LIMIT_PER_MIN / `_PER_DAY` (optional) default 30 / 300
  *   FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN (optional) default 300 (AVPlayer Range requests)
  *   MAX_CHAT_TOKENS             (optional) default 2048
- *   MAX_CHAT_MESSAGES           (optional) default 24
+ *   MAX_CHAT_MESSAGES           (optional) default 25 (24 Coach turns + 1 system message)
  *   MAX_CHAT_CHARS              (optional) default 40000
  *   ALLOW_FORM_GUIDE_STREAM     (optional) "0" to disable branded video proxy (default enabled)
  *
@@ -29,7 +29,9 @@ const crypto = require('crypto');
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const MUSCLEWIKI_BASE = 'https://api.musclewiki.com';
-const DEFAULT_MODEL = 'gpt-4o-mini';
+const DEFAULT_MODEL = 'gpt-6-luna';
+/** Coach history is 24 turns; AIService prepends one system message (25 total). */
+const DEFAULT_MAX_CHAT_MESSAGES = 25;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -41,7 +43,7 @@ function envInt(name, fallback) {
 }
 
 const MAX_CHAT_TOKENS = envInt('MAX_CHAT_TOKENS', 2048);
-const MAX_CHAT_MESSAGES = envInt('MAX_CHAT_MESSAGES', 24);
+const MAX_CHAT_MESSAGES = envInt('MAX_CHAT_MESSAGES', DEFAULT_MAX_CHAT_MESSAGES);
 const MAX_CHAT_CHARS = envInt('MAX_CHAT_CHARS', 40_000);
 const CHAT_RATE_LIMIT_PER_MIN = envInt('CHAT_RATE_LIMIT_PER_MIN', 10);
 const CHAT_RATE_LIMIT_PER_DAY = envInt('CHAT_RATE_LIMIT_PER_DAY', 100);
@@ -53,6 +55,68 @@ const ALLOW_FORM_GUIDE_STREAM = process.env.ALLOW_FORM_GUIDE_STREAM !== '0';
 function getModel() {
   const v = process.env.OPENAI_MODEL;
   return (v && v.trim()) ? v.trim() : DEFAULT_MODEL;
+}
+
+/** gpt-6-luna (and dated snapshots) reject sampling params unless reasoning is off. */
+function modelUsesLunaChatParams(model) {
+  const id = String(model || '').trim().toLowerCase();
+  return id === 'gpt-6-luna' || id.startsWith('gpt-6-luna-');
+}
+
+/**
+ * OpenAI temperature is 0..2. Non-finite values are dropped.
+ * Out-of-range numbers are clamped so a bad client cannot 400 the request.
+ */
+function sanitizeTemperature(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(2, Math.max(0, value));
+}
+
+/** AIService JSON calls send `{ type: "json_object" }`. Anything else is dropped. */
+function sanitizeResponseFormat(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (value.type !== 'json_object') return null;
+  return { type: 'json_object' };
+}
+
+function sanitizeStream(value) {
+  return value === true;
+}
+
+function requestedTokenCap(body) {
+  const fromMax = body.max_tokens;
+  const fromCompletion = body.max_completion_tokens;
+  const requested = Number.isFinite(fromMax)
+    ? fromMax
+    : (Number.isFinite(fromCompletion) ? fromCompletion : 500);
+  return Math.min(Math.max(1, requested), MAX_CHAT_TOKENS);
+}
+
+/**
+ * Build the Chat Completions body. The client model id is ignored.
+ * gpt-6-luna uses max_completion_tokens and reasoning_effort "none" so the
+ * existing token budget stays on visible text and forwarded temperature is accepted.
+ * Other OPENAI_MODEL overrides keep max_tokens and do not send reasoning_effort.
+ */
+function buildChatPayload(body) {
+  const model = getModel();
+  const maxTokens = requestedTokenCap(body);
+  const payload = {
+    model,
+    messages: body.messages,
+  };
+  if (modelUsesLunaChatParams(model)) {
+    payload.max_completion_tokens = maxTokens;
+    payload.reasoning_effort = 'none';
+  } else {
+    payload.max_tokens = maxTokens;
+  }
+  const temperature = sanitizeTemperature(body.temperature);
+  if (temperature != null) payload.temperature = temperature;
+  const responseFormat = sanitizeResponseFormat(body.response_format);
+  if (responseFormat) payload.response_format = responseFormat;
+  if (sanitizeStream(body.stream)) payload.stream = true;
+  return { payload, maxTokens, stream: payload.stream === true };
 }
 
 function getEnv(name) {
@@ -166,24 +230,52 @@ function validateChatBody(body) {
 }
 
 async function forwardToOpenAI(apiKey, body) {
-  const model = getModel();
-  const requestedTokens = Number.isFinite(body.max_tokens) ? body.max_tokens : 500;
-  const maxTokens = Math.min(Math.max(1, requestedTokens), MAX_CHAT_TOKENS);
-  const payload = JSON.stringify({
-    model,
-    messages: body.messages,
-    max_tokens: maxTokens,
-  });
-  const res = await fetch(OPENAI_URL, {
+  const built = buildChatPayload(body);
+  const upstream = await fetch(OPENAI_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
     },
-    body: payload,
+    body: JSON.stringify(built.payload),
   });
-  const data = await res.text();
-  return { status: res.status, body: data, maxTokens };
+  return {
+    status: upstream.status,
+    upstream,
+    maxTokens: built.maxTokens,
+    stream: built.stream,
+  };
+}
+
+/** Pipe an upstream body without buffering the whole SSE response. */
+async function pipeUpstream(upstream, res) {
+  const headers = {};
+  const contentType = upstream.headers.get('content-type');
+  headers['Content-Type'] = contentType || 'text/event-stream';
+  headers['Cache-Control'] = upstream.headers.get('cache-control') || 'no-cache';
+  res.writeHead(upstream.status, headers);
+  if (!upstream.body) {
+    res.end();
+    return;
+  }
+  const reader = upstream.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      if (!res.write(Buffer.from(value))) {
+        await new Promise((resolve) => res.once('drain', resolve));
+      }
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) {
+      sendJSON(res, 502, { error: 'Proxy error: ' + (e.message || 'Unknown') });
+      return;
+    }
+    res.destroy(e);
+  }
 }
 
 async function forwardMuscleWikiGET(upstreamPath, reqQuery, req, res, options = {}) {
@@ -284,11 +376,26 @@ async function handleChatCompletions(req, res) {
   }
 
   try {
-    const { status, body: openaiBody, maxTokens } = await forwardToOpenAI(apiKey, body);
-    logProxyCall({ kind: 'chat', req, status, approxTokens: maxTokens });
-    res.writeHead(status, { 'Content-Type': 'application/json' });
+    const forwarded = await forwardToOpenAI(apiKey, body);
+    logProxyCall({
+      kind: forwarded.stream ? 'chat-stream' : 'chat',
+      req,
+      status: forwarded.status,
+      approxTokens: forwarded.maxTokens,
+    });
+    if (forwarded.stream) {
+      await pipeUpstream(forwarded.upstream, res);
+      return;
+    }
+    const openaiBody = await forwarded.upstream.text();
+    const contentType = forwarded.upstream.headers.get('content-type') || 'application/json';
+    res.writeHead(forwarded.status, { 'Content-Type': contentType });
     res.end(openaiBody);
   } catch (e) {
+    if (res.headersSent) {
+      res.destroy(e);
+      return;
+    }
     logProxyCall({ kind: 'chat', req, status: 502 });
     sendJSON(res, 502, { error: 'Proxy error: ' + (e.message || 'Unknown') });
   }
@@ -352,56 +459,70 @@ function handleFormGuideRoute(path, reqQuery, req, res) {
   return false;
 }
 
-const server = http.createServer(async (req, res) => {
-  // iOS clients do not need browser CORS; keep preflight minimal without wide-open *.
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, X-FitLog-Proxy-Secret');
+function createServer() {
+  return http.createServer(async (req, res) => {
+    // iOS clients do not need browser CORS; keep preflight minimal without wide-open *.
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, X-FitLog-Proxy-Secret');
 
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-
-  const path = pathOnly(req.url);
-  const reqQuery = queryString(req.url);
-
-  if (path === '/health' || path === '/') {
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      const secret = getOptionalEnv('FITLOG_PROXY_SHARED_SECRET');
-      const payload = {
-        ok: true,
-        service: 'fitlog-proxy',
-        formGuide: getOptionalEnv('MUSCLEWIKI_API_KEY') != null,
-        authRequired: secret != null || requiresProxySecret(),
-        streamEnabled: ALLOW_FORM_GUIDE_STREAM,
-      };
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (req.method === 'GET') {
-        res.end(JSON.stringify(payload));
-      } else {
-        res.end();
-      }
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
       return;
     }
-  }
 
-  if ((req.method === 'GET' || req.method === 'HEAD') && handleFormGuideRoute(path, reqQuery, req, res)) {
-    return;
-  }
+    const path = pathOnly(req.url);
+    const reqQuery = queryString(req.url);
 
-  if (req.method === 'POST' && path === '/v1/chat/completions') {
-    await handleChatCompletions(req, res);
-    return;
-  }
+    if (path === '/health' || path === '/') {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const secret = getOptionalEnv('FITLOG_PROXY_SHARED_SECRET');
+        const payload = {
+          ok: true,
+          service: 'fitlog-proxy',
+          formGuide: getOptionalEnv('MUSCLEWIKI_API_KEY') != null,
+          authRequired: secret != null || requiresProxySecret(),
+          streamEnabled: ALLOW_FORM_GUIDE_STREAM,
+        };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.method === 'GET') {
+          res.end(JSON.stringify(payload));
+        } else {
+          res.end();
+        }
+        return;
+      }
+    }
 
-  sendJSON(res, 404, { error: 'Not found' });
-});
+    if ((req.method === 'GET' || req.method === 'HEAD') && handleFormGuideRoute(path, reqQuery, req, res)) {
+      return;
+    }
 
-const port = process.env.PORT || 3000;
-server.listen(port, () => {
-  console.log('FitLog proxy listening on port', port);
-  if (requiresProxySecret() && !getOptionalEnv('FITLOG_PROXY_SHARED_SECRET')) {
-    console.warn('[proxy] WARNING: production/REQUIRE_PROXY_SECRET set but FITLOG_PROXY_SHARED_SECRET is missing — protected routes return 503');
-  }
-});
+    if (req.method === 'POST' && path === '/v1/chat/completions') {
+      await handleChatCompletions(req, res);
+      return;
+    }
+
+    sendJSON(res, 404, { error: 'Not found' });
+  });
+}
+
+if (require.main === module) {
+  const server = createServer();
+  const port = process.env.PORT || 3000;
+  server.listen(port, () => {
+    console.log('FitLog proxy listening on port', port);
+    if (requiresProxySecret() && !getOptionalEnv('FITLOG_PROXY_SHARED_SECRET')) {
+      console.warn('[proxy] WARNING: production/REQUIRE_PROXY_SECRET set but FITLOG_PROXY_SHARED_SECRET is missing — protected routes return 503');
+    }
+  });
+}
+
+module.exports = {
+  createServer,
+  buildChatPayload,
+  validateChatBody,
+  getModel,
+  DEFAULT_MODEL,
+  DEFAULT_MAX_CHAT_MESSAGES,
+};

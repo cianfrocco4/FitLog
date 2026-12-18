@@ -120,6 +120,10 @@ Render → service → **Environment** — set at least:
 
 Optional: `ALLOW_FORM_GUIDE_STREAM=0` to disable branded video proxying (cuts MuscleWiki bandwidth risk; search/exercise metadata still work).
 
+Optional `OPENAI_MODEL`: leave **unset** so the proxy uses its code default `gpt-6-luna`. This repo has no `render.yaml`. A value saved in the Render dashboard overrides that default. If the dashboard still has `gpt-4o-mini`, set `OPENAI_MODEL` to `gpt-6-luna` or delete the variable before the January 14, 2027 shutdown.
+
+Optional `MAX_CHAT_MESSAGES`: code default is **25** (24 Coach turns + 1 system message). Remove a dashboard pin of `24`, or full Coach histories return HTTP 400.
+
 Redeploy, then:
 
 ```bash
@@ -260,7 +264,7 @@ done
 
 Expect mostly **200**, then **429** after the per-minute cap.
 
-Oversized body (e.g. >24 messages) → **400**. Defaults: `MAX_CHAT_MESSAGES=24`, `MAX_CHAT_CHARS=40000`, `MAX_CHAT_TOKENS=2048`.
+Oversized body (e.g. >25 messages) → **400**. Defaults: `MAX_CHAT_MESSAGES=25`, `MAX_CHAT_CHARS=40000`, `MAX_CHAT_TOKENS=2048`.
 
 ### 8. Release / TestFlight AI works **with** secret
 
