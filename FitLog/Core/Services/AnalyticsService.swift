@@ -98,8 +98,7 @@ final class MultiplexAnalyticsSink: AnalyticsSink {
 @MainActor
 final class AnalyticsService {
     static let shared = AnalyticsService(
-        sink: MultiplexAnalyticsSink(sinks: [LoggerAnalyticsSink()]),
-        store: FunnelAnalyticsStore()
+        sink: MultiplexAnalyticsSink(sinks: [LoggerAnalyticsSink()])
     )
 
     var sink: any AnalyticsSink
@@ -111,14 +110,16 @@ final class AnalyticsService {
         category: "Funnel"
     )
 
+    /// `store` and `now` default to nil because default-argument expressions are
+    /// type-checked in a nonisolated context. The `@MainActor` store is created in the body.
     init(
         sink: any AnalyticsSink,
-        store: FunnelAnalyticsStore,
-        now: @escaping @MainActor () -> Date = { Date() }
+        store: FunnelAnalyticsStore? = nil,
+        now: (@MainActor () -> Date)? = nil
     ) {
         self.sink = sink
-        self.funnelStore = store
-        self.now = now
+        self.funnelStore = store ?? FunnelAnalyticsStore()
+        self.now = now ?? { Date() }
     }
 
     /// Inspectable on-device funnel. Counts and timestamps only.
