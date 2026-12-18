@@ -209,6 +209,40 @@ describe("parseWhatsNew", () => {
     assert.equal(open.matched, true);
     assert.match(open.reason, /not closed/);
     assert.equal(parseWhatsNew(markdown, { marketingVersion: "1.0.3" }).text, "Later notes");
+
+    const beforeTopHeading = [
+      "## What's new – 1.0.2",
+      "",
+      "```",
+      "Bug fixes",
+      "",
+      "# Appendix",
+      "",
+      "```",
+      "Unrelated",
+      "```",
+    ].join("\n");
+    const topHeading = parseWhatsNew(beforeTopHeading, { marketingVersion: "1.0.2" });
+    assert.equal(topHeading.text, null);
+    assert.equal(topHeading.matched, true);
+    assert.match(topHeading.reason, /not closed/);
+
+    const beforeInfoFence = [
+      "## What's new – 1.0.2",
+      "",
+      "```",
+      "Bug fixes",
+      "",
+      "# Appendix",
+      "",
+      "```text",
+      "Unrelated",
+      "```",
+    ].join("\n");
+    const infoFence = parseWhatsNew(beforeInfoFence, { marketingVersion: "1.0.2" });
+    assert.equal(infoFence.text, null);
+    assert.equal(infoFence.matched, true);
+    assert.match(infoFence.reason, /not closed/);
   });
 
   it("keeps a markdown heading that is inside the fenced notes", () => {

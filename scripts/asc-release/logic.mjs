@@ -420,46 +420,92 @@ export function planAppStoreVersion(versions, { marketingVersion, releaseType, b
 }
 
 const WHATS_NEW_HEADING_SOURCE = "^##\\s+What['’]s new\\b.*$";
+const WHATS_NEW_HEADING_LINE_RE = new RegExp(WHATS_NEW_HEADING_SOURCE, "i");
+const FENCE_LINE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
-/**
- * Text after a What's New heading.
- * A closed fence may contain lines like "# Highlights".
- * A level-2 heading before the fence closes means the fence was never closed;
- * later sections are not part of these notes.
- */
-function sectionUntilNextHeading(rest) {
-  const lines = rest.split("\n");
+function hasUnclosedFence(lines, startIndex) {
   let openFence = null;
-  let unclosed = false;
-  const kept = [];
-  for (const line of lines) {
-    if (openFence && /^#{2,6}\s/.test(line)) {
-      unclosed = true;
-      break;
+  for (let i = startIndex; i < lines.length; i += 1) {
+    const fence = lines[i].match(FENCE_LINE_RE);
+    if (!fence) continue;
+    const marker = fence[1];
+    const info = fence[2];
+    if (!openFence) {
+      openFence = { char: marker[0], length: marker.length };
+    } else if (
+      marker[0] === openFence.char
+      && marker.length >= openFence.length
+      && info.trim() === ""
+    ) {
+      openFence = null;
     }
-    const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  }
+  return openFence !== null;
+}
+
+/** Extract the first backtick fenced block after a What's New heading. */
+function parseWhatsNewSection(rest) {
+  const lines = rest.split(/\r?\n/);
+  let openFence = null;
+  let bodyLines = null;
+  let sawHeading = false;
+  let sawFenceAfterHeading = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const fence = line.match(FENCE_LINE_RE);
     if (fence) {
       const marker = fence[1];
       const info = fence[2];
       if (!openFence) {
         openFence = { char: marker[0], length: marker.length };
-        kept.push(line);
+        if (marker[0] === "`") {
+          bodyLines = [];
+          sawHeading = false;
+          sawFenceAfterHeading = false;
+        }
         continue;
       }
       const closes = marker[0] === openFence.char
         && marker.length >= openFence.length
         && info.trim() === "";
       if (closes) {
-        kept.push(line);
+        const closedBacktick = openFence.char === "`";
         openFence = null;
+        if (closedBacktick) {
+          if (sawFenceAfterHeading || (sawHeading && hasUnclosedFence(lines, i + 1))) {
+            return { hasFence: true, unclosed: true, body: null };
+          }
+          const body = bodyLines.join("\n").replace(/^\n/, "").replace(/\s+$/, "");
+          return { hasFence: true, unclosed: false, body };
+        }
         continue;
       }
+      if (openFence.char === "`") {
+        if (sawHeading) sawFenceAfterHeading = true;
+        bodyLines.push(line);
+      }
+      continue;
     }
-    if (!openFence && /^#{1,6}\s/.test(line)) break;
-    kept.push(line);
+
+    if (!openFence) {
+      if (/^#{1,6}\s/.test(line)) break;
+      continue;
+    }
+
+    if (openFence.char === "`") {
+      if (WHATS_NEW_HEADING_LINE_RE.test(line)) {
+        return { hasFence: true, unclosed: true, body: null };
+      }
+      if (/^#{1,6}\s/.test(line)) sawHeading = true;
+      bodyLines.push(line);
+    }
   }
-  if (openFence) unclosed = true;
-  return { text: kept.join("\n"), unclosed };
+
+  if (openFence && openFence.char === "`") {
+    return { hasFence: true, unclosed: true, body: null };
+  }
+  return { hasFence: false, unclosed: false, body: null };
 }
 
 export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
@@ -474,15 +520,8 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
     const versionMatch = heading.match(/\b(\d+\.\d+(?:\.\d+)?)\b/);
     const headingVersion = versionMatch ? versionMatch[1] : null;
     const start = (match.index ?? 0) + heading.length;
-    const section = sectionUntilNextHeading(source.slice(start));
-    const fence = section.unclosed ? null : section.text.match(/```[^\n]*\n([\s\S]*?)```/);
-    const body = fence ? fence[1].replace(/^\n/, "").replace(/\s+$/, "") : null;
-    sections.push({
-      headingVersion,
-      body,
-      hasFence: Boolean(fence),
-      unclosed: section.unclosed,
-    });
+    const parsed = parseWhatsNewSection(source.slice(start));
+    sections.push({ headingVersion, ...parsed });
   }
   if (sections.length === 0) {
     return {
