@@ -56,7 +56,7 @@ enum PremiumFeature: String, CaseIterable, Sendable, Identifiable {
         case .advancedAnalytics:
             return "Muscle balance, recovery trends, and e1RM insights"
         case .unlimitedHistory:
-            return "Full workout history with extended date ranges"
+            return "365-day training heatmap and extended analytics ranges"
         case .dataExport:
             return "Export archives and CSV for backup or analysis"
         }

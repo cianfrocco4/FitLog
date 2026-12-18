@@ -64,10 +64,16 @@ final class HistoryViewModel {
         HistoryAggregator.weekCount(from: periodCutoff, to: Date(), calendar: .current)
     }
 
+    /// Sessions tab lists every completed workout. The selected day range still
+    /// scopes Overview and Explore analytics, which stay gated for free users.
+    var sessionsForSessionsTab: [WorkoutSession] {
+        allSessionsSorted
+    }
+
     var filteredSessionsForSessionsTab: [WorkoutSession] {
         let q = sessionsSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return sessionsInDateRange }
-        return sessionsInDateRange.filter { $0.workout.name.lowercased().contains(q) }
+        guard !q.isEmpty else { return sessionsForSessionsTab }
+        return sessionsForSessionsTab.filter { $0.workout.name.lowercased().contains(q) }
     }
 
     func sessionSummary(for session: WorkoutSession) -> HistorySessionSummary {
@@ -95,10 +101,11 @@ final class HistoryViewModel {
     func ensureSessionsData(dataVM: DataManager) {
         guard sessionsDataRevision != lastDataRevision else { return }
         let calendar = Calendar.current
-        sessionSections = HistoryAggregator.groupedSessionSections(sessionsInDateRange, calendar: calendar)
+        let sessions = sessionsForSessionsTab
+        sessionSections = HistoryAggregator.groupedSessionSections(sessions, calendar: calendar)
 
         var summaries: [UUID: HistorySessionSummary] = [:]
-        for session in sessionsInDateRange {
+        for session in sessions {
             summaries[session.id] = HistoryAggregator.sessionSummary(session: session, dataVM: dataVM)
         }
         sessionSummaries = summaries

@@ -147,18 +147,11 @@ enum FitLogSimulatedUserReviewer {
         }
 
         if !persona.isPremium, (oldestDays ?? 0) > 14 {
-            dislikes.append(
+            likes.append(
                 note(
-                    "dislike.history.14_day_cap",
+                    "like.history.sessions_full_list",
                     area: "History",
-                    detail: "I still have sessions older than 14 days, but free History clamps to 14. Those older days vanish from the default range unless I pay."
-                )
-            )
-            improvements.append(
-                note(
-                    "improve.history.free_peek",
-                    area: "History",
-                    detail: "Let free users open an older session from a list even if charts stay locked at 14 days — I know the workout happened."
+                    detail: "I can still open sessions older than 14 days from the History list, even though free charts stay on the 14-day range."
                 )
             )
         }
