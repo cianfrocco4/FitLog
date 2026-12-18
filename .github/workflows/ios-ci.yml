@@ -1,8 +1,8 @@
-# Compile, unit-test, and UI-smoke FitLog on every PR / push to main.
-# build-and-test runs FitLogTests. ui-tests runs a FitLogUITests smoke subset
-# in parallel on macos-15 (launch, onboarding, delete account, tabs, create
-# Push A, Coach gate, History, Plan). Persona loops stay on fitlog-mac via
-# scripts/run-simulated-users.sh. See docs/AUTOMATED_USER_TESTING.md.
+# Compile once, then run FitLogTests and a FitLogUITests smoke subset
+# sequentially on one macos-15 runner (launch, onboarding, delete account,
+# tabs, create Push A, Coach gate, History, Plan). One job per run so open
+# PRs do not request two hosted Mac runners. Persona loops stay on fitlog-mac
+# via scripts/run-simulated-users.sh. See docs/AUTOMATED_USER_TESTING.md.
 name: iOS CI
 
 on:
@@ -12,6 +12,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Per ref, not repo-wide. A newer commit on the same PR, or a newer push to
+# main, cancels the older run so a superseded commit releases its macos-15
+# runner instead of sitting in GitHub's assignment queue. A repo-wide group
+# would let a main push block every open PR (and the reverse) even when
+# another runner is free. The latest push to main still runs this job.
+# timeout-minutes starts when a runner picks the job up. A previous green
+# parallel run spent ~15 minutes on FitLogTests and ~19 minutes on UI smoke,
+# mostly a second compile. One build-for-testing plus both suites fits in 45.
 concurrency:
   group: ios-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -22,6 +30,10 @@ permissions:
 
 jobs:
   build-and-test:
+    # Status-check name stays "Build & Unit Tests". main is not protected and
+    # no ruleset requires this context (checked 2026-12-18); keeping the name
+    # avoids orphaning anything that already watches this check. The same job
+    # runs the FitLogUITests smoke subset after FitLogTests.
     name: Build & Unit Tests
     runs-on: macos-15
     timeout-minutes: 45
@@ -48,133 +60,13 @@ jobs:
           xcrun simctl list runtimes | head -40 || true
 
       - name: Resolve Swift packages
+        env:
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
         run: |
           xcodebuild -resolvePackageDependencies \
             -project FitLog.xcodeproj \
-            -scheme FitLog
-
-      # Build does not need a concrete simulator UDID.
-      - name: Build for simulator
-        run: |
-          set -euo pipefail
-          set -o pipefail
-          xcodebuild build \
-            -project FitLog.xcodeproj \
             -scheme FitLog \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --renderer github-actions
-
-      # Tests need a concrete booted/available simulator. Resolve by UDID via simctl JSON.
-      - name: Pick test simulator
-        id: dest
-        run: |
-          set -euo pipefail
-          python3 <<'PY'
-          import json, os, subprocess, sys
-
-          def run(cmd):
-              return subprocess.check_output(cmd, text=True)
-
-          data = json.loads(run(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          devices = []
-          for runtime, items in data.get("devices", {}).items():
-              if "iOS" not in runtime and "iphonesimulator" not in runtime.lower():
-                  # Still include; keys look like "com.apple.CoreSimulator.SimRuntime.iOS-18-5"
-                  pass
-              for d in items:
-                  if d.get("isAvailable") is False:
-                      continue
-                  name = d.get("name") or ""
-                  if not name.startswith("iPhone"):
-                      continue
-                  devices.append((name, d["udid"], runtime))
-
-          if not devices:
-              print("No available iPhone simulators from simctl:", file=sys.stderr)
-              print(run(["xcrun", "simctl", "list", "devices", "available"]), file=sys.stderr)
-              sys.exit(1)
-
-          preferred = [
-              "iPhone 16",
-              "iPhone 16 Pro",
-              "iPhone 15",
-              "iPhone 15 Pro",
-              "iPhone 17",
-              "iPhone 17 Pro",
-              "iPhone SE",
-          ]
-
-          def rank(item):
-              name, udid, runtime = item
-              for i, pref in enumerate(preferred):
-                  if name == pref or name.startswith(pref + " "):
-                      return (i, name)
-              return (len(preferred), name)
-
-          name, udid, runtime = sorted(devices, key=rank)[0]
-          print(f"Using simulator: {name} ({udid}) runtime={runtime}")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write(f"id={udid}\n")
-              fh.write(f"name={name}\n")
-          PY
-
-      - name: Run unit tests
-        run: |
-          set -euo pipefail
-          set -o pipefail
-          # Boot helps avoid flaky "failed to find destination" / bootstrap crashes.
-          xcrun simctl boot "${{ steps.dest.outputs.id }}" 2>/dev/null || true
-          xcrun simctl bootstatus "${{ steps.dest.outputs.id }}" -b || true
-
-          xcodebuild test \
-            -project FitLog.xcodeproj \
-            -scheme FitLog \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=${{ steps.dest.outputs.id }}" \
-            -only-testing:FitLogTests \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --renderer github-actions
-
-  # Parallel with unit tests so a UI failure still leaves FitLogTests results,
-  # and the unit-test job does not wait on simulator UI launches.
-  ui-tests:
-    name: UI Smoke Tests
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - name: Install xcbeautify
-        run: brew install xcbeautify
-
-      - name: Show toolchain
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcode-select -p
-          echo "--- simctl devices ---"
-          xcrun simctl list devices available | head -60 || true
-          echo "--- runtimes ---"
-          xcrun simctl list runtimes | head -40 || true
-
-      - name: Resolve Swift packages
-        run: |
-          xcodebuild -resolvePackageDependencies \
-            -project FitLog.xcodeproj \
-            -scheme FitLog
+            -derivedDataPath "$DERIVED_DATA"
 
       - name: Pick test simulator
         id: dest
@@ -194,12 +86,22 @@ jobs:
             echo "name=${name}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Boot simulator
+        env:
+          SIM_ID: ${{ steps.dest.outputs.id }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$SIM_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIM_ID" -b || true
+
       - name: Record UI smoke scope
         run: |
           {
             echo "## UI smoke scope"
             echo
-            echo "\`xcodebuild test -only-testing:FitLogUITests\` with these skips:"
+            echo "Single \`macos-15\` job \`build-and-test\`: \`build-for-testing\` once, then \`test-without-building\` for \`FitLogTests\` and the smoke subset."
+            echo
+            echo "\`xcodebuild test-without-building -only-testing:FitLogUITests\` with these skips:"
             echo
             echo "- \`FitLogUITests/FitLogSimulatedUserUITests\` (persona loops; \`scripts/run-simulated-users.sh\` on fitlog-mac)"
             echo "- \`FitLogUITests/FitLogUITests/testLaunchPerformance\` (launch metrics)"
@@ -213,26 +115,60 @@ jobs:
             echo "New methods added to those classes run on the next CI build."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run UI smoke tests
+      - name: Build for testing
         env:
           SIM_ID: ${{ steps.dest.outputs.id }}
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
         run: |
           set -euo pipefail
-          set -o pipefail
-          xcrun simctl boot "$SIM_ID" 2>/dev/null || true
-          xcrun simctl bootstatus "$SIM_ID" -b || true
+          xcodebuild build-for-testing \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
 
+      - name: Run unit tests
+        env:
+          SIM_ID: ${{ steps.dest.outputs.id }}
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
+        run: |
+          set -euo pipefail
+          xcodebuild test-without-building \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:FitLogTests \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Run UI smoke tests
+        id: ui-smoke
+        env:
+          SIM_ID: ${{ steps.dest.outputs.id }}
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
+        run: |
+          set -euo pipefail
           RESULT="${RUNNER_TEMP}/FitLogUITests.xcresult"
           LOG="${RUNNER_TEMP}/FitLogUITests-xcodebuild.log"
           rm -rf "$RESULT"
 
           # Scheme test plan already marks FitLogUITests parallelizable=false.
           # Keep a single simulator anyway so hosted runners do not clone destinations.
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project FitLog.xcodeproj \
             -scheme FitLog \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            -derivedDataPath "$DERIVED_DATA" \
             -only-testing:FitLogUITests \
             -skip-testing:FitLogUITests/FitLogSimulatedUserUITests \
             -skip-testing:FitLogUITests/FitLogUITests/testLaunchPerformance \
@@ -245,7 +181,7 @@ jobs:
             | tee "$LOG" | xcbeautify --renderer github-actions
 
       - name: Collect simulator log
-        if: failure()
+        if: steps.ui-smoke.outcome == 'failure'
         env:
           SIM_ID: ${{ steps.dest.outputs.id }}
         run: |
@@ -257,7 +193,7 @@ jobs:
             > "${RUNNER_TEMP}/simulator-fitlog.log"
 
       - name: Zip UI test result bundle
-        if: failure()
+        if: steps.ui-smoke.outcome == 'failure'
         run: |
           set -euo pipefail
           if [[ -d "${RUNNER_TEMP}/FitLogUITests.xcresult" ]]; then
@@ -267,7 +203,7 @@ jobs:
           fi
 
       - name: Upload UI test result bundle
-        if: failure()
+        if: steps.ui-smoke.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: FitLogUITests-xcresult
@@ -276,7 +212,7 @@ jobs:
           retention-days: 14
 
       - name: Upload UI test logs
-        if: failure()
+        if: steps.ui-smoke.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: FitLogUITests-logs
