@@ -446,6 +446,7 @@ final class UserPreferences: ObservableObject {
     }
 
     func clearPurchaseFailure() {
+        guard hasUnresolvedPurchaseFailure else { return }
         hasUnresolvedPurchaseFailure = false
     }
 }

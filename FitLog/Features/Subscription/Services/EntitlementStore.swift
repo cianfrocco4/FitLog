@@ -243,6 +243,9 @@ final class EntitlementStore {
         do {
             let info = try await PurchaseService.syncPurchases()
             apply(customerInfo: info)
+            if isPremium {
+                NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
+            }
             return isPremium
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -285,11 +288,17 @@ final class EntitlementStore {
     }
 
     private func apply(customerInfo: CustomerInfo) {
+        let wasPremium = isPremium
         self.customerInfo = customerInfo
         isPremium = PurchaseService.isPremiumActive(in: customerInfo)
         premiumDetails = PurchaseService.premiumAccessDetails(in: customerInfo)
         if Purchases.isConfigured {
             appUserID = Purchases.shared.appUserID
+        }
+        // Settings restore, sync, and customer-info updates all land here. A rising
+        // edge clears a prior purchase failure so review prompts are not stuck after Premium returns.
+        if isPremium && !wasPremium {
+            NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
         }
     }
 #else
