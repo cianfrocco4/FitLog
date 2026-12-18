@@ -11,6 +11,8 @@
 //  Daily living: `-fitlog-ui-daily-living -fitlog-ui-persistent-store -fitlog-ui-persona <id>`
 //  (does not reset; each persona has its own FitLogData-sim-*.store).
 //  Reviews: `-fitlog-ui-write-review` writes likes/dislikes/bugs to Documents JSONL.
+//  Screenshot capture: `-fitlog-ui-readiness-score 88` (UI testing only) paints a populated
+//  Home readiness gauge when Simulator HealthKit has no samples.
 //
 
 import Foundation
@@ -58,6 +60,28 @@ enum FitLogUITestLaunch {
     static var shouldWriteReview: Bool {
         ProcessInfo.processInfo.arguments.contains("-fitlog-ui-write-review")
             || ProcessInfo.processInfo.environment["FITLOG_UI_WRITE_REVIEW"] == "1"
+    }
+
+    /// True only when this process was launched as a UI test (`-fitlog-ui-testing` / `FITLOG_UI_TESTING`).
+    /// Narrower than `isActive`, which is also true for hosted unit tests and CI.
+    static var isUITestingProcess: Bool {
+        ProcessInfo.processInfo.arguments.contains("-fitlog-ui-testing")
+            || ProcessInfo.processInfo.environment["FITLOG_UI_TESTING"] == "1"
+    }
+
+    /// Populated readiness score for Simulator screenshot capture. Ignored unless UI testing is on.
+    static var uiTestingReadinessScoreOverride: Int? {
+        guard isUITestingProcess else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-fitlog-ui-readiness-score"), idx + 1 < args.count,
+           let value = Int(args[idx + 1]), (1...100).contains(value) {
+            return value
+        }
+        if let env = ProcessInfo.processInfo.environment["FITLOG_UI_READINESS_SCORE"],
+           let value = Int(env), (1...100).contains(value) {
+            return value
+        }
+        return nil
     }
 
     static var persona: FitLogSimulatedUserPersona? {

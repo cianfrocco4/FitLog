@@ -65,4 +65,64 @@ extension ReadinessScore {
             components: []
         )
     }
+
+    /// Deterministic populated score for UI-test screenshot capture. Not used in production.
+    static func uiTestMeasured(score: Int, dayKey: String, now: Date = Date()) -> ReadinessScore {
+        let clamped = min(100, max(1, score))
+        let band = ReadinessScoreCalculator.band(for: clamped)
+        return ReadinessScore(
+            id: UUID(),
+            dayKey: dayKey,
+            computedAt: now,
+            score: clamped,
+            band: band,
+            summary: "\(band.displayTitle) (\(clamped)/100). \(band.coachingHint)",
+            components: [
+                ReadinessComponent(
+                    kind: .hrv,
+                    score: 90,
+                    weight: 0.35,
+                    detail: "HRV 74 ms is near your 28-day baseline.",
+                    isAvailable: true,
+                    compactValue: "74 ms"
+                ),
+                ReadinessComponent(
+                    kind: .sleep,
+                    score: 88,
+                    weight: 0.30,
+                    detail: "You slept 7h 48m — solid recovery duration.",
+                    isAvailable: true,
+                    compactValue: "7h 48m"
+                ),
+                ReadinessComponent(
+                    kind: .restingHeartRate,
+                    score: 86,
+                    weight: 0.20,
+                    detail: "Resting HR 51 bpm is near your baseline.",
+                    isAvailable: true,
+                    compactValue: "51 bpm"
+                ),
+                ReadinessComponent(
+                    kind: .trainingLoad,
+                    score: 75,
+                    weight: 0.15,
+                    detail: "Normal training load.",
+                    isAvailable: true
+                )
+            ]
+        )
+    }
+
+    static var uiTestMeasuredInputs: ReadinessInputs {
+        ReadinessInputs(
+            hrvSDNNMs: 74,
+            hrvBaselineMs: 72,
+            restingHeartRateBpm: 51,
+            restingHeartRateBaselineBpm: 52,
+            sleepHours: 7.8,
+            restorativeSleepFraction: 0.42,
+            recentHardSets: 12,
+            typicalHardSets72h: 12
+        )
+    }
 }
