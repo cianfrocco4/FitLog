@@ -16,13 +16,15 @@
  *   ASC_REVIEW_MIN_RATING          (1-5; only forward ratings <= this; default: 5 = all)
  *   ASC_REVIEW_LIMIT               (page size, max 200; default: 50)
  *   ASC_REVIEW_DRY_RUN             (if "1", fetch + print but do not POST)
+ *
+ * JWT signing and the ASC HTTP client live in scripts/asc/.
  */
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-const ASC_BASE = "https://api.appstoreconnect.apple.com";
+import { ascRequest } from "../asc/client.mjs";
+import { makeAscToken } from "../asc/jwt.mjs";
 
 function required(name) {
   const value = process.env[name];
@@ -32,66 +34,8 @@ function required(name) {
   return value.trim();
 }
 
-function normalizePrivateKey(raw) {
-  let key = raw.trim();
-  // GitHub Actions often stores multiline secrets with literal \n
-  if (key.includes("\\n") && !key.includes("\n")) {
-    key = key.replace(/\\n/g, "\n");
-  }
-  if (!key.includes("BEGIN PRIVATE KEY")) {
-    key = `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`;
-  }
-  return key;
-}
-
-function base64url(input) {
-  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
-  return buf.toString("base64url");
-}
-
-/** App Store Connect JWT (ES256), valid ~20 minutes. */
-function makeAscToken({ issuerId, keyId, privateKeyPem }) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = base64url(
-    JSON.stringify({ alg: "ES256", kid: keyId, typ: "JWT" })
-  );
-  const payload = base64url(
-    JSON.stringify({
-      iss: issuerId,
-      iat: now,
-      exp: now + 19 * 60,
-      aud: "appstoreconnect-v1",
-    })
-  );
-  const data = `${header}.${payload}`;
-  const key = crypto.createPrivateKey(normalizePrivateKey(privateKeyPem));
-  const signature = crypto.sign("sha256", Buffer.from(data), {
-    key,
-    dsaEncoding: "ieee-p1363",
-  });
-  return `${data}.${base64url(signature)}`;
-}
-
 async function ascFetch(token, urlPath) {
-  const res = await fetch(`${ASC_BASE}${urlPath}`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-    },
-  });
-  const text = await res.text();
-  let body;
-  try {
-    body = text ? JSON.parse(text) : {};
-  } catch {
-    body = { raw: text };
-  }
-  if (!res.ok) {
-    throw new Error(
-      `ASC ${res.status} ${urlPath}: ${typeof body === "object" ? JSON.stringify(body) : text}`
-    );
-  }
-  return body;
+  return ascRequest(token, urlPath);
 }
 
 function loadState(statePath) {
