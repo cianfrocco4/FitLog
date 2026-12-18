@@ -46,7 +46,7 @@ struct OnboardingFlowView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Skip") {
-                        finishWithAction(.none)
+                        finishWithAction(.none, path: .skip)
                     }
                     .accessibilityIdentifier("onboarding.skip")
                     .accessibilityHint("Skips setup and opens Home")
@@ -60,7 +60,7 @@ struct OnboardingFlowView: View {
                         .accessibilityIdentifier("onboarding.next")
                     } else if page == Page.weeklyRhythm.rawValue {
                         Button("Continue") {
-                            finishWithAction(.homeProgramBuilder)
+                            finishWithAction(.homeProgramBuilder, path: .planWeek)
                         }
                         .fontWeight(.semibold)
                         .accessibilityIdentifier("onboarding.continuePlan")
@@ -123,11 +123,11 @@ struct OnboardingFlowView: View {
                     recommended: false,
                     identifier: "onboarding.logWorkout"
                 ) {
-                    finishWithAction(.homeNewWorkout)
+                    finishWithAction(.homeNewWorkout, path: .logWorkout)
                 }
 
                 Button("I’ll explore first") {
-                    finishWithAction(.none)
+                    finishWithAction(.none, path: .explore)
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -222,9 +222,10 @@ struct OnboardingFlowView: View {
         .accessibilityHint(subtitle)
     }
 
-    private func finishWithAction(_ action: PostOnboardingRoutineAction) {
+    private func finishWithAction(_ action: PostOnboardingRoutineAction, path: OnboardingCompletionPath) {
         dataVM.setTrainingSessionsPerWeek(sessionsPerWeek)
         userPreferences.markOnboardingComplete()
+        AnalyticsService.shared.trackOnboardingCompleted(path: path)
         onPostOnboarding?(action)
         isPresented = false
     }

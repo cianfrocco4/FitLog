@@ -22,6 +22,8 @@ struct PaywallView: View {
     @State private var storeProductsFailed = false
     @State private var isRetryingStoreProducts = false
     @State private var didTrackDismiss = false
+    @State private var didTrackPaywallPresentation = false
+    @State private var paywallPresentationID = UUID().uuidString
 
     private var paywallAnalyticsProperties: [String: String] {
         var props: [String: String] = [
@@ -52,7 +54,7 @@ struct PaywallView: View {
             await handlePurchaseCompletion(result)
         }
         .task {
-            AnalyticsService.shared.track(.paywallShown, properties: paywallAnalyticsProperties)
+            trackPaywallPresentationIfNeeded()
             await loadStoreProducts()
             await entitlementStore.loadOfferings()
         }
@@ -237,6 +239,9 @@ struct PaywallView: View {
             switch purchaseResult {
             case .success(let verification):
                 AnalyticsService.shared.track(.purchaseCompleted)
+                if case .verified(let transaction) = verification {
+                    trackStoreKitFreeTrialIfNeeded(transaction)
+                }
                 _ = await entitlementStore.syncPurchases()
                 if case .verified(let transaction) = verification {
                     await transaction.finish()
@@ -255,7 +260,10 @@ struct PaywallView: View {
                 break
             }
         case .failure(let error):
-            AnalyticsService.shared.track(.purchaseFailed, properties: ["message": error.localizedDescription])
+            AnalyticsService.shared.track(
+                .purchaseFailed,
+                properties: AnalyticsPrivacy.purchaseFailureProperties(for: error)
+            )
             alertMessage = error.localizedDescription
         }
     }
@@ -278,12 +286,37 @@ struct PaywallView: View {
     @MainActor
     private func handleStoreKitTransactionUpdate(_ verification: VerificationResult<StoreKit.Transaction>) async {
         guard case .verified(let transaction) = verification else { return }
+        trackStoreKitFreeTrialIfNeeded(transaction)
         let wasPremium = entitlementStore.isPremium
         _ = await entitlementStore.syncPurchases()
         await transaction.finish()
         if !wasPremium && entitlementStore.isPremium {
             dismiss()
         }
+    }
+
+    private func trackPaywallPresentationIfNeeded() {
+        guard !didTrackPaywallPresentation else { return }
+        didTrackPaywallPresentation = true
+        AnalyticsService.shared.track(.paywallShown, properties: paywallAnalyticsProperties)
+        AnalyticsService.shared.trackPaywallViewed(
+            feature: triggerFeature?.rawValue ?? "unknown",
+            source: analyticsSource,
+            presentationID: paywallPresentationID
+        )
+    }
+
+    /// Free-trial offer on a verified StoreKit transaction. RevenueCat's entitlement
+    /// update uses the same local dedupe key, so the two hooks count as one trial.
+    private func trackStoreKitFreeTrialIfNeeded(_ transaction: StoreKit.Transaction) {
+        guard transaction.revocationDate == nil else { return }
+        guard transaction.offer?.paymentMode == .freeTrial else { return }
+        let observation = TrialStartDetector.makeObservation(
+            productID: transaction.productID,
+            startedAt: transaction.purchaseDate,
+            channel: .storeKit
+        )
+        AnalyticsService.shared.trackTrialStarted(observation)
     }
 
     private func trackDismissIfNeeded() {

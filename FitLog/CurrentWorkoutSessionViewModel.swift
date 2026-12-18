@@ -146,8 +146,13 @@ final class CurrentWorkoutSessionViewModel {
             )
             : nil
 
+        let sessionID = session.id
+        let isNewCompletion = !dataManager.completedSessions.contains { $0.id == sessionID }
         dataManager.appendCompletedSession(session)
         dataManager.syncSessionToHealthIfEnabled(session)
+        if isNewCompletion {
+            AnalyticsService.shared.trackWorkoutLogged(sessionID: sessionID)
+        }
         NotificationCenter.default.post(name: .fitlogWorkoutCompleted, object: nil)
 
         workoutTimer?.invalidate()

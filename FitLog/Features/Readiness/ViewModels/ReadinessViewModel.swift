@@ -40,7 +40,7 @@ final class ReadinessViewModel {
             )
             try? dataVM.readinessStore.upsert(score)
             dataVM.publishWidgetSnapshot(readiness: score)
-            AnalyticsService.shared.track(.readinessViewed, properties: ["score": "\(score.score)"])
+            AnalyticsService.shared.track(.readinessViewed, properties: ["band": score.band.rawValue])
         } catch {
             errorMessage = error.localizedDescription
             if let cached = dataVM.readinessStore.load(dayKey: dayKey) {
