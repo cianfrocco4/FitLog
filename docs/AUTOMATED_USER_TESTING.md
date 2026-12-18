@@ -131,7 +131,7 @@ Cursor Cloud Agent VMs are **Linux** and cannot boot the iOS Simulator. GitHub-h
 
 1. Merge this to `main` (scheduled workflows only run on the default branch).
 2. Repo **Settings → Actions → General**: allow Actions, and allow the `Living users` workflow.
-3. It runs daily at **11:00 UTC** (~07:00 Eastern in summer). Each run restores cached `living-users/` SwiftData files, ticks all five personas, writes reviews, screenshots the main tabs, then saves the cache + artifacts.
+3. It runs daily at **07:23 UTC** (~02:23 Eastern in winter / 03:23 in summer). Each run restores cached `living-users/` SwiftData files, ticks all five personas, writes reviews, screenshots the main tabs, then saves the cache + artifacts. If GitHub cancels the job before a `macos-15` runner is assigned, **Living users retry** reruns that first attempt once.
 4. Run now (after merge): GitHub **Actions → Living users → Run workflow**, or:
 
 ```bash

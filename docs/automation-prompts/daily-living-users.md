@@ -10,7 +10,7 @@ After the workflow is on `main`:
 gh workflow run "Living users" --ref main
 ```
 
-Schedule: `.github/workflows/living-users.yml` (`cron: 0 11 * * *` UTC).
+Schedule: `.github/workflows/living-users.yml` (`cron: 23 7 * * *` UTC). If a run is cancelled with no `macos-15` runner assigned, `.github/workflows/living-users-retry.yml` reruns that first attempt once.
 
 If you are in a Cursor Cloud agent, run that `gh` command. Do not try `xcodebuild` on Linux.
 

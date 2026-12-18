@@ -1,0 +1,96 @@
+# One bounded retry when Living users is cancelled before a macos-15 runner
+# is assigned. GitHub records those workflow runs as `failure`; the job
+# conclusion is `cancelled`, runner_id is 0, and steps is empty (runs #127,
+# #130, #131). A mid-run cancel has steps, so this workflow leaves it alone.
+#
+# Guardrails: first attempt only, unassigned jobs only, rerun-failed-jobs
+# once. Attempt 2 cannot retrigger this path, so it cannot loop.
+name: Living users retry
+
+on:
+  workflow_run:
+    workflows: ["Living users"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: living-users-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun-unassigned:
+    name: Rerun unassigned Living users job
+    if: >
+      github.event.workflow_run.run_attempt == 1 &&
+      (github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun once if no runner was assigned
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${RUN_ATTEMPT}" != "1" ]]; then
+            echo "Skipping: run_attempt=${RUN_ATTEMPT} (retry at most once)."
+            exit 0
+          fi
+
+          jobs_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100")"
+
+          decision="$(
+            JOBS_JSON="${jobs_json}" python3 - <<'PY'
+          import json
+          import os
+
+          payload = json.loads(os.environ["JOBS_JSON"])
+          jobs = payload.get("jobs") or []
+          if not jobs:
+              print("skip:no-jobs")
+              raise SystemExit(0)
+
+          def unassigned_cancel(job):
+              steps = job.get("steps") or []
+              runner_id = job.get("runner_id") or 0
+              runner_name = (job.get("runner_name") or "").strip()
+              return (
+                  job.get("conclusion") == "cancelled"
+                  and len(steps) == 0
+                  and int(runner_id) == 0
+                  and runner_name == ""
+              )
+
+          if all(unassigned_cancel(job) for job in jobs):
+              print("rerun")
+          else:
+              details = []
+              for job in jobs:
+                  details.append(
+                      "%s conclusion=%s steps=%s runner_id=%s runner_name=%r"
+                      % (
+                          job.get("name"),
+                          job.get("conclusion"),
+                          len(job.get("steps") or []),
+                          job.get("runner_id"),
+                          job.get("runner_name"),
+                      )
+                  )
+              print("skip:" + "; ".join(details))
+          PY
+          )"
+
+          if [[ "${decision}" != "rerun" ]]; then
+            echo "Skipping retry: ${decision}"
+            exit 0
+          fi
+
+          echo "Living users run ${RUN_ID} was cancelled with no runner assigned; rerunning failed jobs once."
+          gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
