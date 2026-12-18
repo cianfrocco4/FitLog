@@ -87,6 +87,11 @@ struct FitLogApp: App {
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseSucceeded)) { _ in
                             userPreferences.clearPurchaseFailure()
                         }
+                        .onChange(of: entitlementStore.isPremium, initial: true) { _, isPremium in
+                            if isPremium {
+                                userPreferences.clearPurchaseFailure()
+                            }
+                        }
                         .onAppear {
                             if !didRecordAppLaunch {
                                 didRecordAppLaunch = true
