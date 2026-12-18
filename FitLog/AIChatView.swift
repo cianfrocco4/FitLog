@@ -27,6 +27,8 @@ struct AIChatView: View {
     @State private var showPaywall = false
     @State private var paywallAnalyticsSource = "ai_chat"
     @State private var localTip: CoachLocalTip?
+    /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
+    @State private var premiumScrollToken = 0
 
     var body: some View {
         NavigationStack {
@@ -66,6 +68,9 @@ struct AIChatView: View {
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: viewModel.messages.count) { _, _ in
                         guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
+                        scrollToBottom(proxy: proxy)
+                    }
+                    .onChange(of: premiumScrollToken) { _, _ in
                         scrollToBottom(proxy: proxy)
                     }
                     .onChange(of: viewModel.isStreaming) { _, streaming in
@@ -138,6 +143,9 @@ struct AIChatView: View {
             .onChange(of: entitlementStore.isPremium) { _, isPremium in
                 if isPremium {
                     localTip = nil
+                    Task { @MainActor in
+                        premiumScrollToken += 1
+                    }
                 } else {
                     refreshLocalTip()
                 }
