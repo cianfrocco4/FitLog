@@ -420,91 +420,42 @@ export function planAppStoreVersion(versions, { marketingVersion, releaseType, b
 }
 
 const WHATS_NEW_HEADING_SOURCE = "^##\\s+What['’]s new\\b.*$";
-const WHATS_NEW_HEADING_LINE_RE = new RegExp(WHATS_NEW_HEADING_SOURCE, "i");
 const FENCE_LINE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
-function hasUnclosedFence(lines, startIndex) {
-  let openFence = null;
-  for (let i = startIndex; i < lines.length; i += 1) {
-    const fence = lines[i].match(FENCE_LINE_RE);
-    if (!fence) continue;
-    const marker = fence[1];
-    const info = fence[2];
-    if (!openFence) {
-      openFence = { char: marker[0], length: marker.length };
-    } else if (
-      marker[0] === openFence.char
-      && marker.length >= openFence.length
-      && info.trim() === ""
-    ) {
-      openFence = null;
-    }
-  }
-  return openFence !== null;
-}
-
-/** Extract the first backtick fenced block after a What's New heading. */
+/**
+ * First backtick fence after a What's New heading.
+ * A shorter fence or a tilde line inside the notes is content.
+ * A level-2 heading before this fence closes means it was never closed;
+ * fences in later sections are not part of the decision.
+ */
 function parseWhatsNewSection(rest) {
   const lines = rest.split(/\r?\n/);
-  let openFence = null;
-  let bodyLines = null;
-  let sawHeading = false;
-  let sawFenceAfterHeading = false;
+  let openLength = 0;
+  const bodyLines = [];
+  let started = false;
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (const line of lines) {
     const fence = line.match(FENCE_LINE_RE);
-    if (fence) {
-      const marker = fence[1];
-      const info = fence[2];
-      if (!openFence) {
-        openFence = { char: marker[0], length: marker.length };
-        if (marker[0] === "`") {
-          bodyLines = [];
-          sawHeading = false;
-          sawFenceAfterHeading = false;
-        }
-        continue;
-      }
-      const closes = marker[0] === openFence.char
-        && marker.length >= openFence.length
-        && info.trim() === "";
-      if (closes) {
-        const closedBacktick = openFence.char === "`";
-        openFence = null;
-        if (closedBacktick) {
-          if (sawFenceAfterHeading || (sawHeading && hasUnclosedFence(lines, i + 1))) {
-            return { hasFence: true, unclosed: true, body: null };
-          }
-          const body = bodyLines.join("\n").replace(/^\n/, "").replace(/\s+$/, "");
-          return { hasFence: true, unclosed: false, body };
-        }
-        continue;
-      }
-      if (openFence.char === "`") {
-        if (sawHeading) sawFenceAfterHeading = true;
-        bodyLines.push(line);
-      }
-      continue;
-    }
-
-    if (!openFence) {
+    if (!started) {
       if (/^#{1,6}\s/.test(line)) break;
+      if (fence && fence[1][0] === "`") {
+        started = true;
+        openLength = fence[1].length;
+      }
       continue;
     }
 
-    if (openFence.char === "`") {
-      if (WHATS_NEW_HEADING_LINE_RE.test(line)) {
-        return { hasFence: true, unclosed: true, body: null };
-      }
-      if (/^#{1,6}\s/.test(line)) sawHeading = true;
-      bodyLines.push(line);
+    if (fence && fence[1][0] === "`" && fence[1].length >= openLength && fence[2].trim() === "") {
+      const body = bodyLines.join("\n").replace(/^\n/, "").replace(/\s+$/, "");
+      return { hasFence: true, unclosed: false, body };
     }
+    if (/^#{2,6}\s/.test(line)) {
+      return { hasFence: true, unclosed: true, body: null };
+    }
+    bodyLines.push(line);
   }
 
-  if (openFence && openFence.char === "`") {
-    return { hasFence: true, unclosed: true, body: null };
-  }
+  if (started) return { hasFence: true, unclosed: true, body: null };
   return { hasFence: false, unclosed: false, body: null };
 }
 
