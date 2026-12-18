@@ -144,10 +144,10 @@ Optional Premium AI can send workout context to generate a suggestion. The descr
 
 ## URLs
 
-Canonical App Store URL. Apple redirects by ID `6759616774`. Do not replace this with a guessed `carbide` slug.
+Canonical App Store URL. Use the permanent slug-free link. The App Store ID `6759616774` does not change when the listing name becomes Carbide. Do not use the `workout-log-ai` slug, and do not invent a `carbide` slug.
 
 ```
-https://apps.apple.com/us/app/workout-log-ai/id6759616774
+https://apps.apple.com/app/id6759616774
 ```
 
 Support URL:
@@ -176,7 +176,7 @@ https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 
 Optional first-party Terms page: `https://cianfrocco4.github.io/FitLog/terms-of-use.html`. In-app Terms of Use still opens Apple’s standard EULA.
 
-Support, privacy, and terms pages stay on the same GitHub Pages site. Their documents are still titled Workout Log AI until a later pass. The landing page (`docs/index.html`) is the Carbide page.
+Support, privacy, and terms pages are on the same GitHub Pages site and are titled Carbide (formerly Workout Log AI). The landing page is `docs/index.html`.
 
 ---
 

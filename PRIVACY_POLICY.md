@@ -1,8 +1,8 @@
-# Privacy Policy for Workout Log AI
+# Privacy Policy for Carbide
 
-**Last updated:** August 2026
+**Last updated:** December 18, 2026
 
-Workout Log AI ("the app") is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device.
+Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device. No account is required to log. Sign-in is optional. Workouts are stored on your iPhone.
 
 **Not medical advice:** Readiness scores and AI coaching are general fitness tools only, not medical advice.
 
@@ -102,4 +102,4 @@ Email: acianfrocco@gmail.com
 
 For Apple's Sign in with Apple privacy information, see: [Apple Privacy](https://www.apple.com/legal/privacy/).
 
-Terms of Use: Workout Log AI uses [Apple’s Standard Licensed Application EULA](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/).
+Terms of Use: Carbide uses [Apple’s Standard Licensed Application EULA](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/).

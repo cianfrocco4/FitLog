@@ -1,4 +1,6 @@
-# RevenueCat setup (Workout Log AI)
+# RevenueCat setup (Carbide)
+
+Carbide (formerly Workout Log AI). Live Premium stays **$5.99/month** and **$49.99/year**, each with a 14-day free trial. The existing App Store subscription group name is still **Workout Log AI Premium**. Do not create a second group for the rebrand. Product IDs are unchanged. Store link: `https://apps.apple.com/app/id6759616774`.
 
 Do this **in order**: App Store Connect products must exist before RevenueCat can import them. The app unlocks Premium when RevenueCat reports entitlement **`premium`** as active. The paywall loads whatever offering is marked **Current** (`offerings.current`).
 
@@ -87,7 +89,7 @@ For **In-App Purchase** sandbox testing you normally keep your **real** iCloud /
 2. Install a **development-signed** build (Run from Xcode) or a TestFlight build.
 3. Preferred (IAP): **Settings → Developer → Sandbox Apple Account** → sign in with the sandbox email + password you created.  
    - The **Developer** menu often appears after you’ve attempted a purchase once in a development-signed app, or after Developer Mode is on.
-4. Open Workout Log AI → **More → Subscription → Upgrade** and complete a purchase. The StoreKit sheet should show sandbox behavior (and often **[Environment: Sandbox]** in the confirmation UI).
+4. Open Carbide (formerly Workout Log AI) → **More → Subscription → Upgrade** and complete a purchase. The StoreKit sheet should show sandbox behavior (and often **[Environment: Sandbox]** in the confirmation UI).
 5. When finished testing, sign out of the Sandbox Apple Account in **Settings → Developer** so you don’t confuse future purchases.
 
 **Do not** replace your main device Apple Account with the sandbox account just to test IAP — that is the old / Apple Pay-style path and can mess up your personal device. Use **Settings → Developer → Sandbox Apple Account** instead.
@@ -111,7 +113,7 @@ For **In-App Purchase** sandbox testing you normally keep your **real** iCloud /
 
 ### A3. Open your app’s Monetization
 
-1. **Apps** → **Workout Log AI** (or create the app record if it doesn’t exist yet — name **Workout Log AI**, bundle `com.acianfrocco.FitLog`).
+1. **Apps** → the FitLog app (bundle `com.acianfrocco.FitLog`). The record is still named **Workout Log AI** while 1.0.1 is in review. The v1.1 listing name is **Carbide: AI Workout & Gym Log**.
 2. Left sidebar → **Monetization** → **Subscriptions**.
 
 ### A4. Create the subscription group
@@ -193,7 +195,7 @@ RevenueCat needs an App Store Connect API key to import products:
 
 An **entitlement** is RevenueCat’s name for an access level in your app (“user has Premium”). It is **not** an App Store product and **not** a price. Store products (monthly/annual) unlock the entitlement when purchased; the app only checks whether `premium` is active.
 
-Workout Log AI uses **one** entitlement for everything gated behind Premium (AI Coach, longer history, readiness trends, export, etc.). Do **not** create separate entitlements per feature unless you later add paid tiers.
+Carbide uses **one** entitlement for everything gated behind Premium (AI Coach, longer history, readiness trends, export, etc.). Do **not** create separate entitlements per feature unless you later add paid tiers.
 
 Official docs: [Entitlements](https://www.revenuecat.com/docs/getting-started/entitlements).
 
@@ -214,7 +216,7 @@ If you create `Premium`, `pro`, or `workoutlogai_premium` in the dashboard, purc
 | Field | Enter exactly | Notes |
 |---|---|---|
 | Identifier | `premium` | Lowercase, no spaces. This is the API key the SDK reads. |
-| Display name / Description | `Premium` (or “Workout Log AI Premium”) | Cosmetic only — dashboard / human-readable. Does **not** need to match code. |
+| Display name / Description | `Premium` (or “Carbide Premium”; the existing group may still read “Workout Log AI Premium”) | Cosmetic only — dashboard / human-readable. Does **not** need to match code. |
 
 #### Click path in the RevenueCat dashboard
 
@@ -556,7 +558,7 @@ Use this to give **specific people** free Premium (beta testers, yourself, suppo
 
 Official docs: [Customer Profile — Granted Entitlements](https://www.revenuecat.com/docs/dashboard-and-metrics/customer-profile), [Supporting Customers](https://www.revenuecat.com/docs/dashboard-and-metrics/supporting-your-customers).
 
-#### How App User ID works in Workout Log AI
+#### How App User ID works in Carbide
 
 | User mode | What shows as App User ID | Stable across reinstall? |
 |---|---|---|
@@ -623,7 +625,7 @@ Granted access also expires automatically when the duration / end date you chose
 
 #### Operator script (copy/paste for support)
 
-> 1. Open Workout Log AI → More → Subscription.  
+> 1. Open Carbide (formerly Workout Log AI) → More → Subscription.  
 > 2. Sign in with Apple if you haven’t (recommended).  
 > 3. Tap **Copy App User ID** and send it to me.  
 > 4. After I confirm, tap **Restore / Refresh access**.  

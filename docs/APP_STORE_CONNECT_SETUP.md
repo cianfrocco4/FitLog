@@ -7,7 +7,7 @@ Use this when creating the app record in [App Store Connect](https://appstorecon
 | Field | Value |
 |-------|--------|
 | Platform | iOS |
-| Name | Workout Log AI |
+| Name | `Carbide: AI Workout & Gym Log` for v1.1 (29 of 30). The 1.0.1 version in review stays **Workout Log AI**. Do not rename that version. |
 | Primary Language | English (U.S.) |
 | Bundle ID | `com.acianfrocco.FitLog` |
 | SKU | `fitlog-ios-1` |
@@ -30,11 +30,15 @@ Replace `cianfrocco4` with your GitHub username if different.
 
 **Subtitle (25 of 30):** Strength, HRV & readiness
 
-**Keywords (100 of 100):** hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps
+**v1.1 keywords (99 of 100):** `tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps`
+
+Do not paste the v1.1 name or keywords onto the 1.0.1 version in review. That version stays **Workout Log AI** with the keywords already submitted. Both sets are in [APP_STORE_METADATA.md](../APP_STORE_METADATA.md).
+
+Permanent App Store URL (no slug): `https://apps.apple.com/app/id6759616774`
 
 **Category:** Health & Fitness
 
-**What's New (1.0.1):** see [APP_STORE_METADATA.md](../APP_STORE_METADATA.md).
+**What's New (1.0.1 and 1.1):** see [APP_STORE_METADATA.md](../APP_STORE_METADATA.md).
 
 ## Subscriptions
 
@@ -50,7 +54,7 @@ See [REVENUECAT_SETUP.md](REVENUECAT_SETUP.md) for product IDs, entitlement `pre
 
 ## Checklist
 
-- [ ] App record created (name **Workout Log AI**)
+- [ ] App record created (v1.1 name **Carbide: AI Workout & Gym Log**; 1.0.1 in review stays **Workout Log AI**)
 - [ ] Privacy Policy URL live and entered in App Information
 - [ ] **App Description includes Terms of Use (EULA) URL** (Apple Standard EULA) — [APP_STORE_METADATA.md](../APP_STORE_METADATA.md)
 - [ ] Screenshots uploaded (6.7", 6.1", iPad 13")

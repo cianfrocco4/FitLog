@@ -1,8 +1,8 @@
-# Workout Log AI
+# Carbide
 
-A local-first iOS strength-training app built with **SwiftUI**, **SwiftData**, and optional **Apple Health** readiness scoring. Log workouts, track readiness from sleep/HRV/resting HR, and unlock AI coaching with **Premium**.
+Carbide (formerly Workout Log AI) is a local-first iOS strength-training app built with **SwiftUI**, **SwiftData**, and optional **Apple Health** readiness scoring. Log workouts, track readiness from sleep/HRV/resting HR, and unlock AI coaching with **Premium**.
 
-**App Store:** [Workout Log AI](https://apps.apple.com/us/app/workout-log-ai/id6759616774). If search does not show the spaced name, search **WorkoutLogAI**.
+**App Store:** [Carbide](https://apps.apple.com/app/id6759616774). If search does not show it, search **Carbide** or **Carbide workout**.
 
 ## Core features (free)
 
@@ -50,7 +50,7 @@ See [docs/AUTOMATED_USER_TESTING.md](docs/AUTOMATED_USER_TESTING.md). Xcode/work
 
 ## Data & privacy
 
-- Workout data is stored on-device with SwiftData
+- Workouts are stored on your iPhone with SwiftData. The app is local-first. Sign-in is optional, and no account is required to log.
 - Readiness uses on-device scoring from Apple Health metrics you authorize
 - Cloud AI features require Premium and send workout context to the configured proxy
 - Privacy Policy and Terms of Use (Apple Standard EULA) are linked in-app (paywall, More → Subscription, More → Legal & Support)
