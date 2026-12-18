@@ -31,6 +31,11 @@ final class ReadinessViewModel {
         defer { isLoading = false }
         isHealthDataAvailable = reader.isHealthDataAvailable
 
+        if let overrideScore = FitLogUITestLaunch.uiTestingReadinessScoreOverride {
+            applyUITestReadinessOverride(score: overrideScore, dataVM: dataVM, dayKey: dayKey)
+            return
+        }
+
         let trainingLoad = dataVM.trainingLoadMetrics()
         do {
             let inputs = try await fetchInputsRespectingConsent(
@@ -136,6 +141,19 @@ final class ReadinessViewModel {
         }
 
         return trainingLoadOnlyInputs(trainingLoad)
+    }
+
+    /// UI-test-only populated score so Simulator Home can show a real readiness gauge.
+    private func applyUITestReadinessOverride(score: Int, dataVM: DataManager, dayKey: String) {
+        let measured = ReadinessScore.uiTestMeasured(score: score, dayKey: dayKey)
+        todayScore = measured
+        latestInputs = ReadinessScore.uiTestMeasuredInputs
+        errorMessage = nil
+        connectState = .hidden
+        isHealthDataAvailable = true
+        try? dataVM.readinessStore.upsert(measured)
+        NotificationCenter.default.post(name: .fitlogReadinessDidUpdate, object: nil)
+        dataVM.publishWidgetSnapshot(readiness: measured)
     }
 
     private func trainingLoadOnlyInputs(

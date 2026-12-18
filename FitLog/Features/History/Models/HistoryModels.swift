@@ -14,7 +14,8 @@ enum HistoryDayRange: Hashable, Identifiable, CaseIterable {
 
     static let defaultRange: HistoryDayRange = .d14
 
-    /// Ranges available on the free tier.
+    /// Analytics date ranges available on the free tier (Overview / Explore).
+    /// The Sessions list is not limited to these ranges.
     static let freeTierCases: [HistoryDayRange] = [.d7, .d14]
 
     /// Default range for free-tier users on first launch.

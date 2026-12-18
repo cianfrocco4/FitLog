@@ -13,6 +13,8 @@
 //  Reviews: `-fitlog-ui-write-review` writes likes/dislikes/bugs to Documents JSONL.
 //  In-app review probe: `-fitlog-ui-surface-review` shows a test marker instead of StoreKit.
 //  Optional `-fitlog-ui-readiness-score <1-100>` seeds today's readiness snapshot.
+//  Screenshot capture uses the same flag to paint a populated Home readiness gauge
+//  when Simulator HealthKit has no samples.
 //
 
 import Foundation
@@ -71,18 +73,31 @@ enum FitLogUITestLaunch {
         )
     }
 
-    /// Optional readiness score (1...100) seeded into today's snapshot so share-card tests can opt in.
-    static var readinessScore: Int? {
-        let raw: String?
-        let args = ProcessInfo.processInfo.arguments
-        if let index = args.firstIndex(of: "-fitlog-ui-readiness-score"), index + 1 < args.count {
-            raw = args[index + 1]
-        } else {
-            raw = ProcessInfo.processInfo.environment["FITLOG_UI_READINESS_SCORE"]
-        }
-        guard let raw, let value = Int(raw), (1...100).contains(value) else { return nil }
-        return value
+    /// True only when this process was launched as a UI test (`-fitlog-ui-testing` / `FITLOG_UI_TESTING`).
+    /// Narrower than `isActive`, which is also true for hosted unit tests and CI.
+    static var isUITestingProcess: Bool {
+        ProcessInfo.processInfo.arguments.contains("-fitlog-ui-testing")
+            || ProcessInfo.processInfo.environment["FITLOG_UI_TESTING"] == "1"
     }
+
+    /// Populated readiness score for Simulator screenshot capture and share-card UI tests.
+    /// Ignored unless UI testing is on.
+    static var uiTestingReadinessScoreOverride: Int? {
+        guard isUITestingProcess else { return nil }
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-fitlog-ui-readiness-score"), idx + 1 < args.count,
+           let value = Int(args[idx + 1]), (1...100).contains(value) {
+            return value
+        }
+        if let env = ProcessInfo.processInfo.environment["FITLOG_UI_READINESS_SCORE"],
+           let value = Int(env), (1...100).contains(value) {
+            return value
+        }
+        return nil
+    }
+
+    /// Share-card tests read the same UI-test readiness override.
+    static var readinessScore: Int? { uiTestingReadinessScoreOverride }
 
     static let reviewProbeReasonKey = "reason"
 

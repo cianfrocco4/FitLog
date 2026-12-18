@@ -343,7 +343,7 @@ struct HistoryOverviewTab: View {
     private var premiumHistoryUpsell: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Full training history", systemImage: "calendar")
+                Label("Training heatmap", systemImage: "calendar")
                     .font(.headline)
                 Text("Unlock the 365-day training heatmap and extended date ranges with Premium.")
                     .font(.subheadline)

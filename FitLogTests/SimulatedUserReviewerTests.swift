@@ -16,7 +16,7 @@ struct SimulatedUserReviewerTests {
     /// Tuesday 18 Aug 2026.
     private let tuesday = Calendar.current.date(from: DateComponents(year: 2026, month: 8, day: 18, hour: 12))!
 
-    @Test func returningFree_dislikesFourteenDayHistoryCap() throws {
+    @Test func returningFree_likesFullHistorySessionsList() throws {
         let dm = try makeSeeded(.returningFree, now: monday)
         let review = FitLogSimulatedUserReviewer.makeReview(
             .returningFree,
@@ -25,8 +25,9 @@ struct SimulatedUserReviewerTests {
             now: monday,
             isAIConfigured: false
         )
-        #expect(review.dislikes.contains { $0.id == "dislike.history.14_day_cap" })
-        #expect(review.improvements.contains { $0.id == "improve.history.free_peek" })
+        #expect(review.likes.contains { $0.id == "like.history.sessions_full_list" })
+        #expect(!review.dislikes.contains { $0.id == "dislike.history.14_day_cap" })
+        #expect(!review.improvements.contains { $0.id == "improve.history.free_peek" })
         #expect(review.likes.contains { $0.id == "like.coach.local_tip" })
         #expect(!review.dislikes.contains { $0.id == "dislike.coach.premium_gate" })
         #expect(review.likes.contains { $0.id == "like.home.start_recent" })

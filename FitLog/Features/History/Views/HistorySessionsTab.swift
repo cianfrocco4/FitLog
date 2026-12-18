@@ -55,7 +55,7 @@ struct HistorySessionsTab: View {
         let isSearchEmpty = viewModel.sessionsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if isSearchEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(viewModel.dayRange.emptySessionsMessage)
+                Text("No workouts completed yet")
                     .foregroundStyle(.secondary)
                 Text("Start a workout from Home to build your history.")
                     .font(.subheadline)
@@ -85,7 +85,7 @@ struct HistorySessionsTab: View {
         ) {
             HistorySessionRow(
                 session: session,
-                summary: viewModel.sessionSummary(for: session),
+                summary: viewModel.sessionSummary(for: session, dataVM: dataVM),
                 volumeUnit: userPreferences.weightDisplayUnit
             )
         }
