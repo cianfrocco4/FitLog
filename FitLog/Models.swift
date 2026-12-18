@@ -1115,6 +1115,12 @@ extension ExerciseLog {
         prefilledSetCursor += 1
     }
 
+    /// Drops unused repeat-workout templates. Safe to call after the session is finished.
+    mutating func clearPrefillTemplate() {
+        prefilledSets = []
+        prefilledSetCursor = 0
+    }
+
     /// Sets that advance progress toward `recommendedSets`.
     var workingSetCount: Int {
         loggedSets.filter(\.countsTowardRecommendedSets).count
@@ -1145,6 +1151,13 @@ struct WorkoutSession: Identifiable, Codable {
     /// Notes for the whole workout (optional).
     var sessionNotes: String = ""
     var isCompleted: Bool { endTime != nil }
+
+    /// Repeat templates are only needed while a session is in progress.
+    mutating func clearRepeatPrefillTemplates() {
+        for index in exerciseLogs.indices {
+            exerciseLogs[index].clearPrefillTemplate()
+        }
+    }
 
     init(
         id: UUID,

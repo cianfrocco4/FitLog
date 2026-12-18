@@ -1399,6 +1399,10 @@ final class DataManager {
     }
 
     func appendCompletedSession(_ session: WorkoutSession) {
+        var session = session
+        if session.endTime != nil {
+            session.clearRepeatPrefillTemplates()
+        }
         if let existingIndex = completedSessions.firstIndex(where: { $0.id == session.id }) {
             completedSessions[existingIndex] = session
         } else {

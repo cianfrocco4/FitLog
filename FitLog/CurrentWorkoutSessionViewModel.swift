@@ -138,6 +138,7 @@ final class CurrentWorkoutSessionViewModel {
         guard var session = currentSession else { return }
 
         session.endTime = Date()
+        session.clearRepeatPrefillTemplates()
         let elapsed = workoutElapsedSeconds
         let finishedAt = session.endTime ?? Date()
         let sessionID = session.id
