@@ -13,7 +13,7 @@ struct RateWorkoutLogAISettingsLink: View {
             Label(AppStoreLinks.rateLinkTitle, systemImage: "star.fill")
         }
         .accessibilityLabel(AppStoreLinks.rateLinkTitle)
-        .accessibilityHint("Opens the App Store page to rate Workout Log AI")
+        .accessibilityHint("Opens the App Store page to rate \(AppBrand.name)")
         .accessibilityAddTraits(.isLink)
     }
 }

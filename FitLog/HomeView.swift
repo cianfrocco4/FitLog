@@ -672,6 +672,7 @@ struct HomeView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .background(FitlogPalette.canvas)
             .listSectionSpacing(12)
             .animation(.easeInOut(duration: 0.28), value: homeFirstPaintSkeleton)
             .workoutBottomScrollClearance()
@@ -684,17 +685,22 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 4)
-                    .background(.bar)
+                    .background(FitlogPalette.canvas.opacity(0.94))
                 }
             }
-            .navigationTitle(homeNavigationTitle)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(FitlogPalette.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .modifier(HomeWorkoutSearchModifier(
                 isEnabled: !isFirstRunHome && !homeShowsWorkoutPreviewOnly,
                 text: $workoutSearchText,
                 prompt: "Search workouts"
             ))
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    CarbideWordmark()
+                        .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     EditButton()
                         .disabled(
@@ -1268,9 +1274,14 @@ struct HomeView: View {
         let scheduledName = scheduledWorkoutForToday?.name
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                Text(homeNavigationTitle == AppBrand.name ? "Today" : homeNavigationTitle)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
                 Text(Self.homeDateFormatter.string(from: Date()))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.tertiary)
+                    .monospacedDigit()
+                    .foregroundStyle(FitlogPalette.secondaryText)
                 Text(HomeGreeting.contextualSubtitle(
                     plan: plan,
                     weekGlance: cachedWeekGlance,

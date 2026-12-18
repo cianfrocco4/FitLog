@@ -46,8 +46,26 @@ struct ReadinessComponent: Identifiable, Equatable, Sendable {
     let weight: Double
     let detail: String
     let isAvailable: Bool
+    /// Short measurement for the Today tiles, such as "74 ms" or "7h 48m".
+    var compactValue: String? = nil
 
     var id: String { kind.rawValue }
+
+    init(
+        kind: ReadinessComponentKind,
+        score: Double,
+        weight: Double,
+        detail: String,
+        isAvailable: Bool,
+        compactValue: String? = nil
+    ) {
+        self.kind = kind
+        self.score = score
+        self.weight = weight
+        self.detail = detail
+        self.isAvailable = isAvailable
+        self.compactValue = compactValue
+    }
 
     var weightedContribution: Double {
         guard isAvailable else { return 0 }

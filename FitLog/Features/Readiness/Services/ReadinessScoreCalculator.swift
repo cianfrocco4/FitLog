@@ -86,10 +86,10 @@ enum ReadinessScoreCalculator {
     private static func scoreHRV(current: Double?, baseline: Double?) -> ReadinessComponent? {
         let weight = componentWeights[.hrv, default: 0]
         guard let current, current > 0 else {
-            return ReadinessComponent(kind: .hrv, score: 0, weight: weight, detail: "No HRV data from Apple Health yet.", isAvailable: false)
+            return ReadinessComponent(kind: .hrv, score: 0, weight: weight, detail: "No HRV data from Apple Health yet.", isAvailable: false, compactValue: nil)
         }
         guard let baseline, baseline > 0 else {
-            let neutral = ReadinessComponent(kind: .hrv, score: 65, weight: weight, detail: "HRV \(formatMs(current)) — building your baseline.", isAvailable: true)
+            let neutral = ReadinessComponent(kind: .hrv, score: 65, weight: weight, detail: "HRV \(formatMs(current)) — building your baseline.", isAvailable: true, compactValue: formatMs(current))
             return neutral
         }
         let deltaPct = ((current - baseline) / baseline) * 100
@@ -102,16 +102,16 @@ enum ReadinessScoreCalculator {
         } else {
             detail = "HRV \(formatMs(current)) is near your 28-day baseline."
         }
-        return ReadinessComponent(kind: .hrv, score: score, weight: weight, detail: detail, isAvailable: true)
+        return ReadinessComponent(kind: .hrv, score: score, weight: weight, detail: detail, isAvailable: true, compactValue: formatMs(current))
     }
 
     private static func scoreRestingHR(current: Double?, baseline: Double?) -> ReadinessComponent? {
         let weight = componentWeights[.restingHeartRate, default: 0]
         guard let current, current > 0 else {
-            return ReadinessComponent(kind: .restingHeartRate, score: 0, weight: weight, detail: "No resting heart rate data yet.", isAvailable: false)
+            return ReadinessComponent(kind: .restingHeartRate, score: 0, weight: weight, detail: "No resting heart rate data yet.", isAvailable: false, compactValue: nil)
         }
         guard let baseline, baseline > 0 else {
-            return ReadinessComponent(kind: .restingHeartRate, score: 65, weight: weight, detail: "Resting HR \(formatBpm(current)) — building your baseline.", isAvailable: true)
+            return ReadinessComponent(kind: .restingHeartRate, score: 65, weight: weight, detail: "Resting HR \(formatBpm(current)) — building your baseline.", isAvailable: true, compactValue: formatBpm(current))
         }
         let delta = current - baseline
         let score = clampScore(70 - delta * 4)
@@ -123,13 +123,13 @@ enum ReadinessScoreCalculator {
         } else {
             detail = "Resting HR \(formatBpm(current)) is near your baseline."
         }
-        return ReadinessComponent(kind: .restingHeartRate, score: score, weight: weight, detail: detail, isAvailable: true)
+        return ReadinessComponent(kind: .restingHeartRate, score: score, weight: weight, detail: detail, isAvailable: true, compactValue: formatBpm(current))
     }
 
     private static func scoreSleep(hours: Double?, restorativeFraction: Double?) -> ReadinessComponent? {
         let weight = componentWeights[.sleep, default: 0]
         guard let hours, hours > 0 else {
-            return ReadinessComponent(kind: .sleep, score: 0, weight: weight, detail: "No sleep data from Apple Health yet.", isAvailable: false)
+            return ReadinessComponent(kind: .sleep, score: 0, weight: weight, detail: "No sleep data from Apple Health yet.", isAvailable: false, compactValue: nil)
         }
         let durationScore: Double
         switch hours {
@@ -147,7 +147,7 @@ enum ReadinessScoreCalculator {
         } else {
             detail = "You slept \(formatHours(hours)) — shorter than the 7–8h target for lifters."
         }
-        return ReadinessComponent(kind: .sleep, score: score, weight: weight, detail: detail, isAvailable: true)
+        return ReadinessComponent(kind: .sleep, score: score, weight: weight, detail: detail, isAvailable: true, compactValue: formatHours(hours))
     }
 
     private static func scoreTrainingLoad(recent: Int, typical: Double) -> ReadinessComponent? {

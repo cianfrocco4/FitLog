@@ -17,6 +17,7 @@ struct WorkoutSharePreviewSheet: View {
     @State private var variant: ShareCardVariant
     @State private var format: ShareCardFormat
     @State private var transparentBackground = false
+    @State private var showReadiness = ShareCardReadiness.includeByDefault
     @State private var shareHapticTick = 0
     @Environment(\.dismiss) private var dismiss
     #if canImport(UIKit)
@@ -40,13 +41,14 @@ struct WorkoutSharePreviewSheet: View {
                             .frame(maxWidth: .infinity)
                         variantChips
                         formatChips
+                        readinessToggle
                         if format == .story9x16 {
                             Toggle(isOn: $transparentBackground) {
                                 Text("Transparent background")
                                     .font(.subheadline.weight(.medium))
                             }
-                            .tint(.accentColor)
-                            .accessibilityHint("Exports the story card without a solid background. Off keeps the navy card.")
+                            .tint(FitlogPalette.ice)
+                            .accessibilityHint("Exports the story card without a solid background. Off keeps the obsidian card.")
                         }
                     }
                     .padding(.horizontal, 16)
@@ -98,12 +100,36 @@ struct WorkoutSharePreviewSheet: View {
                     displayUnit: displayUnit,
                     variant: variant,
                     format: format,
-                    opaqueBackground: !transparentBackground
+                    opaqueBackground: !transparentBackground,
+                    includeReadiness: showReadiness
                 )
                 .scaleEffect(scale, anchor: .top)
             }
             .clipped()
             .accessibilityElement(children: .contain)
+    }
+
+    private var readinessToggle: some View {
+        Toggle(isOn: $showReadiness) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Show Readiness")
+                    .font(.subheadline.weight(.medium))
+                Text(
+                    summary.hasShareableReadiness
+                        ? "Adds today's readiness score to this card."
+                        : "No readiness score is available for this workout."
+                )
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            }
+        }
+        .disabled(!summary.hasShareableReadiness)
+        .tint(FitlogPalette.ice)
+        .accessibilityHint(
+            summary.hasShareableReadiness
+                ? "Includes today's readiness score on the shared card. Off by default."
+                : "Unavailable because this workout has no readiness score."
+        )
     }
 
     private var variantChips: some View {
@@ -161,9 +187,12 @@ struct WorkoutSharePreviewSheet: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .foregroundStyle(selected ? FitlogPalette.obsidian : FitlogPalette.primaryText)
                 .background(
-                    Capsule().fill(selected ? Color.accentColor : Color.secondary.opacity(0.16))
+                    Capsule().fill(selected ? FitlogPalette.ice : FitlogPalette.card)
+                )
+                .overlay(
+                    Capsule().strokeBorder(selected ? Color.clear : FitlogPalette.cardBorder, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)
@@ -179,8 +208,9 @@ struct WorkoutSharePreviewSheet: View {
             Label("Share", systemImage: "square.and.arrow.up")
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.carbideProminent)
         .controlSize(.large)
         .accessibilityLabel("Share image")
         .accessibilityHint("Opens the share sheet with this workout card and a caption")
@@ -195,9 +225,16 @@ struct WorkoutSharePreviewSheet: View {
             displayUnit: displayUnit,
             variant: variant,
             format: format,
-            opaqueBackground: format == .story9x16 ? !transparentBackground : true
+            opaqueBackground: format == .story9x16 ? !transparentBackground : true,
+            includeReadiness: showReadiness && summary.hasShareableReadiness
         ) else { return }
-        activityItems = [image, summary.shareCaption(displayUnit: displayUnit)]
+        activityItems = [
+            image,
+            summary.shareCaption(
+                displayUnit: displayUnit,
+                includeReadiness: showReadiness && summary.hasShareableReadiness
+            )
+        ]
         shareHapticTick += 1
         showActivitySheet = true
     }
@@ -214,14 +251,16 @@ enum WorkoutShareCardRenderer {
         displayUnit: WeightDisplayUnit,
         variant: ShareCardVariant,
         format: ShareCardFormat,
-        opaqueBackground: Bool
+        opaqueBackground: Bool,
+        includeReadiness: Bool = false
     ) -> UIImage? {
         let card = WorkoutShareCardView(
             summary: summary,
             displayUnit: displayUnit,
             variant: variant,
             format: format,
-            opaqueBackground: opaqueBackground
+            opaqueBackground: opaqueBackground,
+            includeReadiness: includeReadiness
         )
         let renderer = ImageRenderer(content: card)
         renderer.scale = ShareCardFormat.exportScale

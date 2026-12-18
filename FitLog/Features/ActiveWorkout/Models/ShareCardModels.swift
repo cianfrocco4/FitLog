@@ -177,15 +177,43 @@ struct ShareCardMilestone: Equatable {
 }
 
 enum ShareCardCopy {
-    static var footerBrand: String { AppBrand.name }
+    static var footerBrand: String { AppBrand.wordmark }
     static var footerStoreLine: String { "\(AppBrand.name) on the App Store" }
     static var footerSearchLine: String { "Search \"\(AppBrand.appStoreSearchHint)\"" }
 
-    static let gradientTop = Color(red: 0.12, green: 0.14, blue: 0.22)
-    static let gradientBottom = Color(red: 0.06, green: 0.08, blue: 0.14)
+    static var canvas: Color { FitlogPalette.obsidian }
+    static var card: Color { FitlogPalette.graphite }
+    static var ice: Color { FitlogPalette.ice }
+    static var emerald: Color { FitlogPalette.emerald }
+    static var amber: Color { FitlogPalette.amber }
 
     /// Smallest footer type. 9pt at 3× export is 27px, above the 24px / 8pt floor.
     static let minimumFooterPointSize: CGFloat = 9
+}
+
+/// Whether a readiness score may appear on a share card or in share text.
+/// The preview toggle defaults off. Health values stay off unless the user opts in.
+enum ShareCardReadiness {
+    static let includeByDefault = false
+    /// A stored placeholder of 0 is not a score worth publishing.
+    static let validRange = 1...100
+
+    static func normalized(_ score: Int?) -> Int? {
+        displayedScore(optIn: true, score: score)
+    }
+
+    static func displayedScore(optIn: Bool, score: Int?) -> Int? {
+        guard optIn, let score, validRange.contains(score) else { return nil }
+        return score
+    }
+}
+
+/// First personal-record set on a celebration card. Weight stays in stored pounds.
+struct ShareCardPRHero: Equatable, Sendable {
+    let exerciseName: String
+    let weightPounds: Double?
+    let reps: Int?
+    let fallbackDetail: String
 }
 
 enum WorkoutShareFormatting {
@@ -205,5 +233,27 @@ enum WorkoutShareFormatting {
 
     static func sessionDate(_ date: Date) -> String {
         date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    static func grouped(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = value == floor(value) ? 0 : 1
+        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.0f", value)
+    }
+
+    static func posterVolume(storedPounds: Double, unit: WeightDisplayUnit) -> String {
+        let display = WeightStoreConversion.displayValue(storedPounds: storedPounds, unit: unit)
+        return "\(grouped(display)) \(unit.shortLabel.uppercased()) VOLUME"
+    }
+
+    static func posterMinutes(_ seconds: Int) -> String {
+        let minutes = max(0, Int((Double(seconds) / 60).rounded()))
+        return "\(minutes) MIN"
+    }
+
+    static func heroLoad(weightPounds: Double, reps: Int, unit: WeightDisplayUnit) -> String {
+        let display = WeightStoreConversion.displayValue(storedPounds: weightPounds, unit: unit)
+        return "\(grouped(display)) \(unit.shortLabel.uppercased()) × \(reps)"
     }
 }

@@ -61,7 +61,7 @@ final class FitLogUITests: XCTestCase {
 
         XCTAssertTrue(
             app.descendants(matching: .any)["onboarding.welcome"].waitForExistence(timeout: 20)
-                || app.staticTexts["Welcome to Workout Log AI"].waitForExistence(timeout: 20),
+                || app.staticTexts["Welcome to Carbide"].waitForExistence(timeout: 20),
             "Onboarding welcome should appear for a new user."
         )
 

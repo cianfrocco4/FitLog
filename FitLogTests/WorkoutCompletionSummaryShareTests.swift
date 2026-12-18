@@ -61,22 +61,28 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
     }
 
     func testShareLinesAppendsCanonicalStoreAttribution() {
-        XCTAssertEqual(AppBrand.name, "Workout Log AI")
-        XCTAssertEqual(AppBrand.appStoreSearchHint, "WorkoutLogAI")
+        XCTAssertEqual(AppBrand.name, "Carbide")
+        XCTAssertEqual(AppBrand.wordmark, "CARBIDE")
+        XCTAssertEqual(AppBrand.appStoreSearchHint, "Carbide")
         XCTAssertEqual(
             AppBrand.appStoreURL.absoluteString,
-            "https://apps.apple.com/us/app/workout-log-ai/id6759616774"
+            "https://apps.apple.com/app/id6759616774"
+        )
+        XCTAssertEqual(
+            AppBrand.appStoreReviewURL.absoluteString,
+            "https://apps.apple.com/app/id6759616774?action=write-review"
         )
         XCTAssertEqual(
             AppBrand.storeCreditLine,
-            "Logged with Workout Log AI: https://apps.apple.com/us/app/workout-log-ai/id6759616774"
+            "Logged with Carbide: https://apps.apple.com/app/id6759616774"
         )
         XCTAssertEqual(
             AppBrand.storeSearchLine,
-            "(Search \"WorkoutLogAI\" on the App Store)"
+            "(Search \"Carbide\" on the App Store)"
         )
 
         let text = strengthSummary().shareLines(displayUnit: .pounds)
+        XCTAssertTrue(text.hasPrefix("Carbide — Push Day"))
         XCTAssertTrue(text.contains("Working sets: 12"))
         XCTAssertTrue(text.contains("Volume: 4500 lb"))
         XCTAssertTrue(text.hasSuffix("\(AppBrand.storeCreditLine)\n\(AppBrand.storeSearchLine)"))
@@ -237,6 +243,44 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ShareCardCopy.minimumFooterPointSize, 8 as CGFloat)
     }
 
+    func testReadinessShareDefaultsOffUntilOptedIn() {
+        XCTAssertFalse(ShareCardReadiness.includeByDefault)
+        XCTAssertNil(ShareCardReadiness.displayedScore(optIn: false, score: 88))
+        XCTAssertNil(ShareCardReadiness.displayedScore(optIn: true, score: nil))
+        XCTAssertNil(ShareCardReadiness.displayedScore(optIn: true, score: 0))
+        XCTAssertNil(ShareCardReadiness.displayedScore(optIn: true, score: -4))
+        XCTAssertNil(ShareCardReadiness.displayedScore(optIn: true, score: 101))
+        XCTAssertEqual(ShareCardReadiness.displayedScore(optIn: true, score: 88), 88)
+        XCTAssertEqual(ShareCardReadiness.normalized(0), nil)
+        XCTAssertEqual(ShareCardReadiness.normalized(88), 88)
+
+        let scored = strengthSummary(readinessScore: 88)
+        XCTAssertEqual(scored.readinessScore, 88)
+        XCTAssertTrue(scored.hasShareableReadiness)
+
+        let lines = scored.shareLines(displayUnit: .pounds)
+        XCTAssertFalse(lines.localizedCaseInsensitiveContains("readiness"))
+        XCTAssertFalse(lines.contains("88"))
+
+        let caption = scored.shareCaption(displayUnit: .pounds)
+        XCTAssertFalse(caption.localizedCaseInsensitiveContains("readiness"))
+        XCTAssertFalse(caption.contains("88"))
+
+        let optedIn = scored.shareCaption(displayUnit: .pounds, includeReadiness: true)
+        XCTAssertTrue(optedIn.contains("Readiness 88"))
+        XCTAssertTrue(optedIn.contains(AppBrand.appStoreURL.absoluteString))
+        XCTAssertFalse(optedIn.localizedCaseInsensitiveContains("premium"))
+
+        let missing = strengthSummary()
+        XCTAssertNil(missing.readinessScore)
+        XCTAssertFalse(missing.hasShareableReadiness)
+        XCTAssertFalse(
+            missing.shareCaption(displayUnit: .pounds, includeReadiness: true)
+                .localizedCaseInsensitiveContains("readiness")
+        )
+        XCTAssertNil(missing.readinessSharePhrase(includeReadiness: true))
+    }
+
     func testShareTextOmitsPricingAndTierCopy() {
         let samples = [
             strengthSummary(personalRecords: 2).shareLines(displayUnit: .pounds),
@@ -277,7 +321,8 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
         cardioMeters: Double = 0,
         cardioSegments: Int = 0,
         dayStreak: Int = 0,
-        weekStreak: Int = 0
+        weekStreak: Int = 0,
+        readinessScore: Int? = nil
     ) -> WorkoutCompletionSummary {
         WorkoutCompletionSummary(
             id: UUID(),
@@ -294,7 +339,8 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
             totalCardioDistanceMeters: cardioMeters,
             cardioSegmentCount: cardioSegments,
             dayStreak: dayStreak,
-            weekStreak: weekStreak
+            weekStreak: weekStreak,
+            readinessScore: readinessScore
         )
     }
 

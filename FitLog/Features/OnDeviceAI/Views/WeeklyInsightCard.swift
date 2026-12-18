@@ -83,7 +83,17 @@ struct WeeklyInsightCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
+        )
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(FitlogPalette.ice)
+                .frame(width: 3)
+                .padding(.vertical, 12)
+        }
         .task {
             if entitlementStore.isPremium {
                 await viewModel.loadCachedOrGenerate(

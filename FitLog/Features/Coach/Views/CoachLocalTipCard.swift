@@ -12,8 +12,13 @@ struct CoachLocalTipCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text("AI COACH")
+                .font(.caption.weight(.bold))
+                .tracking(1.1)
+                .foregroundStyle(FitlogPalette.ice)
             Label(tip.title, systemImage: tip.systemImage)
                 .font(.headline)
+                .foregroundStyle(FitlogPalette.primaryText)
                 .accessibilityAddTraits(.isHeader)
 
             Text(tip.message)
@@ -28,6 +33,12 @@ struct CoachLocalTipCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface()
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(FitlogPalette.ice)
+                .frame(width: 3)
+                .padding(.vertical, 10)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachLocalTip)
     }

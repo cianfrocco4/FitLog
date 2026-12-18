@@ -25,9 +25,8 @@ struct WorkoutRestTimerBar: View {
     }
 
     private var ringColor: Color {
-        if remainingSeconds <= 10 { return .red }
-        if remainingSeconds <= 30 { return FitlogPalette.caution }
-        return FitlogPalette.success
+        if remainingSeconds <= 10 { return FitlogPalette.destructive }
+        return FitlogPalette.ice
     }
 
     var body: some View {
@@ -41,8 +40,9 @@ struct WorkoutRestTimerBar: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.35), value: progress)
                 Text("\(remainingSeconds)")
-                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .font(.system(.title3, weight: .bold))
                     .monospacedDigit()
+                    .foregroundStyle(ringColor)
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
             }
@@ -52,9 +52,9 @@ struct WorkoutRestTimerBar: View {
             .accessibilityValue("\(remainingSeconds) seconds remaining")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Rest")
+                Text("Rest Timer")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FitlogPalette.ice)
                 Text("Swipe left or right to add or subtract 15 seconds")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
@@ -73,7 +73,7 @@ struct WorkoutRestTimerBar: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .tint(FitlogPalette.caution)
+                .tint(FitlogPalette.ice)
                 .accessibilityLabel("Subtract 15 seconds from rest")
                 .accessibilityHint("Reduces the rest countdown")
 
@@ -86,7 +86,7 @@ struct WorkoutRestTimerBar: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .tint(FitlogPalette.caution)
+                .tint(FitlogPalette.ice)
                 .accessibilityLabel("Add 15 seconds to rest")
                 .accessibilityHint("Increases the rest countdown")
 
@@ -101,14 +101,18 @@ struct WorkoutRestTimerBar: View {
                         .frame(minWidth: 56, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .tint(.red)
+                .tint(FitlogPalette.destructive)
                 .accessibilityLabel("Skip rest")
                 .accessibilityHint("Ends the rest timer immediately")
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
+        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(FitlogPalette.ice.opacity(0.45), lineWidth: 1)
+        )
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 28)

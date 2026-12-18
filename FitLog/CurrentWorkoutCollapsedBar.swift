@@ -48,7 +48,7 @@ struct CurrentWorkoutCollapsedBar: View {
     var body: some View {
         VStack(spacing: 6) {
             Capsule()
-                .fill(FitlogPalette.success.opacity(0.55))
+                .fill(FitlogPalette.ice.opacity(0.7))
                 .frame(width: 36, height: 4)
 
             if showSwipeHint {
@@ -66,7 +66,7 @@ struct CurrentWorkoutCollapsedBar: View {
                 } label: {
                     HStack(spacing: 0) {
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(FitlogPalette.success)
+                            .fill(FitlogPalette.ice)
                             .frame(width: 4)
 
                         HStack {
@@ -110,8 +110,9 @@ struct CurrentWorkoutCollapsedBar: View {
 
                 HStack(spacing: 8) {
                     Text(currentVM.workoutElapsedFormatted)
-                        .font(.system(.body, design: .monospaced))
-                        .fontWeight(.medium)
+                        .font(.system(.body, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(FitlogPalette.ice)
                         .minimumScaleFactor(0.8)
                     Button {
                         dismissSwipeHint()
@@ -143,7 +144,7 @@ struct CurrentWorkoutCollapsedBar: View {
                 .fill(.regularMaterial)
                 .overlay {
                     RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(FitlogPalette.success.opacity(0.45), lineWidth: 1.5)
+                        .strokeBorder(FitlogPalette.ice.opacity(0.45), lineWidth: 1.5)
                 }
         }
         .shadow(color: .black.opacity(0.12), radius: 6, y: -2)

@@ -73,7 +73,9 @@ struct ReadinessDetailView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(score.score)")
-                            .font(.system(size: 56, weight: .bold, design: .rounded))
+                            .font(.system(size: 56, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(FitlogPalette.success)
                             .accessibilityLabel("Readiness score \(score.score) out of 100")
                         Text(score.band.displayTitle)
                             .font(.title3.weight(.semibold))

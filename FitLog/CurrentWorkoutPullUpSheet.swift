@@ -822,7 +822,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    .background(Color(.systemBackground))
+                    .background(FitlogPalette.canvas)
                     .scrollDismissesKeyboard(.interactively)
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
@@ -2290,10 +2290,10 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func exerciseProgressTint(for log: ExerciseLog) -> Color {
-        if isExerciseCompleted(log) { return .gray }
-        if isPrimaryExercise(log) { return .green }
-        if isExerciseActive(log) { return .blue }
-        if !log.loggedSets.isEmpty { return .orange }
+        if isExerciseCompleted(log) { return FitlogPalette.success }
+        if isPrimaryExercise(log) { return FitlogPalette.ice }
+        if isExerciseActive(log) { return FitlogPalette.ice }
+        if !log.loggedSets.isEmpty { return FitlogPalette.steel }
         return .secondary
     }
 
@@ -2701,7 +2701,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     } label: {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 34))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(FitlogPalette.emerald)
                     }
                     .buttonStyle(.plain)
                     .disabled((draftStore.repsByLogId[logId] ?? 0) <= 0)
@@ -2784,7 +2784,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     } label: {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 34))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(FitlogPalette.emerald)
                     }
                     .buttonStyle(.plain)
                     .disabled((draftStore.repsByLogId[logId] ?? 0) <= 0)
@@ -2955,7 +2955,7 @@ struct CurrentWorkoutPullUpSheet: View {
         .padding(8)
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(Color.green.opacity(isHighlighted ? 0.22 : 0.06))
+                .fill(FitlogPalette.emerald.opacity(isHighlighted ? 0.22 : 0.08))
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Segment \(chronologicalSetNumber), \(set.cardioDisplaySummary)")
@@ -3184,7 +3184,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(editReps <= 0 ? Color.secondary : Color.green)
+                    .foregroundStyle(editReps <= 0 ? Color.secondary : FitlogPalette.emerald)
                     .disabled(editReps <= 0)
                     .accessibilityLabel(
                         InlineLogSetAccessibility.confirmEditSetLabel(setNumber: chronologicalSetNumber)
@@ -3206,9 +3206,16 @@ struct CurrentWorkoutPullUpSheet: View {
                         beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Set \(chronologicalSetNumber)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.tertiary)
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(FitlogPalette.emerald)
+                                    .accessibilityHidden(true)
+                                Text("Set \(chronologicalSetNumber)")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(FitlogPalette.secondaryText)
+                            }
                             setRow(set: set, workoutExercise: workoutExercise)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -3233,8 +3240,15 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .padding(6)
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.green.opacity(isHighlighted ? 0.22 : 0))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(FitlogPalette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isHighlighted ? FitlogPalette.ice : FitlogPalette.cardBorder,
+                        lineWidth: isHighlighted ? 1.5 : 1
+                    )
             )
             .animation(.easeOut(duration: 0.45), value: isHighlighted)
         }
@@ -3459,7 +3473,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .tint(.green)
+                        .tint(FitlogPalette.emerald)
                         .accessibilityHint("Finishes this exercise and opens the next one")
                     }
                 }
@@ -3718,7 +3732,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         ? set.cardioDisplaySummary
                         : set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit)
                 )
-                    .font(.body)
+                    .font(.body.monospacedDigit())
                     .fixedSize(horizontal: false, vertical: true)
                 if let badge = set.setTypeBadgeLabel {
                     Text(badge)
@@ -3836,13 +3850,13 @@ struct CurrentWorkoutPullUpSheet: View {
     private func statusDot(for log: ExerciseLog) -> some View {
         let color: Color
         if isExerciseCompleted(log) {
-            color = .gray
+            color = FitlogPalette.success
         } else if isPrimaryExercise(log) {
-            color = .green
+            color = FitlogPalette.ice
         } else if isExerciseActive(log) {
-            color = .blue
+            color = FitlogPalette.ice
         } else if !log.loggedSets.isEmpty {
-            color = .orange
+            color = FitlogPalette.steel
         } else {
             color = .secondary
         }

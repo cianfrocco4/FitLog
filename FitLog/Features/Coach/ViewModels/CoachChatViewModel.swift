@@ -392,7 +392,7 @@ final class CoachChatViewModel {
            only.content.count <= 400,
            AIRoutingService.shared.onDeviceAvailability.isAvailable {
             do {
-                let system = "You are Workout Log AI Coach. Be concise. Not medical advice. Use the snapshot as ground truth.\n\n\(snapshot)"
+                let system = "You are \(AppBrand.name) Coach. Be concise. Not medical advice. Use the snapshot as ground truth.\n\n\(snapshot)"
                 let routed = try await AIRoutingService.shared.shortCoachReply(
                     system: system,
                     user: only.content,

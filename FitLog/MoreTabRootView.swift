@@ -106,6 +106,8 @@ struct MoreTabRootView: View {
             }
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.large)
+            .scrollContentBackground(.hidden)
+            .background(FitlogPalette.canvas)
             .deleteAccountConfirmation(isPresented: $showDeleteAccountConfirm) {
                 Task {
                     await authVM.deleteAccount(

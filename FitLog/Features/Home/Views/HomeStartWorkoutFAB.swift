@@ -20,13 +20,13 @@ struct HomeStartWorkoutFAB: View {
                 onTap()
             } label: {
                 Label("Start workout", systemImage: "play.fill")
-                    .font(.headline)
+                    .font(.headline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.carbideProminent)
             .controlSize(.large)
-            .shadow(color: Color.accentColor.opacity(0.35), radius: 12, y: 4)
+            .shadow(color: FitlogPalette.ice.opacity(0.28), radius: 12, y: 4)
             .accessibilityIdentifier(FitLogA11yID.startWorkout)
             .accessibilityHint("Opens options to start a workout")
             .sensoryFeedback(.impact(weight: .medium), trigger: tapSerial)

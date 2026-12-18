@@ -14,8 +14,11 @@ struct CardSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(FitlogPalette.subtleFill)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
+            )
     }
 }
 

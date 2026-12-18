@@ -28,23 +28,19 @@ struct WorkoutSessionCompactChrome: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(workoutName)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.primaryText)
                                 .lineLimit(1)
                             HStack(spacing: 8) {
-                                Label(elapsedFormatted, systemImage: "timer")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                Text("·")
-                                    .foregroundStyle(.tertiary)
                                 Text("\(setsLogged) sets")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(FitlogPalette.secondaryText)
                                 if !volumeSummary.isEmpty {
                                     Text("·")
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(FitlogPalette.steel)
                                     Text(volumeSummary)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(FitlogPalette.secondaryText)
                                         .lineLimit(1)
                                 }
                             }
@@ -77,13 +73,22 @@ struct WorkoutSessionCompactChrome: View {
                     )
                 )
 
+                Text(elapsedFormatted)
+                    .font(.subheadline.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(FitlogPalette.obsidian)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(FitlogPalette.ice, in: Capsule())
+                    .accessibilityLabel("Elapsed \(elapsedFormatted)")
+
                 Button(action: onPauseResume) {
                     Image(systemName: isPaused ? "play.fill" : "pause.fill")
                         .font(.body.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .tint(isPaused ? .green : .orange)
+                .tint(isPaused ? FitlogPalette.emerald : FitlogPalette.ice)
                 .accessibilityLabel(
                     WorkoutSessionCompactChromeAccessibility.pauseResumeLabel(isPaused: isPaused)
                 )
@@ -106,8 +111,11 @@ struct WorkoutSessionCompactChrome: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
+        )
         .padding(.horizontal)
         .padding(.top, 8)
     }

@@ -30,20 +30,10 @@ private struct HomeCardTierModifier: ViewModifier {
         switch tier {
         case .primary:
             RoundedRectangle(cornerRadius: 16)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.accentColor.opacity(0.14),
-                            Color.accentColor.opacity(0.05)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .fill(FitlogPalette.card)
         case .secondary:
             RoundedRectangle(cornerRadius: 16)
-                .fill(.ultraThinMaterial)
+                .fill(FitlogPalette.card)
         case .tertiary:
             RoundedRectangle(cornerRadius: 16)
                 .fill(FitlogPalette.subtleFill.opacity(0.55))
@@ -55,10 +45,10 @@ private struct HomeCardTierModifier: ViewModifier {
         switch tier {
         case .primary:
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1.5)
+                .strokeBorder(FitlogPalette.ice.opacity(0.55), lineWidth: 1)
         case .secondary:
             RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
         case .tertiary:
             EmptyView()
         }
