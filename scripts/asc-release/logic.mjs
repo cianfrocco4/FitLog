@@ -432,8 +432,11 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
     const heading = match[0];
     const versionMatch = heading.match(/\b(\d+\.\d+(?:\.\d+)?)\b/);
     const headingVersion = versionMatch ? versionMatch[1] : null;
-    const after = source.slice((match.index ?? 0) + heading.length);
-    const fence = after.match(/```[^\n]*\n([\s\S]*?)```/);
+    const start = (match.index ?? 0) + heading.length;
+    const rest = source.slice(start);
+    const nextHeading = rest.search(/^#{1,6}\s/m);
+    const sectionText = nextHeading === -1 ? rest : rest.slice(0, nextHeading);
+    const fence = sectionText.match(/```[^\n]*\n([\s\S]*?)```/);
     const body = fence ? fence[1].replace(/^\n/, "").replace(/\s+$/, "") : null;
     sections.push({ headingVersion, body, hasFence: Boolean(fence) });
   }

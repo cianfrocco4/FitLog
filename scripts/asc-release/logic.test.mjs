@@ -153,6 +153,44 @@ describe("parseWhatsNew", () => {
     assert.equal(ascii.text, "Line one");
   });
 
+  it("does not borrow a fence from a later heading", () => {
+    const markdown = [
+      "## What's new – 1.0.2",
+      "",
+      "This section has no code fence.",
+      "",
+      "## What's new – 1.0.3",
+      "",
+      "```",
+      "Later notes",
+      "```",
+      "",
+      "## Other",
+      "",
+      "```",
+      "Unrelated",
+      "```",
+    ].join("\n");
+    const missing = parseWhatsNew(markdown, { marketingVersion: "1.0.2" });
+    assert.equal(missing.text, null);
+    assert.match(missing.reason, /no fenced code block/);
+    assert.equal(parseWhatsNew(markdown, { marketingVersion: "1.0.3" }).text, "Later notes");
+    const ownFence = [
+      "## What's new – 1.0.2",
+      "",
+      "```",
+      "Right notes",
+      "```",
+      "",
+      "## Other",
+      "",
+      "```",
+      "Wrong notes",
+      "```",
+    ].join("\n");
+    assert.equal(parseWhatsNew(ownFence, { marketingVersion: "1.0.2" }).text, "Right notes");
+  });
+
   it("refuses notes written for a different version", () => {
     const parsed = parseWhatsNew(NOTES, { marketingVersion: "1.0.3" });
     assert.equal(parsed.text, null);
