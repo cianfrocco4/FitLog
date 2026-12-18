@@ -134,6 +134,24 @@ describe("combineAnalyticsInstances", () => {
     assert.equal(ready.impressions, 10);
   });
 
+  it("does not publish a shorter sum when a later lookback day is still unfinalized", () => {
+    const summary = summarizeAnalyticsCsv(
+      [
+        "Date,Event,Counts,Unique Devices",
+        "2026-12-15,Impression,4,1",
+        "2026-12-16,Impression,9,7",
+      ].join("\n")
+    );
+    const combined = combineAnalyticsInstances(
+      [{ processingDate: "2026-12-18", complete: true, summaries: [summary] }],
+      { start: "2026-12-15", end: "2026-12-16" },
+      { finalizedLagDays: 3 }
+    );
+    assert.equal(combined.complete, false);
+    assert.equal(combined.impressions, null);
+    assert.equal(combined.uniqueDevices, null);
+  });
+
   it("treats the window as incomplete until an instance two days after the event date is processed", () => {
     const partial = summarizeAnalyticsCsv(
       ["Date,Download Type,Counts", "2026-12-17,First-time download,4"].join("\n")

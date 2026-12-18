@@ -220,8 +220,9 @@ function addIsoDays(iso, days) {
  * A later instance that restates the same event date replaces the earlier one.
  * Rows outside the lookback window are dropped. An event date is included only
  * after `finalizedLagDays` (downloads are final after 2 days, Discovery and
- * Engagement after 3). A date that is still being restated is omitted.
- * Undated or incomplete instances produce null measures rather than a partial total.
+ * Engagement after 3). If any in-window date is still being restated, the
+ * totals stay null instead of publishing the shorter sum as the full window.
+ * Undated or incomplete instances do the same.
  */
 export function combineAnalyticsInstances(instances, window, { finalizedLagDays = 2 } = {}) {
   const totals = emptyAnalyticsMetrics();
@@ -254,24 +255,27 @@ export function combineAnalyticsInstances(instances, window, { finalizedLagDays 
 
   let dates = 0;
   let finalizedThrough = null;
+  let omittedUnfinalized = false;
+  let onlyDevices = null;
   for (const [date, entry] of byDate) {
     if (date < window.start || date > window.end) continue;
     const readyOn = addIsoDays(date, finalizedLagDays);
-    if (!entry.processingDate || entry.processingDate < readyOn) continue;
+    if (!entry.processingDate || entry.processingDate < readyOn) {
+      omittedUnfinalized = true;
+      continue;
+    }
     dates += 1;
+    onlyDevices = dates === 1 ? entry.metrics.uniqueDevices : null;
     if (!finalizedThrough || date > finalizedThrough) finalizedThrough = date;
     for (const key of ANALYTICS_METRIC_KEYS) {
       if (key === "uniqueDevices") continue;
       addMetric(totals, key, entry.metrics[key]);
     }
   }
-  if (dates === 0 && instances.length > 0) {
+  if (omittedUnfinalized || (dates === 0 && instances.length > 0)) {
     return { complete: false, dates: 0, finalizedThrough: null, ...emptyAnalyticsMetrics() };
   }
-  if (dates === 1) {
-    const only = [...byDate.entries()].find(([date]) => date >= window.start && date <= window.end);
-    totals.uniqueDevices = only ? only[1].metrics.uniqueDevices : null;
-  }
+  if (dates === 1) totals.uniqueDevices = onlyDevices ?? null;
   return { complete: true, dates, finalizedThrough, ...totals };
 }
 
