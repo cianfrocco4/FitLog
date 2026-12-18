@@ -85,15 +85,12 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 ## Pricing (United States)
 
-US list prices match `Configuration.storekit` (`displayPrice`). Use these amounts in App Store Connect.
+Live App Store Premium is monthly and annual only.
 
 | Tier | Product ID | Type | US price |
 | --- | --- | --- | --- |
 | Premium Monthly | `workoutlogai_premium_monthly` | Auto-renewable, 14-day free trial | **$5.99**/month |
 | Premium Annual | `workoutlogai_premium_annual` | Auto-renewable, 14-day free trial | **$49.99**/year |
-| Premium Lifetime | `workoutlogai_premium_lifetime` | Non-consumable | **$99.99** |
-
-Lifetime is optional. The in-app paywall lists monthly and annual only. Submit `workoutlogai_premium_lifetime` at **$99.99** only when that non-consumable exists in App Store Connect and is attached to the version.
 
 ---
 
