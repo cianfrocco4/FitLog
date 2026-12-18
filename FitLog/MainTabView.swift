@@ -30,6 +30,8 @@ struct MainTabView: View {
     @State private var spotlightAnchors: [SpotlightTarget: CGRect] = [:]
     @State private var pendingFirstRunSheet = false
     @State private var didApplyUITestHarness = false
+    @State private var quickLogYesterdaySession: WorkoutSession?
+    @State private var pendingQuickLogRepeatReplace: PendingWorkoutReplace?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -240,16 +242,45 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .fitlogStartPendingSpotlight)) { _ in
             startPendingSpotlight()
         }
+        .sheet(item: $quickLogYesterdaySession) { session in
+            QuickLogRepeatYesterdaySheet(
+                session: session,
+                hasWorkoutInProgress: currentVM.isInProgress,
+                onRepeat: {
+                    quickLogYesterdaySession = nil
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        repeatWorkoutFromCompletedSession(
+                            session,
+                            currentVM: currentVM,
+                            openCurrentWorkoutSheet: { presentCurrentWorkoutPullUp() },
+                            setPendingReplace: { pendingQuickLogRepeatReplace = $0 }
+                        )
+                    }
+                },
+                onOther: {
+                    quickLogYesterdaySession = nil
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        if currentVM.isInProgress {
+                            presentCurrentWorkoutPullUp()
+                        } else {
+                            NotificationCenter.default.post(name: .fitlogPresentNewWorkout, object: nil)
+                        }
+                    }
+                }
+            )
+        }
+        .workoutReplaceConflictConfirmation(
+            currentVM: currentVM,
+            pending: $pendingQuickLogRepeatReplace,
+            onAfterReplace: { presentCurrentWorkoutPullUp() }
+        )
         .onOpenURL { url in
             guard let link = FitLogDeepLink(url: url) else { return }
             switch link {
             case .quickLog:
-                rootTab = .home
-                if currentVM.isInProgress {
-                    presentCurrentWorkoutPullUp()
-                } else {
-                    NotificationCenter.default.post(name: .fitlogPresentNewWorkout, object: nil)
-                }
+                handleQuickLogDeepLink()
             case .open:
                 rootTab = .home
             case .readiness:
@@ -259,6 +290,20 @@ struct MainTabView: View {
                 guard FitLogUITestLaunch.isActive else { return }
                 rootTab = tab
             }
+        }
+    }
+
+    /// Quick log opens yesterday’s completed session when one exists, otherwise the current or new workout.
+    private func handleQuickLogDeepLink() {
+        rootTab = .home
+        if let yesterday = RepeatWorkoutLookup.mostRecentCompletedSessionYesterday(in: dataVM.completedSessions) {
+            quickLogYesterdaySession = yesterday
+            return
+        }
+        if currentVM.isInProgress {
+            presentCurrentWorkoutPullUp()
+        } else {
+            NotificationCenter.default.post(name: .fitlogPresentNewWorkout, object: nil)
         }
     }
 

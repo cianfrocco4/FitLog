@@ -51,7 +51,8 @@ final class SDExerciseLogV2 {
     }
 
     func toDomain() -> ExerciseLog? {
-        guard let we = versionedDecode(WorkoutExercise.self, from: workoutExerciseData) else { return nil }
+        let decoded = Self.decodeWorkoutExercisePayload(workoutExerciseData)
+        guard let we = decoded?.workoutExercise else { return nil }
         let sortedSets = sets.sorted { $0.orderIndex < $1.orderIndex }
         let loggedSets = sortedSets.map { $0.toDomain() }
         return ExerciseLog(
@@ -59,12 +60,13 @@ final class SDExerciseLogV2 {
             workoutExercise: we,
             loggedSets: loggedSets,
             notes: notes,
-            sessionRestOverrideSeconds: sessionRestOverrideSeconds
+            sessionRestOverrideSeconds: sessionRestOverrideSeconds,
+            prefilledSets: decoded?.prefilledSets ?? []
         )
     }
 
     static func from(_ log: ExerciseLog, orderIndex: Int) -> SDExerciseLogV2 {
-        let weData = versionedEncode(log.workoutExercise)
+        let weData = encodeWorkoutExercisePayload(log)
         let nameSnap: String
         let slotLabel: String
         let exerciseId: UUID?
@@ -92,5 +94,34 @@ final class SDExerciseLogV2 {
         )
         sd.sets = log.loggedSets.enumerated().map { idx, s in SDLoggedSetV2.from(s, orderIndex: idx) }
         return sd
+    }
+
+    /// Repeat-workout templates live in the existing exercise JSON blob so the SwiftData schema stays put.
+    /// Older rows are a bare `WorkoutExercise`. Rows with a prefill wrap that exercise plus the template sets.
+    private struct WorkoutExercisePayload: Codable {
+        var workoutExercise: WorkoutExercise
+        var prefilledSets: [LoggedSet]
+    }
+
+    private static func decodeWorkoutExercisePayload(_ data: Data) -> (workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet])? {
+        if let payload = versionedDecode(WorkoutExercisePayload.self, from: data) {
+            return (payload.workoutExercise, payload.prefilledSets)
+        }
+        if let exercise = versionedDecode(WorkoutExercise.self, from: data) {
+            return (exercise, [])
+        }
+        return nil
+    }
+
+    private static func encodeWorkoutExercisePayload(_ log: ExerciseLog) -> Data {
+        if log.prefilledSets.isEmpty {
+            return versionedEncode(log.workoutExercise)
+        }
+        return versionedEncode(
+            WorkoutExercisePayload(
+                workoutExercise: log.workoutExercise,
+                prefilledSets: log.prefilledSets
+            )
+        )
     }
 }

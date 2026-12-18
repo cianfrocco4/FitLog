@@ -65,20 +65,39 @@ struct SessionDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if canStartAgainToday {
+            if session.isCompleted {
                 Section {
+                    if canStartAgainToday {
+                        Button {
+                            startAgainFromCompletedSession(
+                                session,
+                                currentVM: currentVM,
+                                openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                                setPendingReplace: { pendingStartAgainReplace = $0 }
+                            )
+                        } label: {
+                            Label("Continue session", systemImage: "arrow.clockwise.circle.fill")
+                        }
+                        .accessibilityHint("Continues this session with the same logged sets and progress")
+                    }
                     Button {
-                        startAgainFromCompletedSession(
+                        repeatWorkoutFromCompletedSession(
                             session,
                             currentVM: currentVM,
                             openCurrentWorkoutSheet: openCurrentWorkoutSheet,
                             setPendingReplace: { pendingStartAgainReplace = $0 }
                         )
                     } label: {
-                        Label("Continue session", systemImage: "arrow.clockwise.circle.fill")
+                        Label("Repeat workout", systemImage: "arrow.counterclockwise")
                     }
+                    .tint(FitlogPalette.accent)
+                    .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
                 } footer: {
-                    Text("Continues this session with the same logged sets and progress. This finished entry stays in your history until you complete the new run.")
+                    if canStartAgainToday {
+                        Text("Continue keeps this session’s logged sets. Repeat workout starts a new session today with those sets ready to log. This history entry stays unchanged.")
+                    } else {
+                        Text("Starts a new session today with the same exercises. Last weights, reps, and cardio are filled in for you to log. This history entry stays unchanged.")
+                    }
                 }
             }
             let sessionCardio = CardioSessionAggregatesCalculator.aggregates(

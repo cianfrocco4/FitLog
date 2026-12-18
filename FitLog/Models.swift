@@ -1051,19 +1051,23 @@ struct ExerciseLog: Identifiable, Codable {
     var notes: String
     /// When set, inline / full log rest prefill uses this instead of history or `WorkoutExercise.defaultRestTime`. Session-only (not written back to the library workout).
     var sessionRestOverrideSeconds: Int?
+    /// Sets copied from a repeated session as a logging template. They are not completed work.
+    var prefilledSets: [LoggedSet]
 
     init(
         id: UUID,
         workoutExercise: WorkoutExercise,
         loggedSets: [LoggedSet],
         notes: String = "",
-        sessionRestOverrideSeconds: Int? = nil
+        sessionRestOverrideSeconds: Int? = nil,
+        prefilledSets: [LoggedSet] = []
     ) {
         self.id = id
         self.workoutExercise = workoutExercise
         self.loggedSets = loggedSets
         self.notes = notes
         self.sessionRestOverrideSeconds = sessionRestOverrideSeconds
+        self.prefilledSets = prefilledSets
     }
 
     init(from decoder: Decoder) throws {
@@ -1073,6 +1077,7 @@ struct ExerciseLog: Identifiable, Codable {
         loggedSets = try c.decode([LoggedSet].self, forKey: .loggedSets)
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         sessionRestOverrideSeconds = try c.decodeIfPresent(Int.self, forKey: .sessionRestOverrideSeconds)
+        prefilledSets = try c.decodeIfPresent([LoggedSet].self, forKey: .prefilledSets) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1082,14 +1087,22 @@ struct ExerciseLog: Identifiable, Codable {
         try c.encode(loggedSets, forKey: .loggedSets)
         if !notes.isEmpty { try c.encode(notes, forKey: .notes) }
         if let sessionRestOverrideSeconds { try c.encode(sessionRestOverrideSeconds, forKey: .sessionRestOverrideSeconds) }
+        if !prefilledSets.isEmpty { try c.encode(prefilledSets, forKey: .prefilledSets) }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds
+        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds, prefilledSets
     }
 }
 
 extension ExerciseLog {
+    /// Template for the next set when this session was started with Repeat workout.
+    /// Nil once every copied set has been logged.
+    func prefilledSetForUpcomingLog() -> LoggedSet? {
+        guard prefilledSets.indices.contains(loggedSets.count) else { return nil }
+        return prefilledSets[loggedSets.count]
+    }
+
     /// Sets that advance progress toward `recommendedSets`.
     var workingSetCount: Int {
         loggedSets.filter(\.countsTowardRecommendedSets).count
@@ -1214,6 +1227,54 @@ struct WorkoutSession: Identifiable, Codable {
             exerciseLogs: copiedLogs,
             activeExerciseIds: active,
             completedExerciseIds: completed.completedExerciseIds,
+            sessionPlanOrigin: completed.sessionPlanOrigin
+        )
+    }
+
+    /// Brand-new in-progress session dated `now`. Exercises and last-set structure are copied
+    /// as an unlogged prefill. Logged sets, completion flags, notes, and timestamps on `completed` stay untouched.
+    static func repeatingFromCompletedSession(
+        _ completed: WorkoutSession,
+        now: Date = Date()
+    ) -> WorkoutSession {
+        let copiedLogs: [ExerciseLog] = completed.exerciseLogs.map { log in
+            let templates = log.loggedSets.map { set in
+                LoggedSet(
+                    id: UUID(),
+                    weight: set.weight,
+                    reps: set.reps,
+                    restTime: set.restTime,
+                    timestamp: now,
+                    setType: set.setType,
+                    configuration: set.configuration,
+                    dropSegments: set.dropSegments,
+                    rpe: set.rpe,
+                    cardioMetrics: set.cardioMetrics
+                )
+            }
+            return ExerciseLog(
+                id: UUID(),
+                workoutExercise: log.workoutExercise,
+                loggedSets: [],
+                notes: "",
+                sessionRestOverrideSeconds: log.sessionRestOverrideSeconds,
+                prefilledSets: templates
+            )
+        }
+        var active: [UUID] = []
+        if let exId = copiedLogs.first(where: { !$0.workoutExercise.isSlotPlaceholder })?.workoutExercise.exerciseId {
+            active = [exId]
+        } else if let exId = copiedLogs.first?.workoutExercise.exerciseId {
+            active = [exId]
+        }
+        return WorkoutSession(
+            id: UUID(),
+            workout: completed.workout,
+            startTime: now,
+            endTime: nil,
+            exerciseLogs: copiedLogs,
+            activeExerciseIds: active,
+            completedExerciseIds: [],
             sessionPlanOrigin: completed.sessionPlanOrigin
         )
     }

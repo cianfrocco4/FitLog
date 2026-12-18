@@ -41,9 +41,14 @@ struct WorkoutReplaceConflictConfirmation: ViewModifier {
             } message: {
                 if let p = pending {
                     let activeName = currentVM.currentSession?.workout.name ?? "your current workout"
-                    let suffix = p.resumedSession != nil
-                        ? " Your logged sets from that earlier session will be restored."
-                        : ""
+                    let suffix: String
+                    if p.repeatsAsPrefill {
+                        suffix = " The new session copies that workout’s exercises and last sets so you can log them again. The history entry you repeated stays as it is."
+                    } else if p.resumedSession != nil {
+                        suffix = " Your logged sets from that earlier session will be restored."
+                    } else {
+                        suffix = ""
+                    }
                     Text("“\(activeName)” is still in progress. Starting “\(p.workout.name)” will complete that session and save it to your history.\(suffix)")
                 }
             }
