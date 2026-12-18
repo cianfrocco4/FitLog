@@ -123,7 +123,7 @@ struct CoachLocalTipEngine: Sendable {
         let message: String
         if input.sessionsLast7Days > 0 {
             let count = input.sessionsLast7Days
-            message = "You've logged \(count) \(Self.sessionWord(count)) in the last 7 days. Repeating your last workout and matching or beating one set keeps progress steady."
+            message = "You've logged \(count) training \(Self.dayWord(count)) in the last 7 days. Repeating your last workout and matching or beating one set keeps progress steady."
         } else if let lastSessionDate = input.lastSessionDate {
             let days = Self.calendarDays(from: lastSessionDate, to: input.now, calendar: input.calendar)
             if days == 0 {
@@ -189,10 +189,6 @@ struct CoachLocalTipEngine: Sendable {
 
     private static func dayWord(_ count: Int) -> String {
         count == 1 ? "day" : "days"
-    }
-
-    private static func sessionWord(_ count: Int) -> String {
-        count == 1 ? "session" : "sessions"
     }
 
     private func make(
