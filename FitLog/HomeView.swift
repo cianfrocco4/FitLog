@@ -430,7 +430,7 @@ struct HomeView: View {
                 readinessDashboardCard
             }
 
-            if !isFirstRunHome, shouldShowHomePremiumCard {
+            if !isFirstRunHome, entitlementStore.hasResolvedEntitlements, shouldShowHomePremiumCard {
                 homePremiumTeaserCard
             }
 
@@ -713,7 +713,10 @@ struct HomeView: View {
                         .accessibilityHidden(isFirstRunHome)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: entitlementStore.isPremium) {
+                    if PremiumUpgradeEntry.showsPersistentUpgrade(
+                        isPremium: entitlementStore.isPremium,
+                        entitlementsResolved: entitlementStore.hasResolvedEntitlements
+                    ) {
                         PremiumUpgradeHeaderButton {
                             paywallTrigger = nil
                             paywallAnalyticsSource = PaywallSource.homeHeader.rawValue

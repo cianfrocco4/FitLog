@@ -24,13 +24,14 @@ struct PaywallView: View {
     @State private var storeProducts: [Product] = []
     @State private var resolvedPlans = PaywallPlanPresentation.resolvedPlans(livePrices: [])
     @State private var selectedProductID = PaywallPlanPresentation.defaultProductID
-    @State private var storeProductsFailed = false
     @State private var isRetryingStoreProducts = false
     @State private var isPurchasing = false
     @State private var didTrackDismiss = false
     @State private var didTrackPaywallPresentation = false
     @State private var paywallPresentationID = UUID().uuidString
     @State private var selectionTick = 0
+    @State private var didLoadStoreProducts = false
+    @State private var checkout = PaywallCheckoutSession()
 
     private var selectedPlan: PaywallResolvedPlan? {
         resolvedPlans.first { $0.productID == selectedProductID } ?? resolvedPlans.first
@@ -155,8 +156,8 @@ struct PaywallView: View {
                 planCard(plan)
             }
 
-            if storeProductsFailed {
-                Text(resolvedPlans.contains(where: \.usesLivePrice) ? PaywallUpgradeCopy.purchaseWaiting : PaywallUpgradeCopy.plansUnavailable)
+            if showsStoreRetry {
+                Text(storeFailureMessage)
                     .font(.caption)
                     .foregroundStyle(FitlogPalette.secondaryText)
                 Button {
@@ -182,9 +183,27 @@ struct PaywallView: View {
         }
     }
 
+    private var showsStoreRetry: Bool {
+        PaywallPlanPresentation.shouldOfferStoreRetry(
+            loadFinished: didLoadStoreProducts,
+            selectedProductID: selectedProductID,
+            loadedProductIDs: storeProducts.map(\.id)
+        ) || (didLoadStoreProducts && storeProducts.count < SubscriptionCatalog.autoRenewableProductIDs.count)
+    }
+
+    private var storeFailureMessage: String {
+        if storeProducts.isEmpty {
+            return resolvedPlans.contains(where: \.usesLivePrice)
+                ? PaywallUpgradeCopy.purchaseWaiting
+                : PaywallUpgradeCopy.plansUnavailable
+        }
+        return PaywallUpgradeCopy.plansPartial
+    }
+
     private func planCard(_ plan: PaywallResolvedPlan) -> some View {
         let selected = plan.productID == selectedProductID
         return Button {
+            guard !isPurchasing else { return }
             selectedProductID = plan.productID
             selectionTick += 1
         } label: {
@@ -234,6 +253,7 @@ struct PaywallView: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(isPurchasing)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(selected ? AccessibilityTraits.isSelected : AccessibilityTraits())
@@ -325,19 +345,19 @@ struct PaywallView: View {
             livePrices: merged,
             introEligibility: entitlementStore.introEligibilityByProductID
         )
-        if resolvedPlans.contains(where: { $0.productID == selectedProductID }) == false {
-            selectedProductID = PaywallPlanPresentation.defaultProductID
-        }
+        selectedProductID = PaywallPlanPresentation.purchasableSelection(
+            current: selectedProductID,
+            loadedProductIDs: storeProducts.map(\.id)
+        )
+        didLoadStoreProducts = true
     }
 
     private func loadStoreProducts() async {
         do {
             let products = try await Product.products(for: Set(SubscriptionCatalog.autoRenewableProductIDs))
             storeProducts = products.filter { PaywallPlanPresentation.period(for: $0.id) != nil }
-            storeProductsFailed = storeProducts.isEmpty
         } catch {
             storeProducts = []
-            storeProductsFailed = true
         }
     }
 
@@ -383,7 +403,13 @@ struct PaywallView: View {
     private func purchaseSelectedPlan() async {
         guard !isPurchasing, let product = selectedStoreProduct else { return }
         isPurchasing = true
-        defer { isPurchasing = false }
+        if let plan = PaywallPlanPresentation.period(for: product.id) {
+            checkout.begin(plan: plan)
+        }
+        defer {
+            isPurchasing = false
+            checkout.finishCheckout()
+        }
         var started = PaywallAnalytics.properties(
             feature: triggerFeature,
             source: analyticsSource,
@@ -413,7 +439,9 @@ struct PaywallView: View {
                     await transaction.finish()
                 }
                 if entitlementStore.isPremium {
-                    trackSubscriptionPurchased()
+                    if let plan = checkout.successPlanForCompletedCheckout() {
+                        trackSubscriptionPurchased(plan: plan)
+                    }
                     NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
                     dismiss()
                 } else {
@@ -425,6 +453,7 @@ struct PaywallView: View {
             case .userCancelled:
                 AnalyticsService.shared.track(.purchaseCancelled, properties: sourcedProperties())
             case .pending:
+                checkout.markPending()
                 alertMessage = "Your purchase is pending approval. Premium will unlock after Apple confirms the transaction."
             @unknown default:
                 break
@@ -464,6 +493,9 @@ struct PaywallView: View {
         _ = await entitlementStore.syncPurchases()
         await transaction.finish()
         if !wasPremium && entitlementStore.isPremium {
+            if let plan = checkout.successPlanForPendingUpdate() {
+                trackSubscriptionPurchased(plan: plan)
+            }
             NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
             dismiss()
         }
@@ -482,11 +514,11 @@ struct PaywallView: View {
         )
     }
 
-    private func trackSubscriptionPurchased() {
+    private func trackSubscriptionPurchased(plan: PaywallBillingPeriod) {
         let props = PaywallAnalytics.properties(
             feature: triggerFeature,
             source: analyticsSource,
-            plan: selectedPlan?.period
+            plan: plan
         )
         AnalyticsService.shared.track(.purchaseCompleted, properties: props)
         AnalyticsService.shared.track(.subscriptionPurchased, properties: props)

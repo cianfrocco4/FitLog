@@ -33,8 +33,10 @@ enum PaywallSource: String, CaseIterable, Sendable, Equatable {
 /// Persistent Premium entry outside More. Hidden for subscribers.
 /// Dismissing the Home card does not remove this entry.
 enum PremiumUpgradeEntry {
-    static func showsPersistentUpgrade(isPremium: Bool) -> Bool {
-        !isPremium
+    /// Hidden until the entitlement refresh finishes so a subscriber does not
+    /// see Upgrade while `isPremium` is still the launch default.
+    static func showsPersistentUpgrade(isPremium: Bool, entitlementsResolved: Bool) -> Bool {
+        entitlementsResolved && !isPremium
     }
 }
 

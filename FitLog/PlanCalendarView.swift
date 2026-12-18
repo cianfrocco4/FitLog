@@ -175,7 +175,10 @@ struct PlanCalendarView: View {
                     .accessibilityHint("Weekly schedule and training day order")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: entitlementStore.isPremium) {
+                    if PremiumUpgradeEntry.showsPersistentUpgrade(
+                        isPremium: entitlementStore.isPremium,
+                        entitlementsResolved: entitlementStore.hasResolvedEntitlements
+                    ) {
                         PremiumUpgradeHeaderButton(
                             title: nil,
                             accessibilityIdentifier: FitLogA11yID.planPremiumUpgrade

@@ -37,6 +37,8 @@ struct PremiumAccessDetails: Equatable, Sendable {
 @Observable @MainActor
 final class EntitlementStore {
     private(set) var isPremium = false
+    /// False until the first entitlement refresh finishes, or until RevenueCat is known to be unavailable.
+    private(set) var hasResolvedEntitlements = false
     /// Richer status for Subscription settings (canceled-but-still-active, renewal date, etc.).
     private(set) var premiumDetails = PremiumAccessDetails.inactive
     private(set) var appUserID: String?
@@ -45,7 +47,7 @@ final class EntitlementStore {
     private(set) var isPurchasing = false
     private(set) var isRestoring = false
     private(set) var lastErrorMessage: String?
-    /// Product ID → eligible for intro/trial. Missing key means unknown (do not claim free trial).
+    /// Product ID → intro/trial eligibility. `true` eligible, `false` known ineligible. A missing key is unknown.
     private(set) var introEligibilityByProductID: [String: Bool] = [:]
 
 #if canImport(RevenueCat)
@@ -69,6 +71,7 @@ final class EntitlementStore {
             log.notice("RevenueCat API key missing — premium features remain locked")
             // Do not call Purchases.shared before configure — that crashes.
             appUserID = nil
+            hasResolvedEntitlements = true
             return
         }
         Purchases.logLevel = .warn
@@ -80,6 +83,7 @@ final class EntitlementStore {
         Task { await loadOfferings() }
 #else
         log.notice("RevenueCat SDK not linked — premium features remain locked")
+        hasResolvedEntitlements = true
 #endif
     }
 
@@ -98,6 +102,7 @@ final class EntitlementStore {
 #if DEBUG
     func setPremiumForTesting(_ premium: Bool) {
         isPremium = premium
+        hasResolvedEntitlements = true
         premiumDetails = premium
             ? PremiumAccessDetails(isActive: true, willRenew: true, expirationDate: nil, isPromotional: false)
             : .inactive
@@ -118,12 +123,17 @@ final class EntitlementStore {
             : .inactive
         appUserID = "uitest-\(FitLogUITestLaunch.persona?.rawValue ?? "default")"
         isConfigured = true
+        hasResolvedEntitlements = true
     }
 #endif
 
 #if canImport(RevenueCat)
     func refreshCustomerInfo() async {
-        guard isConfigured, Purchases.isConfigured else { return }
+        guard isConfigured, Purchases.isConfigured else {
+            if isConfigured { hasResolvedEntitlements = true }
+            return
+        }
+        defer { hasResolvedEntitlements = true }
         do {
             let info = try await Purchases.shared.customerInfo()
             apply(customerInfo: info)
@@ -213,7 +223,20 @@ final class EntitlementStore {
         let map = await Purchases.shared.checkTrialOrIntroDiscountEligibility(productIdentifiers: productIDs)
         var result: [String: Bool] = [:]
         for (id, eligibility) in map {
-            result[id] = eligibility.status == .eligible
+            let token: String
+            switch eligibility.status {
+            case .eligible:
+                token = "eligible"
+            case .ineligible:
+                token = "ineligible"
+            case .noIntroOfferExists, .unknown:
+                token = "unknown"
+            @unknown default:
+                token = "unknown"
+            }
+            if let flag = PaywallPlanPresentation.introEligibilityFlag(statusToken: token) {
+                result[id] = flag
+            }
         }
         introEligibilityByProductID = result
     }
@@ -358,7 +381,9 @@ final class EntitlementStore {
         return PaywallPlanPresentation.freeTrialDays(value: discount.subscriptionPeriod.value, unit: unit)
     }
 #else
-    func refreshCustomerInfo() async {}
+    func refreshCustomerInfo() async {
+        hasResolvedEntitlements = true
+    }
     func loadOfferings() async {}
     func paywallLivePrices() -> [PaywallPriceInput] { [] }
     func purchase(package: Any) async -> Bool { false }

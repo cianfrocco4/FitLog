@@ -179,10 +179,78 @@ enum PaywallPlanPresentation {
         }
     }
 
+    /// Keep the current plan when StoreKit returned it. Otherwise select a loaded
+    /// plan, preferring Annual, so Continue is not stuck on a missing product.
+    static func purchasableSelection(current: String, loadedProductIDs: [String]) -> String {
+        if loadedProductIDs.contains(current) { return current }
+        if loadedProductIDs.contains(defaultProductID) { return defaultProductID }
+        if let monthly = loadedProductIDs.first(where: { $0 == RevenueCatConfig.monthlyProductID }) {
+            return monthly
+        }
+        return current
+    }
+
+    /// `true` eligible, `false` only when RevenueCat reports ineligible.
+    /// Unknown and "no offer" stay `nil` so they do not hide a StoreKit trial.
+    static func introEligibilityFlag(statusToken: String) -> Bool? {
+        switch statusToken {
+        case "eligible":
+            return true
+        case "ineligible":
+            return false
+        default:
+            return nil
+        }
+    }
+
+    /// Retry is offered only after StoreKit returns and the selected plan is missing.
+    static func shouldOfferStoreRetry(
+        loadFinished: Bool,
+        selectedProductID: String,
+        loadedProductIDs: [String]
+    ) -> Bool {
+        loadFinished && !loadedProductIDs.contains(selectedProductID)
+    }
+
     static func isUsableLivePrice(_ price: String) -> Bool {
         let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         return !PaywallUpgradeCopy.mentionsLifetime(trimmed)
+    }
+}
+
+/// Captures the plan chosen at checkout so a later selection change cannot
+/// rewrite the success event. Pending approval records that same plan once.
+struct PaywallCheckoutSession: Equatable, Sendable {
+    private(set) var checkoutPlan: PaywallBillingPeriod?
+    private(set) var pendingPlan: PaywallBillingPeriod?
+    private(set) var didTrackSuccess = false
+
+    mutating func begin(plan: PaywallBillingPeriod) {
+        checkoutPlan = plan
+    }
+
+    mutating func markPending() {
+        pendingPlan = checkoutPlan
+    }
+
+    mutating func finishCheckout() {
+        checkoutPlan = nil
+    }
+
+    /// Plan to record for a completed checkout. Nil if already recorded or no checkout is active.
+    mutating func successPlanForCompletedCheckout() -> PaywallBillingPeriod? {
+        guard !didTrackSuccess, let checkoutPlan else { return nil }
+        didTrackSuccess = true
+        return checkoutPlan
+    }
+
+    /// Plan to record when a pending purchase later unlocks Premium.
+    mutating func successPlanForPendingUpdate() -> PaywallBillingPeriod? {
+        guard !didTrackSuccess, let plan = pendingPlan else { return nil }
+        didTrackSuccess = true
+        pendingPlan = nil
+        return plan
     }
 }
 
@@ -204,6 +272,7 @@ enum PaywallUpgradeCopy {
     static let continueButton = "Continue"
     static let plansUnavailable = "Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:"
     static let purchaseWaiting = "Prices are shown from your store account. Purchase unlocks when the App Store products finish loading."
+    static let plansPartial = "One or more plans could not be loaded from the App Store. Purchase is available for the plans that loaded."
     static let retryPlans = "Retry loading plans"
 
     static var userFacingLines: [String] {
@@ -225,6 +294,7 @@ enum PaywallUpgradeCopy {
             continueButton,
             plansUnavailable,
             purchaseWaiting,
+            plansPartial,
             retryPlans,
             PaywallPlanPresentation.monthlyFallbackPrice,
             PaywallPlanPresentation.annualFallbackPrice,

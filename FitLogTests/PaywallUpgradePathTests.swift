@@ -113,6 +113,89 @@ struct PaywallPlanPresentationTests {
         #expect(plans.allSatisfy { PaywallUpgradeCopy.mentionsLifetime($0.title) == false })
     }
 
+    @Test func unknownEligibilityStillShowsTheProductTrial() {
+        let plans = PaywallPlanPresentation.resolvedPlans(
+            livePrices: [
+                PaywallPriceInput(
+                    productID: RevenueCatConfig.annualProductID,
+                    displayPrice: "$49.99",
+                    freeTrialDays: 14
+                )
+            ],
+            introEligibility: [:]
+        )
+        #expect(plans[0].trialLine == "14-day free trial")
+        #expect(PaywallPlanPresentation.introEligibilityFlag(statusToken: "unknown") == nil)
+        #expect(PaywallPlanPresentation.introEligibilityFlag(statusToken: "eligible") == true)
+        #expect(PaywallPlanPresentation.introEligibilityFlag(statusToken: "ineligible") == false)
+        #expect(PaywallPlanPresentation.introEligibilityFlag(statusToken: "noIntroOfferExists") == nil)
+    }
+
+    @Test func checkoutKeepsThePlanCapturedAtPurchaseStart() {
+        var session = PaywallCheckoutSession()
+        session.begin(plan: .annual)
+        // A later card tap must not change the plan recorded for this checkout.
+        #expect(session.successPlanForCompletedCheckout() == .annual)
+        #expect(session.successPlanForCompletedCheckout() == nil)
+    }
+
+    @Test func pendingPurchaseRecordsItsPlanOnceWhenPremiumUnlocks() {
+        var session = PaywallCheckoutSession()
+        session.begin(plan: .monthly)
+        session.markPending()
+        session.finishCheckout()
+        #expect(session.successPlanForPendingUpdate() == .monthly)
+        #expect(session.successPlanForPendingUpdate() == nil)
+        #expect(session.successPlanForCompletedCheckout() == nil)
+    }
+
+    @Test func unrelatedPremiumUnlockDoesNotRecordAPendingPurchase() {
+        var session = PaywallCheckoutSession()
+        #expect(session.successPlanForPendingUpdate() == nil)
+    }
+
+    @Test func retryAppearsOnlyAfterLoadWhenTheSelectedPlanIsMissing() {
+        #expect(
+            PaywallPlanPresentation.shouldOfferStoreRetry(
+                loadFinished: false,
+                selectedProductID: RevenueCatConfig.annualProductID,
+                loadedProductIDs: []
+            ) == false
+        )
+        #expect(
+            PaywallPlanPresentation.shouldOfferStoreRetry(
+                loadFinished: true,
+                selectedProductID: RevenueCatConfig.annualProductID,
+                loadedProductIDs: [RevenueCatConfig.monthlyProductID]
+            )
+        )
+        #expect(
+            PaywallPlanPresentation.shouldOfferStoreRetry(
+                loadFinished: true,
+                selectedProductID: RevenueCatConfig.monthlyProductID,
+                loadedProductIDs: [RevenueCatConfig.monthlyProductID]
+            ) == false
+        )
+    }
+
+    @Test func missingAnnualProductSelectsTheLoadedMonthlyPlan() {
+        #expect(
+            PaywallPlanPresentation.purchasableSelection(
+                current: RevenueCatConfig.annualProductID,
+                loadedProductIDs: [RevenueCatConfig.monthlyProductID]
+            ) == RevenueCatConfig.monthlyProductID
+        )
+        #expect(
+            PaywallPlanPresentation.purchasableSelection(
+                current: RevenueCatConfig.annualProductID,
+                loadedProductIDs: [
+                    RevenueCatConfig.monthlyProductID,
+                    RevenueCatConfig.annualProductID
+                ]
+            ) == RevenueCatConfig.annualProductID
+        )
+    }
+
     @Test func upgradeSurfacesDoNotMentionLifetime() {
         #expect(!PaywallUpgradeCopy.userFacingLines.isEmpty)
         for line in PaywallUpgradeCopy.userFacingLines {
@@ -125,8 +208,10 @@ struct PaywallPlanPresentationTests {
 struct PremiumUpgradeEntryTests {
 
     @Test func headerUpgradeShowsForFreeUsersAndHidesForPremium() {
-        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: false))
-        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true) == false)
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: false, entitlementsResolved: true))
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true, entitlementsResolved: true) == false)
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: false, entitlementsResolved: false) == false)
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true, entitlementsResolved: false) == false)
     }
 
     @Test func dismissedHomeCardLeavesTheHeaderUpgradeAvailable() {
@@ -140,8 +225,8 @@ struct PremiumUpgradeEntryTests {
                 now: now
             ) == false
         )
-        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: false))
-        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true) == false)
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: false, entitlementsResolved: true))
+        #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true, entitlementsResolved: true) == false)
     }
 }
 
