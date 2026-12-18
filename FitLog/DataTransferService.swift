@@ -545,17 +545,19 @@ enum DataTransferService {
         if text.hasPrefix("\u{FEFF}") {
             text.removeFirst()
         }
-        let records = splitCSVRecords(text).filter {
+        let headerProbe = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let delimiter = detectDelimiter(in: headerProbe)
+        let records = splitCSVRecords(text, delimiter: delimiter).filter {
             !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        guard let headerLine = records.first else { return nil }
-        let delimiter = detectDelimiter(in: headerLine)
+        guard !records.isEmpty else { return nil }
         let rows = records.map { parseCSVRow($0, delimiter: delimiter) }
         return CSVTable(delimiter: delimiter, rows: rows)
     }
 
     /// Splits records on newlines that sit outside quoted fields, so a note can contain a line break.
-    static func splitCSVRecords(_ text: String) -> [String] {
+    /// Only `delimiter` starts a new field. The other separator is ordinary text.
+    static func splitCSVRecords(_ text: String, delimiter: Character = ",") -> [String] {
         var records: [String] = []
         var current = ""
         var inQuotes = false
@@ -590,7 +592,7 @@ enum DataTransferService {
             } else {
                 current.append(character)
                 if !inQuotes {
-                    if character == "," || character == ";" {
+                    if character == delimiter {
                         atFieldStart = true
                     } else if !(atFieldStart && character.isWhitespace) {
                         atFieldStart = false

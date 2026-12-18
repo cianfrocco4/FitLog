@@ -188,6 +188,21 @@ struct ThirdPartyCSVImportProgressionTests {
         #expect(Set(summary.sessions.map(\.workout.name)) == Set(["Push", "Pull"]))
     }
 
+    @Test func semicolonInsideCommaFileDoesNotOpenAQuotedRegion() throws {
+        let dm = try makeDataManager()
+        let csv = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Bench; "Press,0,normal,135,8,8
+        Pull,"18 Dec 2026, 18:00","18 Dec 2026, 18:40",Bent Over Row (Barbell),0,normal,135,8,8
+        """
+        let summary = try DataTransferService.importThirdPartyCSV(
+            Data(csv.utf8),
+            library: dm.globalExercises
+        )
+        #expect(summary.sessions.count == 2)
+        #expect(Set(summary.sessions.map(\.workout.name)) == Set(["Push", "Pull"]))
+    }
+
     @Test func importKeepsPersonalRecordFromTheWorkoutInProgress() throws {
         let dm = try makeDataManager()
         let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
