@@ -295,6 +295,101 @@ struct PriorWorkoutSubstitutionLookupTests {
         #expect(performance?.sets.count == 1)
     }
 
+    @Test func lastPerformanceFallsBackToImportedExerciseIdWhenOriginIsNil() {
+        let libraryId = UUID()
+        let bench = exercise("Bench Press")
+        let library = workout(id: libraryId, exercises: [concrete(bench)])
+        let imported = importedSession(
+            exercise: bench,
+            weight: 185,
+            reps: 6,
+            end: Date(timeIntervalSince1970: 4_000)
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(bench)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [imported]
+        )
+
+        #expect(imported.sessionPlanOrigin == nil)
+        #expect(imported.workout.id != libraryId)
+        #expect(performance?.wasSwapped == false)
+        #expect(performance?.performedName == "Bench Press")
+        #expect(performance?.sets.count == 1)
+        #expect(performance?.sets.first?.weight == 185)
+        #expect(performance?.sets.first?.reps == 6)
+        #expect(performance?.performedAt == Date(timeIntervalSince1970: 4_000))
+    }
+
+    @Test func lastPerformancePrefersSameWorkoutOverNewerImportedSession() {
+        let libraryId = UUID()
+        let rowId = UUID()
+        let bench = exercise("Bench Press")
+        let library = workout(id: libraryId, exercises: [concrete(bench, id: rowId)])
+        var sameWorkout = completedSession(
+            libraryId: libraryId,
+            exercises: [concrete(bench, id: rowId)],
+            end: Date(timeIntervalSince1970: 2_000)
+        )
+        sameWorkout.exerciseLogs[0].loggedSets = [
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 8,
+                restTime: 90,
+                timestamp: Date(timeIntervalSince1970: 1_900),
+                setType: .working
+            )
+        ]
+        let imported = importedSession(
+            exercise: bench,
+            weight: 225,
+            reps: 3,
+            end: Date(timeIntervalSince1970: 5_000)
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(bench, id: rowId)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [sameWorkout, imported]
+        )
+
+        #expect(performance?.sets.first?.weight == 135)
+        #expect(performance?.sets.first?.reps == 8)
+        #expect(performance?.performedAt == Date(timeIntervalSince1970: 2_000))
+    }
+
+    @Test func lastPerformanceExerciseIdFallbackIgnoresOtherLifts() {
+        let libraryId = UUID()
+        let bench = exercise("Bench Press")
+        let squat = exercise("Squat")
+        let library = workout(id: libraryId, exercises: [concrete(bench)])
+        let importedSquat = importedSession(
+            exercise: squat,
+            weight: 315,
+            reps: 5,
+            end: Date(timeIntervalSince1970: 4_000)
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(bench)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [importedSquat]
+        )
+
+        #expect(performance == nil)
+    }
+
     private func exercise(_ name: String) -> Exercise {
         Exercise(id: UUID(), name: name, description: "", targetedMuscles: [.chest])
     }
@@ -366,6 +461,32 @@ struct PriorWorkoutSubstitutionLookupTests {
             endTime: end,
             exerciseLogs: exercises.map { ExerciseLog(id: UUID(), workoutExercise: $0, loggedSets: [loggedSet()]) },
             sessionPlanOrigin: .workout(libraryId)
+        )
+    }
+
+    /// Hevy / Strong sessions mint a new workout id and leave `sessionPlanOrigin` nil.
+    private func importedSession(
+        exercise: Exercise,
+        weight: Double,
+        reps: Int,
+        end: Date
+    ) -> WorkoutSession {
+        let row = concrete(exercise)
+        let workout = Workout(id: UUID(), name: "Imported Push", exercises: [row])
+        let set = LoggedSet(
+            id: UUID(),
+            weight: weight,
+            reps: reps,
+            restTime: 90,
+            timestamp: end.addingTimeInterval(-600),
+            setType: .working
+        )
+        return WorkoutSession(
+            id: UUID(),
+            workout: workout,
+            startTime: end.addingTimeInterval(-3600),
+            endTime: end,
+            exerciseLogs: [ExerciseLog(id: UUID(), workoutExercise: row, loggedSets: [set])]
         )
     }
 }

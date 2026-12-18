@@ -14,11 +14,14 @@ struct DataAndIntegrationsView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
 
     @State private var showArchiveImporter = false
-    @State private var showImportConfirm = false
+    @State private var showMergeConfirm = false
+    @State private var showRestoreConfirm = false
     @State private var showPaywall = false
     @State private var archiveExportURL: URL?
     @State private var csvExportURL: URL?
     @State private var alertMessage: String?
+    @State private var pendingImport: PendingFileImport?
+    @State private var presentedSummary: PresentedImportSummary?
 
     var body: some View {
         @Bindable var dm = dataVM
@@ -96,12 +99,15 @@ struct DataAndIntegrationsView: View {
             }
 
             Section("Import") {
-                Button(role: .destructive) {
-                    showImportConfirm = true
+                Button {
+                    showArchiveImporter = true
                 } label: {
                     Label("Import data file", systemImage: "square.and.arrow.down")
                 }
-                Text("Supports .fitlog/.json full restore and .csv session import. Import replaces current exercises, workouts, sessions, program, and display names.")
+                .accessibilityLabel("Import data file")
+                .accessibilityHint("Opens a file picker. Hevy and Strong CSV files merge history. \(AppBrand.name) files replace data on this device.")
+                .accessibilityAddTraits(.isButton)
+                Text(DataImportPresentation.importSectionCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -112,39 +118,49 @@ struct DataAndIntegrationsView: View {
             PaywallView(triggerFeature: .dataExport, analyticsSource: PaywallSource.dataExport.rawValue)
                 .environment(entitlementStore)
         }
-        .confirmationDialog(
-            "Replace all data on this device?",
-            isPresented: $showImportConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Choose file and import", role: .destructive) {
-                dataVM.rotateBackup()
-                showArchiveImporter = true
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("A local backup is saved first. Import replaces your current workouts, history, and programs.")
-        }
         .fileImporter(
             isPresented: $showArchiveImporter,
             allowedContentTypes: [.fitlogArchive, .json, .fitlogCSV, .commaSeparatedText]
         ) { result in
             switch result {
             case .success(let url):
-                do {
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer {
-                        if access { url.stopAccessingSecurityScopedResource() }
-                    }
-                    let data = try Data(contentsOf: url)
-                    let format = DataTransferService.inferFormat(from: url) ?? .json
-                    try dataVM.dataTransferService.importData(data, format: format)
-                    alertMessage = "Import complete."
-                } catch {
-                    alertMessage = "Import failed: \(error.localizedDescription)"
-                }
+                handlePickedFile(url)
             case .failure(let error):
                 alertMessage = "Import cancelled or failed: \(error.localizedDescription)"
+            }
+        }
+        .confirmationDialog(
+            DataImportPresentation.mergeConfirmTitle,
+            isPresented: $showMergeConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(DataImportPresentation.mergeConfirmAction) {
+                applyPendingImport()
+            }
+            Button("Cancel", role: .cancel) {
+                pendingImport = nil
+            }
+        } message: {
+            Text(DataImportPresentation.mergeConfirmMessage(source: pendingImport?.thirdPartySource ?? .hevy))
+        }
+        .confirmationDialog(
+            DataImportPresentation.restoreConfirmTitle,
+            isPresented: $showRestoreConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(DataImportPresentation.restoreConfirmAction, role: .destructive) {
+                dataVM.rotateBackup()
+                applyPendingImport()
+            }
+            Button("Cancel", role: .cancel) {
+                pendingImport = nil
+            }
+        } message: {
+            Text(DataImportPresentation.restoreConfirmMessage)
+        }
+        .sheet(item: $presentedSummary) { presented in
+            ThirdPartyCSVImportSummarySheet(summary: presented.summary) {
+                presentedSummary = nil
             }
         }
         .alert(
@@ -159,4 +175,59 @@ struct DataAndIntegrationsView: View {
             Text(alertMessage ?? "")
         }
     }
+
+    private func handlePickedFile(_ url: URL) {
+        do {
+            let access = url.startAccessingSecurityScopedResource()
+            defer {
+                if access { url.stopAccessingSecurityScopedResource() }
+            }
+            let data = try Data(contentsOf: url)
+            let format = DataTransferService.inferFormat(from: url) ?? .json
+            let thirdPartySource = DataImportPresentation.thirdPartySource(in: data, format: format)
+            pendingImport = PendingFileImport(
+                data: data,
+                format: format,
+                thirdPartySource: thirdPartySource
+            )
+            // Present after the importer finishes dismissing so the dialog is not dropped.
+            Task { @MainActor in
+                if thirdPartySource != nil {
+                    showMergeConfirm = true
+                } else {
+                    showRestoreConfirm = true
+                }
+            }
+        } catch {
+            pendingImport = nil
+            alertMessage = "Import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func applyPendingImport() {
+        guard let pendingImport else { return }
+        self.pendingImport = nil
+        do {
+            let result = try dataVM.dataTransferService.importData(pendingImport.data, format: pendingImport.format)
+            switch result {
+            case .fullRestore:
+                alertMessage = DataImportPresentation.restoreCompleteMessage
+            case .thirdParty(let summary):
+                presentedSummary = PresentedImportSummary(summary: summary)
+            }
+        } catch {
+            alertMessage = "Import failed: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct PendingFileImport {
+    var data: Data
+    var format: DataTransferFormat
+    var thirdPartySource: CSVWorkoutLogSource?
+}
+
+private struct PresentedImportSummary: Identifiable {
+    let id = UUID()
+    let summary: ThirdPartyCSVImportSummary
 }
