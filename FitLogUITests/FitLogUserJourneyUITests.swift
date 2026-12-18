@@ -2,7 +2,7 @@
 //  FitLogUserJourneyUITests.swift
 //  FitLogUITests
 //
-//  Scripted “real user” smoke: tabs, create-from-template, Coach Premium gate.
+//  Scripted “real user” smoke: tabs, create-from-template, Coach local tip.
 //
 
 import XCTest
@@ -91,8 +91,8 @@ final class FitLogUserJourneyUITests: XCTestCase {
 
     @MainActor
     func testCoachTabShowsComposerAndPremiumGate() throws {
-        // The banner is shown once a free user has workouts or a program.
-        // `newFree` starts empty, so this uses the returning free library.
+        // A returning free user has saved workouts, which used to be the case that
+        // opened Coach on the blocking Premium banner.
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("Coach", in: app)
 
@@ -101,14 +101,22 @@ final class FitLogUserJourneyUITests: XCTestCase {
             "Coach tab should show the Coach navigation title"
         )
 
-        let viewPremium = app.buttons["View Premium"]
-        let premiumLabel = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == %@", "Premium AI Coach")
-        ).firstMatch
         XCTAssertTrue(
-            viewPremium.waitForExistence(timeout: 8) || premiumLabel.waitForExistence(timeout: 2),
-            "Returning free user with saved workouts should see the Coach Premium banner"
+            app.descendants(matching: .any)["fitlog.coach.localTip"].waitForExistence(timeout: 8)
+                || app.staticTexts["General fitness guidance"].waitForExistence(timeout: 4),
+            "Returning free user should see a local coaching tip"
         )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.coach.localTip.caption"].waitForExistence(timeout: 4)
+                || app.staticTexts["General fitness guidance"].waitForExistence(timeout: 4),
+            "Local tip should be labeled as general fitness guidance"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.coach.premiumUpgrade"].waitForExistence(timeout: 8)
+                || app.buttons["See Premium"].waitForExistence(timeout: 4),
+            "Free persona should see a non-blocking Premium upgrade card"
+        )
+        XCTAssertFalse(app.staticTexts["Premium AI Coach"].exists)
 
         let message = app.textFields["Message"]
         let messageTextView = app.textViews["Message"]

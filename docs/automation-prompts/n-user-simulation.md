@@ -18,7 +18,7 @@ If xcodebuild is MISSING: do not open a PR. Slack #workoutlogai-agents this foll
 Then stop.
 
 ## Catalog (N users, in order)
-1. newFree — empty Home, create Push A, Coach Premium gate
+1. newFree — empty Home, create Push A, Coach local tip and Premium upgrade card
 2. returningFree — library + history; Start sheet Recent; History 30-day range is locked
 3. premiumLifter — history + Active subscription; 90-day range unlocked
 4. cardioHobbyist — Zone 2 cardio workout on Home

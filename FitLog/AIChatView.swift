@@ -13,6 +13,8 @@ struct AIChatView: View {
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var aiService: AIService
     @Environment(EntitlementStore.self) private var entitlementStore
+    @EnvironmentObject private var userPreferences: UserPreferences
+    @EnvironmentObject private var dayMonitor: CalendarDayMonitor
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
 
@@ -23,13 +25,15 @@ struct AIChatView: View {
     @State private var showHistory = false
     @State private var showContextSheet = false
     @State private var showPaywall = false
+    @State private var paywallAnalyticsSource = "ai_chat"
+    @State private var localTip: CoachLocalTip?
+    /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
+    @State private var premiumScrollToken = 0
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if shouldShowCoachPremiumBanner {
-                    premiumRequiredBanner
-                } else if entitlementStore.isPremium, !aiService.isConfigured {
+                if entitlementStore.isPremium, !aiService.isConfigured {
                     notConfiguredBanner
                 }
 
@@ -40,6 +44,10 @@ struct AIChatView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
+                            if !entitlementStore.isPremium {
+                                freeCoachCards
+                            }
+
                             if viewModel.isConversationEmpty {
                                 emptyStateHero
                             }
@@ -56,9 +64,13 @@ struct AIChatView: View {
                         }
                         .padding()
                     }
-                    .defaultScrollAnchor(.bottom)
+                    .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: viewModel.messages.count) { _, _ in
+                        guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
+                        scrollToBottom(proxy: proxy)
+                    }
+                    .onChange(of: premiumScrollToken) { _, _ in
                         scrollToBottom(proxy: proxy)
                     }
                     .onChange(of: viewModel.isStreaming) { _, streaming in
@@ -112,12 +124,49 @@ struct AIChatView: View {
             .sheet(isPresented: $showPaywall) {
                 PaywallView(
                     triggerFeature: .aiCoach,
-                    analyticsSource: "ai_chat"
+                    analyticsSource: paywallAnalyticsSource
                 )
                 .environment(entitlementStore)
             }
             .onAppear {
                 viewModel.bootstrap(dataVM: dataVM)
+                refreshLocalTip()
+            }
+            .onChange(of: rootTabSelection?.wrappedValue) { _, tab in
+                if tab == .coach {
+                    refreshLocalTip()
+                }
+            }
+            .onChange(of: dayMonitor.currentDayKey) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: entitlementStore.isPremium) { _, isPremium in
+                if isPremium {
+                    localTip = nil
+                    Task { @MainActor in
+                        premiumScrollToken += 1
+                    }
+                } else {
+                    refreshLocalTip()
+                }
+            }
+            .onChange(of: dataVM.completedSessions.count) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: dataVM.userWorkouts.count) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: dataVM.dynamicProgramState?.program.id) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: userPreferences.weightDisplayUnit) { _, _ in
+                refreshLocalTip()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
+                refreshLocalTip()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogReadinessDidUpdate)) { _ in
+                refreshLocalTip()
             }
             .onChange(of: coachDeepLink.wrappedValue, initial: true) { _, new in
                 switch new {
@@ -220,9 +269,46 @@ struct AIChatView: View {
 
     // MARK: - Empty state
 
-    private var shouldShowCoachPremiumBanner: Bool {
-        guard !entitlementStore.isPremium else { return false }
-        return !dataVM.userWorkouts.isEmpty || dataVM.dynamicProgramState != nil
+    private var freeCoachCards: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let localTip {
+                CoachLocalTipCard(tip: localTip)
+            }
+            if shouldShowCoachUpgradeCard {
+                CoachPremiumUpgradeCard(
+                    onSeePremium: {
+                        paywallAnalyticsSource = "coach_free_upgrade_card"
+                        showPaywall = true
+                    },
+                    onRemindLater: {
+                        userPreferences.snoozeCoachUpgradeCard()
+                    },
+                    onDismiss: {
+                        userPreferences.dismissedCoachUpgradeCard = true
+                    }
+                )
+            }
+        }
+    }
+
+    private var shouldShowCoachUpgradeCard: Bool {
+        PremiumPromptPolicy.shouldShowCoachUpgradeCard(
+            isPremium: entitlementStore.isPremium,
+            dismissed: userPreferences.dismissedCoachUpgradeCard,
+            snoozedUntil: userPreferences.coachUpgradeCardSnoozedUntil
+        )
+    }
+
+    private func refreshLocalTip() {
+        guard !entitlementStore.isPremium else {
+            localTip = nil
+            return
+        }
+        let input = CoachLocalTipInputBuilder.makeInput(
+            dataVM: dataVM,
+            preferences: userPreferences
+        )
+        localTip = CoachLocalTipEngine().tip(for: input)
     }
 
     private var emptyStateHero: some View {
@@ -258,26 +344,6 @@ struct AIChatView: View {
     }
 
     // MARK: - Banners & indicators
-
-    private var premiumRequiredBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Premium AI Coach", systemImage: "sparkles")
-                .font(.subheadline.weight(.semibold))
-            Text("Unlock natural-language coaching, program generation, and personalized explanations with Premium. On Apple Intelligence devices, short coaching can run privately on-device.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let availability = AIRoutingService.shared.availabilityBannerText {
-                Text(availability)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            Button("View Premium") { showPaywall = true }
-                .font(.caption.weight(.semibold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.accentColor.opacity(0.12))
-    }
 
     private var notConfiguredBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -338,6 +404,7 @@ struct AIChatView: View {
             HStack(spacing: 8) {
                 ForEach(viewModel.starterPrompts, id: \.self) { title in
                     Button(title) {
+                        paywallAnalyticsSource = "ai_chat"
                         guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
                         viewModel.sendStarter(title, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
                     }
@@ -381,6 +448,7 @@ struct AIChatView: View {
                 .accessibilityHint("Stop the current response")
             } else {
                 Button {
+                    paywallAnalyticsSource = "ai_chat"
                     guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
                     viewModel.send(dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
                 } label: {

@@ -17,6 +17,8 @@ struct FirstRunOnboardingTests {
         prefs.markSpotlightTourCompleted()
         prefs.coachMarkHomeDismissed = true
         prefs.hasLoggedFirstWorkout = true
+        prefs.dismissedCoachUpgradeCard = true
+        prefs.snoozeCoachUpgradeCard()
         prefs.recordAppStoreReviewPrompt(at: Date(timeIntervalSince1970: 1_700_000_000))
         _ = prefs.registerFirstPersonalRecordIfNeeded(personalRecordCount: 1)
         prefs.recordPurchaseFailure()
@@ -27,6 +29,8 @@ struct FirstRunOnboardingTests {
         #expect(!prefs.spotlightTourCompleted)
         #expect(!prefs.coachMarkHomeDismissed)
         #expect(!prefs.hasLoggedFirstWorkout)
+        #expect(!prefs.dismissedCoachUpgradeCard)
+        #expect(prefs.coachUpgradeCardSnoozedUntil == nil)
         #expect(prefs.lastAppStoreReviewPromptAt == nil)
         #expect(!prefs.hasLoggedPersonalRecord)
         #expect(!prefs.hasUnresolvedPurchaseFailure)

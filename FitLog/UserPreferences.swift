@@ -8,7 +8,7 @@
 import Foundation
 import Combine
 
-enum WeightDisplayUnit: String, CaseIterable, Identifiable {
+enum WeightDisplayUnit: String, CaseIterable, Identifiable, Sendable {
     case pounds
     case kilograms
 
@@ -188,6 +188,8 @@ final class UserPreferences: ObservableObject {
         static let healthKitAuthorizationAttempted = "fitlog.healthKitAuthorizationAttempted"
         static let dismissedHomePremiumCard = "fitlog.dismissedHomePremiumCard"
         static let homePremiumCardSnoozeUntil = "fitlog.homePremiumCardSnoozeUntil"
+        static let dismissedCoachUpgradeCard = "fitlog.dismissedCoachUpgradeCard"
+        static let coachUpgradeCardSnoozedUntil = "fitlog.coachUpgradeCardSnoozedUntil"
         static let appLaunchCount = "fitlog.appLaunchCount"
         static let lastAppStoreReviewPromptAt = "fitlog.lastAppStoreReviewPromptAt"
         static let hasLoggedPersonalRecord = "fitlog.hasLoggedPersonalRecord"
@@ -281,6 +283,22 @@ final class UserPreferences: ObservableObject {
         }
     }
 
+    /// User permanently dismissed the free Coach Premium upgrade card. The local tip stays.
+    @Published var dismissedCoachUpgradeCard: Bool {
+        didSet { defaults.set(dismissedCoachUpgradeCard, forKey: Keys.dismissedCoachUpgradeCard) }
+    }
+
+    /// When set in the future, the Coach Premium upgrade card stays hidden until this date.
+    @Published var coachUpgradeCardSnoozedUntil: Date? {
+        didSet {
+            if let coachUpgradeCardSnoozedUntil {
+                defaults.set(coachUpgradeCardSnoozedUntil.timeIntervalSince1970, forKey: Keys.coachUpgradeCardSnoozedUntil)
+            } else {
+                defaults.removeObject(forKey: Keys.coachUpgradeCardSnoozedUntil)
+            }
+        }
+    }
+
     /// Process launches recorded for this install. `1` is the first launch.
     @Published private(set) var appLaunchCount: Int {
         didSet { defaults.set(appLaunchCount, forKey: Keys.appLaunchCount) }
@@ -356,6 +374,13 @@ final class UserPreferences: ObservableObject {
         } else {
             _homePremiumCardSnoozeUntil = Published(initialValue: nil)
         }
+        _dismissedCoachUpgradeCard = Published(initialValue: defaults.bool(forKey: Keys.dismissedCoachUpgradeCard))
+        if defaults.object(forKey: Keys.coachUpgradeCardSnoozedUntil) != nil {
+            let interval = defaults.double(forKey: Keys.coachUpgradeCardSnoozedUntil)
+            _coachUpgradeCardSnoozedUntil = Published(initialValue: Date(timeIntervalSince1970: interval))
+        } else {
+            _coachUpgradeCardSnoozedUntil = Published(initialValue: nil)
+        }
         _appLaunchCount = Published(initialValue: defaults.integer(forKey: Keys.appLaunchCount))
         if defaults.object(forKey: Keys.lastAppStoreReviewPromptAt) != nil {
             let interval = defaults.double(forKey: Keys.lastAppStoreReviewPromptAt)
@@ -400,6 +425,8 @@ final class UserPreferences: ObservableObject {
         dismissedCardioGetStartedBanner = false
         dismissedHomePremiumCard = false
         homePremiumCardSnoozeUntil = nil
+        dismissedCoachUpgradeCard = false
+        coachUpgradeCardSnoozedUntil = nil
         hasLoggedFirstWorkout = false
         hasSeenPostWorkoutPaywall = false
         lastAppStoreReviewPromptAt = nil
@@ -418,11 +445,17 @@ final class UserPreferences: ObservableObject {
         dismissedCardioGetStartedBanner = true
         dismissedHomePremiumCard = true
         homePremiumCardSnoozeUntil = nil
+        dismissedCoachUpgradeCard = false
+        coachUpgradeCardSnoozedUntil = nil
         effortInputStyle = .rpe
     }
 
     func snoozeHomePremiumCard(from now: Date = .now) {
         homePremiumCardSnoozeUntil = PremiumPromptPolicy.homeCardSnoozeDeadline(from: now)
+    }
+
+    func snoozeCoachUpgradeCard(from now: Date = .now) {
+        coachUpgradeCardSnoozedUntil = PremiumPromptPolicy.homeCardSnoozeDeadline(from: now)
     }
 
     func recordAppLaunch() {
