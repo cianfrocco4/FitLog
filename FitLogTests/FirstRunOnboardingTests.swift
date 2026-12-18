@@ -19,6 +19,9 @@ struct FirstRunOnboardingTests {
         prefs.hasLoggedFirstWorkout = true
         prefs.dismissedCoachUpgradeCard = true
         prefs.snoozeCoachUpgradeCard()
+        prefs.recordAppStoreReviewPrompt(at: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = prefs.registerFirstPersonalRecordIfNeeded(personalRecordCount: 1)
+        prefs.recordPurchaseFailure()
 
         prefs.resetFirstRunExperience()
 
@@ -28,6 +31,9 @@ struct FirstRunOnboardingTests {
         #expect(!prefs.hasLoggedFirstWorkout)
         #expect(!prefs.dismissedCoachUpgradeCard)
         #expect(prefs.coachUpgradeCardSnoozedUntil == nil)
+        #expect(prefs.lastAppStoreReviewPromptAt == nil)
+        #expect(!prefs.hasLoggedPersonalRecord)
+        #expect(!prefs.hasUnresolvedPurchaseFailure)
     }
 
     @Test @MainActor func applyUITestDefaults_skipsOnboardingAndSpotlight() {

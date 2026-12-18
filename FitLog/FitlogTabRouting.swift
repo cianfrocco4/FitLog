@@ -58,6 +58,10 @@ extension Notification.Name {
     static let fitlogOpenHistorySession = Notification.Name("fitlogOpenHistorySession")
     /// Opens Home → Readiness detail (e.g. readiness widget tap).
     static let fitlogOpenReadinessDetail = Notification.Name("fitlogOpenReadinessDetail")
+    /// A StoreKit or RevenueCat purchase failed (not a user cancellation).
+    static let fitlogPurchaseFailed = Notification.Name("fitlogPurchaseFailed")
+    /// A purchase or restore left Premium active, clearing a prior purchase failure.
+    static let fitlogPurchaseSucceeded = Notification.Name("fitlogPurchaseSucceeded")
 }
 
 enum FitLogDeepLink: Equatable {
