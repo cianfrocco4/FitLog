@@ -28,9 +28,9 @@ Replace `cianfrocco4` with your GitHub username if different.
 
 ## Metadata (from APP_STORE_METADATA.md)
 
-**Subtitle:** Train smarter. Recover better.
+**Subtitle (25 of 30):** Strength, HRV & readiness
 
-**Keywords:** gym,fitness,strength,readiness,HRV,sleep,AI,coach,hypertrophy,training,lifting,periodization
+**Keywords (100 of 100):** hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps
 
 **Category:** Health & Fitness
 

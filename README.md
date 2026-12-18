@@ -2,6 +2,8 @@
 
 A local-first iOS strength-training app built with **SwiftUI**, **SwiftData**, and optional **Apple Health** readiness scoring. Log workouts, track readiness from sleep/HRV/resting HR, and unlock AI coaching with **Premium**.
 
+**App Store:** [Workout Log AI](https://apps.apple.com/us/app/workout-log-ai/id6759616774). If search does not show the spaced name, search **WorkoutLogAI**.
+
 ## Core features (free)
 
 - Workout logging, rest timer, and Live Activity
@@ -36,7 +38,7 @@ See [docs/REVENUECAT_SETUP.md](docs/REVENUECAT_SETUP.md) for subscription config
 
 ## Automated testing (bots + UI)
 
-Cloud Linux agents cannot tap the iPhone UI. On a Mac worker (`fitlog-mac`) you can:
+Cloud Linux agents cannot tap the iPhone UI. GitHub **iOS CI** runs a `FitLogUITests` smoke subset on `macos-15` for every PR. On a Mac worker (`fitlog-mac`) you can:
 
 - Run **XCUITest** journeys (tabs, create Push A, Coach gate)
 - Simulate **N distinct users** (`scripts/run-simulated-users.sh`, personas in `docs/AUTOMATED_USER_TESTING.md`)

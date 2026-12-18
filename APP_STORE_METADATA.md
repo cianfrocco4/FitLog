@@ -2,36 +2,39 @@
 
 Replace placeholders (`YOUR_EMAIL`, your GitHub username) where noted. **Character limits** are enforced by Apple.
 
+App name (unchanged): **Workout Log AI** (14 characters). Apple indexes the name, subtitle, and keyword field together, so none of `workout`, `log`, or `ai` is repeated below, and no word appears in both the subtitle and the keyword field.
+
+| Field | Limit | Characters | Paste value |
+| --- | ---: | ---: | --- |
+| Name | 30 | 14 | `Workout Log AI` |
+| Subtitle | 30 | 25 | `Strength, HRV & readiness` |
+| Keywords | 100 | 100 | `hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps` |
+
+Counts are the characters inside each paste value (spaces and commas included, no trailing newline).
+
 ---
 
 ## Subtitle (max **30** characters)
 
-**Recommended:**
+**Recommended (25 characters):**
 ```
-Train smarter. Recover better.
+Strength, HRV & readiness
 ```
-*(30 characters)*
 
-**Alternatives (all ≤30):**
-- `Strength + readiness coach` (28)
-- `Log lifts. Readiness. AI.` (26)
-- `Smart workout log & coach` (25)
+Indexed words: `strength`, `HRV`, `readiness`.
 
 ---
 
 ## Keywords (max **100** characters total)
 
-Comma-separated, **no spaces** after commas. Don’t repeat words from your app **name** (“Workout Log AI”)—Apple indexes the name separately.
+Comma-separated, **no spaces** after commas. Don’t repeat words from the app **name** (“Workout Log AI”) or the subtitle above.
 
-**Recommended string (99 chars):**
+**Recommended string (100 characters):**
 ```
-gym,fitness,strength,readiness,HRV,sleep,AI,coach,hypertrophy,training,lifting,periodization
+hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps
 ```
 
-**Slightly different mix (98 chars):**
-```
-fitness,gym,strength,training,lifting,logger,exercise,reps,rest,timer,barbell,dumbbell,progress
-```
+Indexed words: `hypertrophy`, `periodization`, `lifting`, `timer`, `gym`, `training`, `recovery`, `sleep`, `coach`, `program`, `overload`, `rest`, `reps`. `rest` plus `timer` covers rest-timer searches. `training` and `overload` cover strength-training and progressive-overload searches without repeating `strength` from the subtitle.
 
 ---
 
@@ -77,6 +80,17 @@ Premium is an auto-renewable subscription (monthly and annual) with an optional 
 Privacy Policy: https://cianfrocco4.github.io/FitLog/privacy-policy.html
 Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 ```
+
+---
+
+## Pricing (United States)
+
+Live App Store Premium is monthly and annual only.
+
+| Tier | Product ID | Type | US price |
+| --- | --- | --- | --- |
+| Premium Monthly | `workoutlogai_premium_monthly` | Auto-renewable, 14-day free trial | **$5.99**/month |
+| Premium Annual | `workoutlogai_premium_annual` | Auto-renewable, 14-day free trial | **$49.99**/year |
 
 ---
 

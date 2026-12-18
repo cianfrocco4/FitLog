@@ -2,7 +2,7 @@
 
 Yes. You can run bots that **tap through the iPhone UI** like a person, screenshot what they see, and file issues or small fixes. FitLog already has the pieces; they just need to be aimed at the **simulator on a Mac**, not at Cursor Cloud Linux.
 
-Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they cannot “use the app” the way a gym-goer would. **My Machines (`fitlog-mac`)** can.
+Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they cannot “use the app” the way a gym-goer would. **My Machines (`fitlog-mac`)** can. GitHub-hosted **`macos-15`** runners can too: **iOS CI** runs a UI smoke job on every PR and push to `main`.
 
 ## What to use for what
 
@@ -10,9 +10,10 @@ Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they 
 |------|------|------------------------|
 | Recurring “walk the app, find friction” | **Cursor Automation** → **fitlog-mac** | Agent launches the Simulator, taps flows, records findings |
 | Repeatable core journeys | **XCUITest** (`FitLogUITests`) | Scripted taps: launch, tabs, create workout, Coach gate |
-| **N distinct users** | **Personas + seeder + `FitLogSimulatedUserUITests`** | Each run is a different gym-goer (data + workflow), not N clones |
+| PR / push UI smoke | GitHub **iOS CI** job `ui-tests` (`macos-15`) | Same core journeys, plus onboarding, delete-account, and launch screenshot. Runs beside `FitLogTests` |
+| **N distinct users** | **Personas + seeder + `FitLogSimulatedUserUITests`** | Each run is a different gym-goer (data + workflow), not N clones. Stays on `fitlog-mac` |
 | **Likes / dislikes / bugs / UX notes** | **Living-user reviews** + GitHub inbox issue | Each persona reports from their store; tabs are screenshotted |
-| Compile + logic regressions | **FitLogTests** + GitHub **iOS CI** | Fast; does **not** drive the UI |
+| Compile + logic regressions | **FitLogTests** on GitHub **iOS CI** (`build-and-test`) | Fast logic coverage on every PR |
 | PR code review | **Bugbot** | Reads diffs; never opens the app |
 | Device / StoreKit / HealthKit / widgets | You on a **physical device** | [APP_STORE_SMOKE_TEST.md](APP_STORE_SMOKE_TEST.md) |
 | Web/backend only | Cloud **Computer Use** | Fine for the Node proxy; useless for SwiftUI |
@@ -43,7 +44,27 @@ xcodebuild test \
 
 Prefer XcodeBuildMCP `session_show_defaults` then `test_sim` when that MCP is available.
 
-GitHub **iOS CI** still runs **FitLogTests only**. UI tests stay on the Mac worker (or a future dedicated `macos` job) because they are slower and more environment-sensitive.
+GitHub **iOS CI** runs the smoke subset on every PR and push to `main`, in parallel with `FitLogTests` (workflow [`.github/workflows/ios-ci.yml`](../.github/workflows/ios-ci.yml), job `ui-tests`, runner `macos-15`). The job is:
+
+```bash
+xcodebuild test \
+  -project FitLog.xcodeproj \
+  -scheme FitLog \
+  -only-testing:FitLogUITests \
+  -skip-testing:FitLogUITests/FitLogSimulatedUserUITests \
+  -skip-testing:FitLogUITests/FitLogUITests/testLaunchPerformance \
+  -parallel-testing-enabled NO
+```
+
+That executes:
+
+| Class | Methods |
+|-------|---------|
+| `FitLogUITests` | `testLaunchShowsMainTabBar`, `testDeleteAccountFlowReturnsToSignIn`, `testFirstRunOnboardingTwoPathAndHomeHero` |
+| `FitLogUITestsLaunchTests` | `testLaunch` |
+| `FitLogUserJourneyUITests` | `testTabBarNavigationSmoke`, `testCreatePushAWorkoutFromHome`, `testCoachTabShowsComposerAndPremiumGate`, `testHistoryAndPlanTabsLoad` |
+
+`FitLogSimulatedUserUITests` (five persona loops) stays on `fitlog-mac` / `scripts/run-simulated-users.sh`. `testLaunchPerformance` stays off hosted runners; the test also skips itself when `CI=true`. A failed `ui-tests` job uploads `FitLogUITests-xcresult` (screenshots and activities) plus the xcodebuild and simulator logs. New test methods added to the three classes above run on the next CI build. The scheme test plan keeps `FitLogUITests` non-parallel (`parallelizable: false`).
 
 ## Layer 1b — N simulated users (personas)
 
@@ -83,7 +104,7 @@ Cursor / Slack (Mac awake):
 @Cursor worker=fitlog-mac repo=cianfrocco4/FitLog Follow docs/automation-prompts/n-user-simulation.md with N=5.
 ```
 
-Seeder logic is covered by `FitLogTests/SimulatedUserSeederTests` (runs in GitHub iOS CI). The tap journeys themselves stay on `fitlog-mac`.
+Seeder logic is covered by `FitLogTests/SimulatedUserSeederTests` (runs in GitHub iOS CI). The five persona tap journeys (`FitLogSimulatedUserUITests`) stay on `fitlog-mac`. Create-workout coverage for a new free user, and the Coach Premium banner for a returning free user who already has workouts, also run on every PR via `FitLogUserJourneyUITests` in the iOS CI `ui-tests` job.
 
 ## Layer 1c — Daily living users (history that grows)
 

@@ -93,7 +93,17 @@ final class FitLogUITests: XCTestCase {
             "First-run Home hero should explain how to create a workout or program."
         )
         XCTAssertTrue(app.buttons["firstRun.newWorkout"].exists)
-        XCTAssertTrue(app.buttons["firstRun.buildProgram"].exists)
+        let buildProgram = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(
+                format: "identifier == 'firstRun.buildProgram' OR label == 'Build a weekly program' OR label == 'Get started'"
+            ),
+            swipes: 0
+        )
+        XCTAssertTrue(
+            buildProgram.waitForExistence(timeout: 2),
+            "First-run Home hero should offer building a weekly program."
+        )
     }
 
     @MainActor

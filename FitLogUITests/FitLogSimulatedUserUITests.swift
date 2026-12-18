@@ -36,9 +36,14 @@ final class FitLogSimulatedUserUITests: XCTestCase {
         XCTAssertTrue(pushA.waitForExistence(timeout: 8), "Push A template should be visible")
         pushA.tap()
 
-        XCTAssertTrue(app.buttons["Start workout"].waitForExistence(timeout: 15))
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Push A"].waitForExistence(timeout: 10))
+        let startWorkout = FitLogUITestSupport.planStartWorkoutButton(app)
+        XCTAssertTrue(startWorkout.waitForExistence(timeout: 15))
+        XCTAssertTrue(startWorkout.isEnabled)
+        let done = FitLogUITestSupport.planDoneButton(app)
+        XCTAssertTrue(done.waitForExistence(timeout: 6))
+        done.tap()
+        let savedPushA = FitLogUITestSupport.libraryWorkout("Push A", in: app)
+        XCTAssertTrue(savedPushA.waitForExistence(timeout: 2))
 
         FitLogUITestSupport.tapTab("Coach", in: app)
         XCTAssertTrue(
@@ -61,7 +66,7 @@ final class FitLogSimulatedUserUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
 
         XCTAssertTrue(
-            app.staticTexts["Push A"].waitForExistence(timeout: 12),
+            FitLogUITestSupport.libraryWorkout("Push A", in: app).waitForExistence(timeout: 2),
             "Returning free user should already have Push A in the library"
         )
         XCTAssertFalse(app.staticTexts["No workouts yet"].exists)
@@ -102,7 +107,7 @@ final class FitLogSimulatedUserUITests: XCTestCase {
     func testPremiumLifterSeesActiveSubscription() throws {
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "premiumLifter")
         FitLogUITestSupport.tapTab("Home", in: app)
-        XCTAssertTrue(app.staticTexts["Push A"].waitForExistence(timeout: 12))
+        XCTAssertTrue(FitLogUITestSupport.libraryWorkout("Push A", in: app).waitForExistence(timeout: 2))
 
         FitLogUITestSupport.tapTab("History", in: app)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))

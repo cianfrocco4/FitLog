@@ -17,5 +17,8 @@ AppStoreScreenshots/
 .asc-review-intake-state.json
 AuthKey_*.p8
 
+# KPI report output (workflow artifact; do not commit)
+kpi-reports/
+
 # Persistent simulated-user SwiftData (local / Actions cache; do not commit)
 living-users/

@@ -92,7 +92,7 @@ Workflow: [`.github/workflows/ios-ci.yml`](../.github/workflows/ios-ci.yml)
 
 - Triggers: PRs to `main`, pushes to `main`, manual dispatch
 - Runner: `macos-15` + latest stable Xcode
-- Actions: resolve packages → Debug simulator build → `FitLogTests` only (no UI tests)
+- Actions: resolve packages → Debug simulator build → `FitLogTests`, in parallel with a `ui-tests` job that runs the `FitLogUITests` smoke (launch, onboarding, delete account, tabs, create Push A, Coach, History, Plan). Persona loops and `testLaunchPerformance` stay off that job.
 
 This runs whether or not your Mac worker is online. Treat a green **iOS CI** check as the hard gate before merging automation draft PRs.
 
@@ -101,8 +101,8 @@ This runs whether or not your Mac worker is online. Treat a green **iOS CI** che
 | Job | Where |
 |-----|--------|
 | Nightly / review automations implement code | My Machines (`fitlog-mac`) when online |
-| Compile + unit tests before merge | GitHub Actions **iOS CI** |
-| Scripted UI journeys (XCUITest) | My Machines (`fitlog-mac`); see [AUTOMATED_USER_TESTING.md](AUTOMATED_USER_TESTING.md) |
+| Compile + unit tests before merge | GitHub Actions **iOS CI** (`build-and-test`) |
+| Scripted UI smoke (XCUITest) | GitHub Actions **iOS CI** (`ui-tests`); full target still runs on My Machines (`fitlog-mac`). See [AUTOMATED_USER_TESTING.md](AUTOMATED_USER_TESTING.md) |
 | N simulated users (personas) | `scripts/run-simulated-users.sh` on `fitlog-mac`; prompt [n-user-simulation.md](automation-prompts/n-user-simulation.md) |
 | Daily living users (History + reviews) | GitHub Action **Living users** (cloud) or LaunchAgent / `fitlog-mac` locally; inbox in `INBOX.md` |
 | Exploratory “use it like a user” bot | Automation prompt [exploratory-user-testing.md](automation-prompts/exploratory-user-testing.md) on `fitlog-mac` |

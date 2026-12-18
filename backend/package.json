@@ -4,7 +4,8 @@
   "description": "Proxy for FitLog OpenAI requests; keeps API key on server.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1"
   },
   "engines": {
     "node": ">=18"
