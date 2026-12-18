@@ -451,8 +451,8 @@ struct FunnelAnalyticsTests {
         harness.service.sink = mux
 
         #expect(harness.service.trackReviewPromptShown(surface: "post_workout"))
-        #expect(!harness.service.trackOnboardingCompleted(path: .skip) == false)
         #expect(harness.service.trackOnboardingCompleted(path: .skip))
+        #expect(!harness.service.trackOnboardingCompleted(path: .skip))
         #expect(!harness.service.trackOnboardingCompleted(path: .explore))
 
         #expect(harness.sink.events.map(\.event) == [.reviewPromptShown, .onboardingCompleted])
