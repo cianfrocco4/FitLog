@@ -1,10 +1,15 @@
 # One bounded retry when Living users is cancelled before a macos-15 runner
 # is assigned. GitHub records those workflow runs as `failure`; the job
 # conclusion is `cancelled`, runner_id is 0, and steps is empty (runs #127,
-# #130, #131). A mid-run cancel has steps, so this workflow leaves it alone.
+# #130, #131). Those jobs also carry the annotation
+# "The job was not acquired by Runner of type hosted even after multiple attempts".
+# A maintainer cancel of a still-queued job has the same empty-runner shape
+# but the annotation "The run was canceled by @…", so this workflow leaves
+# that case alone. A mid-run cancel has steps and is also skipped.
 #
-# Guardrails: first attempt only, unassigned jobs only, rerun-failed-jobs
-# once. Attempt 2 cannot retrigger this path, so it cannot loop.
+# Guardrails: first attempt only, unassigned jobs only, not-acquired
+# annotation required, rerun-failed-jobs once. Attempt 2 cannot retrigger
+# this path, so it cannot loop.
 name: Living users retry
 
 on:
@@ -14,6 +19,7 @@ on:
 
 permissions:
   actions: write
+  checks: read
   contents: read
 
 concurrency:
@@ -30,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Rerun once if no runner was assigned
+      - name: Rerun once if GitHub never assigned a runner
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -46,7 +52,7 @@ jobs:
 
           jobs_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100")"
 
-          decision="$(
+          candidates="$(
             JOBS_JSON="${jobs_json}" python3 - <<'PY'
           import json
           import os
@@ -68,9 +74,7 @@ jobs:
                   and runner_name == ""
               )
 
-          if all(unassigned_cancel(job) for job in jobs):
-              print("rerun")
-          else:
+          if not all(unassigned_cancel(job) for job in jobs):
               details = []
               for job in jobs:
                   details.append(
@@ -84,13 +88,53 @@ jobs:
                       )
                   )
               print("skip:" + "; ".join(details))
+              raise SystemExit(0)
+
+          for job in jobs:
+              check_url = job.get("check_run_url") or ""
+              check_id = check_url.rsplit("/", 1)[-1]
+              if not check_id.isdigit():
+                  print("skip:missing-check-run-id")
+                  raise SystemExit(0)
+              print("check:%s" % check_id)
           PY
           )"
 
-          if [[ "${decision}" != "rerun" ]]; then
-            echo "Skipping retry: ${decision}"
+          if [[ "${candidates}" == skip:* ]]; then
+            echo "Skipping retry: ${candidates}"
             exit 0
           fi
 
-          echo "Living users run ${RUN_ID} was cancelled with no runner assigned; rerunning failed jobs once."
+          while IFS= read -r line; do
+            [[ "${line}" == check:* ]] || continue
+            check_id="${line#check:}"
+            annotations="$(gh api "repos/${REPO}/check-runs/${check_id}/annotations?per_page=100")"
+            verdict="$(
+              ANNOTATIONS_JSON="${annotations}" python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          annotations = json.loads(os.environ["ANNOTATIONS_JSON"])
+          messages = [item.get("message") or "" for item in annotations]
+          joined = "\n".join(messages)
+          annotation_text = " | ".join(messages) if messages else "<none>"
+          sys.stderr.write("annotations: %s\n" % annotation_text)
+          if re.search(r"The run was cancell?ed by @", joined, re.I):
+              print("skip:manual-cancel")
+          elif "was not acquired by Runner" in joined:
+              print("retry")
+          else:
+              print("skip:missing-not-acquired-annotation")
+          PY
+            )"
+            echo "Check run ${check_id}: ${verdict}"
+            if [[ "${verdict}" != "retry" ]]; then
+              echo "Skipping retry: ${verdict}"
+              exit 0
+            fi
+          done <<< "${candidates}"
+
+          echo "Living users run ${RUN_ID} was cancelled because GitHub never assigned a runner; rerunning failed jobs once."
           gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
