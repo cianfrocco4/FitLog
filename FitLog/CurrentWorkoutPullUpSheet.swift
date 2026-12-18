@@ -1933,7 +1933,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let templateDrops = repeatTemplateDropSegments(
             for: exerciseLog,
             loggedWeight: stored,
-            loggedReps: r
+            loggedReps: r,
+            chosenType: chosenType
         )
 
         let didLog = currentVM.logSet(
@@ -2040,12 +2041,15 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     /// Keeps copied drop segments when the user logs the prefilled top set unchanged.
+    /// An explicit warmup, AMRAP, failure, or timed choice is kept, and those sets do not take the copied drops.
     private func repeatTemplateDropSegments(
         for log: ExerciseLog,
         loggedWeight: Double,
-        loggedReps: Int
+        loggedReps: Int,
+        chosenType: ExerciseSetType
     ) -> [DropSetSegment] {
-        guard let template = log.prefilledSetForUpcomingLog(),
+        guard chosenType == .working || chosenType == .dropSet,
+              let template = log.prefilledSetForUpcomingLog(),
               !template.dropSegments.isEmpty,
               loggedReps == template.reps,
               abs(loggedWeight - template.weight) < 0.05
