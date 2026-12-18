@@ -242,8 +242,10 @@ struct PaywallView: View {
                     await transaction.finish()
                 }
                 if entitlementStore.isPremium {
+                    NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
                     dismiss()
                 } else {
+                    NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
                     alertMessage = entitlementStore.lastErrorMessage
                         ?? "Purchase completed but Premium is not active yet. Use Restore purchases, or contact support with your App User ID."
                 }
@@ -256,6 +258,7 @@ struct PaywallView: View {
             }
         case .failure(let error):
             AnalyticsService.shared.track(.purchaseFailed, properties: ["message": error.localizedDescription])
+            NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             alertMessage = error.localizedDescription
         }
     }
@@ -265,6 +268,7 @@ struct PaywallView: View {
         let restored = await entitlementStore.restorePurchases()
         if restored {
             showRestoreSuccess = true
+            NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
             AnalyticsService.shared.track(.restoreCompleted, properties: ["source": "paywall"])
         } else if let msg = entitlementStore.lastErrorMessage {
             alertMessage = msg
@@ -282,6 +286,7 @@ struct PaywallView: View {
         _ = await entitlementStore.syncPurchases()
         await transaction.finish()
         if !wasPremium && entitlementStore.isPremium {
+            NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
             dismiss()
         }
     }

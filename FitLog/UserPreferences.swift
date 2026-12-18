@@ -188,6 +188,10 @@ final class UserPreferences: ObservableObject {
         static let healthKitAuthorizationAttempted = "fitlog.healthKitAuthorizationAttempted"
         static let dismissedHomePremiumCard = "fitlog.dismissedHomePremiumCard"
         static let homePremiumCardSnoozeUntil = "fitlog.homePremiumCardSnoozeUntil"
+        static let appLaunchCount = "fitlog.appLaunchCount"
+        static let lastAppStoreReviewPromptAt = "fitlog.lastAppStoreReviewPromptAt"
+        static let hasLoggedPersonalRecord = "fitlog.hasLoggedPersonalRecord"
+        static let hasUnresolvedPurchaseFailure = "fitlog.hasUnresolvedPurchaseFailure"
     }
 
     private let defaults: UserDefaults
@@ -277,6 +281,35 @@ final class UserPreferences: ObservableObject {
         }
     }
 
+    /// Process launches recorded for this install. `1` is the first launch.
+    @Published private(set) var appLaunchCount: Int {
+        didSet { defaults.set(appLaunchCount, forKey: Keys.appLaunchCount) }
+    }
+
+    /// Last time the in-app App Store review prompt was requested. Drives the 120-day cooldown.
+    @Published private(set) var lastAppStoreReviewPromptAt: Date? {
+        didSet {
+            if let lastAppStoreReviewPromptAt {
+                defaults.set(lastAppStoreReviewPromptAt.timeIntervalSince1970, forKey: Keys.lastAppStoreReviewPromptAt)
+            } else {
+                defaults.removeObject(forKey: Keys.lastAppStoreReviewPromptAt)
+            }
+        }
+    }
+
+    /// True after any completion sheet has included a personal record.
+    @Published private(set) var hasLoggedPersonalRecord: Bool {
+        didSet { defaults.set(hasLoggedPersonalRecord, forKey: Keys.hasLoggedPersonalRecord) }
+    }
+
+    /// Set when a purchase fails and cleared after a later successful purchase or restore.
+    @Published private(set) var hasUnresolvedPurchaseFailure: Bool {
+        didSet { defaults.set(hasUnresolvedPurchaseFailure, forKey: Keys.hasUnresolvedPurchaseFailure) }
+    }
+
+    /// The current process is the install's first launch (or launch has not been recorded yet).
+    var isFirstLaunch: Bool { appLaunchCount <= 1 }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let raw = defaults.string(forKey: Keys.weightUnit),
@@ -323,6 +356,15 @@ final class UserPreferences: ObservableObject {
         } else {
             _homePremiumCardSnoozeUntil = Published(initialValue: nil)
         }
+        _appLaunchCount = Published(initialValue: defaults.integer(forKey: Keys.appLaunchCount))
+        if defaults.object(forKey: Keys.lastAppStoreReviewPromptAt) != nil {
+            let interval = defaults.double(forKey: Keys.lastAppStoreReviewPromptAt)
+            _lastAppStoreReviewPromptAt = Published(initialValue: Date(timeIntervalSince1970: interval))
+        } else {
+            _lastAppStoreReviewPromptAt = Published(initialValue: nil)
+        }
+        _hasLoggedPersonalRecord = Published(initialValue: defaults.bool(forKey: Keys.hasLoggedPersonalRecord))
+        _hasUnresolvedPurchaseFailure = Published(initialValue: defaults.bool(forKey: Keys.hasUnresolvedPurchaseFailure))
     }
 
     func formGuideMuscleWikiOverride(for exerciseId: UUID) -> Int? {
@@ -360,6 +402,9 @@ final class UserPreferences: ObservableObject {
         homePremiumCardSnoozeUntil = nil
         hasLoggedFirstWorkout = false
         hasSeenPostWorkoutPaywall = false
+        lastAppStoreReviewPromptAt = nil
+        hasLoggedPersonalRecord = false
+        hasUnresolvedPurchaseFailure = false
     }
 
     /// UI tests: avoid blocking flows with onboarding or coach UI.
@@ -378,5 +423,29 @@ final class UserPreferences: ObservableObject {
 
     func snoozeHomePremiumCard(from now: Date = .now) {
         homePremiumCardSnoozeUntil = PremiumPromptPolicy.homeCardSnoozeDeadline(from: now)
+    }
+
+    func recordAppLaunch() {
+        appLaunchCount += 1
+    }
+
+    /// Returns true only the first time a completion sheet includes a personal record.
+    func registerFirstPersonalRecordIfNeeded(personalRecordCount: Int) -> Bool {
+        guard personalRecordCount > 0 else { return false }
+        guard !hasLoggedPersonalRecord else { return false }
+        hasLoggedPersonalRecord = true
+        return true
+    }
+
+    func recordAppStoreReviewPrompt(at date: Date) {
+        lastAppStoreReviewPromptAt = date
+    }
+
+    func recordPurchaseFailure() {
+        hasUnresolvedPurchaseFailure = true
+    }
+
+    func clearPurchaseFailure() {
+        hasUnresolvedPurchaseFailure = false
     }
 }

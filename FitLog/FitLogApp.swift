@@ -31,6 +31,7 @@ struct FitLogApp: App {
     @State private var dataVM: DataManager
     @State private var currentVM: CurrentWorkoutSessionViewModel
     @State private var migrationError: Error?
+    @State private var didRecordAppLaunch = false
 
     init() {
         let appSupport = URL.applicationSupportDirectory
@@ -80,7 +81,19 @@ struct FitLogApp: App {
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
                             userPreferences.resetFirstRunExperience()
                         }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
+                            userPreferences.recordPurchaseFailure()
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseSucceeded)) { _ in
+                            userPreferences.clearPurchaseFailure()
+                        }
                         .onAppear {
+                            if !didRecordAppLaunch {
+                                didRecordAppLaunch = true
+                                if !FitLogUITestLaunch.isActive {
+                                    userPreferences.recordAppLaunch()
+                                }
+                            }
                             entitlementStore.configureIfNeeded()
                             // Skip RevenueCat identity sync under UI/unit tests — the host may
                             // mark entitlements configured without calling Purchases.configure.

@@ -62,6 +62,7 @@ struct MoreTabRootView: View {
                     LegalLinkRow(link: .termsOfUse)
                     LegalLinkRow(link: .privacyPolicy)
                     LegalLinkRow(link: .support)
+                    RateWorkoutLogAISettingsLink()
                 }
 
                 if authVM.isLoggedIn {

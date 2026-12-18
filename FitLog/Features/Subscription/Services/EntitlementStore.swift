@@ -165,6 +165,7 @@ final class EntitlementStore {
             apply(customerInfo: info)
             if isPremium {
                 AnalyticsService.shared.track(.purchaseCompleted)
+                NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
                 return true
             }
             // StoreKit can succeed while the RevenueCat entitlement is not attached yet.
@@ -173,11 +174,13 @@ final class EntitlementStore {
             }
             if isPremium {
                 AnalyticsService.shared.track(.purchaseCompleted)
+                NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
                 return true
             }
             let message = "Purchase completed but Premium is not active yet. Tap Restore purchases, or contact support with your App User ID."
             lastErrorMessage = message
             AnalyticsService.shared.track(.purchaseFailed, properties: ["message": "entitlement_not_active"])
+            NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             log.error("Purchase succeeded without active premium entitlement")
             return false
         } catch PurchaseServiceError.purchaseCancelled {
@@ -186,6 +189,7 @@ final class EntitlementStore {
         } catch {
             lastErrorMessage = error.localizedDescription
             AnalyticsService.shared.track(.purchaseFailed, properties: ["message": error.localizedDescription])
+            NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             return false
         }
     }
@@ -219,6 +223,9 @@ final class EntitlementStore {
         do {
             let info = try await PurchaseService.restorePurchases()
             apply(customerInfo: info)
+            if isPremium {
+                NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
+            }
             return isPremium
         } catch {
             lastErrorMessage = error.localizedDescription
