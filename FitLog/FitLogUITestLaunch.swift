@@ -125,3 +125,9 @@ extension Notification.Name {
     /// Posted when the UI-test review probe records a prompt StoreKit would have shown.
     static let fitlogUITestReviewPrompted = Notification.Name("fitlog.uitest.reviewPrompted")
 }
+
+/// Survives completion-view recreation when the share preview dismisses.
+@MainActor
+enum FitLogUITestReviewProbe {
+    static var lastReason: String?
+}

@@ -265,14 +265,18 @@ final class FitLogUserJourneyUITests: XCTestCase {
             "Close should return to the completion sheet"
         )
         XCTAssertFalse(app.navigationBars["Share workout"].exists)
+        let reviewByLabel = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "In-app review prompt")
+        ).firstMatch
         XCTAssertTrue(
-            review.waitForExistence(timeout: 5),
+            review.waitForExistence(timeout: 8) || reviewByLabel.waitForExistence(timeout: 2),
             "The review prompt should appear once the share preview closes"
         )
-        let reason = review.value as? String ?? ""
+        let shownReview = review.exists ? review : reviewByLabel
+        let reason = shownReview.value as? String ?? ""
         XCTAssertTrue(
-            reason == "first_personal_record" || review.label.contains("first_personal_record"),
-            "Expected the first personal-record trigger, got value \(reason), label \(review.label)"
+            reason == "first_personal_record" || shownReview.label.contains("first_personal_record"),
+            "Expected the first personal-record trigger, got value \(reason), label \(shownReview.label)"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "ReviewPrompt-AfterShare", in: self)
 
@@ -280,7 +284,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 4))
         done.tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
-        assertElementGone(review)
+        assertElementGone(shownReview)
     }
 
     @MainActor

@@ -127,6 +127,7 @@ final class AppStoreReviewPromptCoordinator {
         preferences.recordAppStoreReviewPrompt(at: moment)
         analytics.track(.reviewPromptShown, properties: ["reason": trigger.rawValue])
         if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+            FitLogUITestReviewProbe.lastReason = trigger.rawValue
             NotificationCenter.default.post(
                 name: .fitlogUITestReviewPrompted,
                 object: nil,

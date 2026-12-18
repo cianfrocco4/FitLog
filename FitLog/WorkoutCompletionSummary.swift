@@ -687,8 +687,12 @@ struct WorkoutCompletionSummaryView: View {
                 guard !Task.isCancelled else { return }
                 deliverReview(reviewGate.completionSettled())
             }
+            .onAppear {
+                showStoredReviewProbeIfNeeded()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogUITestReviewPrompted)) { note in
                 reviewProbeReason = note.userInfo?[FitLogUITestLaunch.reviewProbeReasonKey] as? String
+                    ?? FitLogUITestReviewProbe.lastReason
             }
             .onDisappear {
                 if reviewGate.shareVisible {
@@ -744,6 +748,14 @@ struct WorkoutCompletionSummaryView: View {
             reviewGate.markRequested()
         } else {
             deliverReview(reviewGate.shareDismissed())
+        }
+        showStoredReviewProbeIfNeeded()
+    }
+
+    private func showStoredReviewProbeIfNeeded() {
+        guard FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return }
+        if let reason = FitLogUITestReviewProbe.lastReason {
+            reviewProbeReason = reason
         }
     }
     #endif

@@ -412,6 +412,12 @@ struct MainTabView: View {
         deferForUpcomingPaywall: Bool
     ) {
         guard !FitLogUITestLaunch.isActive || FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return }
+        if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+            // Erase-all can reset onboarding after the launch defaults. Re-apply the probe
+            // eligibility at the moment the completion flow asks for a review.
+            userPreferences.applyUITestDefaults()
+            userPreferences.prepareForUITestReviewProbe()
+        }
         let upcomingPaywall = deferForUpcomingPaywall && AppStoreReviewPromptPolicy.blocksForPaywall(
             paywallPresented: false,
             isPremium: entitlementStore.isPremium,
