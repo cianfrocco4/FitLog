@@ -180,8 +180,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee "$LOG" | xcbeautify --renderer github-actions
 
+      # failure() is required. An if that only compares a step outcome is still
+      # ANDed with success(), so these steps would be skipped after a UI failure.
+      # The outcome check skips them when an earlier step failed instead.
       - name: Collect simulator log
-        if: steps.ui-smoke.outcome == 'failure'
+        if: failure() && steps.ui-smoke.outcome == 'failure'
         env:
           SIM_ID: ${{ steps.dest.outputs.id }}
         run: |
@@ -193,7 +196,7 @@ jobs:
             > "${RUNNER_TEMP}/simulator-fitlog.log"
 
       - name: Zip UI test result bundle
-        if: steps.ui-smoke.outcome == 'failure'
+        if: failure() && steps.ui-smoke.outcome == 'failure'
         run: |
           set -euo pipefail
           if [[ -d "${RUNNER_TEMP}/FitLogUITests.xcresult" ]]; then
@@ -203,7 +206,7 @@ jobs:
           fi
 
       - name: Upload UI test result bundle
-        if: steps.ui-smoke.outcome == 'failure'
+        if: failure() && steps.ui-smoke.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: FitLogUITests-xcresult
@@ -212,7 +215,7 @@ jobs:
           retention-days: 14
 
       - name: Upload UI test logs
-        if: steps.ui-smoke.outcome == 'failure'
+        if: failure() && steps.ui-smoke.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: FitLogUITests-logs
