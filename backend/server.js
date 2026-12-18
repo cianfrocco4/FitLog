@@ -247,6 +247,26 @@ async function forwardToOpenAI(apiKey, body) {
   };
 }
 
+function responseStillWritable(res) {
+  return !res.destroyed && !res.writableEnded && res.writable;
+}
+
+/** Resolves on drain, or when the client has already gone away. */
+function waitForDrainOrClose(res) {
+  if (!responseStillWritable(res)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      res.off('drain', finish);
+      res.off('close', finish);
+      res.off('error', finish);
+      resolve();
+    };
+    res.once('drain', finish);
+    res.once('close', finish);
+    res.once('error', finish);
+  });
+}
+
 /** Pipe an upstream body without buffering the whole SSE response. */
 async function pipeUpstream(upstream, res) {
   const headers = {};
@@ -259,22 +279,43 @@ async function pipeUpstream(upstream, res) {
     return;
   }
   const reader = upstream.body.getReader();
+  let clientClosed = false;
+  const onClientClose = () => {
+    clientClosed = true;
+    reader.cancel().catch(() => {});
+  };
+  res.on('close', onClientClose);
   try {
-    while (true) {
+    while (!clientClosed && responseStillWritable(res)) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || clientClosed || !responseStillWritable(res)) break;
       if (!value || value.byteLength === 0) continue;
-      if (!res.write(Buffer.from(value))) {
-        await new Promise((resolve) => res.once('drain', resolve));
+      let accepted = true;
+      try {
+        accepted = res.write(Buffer.from(value));
+      } catch {
+        break;
+      }
+      if (!accepted) {
+        await waitForDrainOrClose(res);
+        if (clientClosed || !responseStillWritable(res)) break;
       }
     }
-    res.end();
+    res.off('close', onClientClose);
+    if (!clientClosed && responseStillWritable(res)) {
+      res.end();
+    }
   } catch (e) {
+    res.off('close', onClientClose);
+    if (clientClosed || res.destroyed) return;
     if (!res.headersSent) {
       sendJSON(res, 502, { error: 'Proxy error: ' + (e.message || 'Unknown') });
       return;
     }
-    res.destroy(e);
+    if (!res.writableEnded) res.destroy(e);
+  } finally {
+    res.off('close', onClientClose);
+    reader.cancel().catch(() => {});
   }
 }
 

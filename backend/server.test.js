@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { after, before, describe, it } = require('node:test');
 
 process.env.CHAT_RATE_LIMIT_PER_MIN = '10000';
@@ -349,6 +350,59 @@ describe('HTTP chat contract', () => {
     assert.equal(bad.status, 400);
     assert.match(bad.text, /1–25/);
     assert.equal(openaiCalls.length, before + 1);
+  });
+
+  it('cancels the OpenAI stream when the client disconnects', async () => {
+    delete process.env.OPENAI_MODEL;
+    let cancelled = false;
+    const chunk = new TextEncoder().encode(`data: ${'x'.repeat(64 * 1024)}\n\n`);
+    upstreamHandler = async () => new Response(new ReadableStream({
+      pull(controller) {
+        if (cancelled) return;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+
+    await new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        method: 'POST',
+        path: '/v1/chat/completions',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-FitLog-Proxy-Secret': SECRET,
+        },
+      }, (res) => {
+        res.pause();
+        setTimeout(() => {
+          req.destroy();
+          resolve();
+        }, 50);
+      });
+      req.on('error', () => {});
+      req.end(JSON.stringify({
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 16,
+        stream: true,
+      }));
+      req.setTimeout(3000, () => {
+        req.destroy();
+        reject(new Error('client request timed out before the proxy started streaming'));
+      });
+    });
+
+    const deadline = Date.now() + 2000;
+    while (!cancelled && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(cancelled, true);
   });
 
   it('uses OPENAI_MODEL on the wire when it is set', async () => {
