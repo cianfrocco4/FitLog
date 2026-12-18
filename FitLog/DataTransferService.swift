@@ -27,6 +27,56 @@ struct DataTransferPayload: Codable {
     let backup: BackupSnapshot
 }
 
+/// Where a workout-log CSV came from. FitLog files still take the full-restore path.
+enum CSVWorkoutLogSource: String, Equatable, Sendable {
+    case fitlog
+    case hevy
+    case strong
+}
+
+/// One strength set normalized from a Hevy or Strong row. `weight` is stored pounds.
+struct ImportedSetRow: Equatable, Sendable {
+    var date: Date
+    var endTime: Date?
+    var workoutName: String
+    var exerciseName: String
+    /// Load in pounds (app storage unit).
+    var weight: Double
+    /// Unit the source file used for `weight` before conversion.
+    var unit: WeightDisplayUnit
+    var reps: Int
+    var setType: ExerciseSetType
+    var rpe: Double?
+    var setOrder: Int?
+}
+
+/// Result of a Hevy or Strong CSV import. PR 3's summary sheet reads these fields directly.
+struct ThirdPartyCSVImportSummary {
+    var source: CSVWorkoutLogSource
+    /// Completed sessions parsed from the file (not yet deduped against history).
+    var sessions: [WorkoutSession]
+    /// Distinct library exercises the file linked to.
+    var linked: Int
+    /// Distinct custom exercises created because no library name matched.
+    var custom: Int
+    /// Data rows dropped (invalid date, non-numeric load/reps, missing exercise).
+    var skippedRows: Int
+    /// Imported titles that became custom exercises, first-seen order.
+    var unmatchedExerciseNames: [String]
+    /// Earliest session start through latest session end, when the file produced sessions.
+    var dateRange: ClosedRange<Date>?
+
+    var sessionCount: Int { sessions.count }
+}
+
+/// What `DataTransferServiceClient.importData` did with a file.
+enum DataImportApplyResult {
+    /// FitLog JSON, `.fitlog`, or FitLog CSV replaced the on-device snapshot.
+    case fullRestore
+    /// Hevy or Strong CSV was merged. Existing library, history, and programs stay.
+    case thirdParty(ThirdPartyCSVImportSummary)
+}
+
 enum DataTransferError: LocalizedError {
     case unreadableFile
     case invalidJSON
@@ -80,10 +130,33 @@ final class DataTransferServiceClient {
         dm.overwriteWithImportedSnapshot(snapshot)
     }
 
-    func importData(_ data: Data, format: DataTransferFormat) throws {
+    /// FitLog JSON and FitLog CSV replace the snapshot. Hevy and Strong CSV merge sessions.
+    @discardableResult
+    func importData(
+        _ data: Data,
+        format: DataTransferFormat,
+        strongPlainWeightUnit: WeightDisplayUnit = .pounds
+    ) throws -> DataImportApplyResult {
         guard let dm = dataManager else { throw DataTransferError.unreadableFile }
-        let snapshot = try DataTransferService.importSnapshot(from: data, format: format)
-        dm.overwriteWithImportedSnapshot(snapshot)
+        switch format {
+        case .json:
+            let snapshot = try DataTransferService.importSnapshot(from: data, format: .json)
+            dm.overwriteWithImportedSnapshot(snapshot)
+            return .fullRestore
+        case .csv:
+            if let source = DataTransferService.detectCSVSource(in: data), source != .fitlog {
+                let summary = try DataTransferService.importThirdPartyCSV(
+                    data,
+                    library: dm.globalExercises,
+                    strongPlainWeightUnit: strongPlainWeightUnit
+                )
+                dm.mergeImportedSessions(summary.sessions)
+                return .thirdParty(summary)
+            }
+            let snapshot = try DataTransferService.importSnapshot(from: data, format: .csv)
+            dm.overwriteWithImportedSnapshot(snapshot)
+            return .fullRestore
+        }
     }
 
     func writeArchiveExportFile() throws -> URL {
@@ -206,14 +279,12 @@ enum DataTransferService {
     }
 
     private static func importCSVSnapshot(_ data: Data) throws -> BackupSnapshot {
-        guard let text = String(data: data, encoding: .utf8) else { throw DataTransferError.invalidCSV }
-        let rows = text
-            .split(whereSeparator: \.isNewline)
-            .map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard String(data: data, encoding: .utf8) != nil else { throw DataTransferError.invalidCSV }
+        guard let table = csvTable(from: data) else { throw DataTransferError.invalidCSV }
+        let rows = table.rows
         guard rows.count > 1 else { throw DataTransferError.emptyImport }
 
-        let header = parseCSVRow(rows[0]).map { $0.lowercased() }
+        let header = rows[0].map { $0.lowercased() }
         guard let idxDate = header.firstIndex(of: "date"),
               let idxWorkout = header.firstIndex(of: "workout"),
               let idxExercise = header.firstIndex(of: "exercise"),
@@ -229,7 +300,7 @@ enum DataTransferService {
         var sessionsByDayAndWorkout: [String: WorkoutSession] = [:]
 
         for row in rows.dropFirst() {
-            let cols = parseCSVRow(row)
+            let cols = row
             let maxIndex = [idxDate, idxWorkout, idxExercise, idxWeight, idxReps].max() ?? 0
             guard cols.count > maxIndex else { continue }
 
@@ -351,7 +422,7 @@ enum DataTransferService {
         }
     }
 
-    private static func parseCSVRow(_ line: String) -> [String] {
+    static func parseCSVRow(_ line: String, delimiter: Character = ",") -> [String] {
         var out: [String] = []
         var current = ""
         var inQuotes = false
@@ -366,7 +437,7 @@ enum DataTransferService {
                 } else {
                     inQuotes.toggle()
                 }
-            } else if ch == ",", !inQuotes {
+            } else if ch == delimiter, !inQuotes {
                 out.append(current)
                 current = ""
             } else {
@@ -395,16 +466,111 @@ enum DataTransferService {
         return formatter.string(from: date)
     }
 
-    private static func parseDate(_ raw: String) -> Date? {
-        let iso = ISO8601DateFormatter()
-        if let d = iso.date(from: raw) { return d }
+    /// ISO8601, `yyyy-MM-dd HH:mm:ss`, `yyyy-MM-dd`, and Hevy's `d/dd MMM yyyy, HH:mm`
+    /// (`en_US_POSIX`, `en_US`, then the current locale). Nil when empty or unrecognized.
+    /// FitLog CSV restore still substitutes `Date()` for nil. Third-party import counts a skip instead.
+    static func parseDate(_ raw: String) -> Date? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
 
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let d = f.date(from: raw) { return d }
-        f.dateFormat = "yyyy-MM-dd"
-        return f.date(from: raw)
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: trimmed) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: trimmed) { return date }
+
+        let formats = [
+            "yyyy-MM-dd HH:mm:ss",
+            "d MMM yyyy, HH:mm",
+            "dd MMM yyyy, HH:mm",
+            "yyyy-MM-dd",
+        ]
+        let locales = [
+            Locale(identifier: "en_US_POSIX"),
+            Locale(identifier: "en_US"),
+            Locale.current,
+        ]
+        for locale in locales {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.isLenient = false
+            for format in formats {
+                if format == "yyyy-MM-dd", trimmed.count != 10 { continue }
+                formatter.dateFormat = format
+                if let date = formatter.date(from: trimmed) {
+                    return date
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - CSV sniffing
+
+    /// Header sniff. Accepts a UTF-8 BOM and either `,` or `;` as the delimiter.
+    static func detectCSVSource(in data: Data) -> CSVWorkoutLogSource? {
+        guard let table = csvTable(from: data), let header = table.rows.first else { return nil }
+        let names = Set(header.map(normalizeHeader))
+        let hevyWeight = names.contains("weight_kg") || names.contains("weight_lbs")
+        if names.contains("title"), names.contains("start_time"), names.contains("exercise_title"), hevyWeight, names.contains("reps") {
+            return .hevy
+        }
+        let strongWeight = names.contains("weight") || names.contains("weight (kg)") || names.contains("weight (lbs)") || names.contains("weight (lb)")
+        if names.contains("workout name"), names.contains("exercise name"), names.contains("set order"), names.contains("date"), strongWeight, names.contains("reps") {
+            return .strong
+        }
+        if names.contains("date"), names.contains("workout"), names.contains("exercise"), names.contains("weight"), names.contains("reps") {
+            return .fitlog
+        }
+        return nil
+    }
+
+    struct CSVTable {
+        var delimiter: Character
+        var rows: [[String]]
+    }
+
+    static func csvTable(from data: Data) -> CSVTable? {
+        guard var text = String(data: data, encoding: .utf8) else { return nil }
+        if text.hasPrefix("\u{FEFF}") {
+            text.removeFirst()
+        }
+        let lines = text
+            .split(whereSeparator: \.isNewline)
+            .map(String.init)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard let headerLine = lines.first else { return nil }
+        let delimiter = detectDelimiter(in: headerLine)
+        let rows = lines.map { parseCSVRow($0, delimiter: delimiter) }
+        return CSVTable(delimiter: delimiter, rows: rows)
+    }
+
+    static func detectDelimiter(in line: String) -> Character {
+        var commas = 0
+        var semicolons = 0
+        var inQuotes = false
+        var index = line.startIndex
+        while index < line.endIndex {
+            let character = line[index]
+            if character == "\"" {
+                let next = line.index(after: index)
+                if inQuotes, next < line.endIndex, line[next] == "\"" {
+                    index = next
+                } else {
+                    inQuotes.toggle()
+                }
+            } else if !inQuotes {
+                if character == "," { commas += 1 }
+                else if character == ";" { semicolons += 1 }
+            }
+            index = line.index(after: index)
+        }
+        return semicolons > commas ? ";" : ","
+    }
+
+    static func normalizeHeader(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 
     private static func dayStamp(_ date: Date) -> String {
