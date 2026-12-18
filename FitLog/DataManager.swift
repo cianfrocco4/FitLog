@@ -2419,6 +2419,88 @@ final class DataManager {
         publishIntentExerciseLibrary()
     }
 
+    /// Appends Hevy/Strong sessions without replacing the library, history, or programs.
+    /// Re-importing the same file is a no-op for sessions already stored under the same start time and workout name.
+    /// A rotating backup is written before any mutation. Program state is left untouched (no schedule reconcile).
+    func mergeImportedSessions(_ sessions: [WorkoutSession]) {
+        rotateBackup()
+
+        var existingExerciseIDs = Set(globalExercises.map(\.id))
+        var exercisesToAdd: [Exercise] = []
+        var seenWorkoutNames = Set(userWorkouts.map { ExerciseNameResolution.normalizationKey($0.name) })
+        var workoutsToAdd: [Workout] = []
+        var existingSessionKeys = Set(
+            completedSessions.map {
+                DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
+            }
+        )
+        var sessionsToAdd: [WorkoutSession] = []
+
+        for session in sessions {
+            let key = DataTransferService.importedSessionIdentity(
+                start: session.startTime,
+                workoutName: session.workout.name
+            )
+            if existingSessionKeys.contains(key) { continue }
+            existingSessionKeys.insert(key)
+
+            for log in session.exerciseLogs {
+                guard let snapshot = log.workoutExercise.snapshot else { continue }
+                if existingExerciseIDs.contains(snapshot.exerciseId) { continue }
+                existingExerciseIDs.insert(snapshot.exerciseId)
+                exercisesToAdd.append(
+                    Exercise(
+                        id: snapshot.exerciseId,
+                        name: snapshot.nameAtTimeOfLog,
+                        description: "",
+                        targetedMuscles: [.other],
+                        isCustom: true
+                    )
+                )
+            }
+
+            let workoutKey = ExerciseNameResolution.normalizationKey(session.workout.name)
+            if !seenWorkoutNames.contains(workoutKey) {
+                seenWorkoutNames.insert(workoutKey)
+                workoutsToAdd.append(session.workout)
+            }
+
+            sessionsToAdd.append(session)
+        }
+
+        if !exercisesToAdd.isEmpty {
+            globalExercises.append(contentsOf: exercisesToAdd)
+            _ = saveExercises()
+            publishIntentExerciseLibrary()
+        }
+        if !workoutsToAdd.isEmpty {
+            userWorkouts.append(contentsOf: workoutsToAdd)
+            _ = saveWorkouts()
+        }
+        if !sessionsToAdd.isEmpty {
+            // `saveSessions` rewrites every session row, including the in-progress workout.
+            let activeSession = sessionStore.loadActiveSession()
+            completedSessions.append(contentsOf: sessionsToAdd)
+            if !sessionStore.saveSessions(completedSessions) {
+                persistenceFailureReporter.report("Could not save workout history.")
+            }
+            if let activeSession {
+                _ = sessionStore.upsertActiveSession(activeSession)
+            }
+            var importedExerciseIDs = Set<UUID>()
+            for session in sessionsToAdd {
+                for log in session.exerciseLogs {
+                    if let exerciseID = log.workoutExercise.exerciseId {
+                        importedExerciseIDs.insert(exerciseID)
+                    }
+                }
+            }
+            for exerciseID in importedExerciseIDs {
+                reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: activeSession)
+            }
+        }
+    }
+
     /// Publishes exercise names for App Intents / Shortcuts entity queries.
     func publishIntentExerciseLibrary() {
         let entries = globalExercises.map {
