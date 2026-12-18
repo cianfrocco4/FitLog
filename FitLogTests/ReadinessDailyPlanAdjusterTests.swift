@@ -564,6 +564,72 @@ struct ReadinessDailyPlanAdjusterTests {
         #expect(resolved != .rest)
     }
 
+    @Test @MainActor func makeLighterFlexDay_keepsOverlayWhenTodayIsOverridden() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let weekday = calendar.component(.weekday, from: today)
+        let dayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let templateId = UUID()
+        let workoutId = UUID()
+        let overrideId = UUID()
+        let template = BlockWeeklyTemplate(
+            id: templateId,
+            dayName: "Push",
+            focus: "Push",
+            slots: [
+                SplitBuilderEditableSlot(
+                    label: "Main",
+                    targetMuscleNames: [MuscleGroup.chest.rawValue],
+                    sets: 4,
+                    reps: "8"
+                )
+            ]
+        )
+        let program = DynamicProgram(
+            name: "Test",
+            blocks: [
+                ProgramBlock(
+                    name: "Block",
+                    focus: BlockFocus(kind: .hypertrophy),
+                    durationWeeks: 8,
+                    weeklyTemplates: [template]
+                )
+            ],
+            defaultSessionsPerWeek: 1,
+            preferredWeekdays: [weekday],
+            busyDayPolicy: .flexDay
+        )
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.userWorkouts = [
+            Workout(id: overrideId, name: "Override", exercises: [])
+        ]
+        dataVM.dynamicProgramState = DynamicProgramState(
+            program: program,
+            anchorDate: today,
+            materializedTemplateWorkoutIds: [templateId: workoutId]
+        )
+        dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(overrideId))
+        let defaults = UserDefaults(suiteName: "fitlog.tests.readinessOverlay.flexOverride.\(UUID().uuidString)")!
+        let store = ReadinessDailyPlanOverlayStore(defaults: defaults)
+        store.acceptHalfVolume(dayKey: dayKey)
+        let proposal = DailyAdjustmentProposal(
+            summary: "Make today lighter",
+            changes: [DailyAdjustmentChange(kind: .makeLighter, detail: "Flex")],
+            rationale: "Low readiness",
+            disclaimerAck: true,
+            routeUsed: .heuristic
+        )
+        _ = DailyAdjustApplier.apply(proposal, dataVM: dataVM, dayKey: dayKey, overlayStore: store)
+        #expect(store.overlay(for: dayKey)?.setMultiplier == 0.5)
+        #expect(dataVM.dynamicProgramState?.busyDayKeys.contains(dayKey) != true)
+        if case .workout(let ref) = dataVM.resolvedScheduleDay(for: today, calendar: calendar) {
+            #expect(ref.libraryWorkoutId == overrideId)
+        } else {
+            Issue.record("Expected the day override to stay today's workout")
+        }
+    }
+
     // MARK: - Helpers
 
     private func modeForBand(_ score: Int) -> ReadinessDailyPlanAdjustment.Mode {

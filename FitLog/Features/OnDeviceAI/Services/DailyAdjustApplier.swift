@@ -19,9 +19,11 @@ enum DailyAdjustApplier {
         for change in proposal.changes {
             switch change.kind {
             case .makeLighter:
-                // Only `.flexDay` substitutes a lighter template. `.skip` (and compress/shift)
-                // turn a busy day into rest, which would drop today's workout.
-                if dataVM.dynamicProgramState?.program.busyDayPolicy == .flexDay {
+                // Only `.flexDay` substitutes a lighter template, and only when that template
+                // is what today will actually show. A day override is resolved first, so marking
+                // the dynamic day busy would not lighten it — clearing the overlay would leave
+                // full volume. `.skip` (and compress/shift) turn a busy day into rest.
+                if flexTemplateWouldReplaceToday(dataVM: dataVM, dayKey: dayKey) {
                     // The flex template is already about half volume. A leftover overlay would halve it again.
                     overlayStore.revert(dayKey: dayKey)
                     dataVM.setDynamicProgramBusyDay(dayKey: dayKey, isBusy: true)
@@ -43,5 +45,22 @@ enum DailyAdjustApplier {
             return "No plan changes were applied."
         }
         return applied.joined(separator: " ")
+    }
+
+    /// True when marking `dayKey` busy under `.flexDay` changes the workout the user will see.
+    /// Schedule overrides win over the dynamic program, and a non-training day never becomes flex.
+    @MainActor
+    static func flexTemplateWouldReplaceToday(dataVM: DataManager, dayKey: String, calendar: Calendar = .current) -> Bool {
+        guard var state = dataVM.dynamicProgramState, state.program.busyDayPolicy == .flexDay else { return false }
+        guard let date = TrainingProgramState.date(fromDayKey: dayKey, calendar: calendar) else { return false }
+        let schedule = TrainingScheduleEngine(calendar: calendar)
+        if schedule.resolveOverriddenDay(date: date, program: dataVM.trainingProgram) != nil {
+            return false
+        }
+        state.busyDayKeys.insert(dayKey)
+        if case .flex = PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: state) {
+            return true
+        }
+        return false
     }
 }
