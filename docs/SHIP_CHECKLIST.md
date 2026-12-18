@@ -1,4 +1,6 @@
-# Ship checklist — Workout Log AI (Phase 1 + 2)
+# Ship checklist — Carbide (formerly Workout Log AI)
+
+v1.1 public name: **Carbide: AI Workout & Gym Log**. The 1.0.1 version in review stays **Workout Log AI**. Permanent store link: `https://apps.apple.com/app/id6759616774`. Live Premium is $5.99/month and $49.99/year, each with a 14-day free trial. The subscription group name in App Store Connect remains **Workout Log AI Premium**.
 
 Branch: `feature/phase-1-workout-log-ai` → merge to `main` before / with submission so GitHub Pages (`docs/`) stays aligned.
 
@@ -164,7 +166,7 @@ Repo already includes `[ci_scripts/ci_pre_xcodebuild.sh](../ci_scripts/ci_pre_xc
 
 **A. Add the Environment Variable in App Store Connect**
 
-1. Open [App Store Connect](https://appstoreconnect.apple.com) → your app **Workout Log AI**.
+1. Open [App Store Connect](https://appstoreconnect.apple.com) → **Carbide** (the record is still listed as **Workout Log AI** until the v1.1 name change).
 2. **Xcode Cloud** (left sidebar) → select the workflow that archives / ships to TestFlight (often named after the scheme, e.g. **FitLog**).
 3. Open the workflow → **Environment** (or **Edit Workflow** → **Environment**).
 4. **+** Add Environment Variable:
@@ -298,7 +300,7 @@ Do this **after** a signed-off TestFlight build exists (§1) and proxy/IAP backe
 
 ### Checklist
 
-- [x] App name **Workout Log AI**; subtitle / keywords / description / What’s New  
+- [x] 1.0.1 app name **Workout Log AI**; v1.1 name is **Carbide** — subtitle / keywords / description / What’s New in [APP_STORE_METADATA.md](../APP_STORE_METADATA.md)
 - [x] Support URL + Privacy URL live (GitHub Pages `/docs`) and entered in App Information  
 - [x] Subscription group attached to this version (first group ships with the version)  
 - [x] ASC products not stuck on Missing Metadata (review screenshot + group localization)  
@@ -310,9 +312,9 @@ Do this **after** a signed-off TestFlight build exists (§1) and proxy/IAP backe
 
 ### 0. Prerequisites in App Store Connect
 
-1. Open [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **Workout Log AI** (`com.acianfrocco.FitLog`).
+1. Open [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → the FitLog app (`com.acianfrocco.FitLog`). It is listed as **Workout Log AI** while 1.0.1 is in review.
 2. Confirm **Paid Apps Agreement**, banking, and tax are **Active** (Account → Agreements, Tax, and Banking). Subscriptions cannot ship without this.
-3. Confirm the app record **Name** is **Workout Log AI** (rename if the ASC record still says “The Workout Log”). Bundle ID must stay `com.acianfrocco.FitLog`.
+3. For the **1.1** version, set the name to **Carbide: AI Workout & Gym Log**. Do not rename the 1.0.1 version in review. Bundle ID must stay `com.acianfrocco.FitLog`.
 
 ### 1. App Information (URLs + category + rights)
 
@@ -321,7 +323,7 @@ Do this **after** a signed-off TestFlight build exists (§1) and proxy/IAP backe
 
 | Field                | Value                                                      |
 | -------------------- | ---------------------------------------------------------- |
-| Name                 | Workout Log AI                                             |
+| Name                 | Carbide: AI Workout & Gym Log (v1.1). 1.0.1 stays Workout Log AI. |
 | Privacy Policy URL   | `https://cianfrocco4.github.io/FitLog/privacy-policy.html` |
 | License Agreement    | Apple Standard EULA (do not attach a custom EULA)          |
 | Category (Primary)   | Health & Fitness                                           |
@@ -393,7 +395,7 @@ Paste from [APP_STORE_METADATA.md](../APP_STORE_METADATA.md):
 | Field            | Limit     | Recommended                                                                                                                                                   |
 | ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Subtitle         | 30        | `Strength, HRV & readiness` (25 characters)                                                                                                                    |
-| Keywords         | 100 total | `hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps` (100 characters; no spaces after commas; don’t repeat the app name or subtitle) |
+| Keywords         | 100 total | v1.1: `tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps` (99). Do not paste these onto 1.0.1. That version keeps its submitted keywords. |
 | Promotional Text | 170       | Optional; can update without a new binary                                                                                                                     |
 | Description      | 4000      | Full free/Premium/readiness/privacy blurb in metadata doc                                                                                                     |
 | What’s New       | —         | Readiness, Premium AI, on-device coaching note, widget, trial, SIWA optional                                                                                  |
@@ -424,7 +426,7 @@ Use answers from [APP_STORE_COMPLIANCE.md](APP_STORE_COMPLIANCE.md):
 
 Your answers appear on the App Store product page (“App Privacy”). They must match [docs/privacy-policy.html](privacy-policy.html), [APP_STORE_COMPLIANCE.md](APP_STORE_COMPLIANCE.md), and real app + SDK behavior (including **RevenueCat**).
 
-**Path:** App Store Connect → **Workout Log AI** → **App Privacy** (left sidebar) → **Get Started** (first time) or **Edit**.
+**Path:** App Store Connect → the FitLog app (**Carbide**, still listed as **Workout Log AI** on 1.0.1) → **App Privacy** (left sidebar) → **Get Started** (first time) or **Edit**.
 
 Also see Apple’s guide: [Manage app privacy](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/).
 
@@ -448,7 +450,7 @@ Then select **every** data type below (you will configure each type in the next 
 **Select these data types** (checkboxes in the Data Types picker):
 
 
-| Group in ASC         | Data type to check     | Collected by Workout Log AI?                                                            |
+| Group in ASC         | Data type to check     | Collected by Carbide (formerly Workout Log AI)?                                         |
 | -------------------- | ---------------------- | --------------------------------------------------------------------------------------- |
 | **Health & Fitness** | **Fitness**            | Yes — workouts, sets, training load, readiness score inputs                             |
 | **Health & Fitness** | **Health**             | Yes — optional HealthKit: sleep, HRV, resting HR; optional write of workouts/energy/HR  |
@@ -584,7 +586,7 @@ Apple requires **one review screenshot per auto-renewable subscription** (or per
 
 **Capture (Simulator — recommended)**
 
-1. Run **Workout Log AI** on an iPhone simulator (e.g. iPhone 16 or 16 Pro Max). Prefer a build that can load StoreKit products (scheme StoreKit Configuration = `Configuration.storekit`, or TestFlight) so `SubscriptionStoreView` shows real plans — not the static fallback-only state.
+1. Run **Carbide** on an iPhone simulator (e.g. iPhone 16 or 16 Pro Max). Prefer a build that can load StoreKit products (scheme StoreKit Configuration = `Configuration.storekit`, or TestFlight) so `SubscriptionStoreView` shows real plans — not the static fallback-only state.
 2. Navigate: **More** → **Subscription** → **Upgrade to Premium**.
   - Alternate: trigger any Premium gate (Coach send, History 30/90 days, AI program) so `PaywallView` opens.
 3. Wait until subscription title, length, and price render. Scroll so Terms of Use and Privacy Policy are visible if needed.
@@ -680,7 +682,7 @@ Optional: App Preview videos — not required for v1.
 
 | Check           | Pass                                                               |
 | --------------- | ------------------------------------------------------------------ |
-| Name + metadata | Workout Log AI; subtitle/keywords/description/What’s New filled    |
+| Name + metadata | v1.1: Carbide: AI Workout & Gym Log. 1.0.1 stays Workout Log AI. Subtitle, keywords, description, and What’s New filled from APP_STORE_METADATA.md |
 | Copyright       | Set on version (e.g. `2026 Anthony Cianfrocco`)                    |
 | Content Rights  | Declared under App Information                                     |
 | Price           | App set to **Free** under Pricing and Availability                 |

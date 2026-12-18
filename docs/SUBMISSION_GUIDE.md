@@ -1,6 +1,6 @@
-# App Store Submission Guide — Workout Log AI
+# App Store Submission Guide — Carbide
 
-Step-by-step guide to publish **Workout Log AI** (`com.acianfrocco.FitLog`) to the App Store with freemium Premium subscriptions.
+Step-by-step guide to publish **Carbide** (formerly Workout Log AI, `com.acianfrocco.FitLog`) to the App Store with freemium Premium subscriptions. The v1.1 title is `Carbide: AI Workout & Gym Log`. Do not rename the 1.0.1 version while it is in review. Permanent store link: `https://apps.apple.com/app/id6759616774`.
 
 ## Prerequisites
 
@@ -16,7 +16,7 @@ Step-by-step guide to publish **Workout Log AI** (`com.acianfrocco.FitLog`) to t
 
 1. App Store Connect → **Apps** → **+** → **New App**
 2. **Platforms:** iOS  
-3. **Name:** Workout Log AI  
+3. **Name:** Carbide: AI Workout & Gym Log (v1.1). Leave 1.0.1 as Workout Log AI while it is in review.
 4. **Primary language:** English (U.S.)  
 5. **Bundle ID:** `com.acianfrocco.FitLog`  
 6. **SKU:** `fitlog-ios-1` (any unique string)  
@@ -26,7 +26,7 @@ Step-by-step guide to publish **Workout Log AI** (`com.acianfrocco.FitLog`) to t
 
 | Field | Value |
 |-------|--------|
-| Name | Workout Log AI |
+| Name | Carbide: AI Workout & Gym Log (v1.1, 29 characters). 1.0.1 stays Workout Log AI. |
 | Subtitle | Strength, HRV & readiness (25 characters) |
 | Category (Primary) | Health & Fitness |
 | Category (Secondary) | Optional — Lifestyle |

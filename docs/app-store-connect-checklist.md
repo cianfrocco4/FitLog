@@ -1,6 +1,6 @@
-# Workout Log AI — App Store Connect Checklist
+# Carbide — App Store Connect Checklist
 
-Use this checklist when submitting **Workout Log AI** (FitLog) to App Store Connect. These items are configured in App Store Connect and Xcode, not only in app code.
+Use this checklist when submitting **Carbide** (formerly Workout Log AI, FitLog) to App Store Connect. These items are configured in App Store Connect and Xcode, not only in app code. v1.1 title: `Carbide: AI Workout & Gym Log`. The 1.0.1 version in review stays Workout Log AI. Store link: `https://apps.apple.com/app/id6759616774`.
 
 ## URLs & contact
 
@@ -12,7 +12,7 @@ Use this checklist when submitting **Workout Log AI** (FitLog) to App Store Conn
 | Marketing URL | Optional |
 | Support email | `acianfrocco@gmail.com` |
 
-Confirm privacy, support, and terms HTML pages are live and say **Workout Log AI** (subscriptions + readiness) before submission. The App Description **must** include the Apple Standard EULA URL (Guideline 3.1.2(c)).
+Confirm privacy, support, and terms HTML pages are live and say **Carbide** (formerly Workout Log AI; subscriptions + readiness) before the v1.1 submission. The App Description **must** include the Apple Standard EULA URL (Guideline 3.1.2(c)).
 
 ## Privacy Nutrition Labels
 
@@ -56,7 +56,7 @@ Before archiving for App Store:
 ## Screenshots & metadata
 
 - [ ] iPhone 6.7" and 6.1" screenshots (required sizes per ASC)
-- [ ] App name: **Workout Log AI**
+- [ ] App name: **Carbide: AI Workout & Gym Log** on v1.1. Leave 1.0.1 as **Workout Log AI**.
 - [ ] Subtitle, description (with EULA URL), keywords from [APP_STORE_METADATA.md](../APP_STORE_METADATA.md)
 - [ ] Age rating questionnaire (fitness app, no unrestricted web)
 - [ ] Category: Health & Fitness
