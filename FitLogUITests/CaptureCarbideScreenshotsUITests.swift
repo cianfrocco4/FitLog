@@ -185,16 +185,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
         let startSheet = app.navigationBars["Start workout"]
         if startSheet.waitForExistence(timeout: 8) {
-            if tapPushAChoice(in: app, timeout: 6) {
+            if tapPushAChoice(in: app, timeout: 6, swipes: 2) {
                 if waitForActiveWorkoutLogger(in: app, timeout: 12) {
                     return
                 }
                 if startFromPlanIfNeeded(in: app), waitForActiveWorkoutLogger(in: app, timeout: 12) {
-                    return
-                }
-            } else {
-                app.swipeUp()
-                if tapPushAChoice(in: app, timeout: 4), waitForActiveWorkoutLogger(in: app, timeout: 12) {
                     return
                 }
             }
@@ -249,7 +244,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func hittablePushAChoice(in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement? {
-        let query = app.descendants(matching: .any).matching(pushAChoicePredicate)
+        let query = pushAChoiceQuery(in: app)
         guard query.firstMatch.waitForExistence(timeout: timeout) else { return nil }
         let limit = min(query.count, 12)
         for index in 0..<limit {
@@ -258,7 +253,18 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
                 return element
             }
         }
-        return query.firstMatch.exists ? query.firstMatch : nil
+        return nil
+    }
+
+    @MainActor
+    private func pushAChoiceQuery(in app: XCUIApplication) -> XCUIElementQuery {
+        if app.navigationBars["Start workout"].exists {
+            let sheet = app.sheets.containing(.navigationBar, identifier: "Start workout").firstMatch
+            if sheet.exists {
+                return sheet.descendants(matching: .any).matching(pushAChoicePredicate)
+            }
+        }
+        return app.descendants(matching: .any).matching(pushAChoicePredicate)
     }
 
     private var pushAChoicePredicate: NSPredicate {
@@ -287,11 +293,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
                 || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
         let resume = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'workout in progress'")
+            NSPredicate(format: "label CONTAINS[c] %@", "Workout in progress")
         ).firstMatch
         if resume.waitForExistence(timeout: 1) {
-            resume.tap()
+            tapElement(resume)
+            if app.buttons["Log Sets"].waitForExistence(timeout: 2) {
+                app.buttons["Log Sets"].tap()
+            }
             return app.buttons["Finish workout"].waitForExistence(timeout: 8)
+                || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
         return false
     }
