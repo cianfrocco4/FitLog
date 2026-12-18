@@ -117,8 +117,37 @@ enum PriorWorkoutSubstitutionLookup {
     }
 
     /// Last completion of this workout row, including swaps, setup, and every logged set.
-    /// Prefers the same workout. Returns nil when that session has no logged sets for the row.
+    /// Prefers the same workout, including an earlier completion when the latest one
+    /// skipped the row. When that history is missing — including Hevy / Strong sessions
+    /// with a nil origin and a foreign workout id — falls back to the most recent
+    /// completed log of the same `exerciseId`.
     static func lastPerformance(
+        for currentLog: ExerciseLog,
+        exerciseIndex: Int,
+        session: WorkoutSession,
+        libraryWorkout: Workout?,
+        completedSessions: [WorkoutSession]
+    ) -> PriorWorkoutPerformance? {
+        if let sameWorkout = lastPerformanceForSameWorkout(
+            for: currentLog,
+            exerciseIndex: exerciseIndex,
+            session: session,
+            libraryWorkout: libraryWorkout,
+            completedSessions: completedSessions
+        ) {
+            return sameWorkout
+        }
+        return lastPerformanceMatchingExerciseId(
+            for: currentLog,
+            libraryWorkout: libraryWorkout,
+            exerciseIndex: exerciseIndex,
+            session: session,
+            completedSessions: completedSessions,
+            detectSwap: false
+        )
+    }
+
+    private static func lastPerformanceForSameWorkout(
         for currentLog: ExerciseLog,
         exerciseIndex: Int,
         session: WorkoutSession,
@@ -129,27 +158,100 @@ enum PriorWorkoutSubstitutionLookup {
             ?? currentLog.workoutExercise.templateSlotId
             ?? libraryWorkout?.templateSlotId(forWorkoutExerciseRow: currentLog.workoutExercise.id)
 
-        let matchingSessions = completedSessions.filter {
-            belongs($0, library: libraryWorkout, sessionWorkoutId: session.workout.id)
-        }
-        guard let latest = matchingSessions.max(by: {
-            ($0.endTime ?? .distantPast) < ($1.endTime ?? .distantPast)
-        }) else {
-            return nil
+        let matchingSessions = completedSessions
+            .filter { belongs($0, library: libraryWorkout, sessionWorkoutId: session.workout.id) }
+            .sorted { ($0.endTime ?? .distantPast) > ($1.endTime ?? .distantPast) }
+
+        for completed in matchingSessions {
+            guard let historical = matchingLog(
+                in: completed,
+                workoutExerciseId: currentLog.workoutExercise.id,
+                exerciseIndex: exerciseIndex,
+                slotId: slotId,
+                libraryExerciseCount: libraryWorkout?.exercises.count
+            ) else {
+                continue
+            }
+            if let performance = performance(
+                from: historical,
+                in: completed,
+                currentLog: currentLog,
+                exerciseIndex: exerciseIndex,
+                session: session,
+                libraryWorkout: libraryWorkout,
+                detectSwap: true
+            ) {
+                return performance
+            }
         }
 
-        guard let historical = matchingLog(
-            in: latest,
-            workoutExerciseId: currentLog.workoutExercise.id,
+        // Same library workout, but row / slot / index matching missed. Stay on
+        // that workout's history before considering a different workout.
+        return lastPerformanceMatchingExerciseId(
+            for: currentLog,
+            libraryWorkout: libraryWorkout,
             exerciseIndex: exerciseIndex,
-            slotId: slotId,
-            libraryExerciseCount: libraryWorkout?.exercises.count
-        ) else {
-            return nil
+            session: session,
+            completedSessions: matchingSessions,
+            detectSwap: true
+        )
+    }
+
+    /// Imported sessions keep their own workout ids and a nil `sessionPlanOrigin`,
+    /// so they never `belong` to the live library workout. Match the current
+    /// exercise id across completed history instead.
+    private static func lastPerformanceMatchingExerciseId(
+        for currentLog: ExerciseLog,
+        libraryWorkout: Workout?,
+        exerciseIndex: Int,
+        session: WorkoutSession,
+        completedSessions: [WorkoutSession],
+        detectSwap: Bool
+    ) -> PriorWorkoutPerformance? {
+        let matchIds = exerciseMatchIds(for: currentLog.workoutExercise)
+        guard !matchIds.isEmpty else { return nil }
+
+        var latest: (log: ExerciseLog, session: WorkoutSession, date: Date)?
+        for completed in completedSessions where completed.endTime != nil {
+            for log in completed.exerciseLogs {
+                guard logMatchesExercise(log, matchIds: matchIds) else { continue }
+                guard let date = log.loggedSets.map(\.timestamp).max() else { continue }
+                if let existing = latest {
+                    if date > existing.date {
+                        latest = (log, completed, date)
+                    }
+                } else {
+                    latest = (log, completed, date)
+                }
+            }
         }
+        guard let latest else { return nil }
+        return performance(
+            from: latest.log,
+            in: latest.session,
+            currentLog: currentLog,
+            exerciseIndex: exerciseIndex,
+            session: session,
+            libraryWorkout: libraryWorkout,
+            detectSwap: detectSwap
+        )
+    }
+
+    private static func performance(
+        from historical: ExerciseLog,
+        in completed: WorkoutSession,
+        currentLog: ExerciseLog,
+        exerciseIndex: Int,
+        session: WorkoutSession,
+        libraryWorkout: Workout?,
+        detectSwap: Bool
+    ) -> PriorWorkoutPerformance? {
         guard !historical.loggedSets.isEmpty else { return nil }
         guard let performedId = historical.workoutExercise.exerciseId else { return nil }
 
+        let slotId = session.workout.templateSlotId(forWorkoutExerciseRow: currentLog.workoutExercise.id)
+            ?? currentLog.workoutExercise.templateSlotId
+            ?? libraryWorkout?.templateSlotId(forWorkoutExerciseRow: currentLog.workoutExercise.id)
         let plannedId = plannedExerciseId(
             library: libraryWorkout,
             workoutExerciseId: currentLog.workoutExercise.id,
@@ -158,7 +260,7 @@ enum PriorWorkoutSubstitutionLookup {
         )
         let plannedName = plannedDisplayName(library: libraryWorkout, exerciseId: plannedId)
         let performedName = displayName(for: historical.workoutExercise)
-        let wasSwapped = plannedId != nil && performedId != plannedId
+        let wasSwapped = detectSwap && plannedId != nil && performedId != plannedId
 
         return PriorWorkoutPerformance(
             performedName: performedName,
@@ -166,8 +268,29 @@ enum PriorWorkoutSubstitutionLookup {
             wasSwapped: wasSwapped,
             sets: historical.loggedSets.sorted { $0.timestamp < $1.timestamp },
             configurationFields: historical.workoutExercise.configurationFields,
-            performedAt: latest.endTime ?? latest.startTime
+            performedAt: completed.endTime ?? completed.startTime
         )
+    }
+
+    private static func exerciseMatchIds(for workoutExercise: WorkoutExercise) -> Set<UUID> {
+        var ids = Set<UUID>()
+        if let exerciseId = workoutExercise.exerciseId {
+            ids.insert(exerciseId)
+        }
+        if let snapshotId = workoutExercise.snapshot?.exerciseId {
+            ids.insert(snapshotId)
+        }
+        return ids
+    }
+
+    private static func logMatchesExercise(_ log: ExerciseLog, matchIds: Set<UUID>) -> Bool {
+        if let exerciseId = log.workoutExercise.exerciseId, matchIds.contains(exerciseId) {
+            return true
+        }
+        if let snapshotId = log.workoutExercise.snapshot?.exerciseId, matchIds.contains(snapshotId) {
+            return true
+        }
+        return false
     }
 
     private static func displayName(for workoutExercise: WorkoutExercise) -> String {
