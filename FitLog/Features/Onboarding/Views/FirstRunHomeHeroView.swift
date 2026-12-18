@@ -111,9 +111,11 @@ struct FirstRunHomeHeroView: View {
         }
         .buttonStyle(.plain)
         .homeCardTier(.tertiary)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("firstRun.buildProgram")
         .accessibilityLabel("Build a weekly program")
         .accessibilityHint("Opens the program builder to schedule your week")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

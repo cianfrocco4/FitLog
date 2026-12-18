@@ -74,6 +74,69 @@ enum FitLogUITestSupport {
         test.add(attachment)
     }
 
+    /// Element with this accessibility identifier, whatever control type the OS exposes.
+    /// Card chrome and plain buttons on iOS 26 are often a generic node, not `XCUIElement.Button`.
+    @MainActor
+    static func identifiedElement(_ app: XCUIApplication, identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Start control in the workout-plan toolbar.
+    /// The Home `fitlog.startWorkout` button stays in the hierarchy behind the sheet and uses the same label.
+    @MainActor
+    static func planStartWorkoutButton(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["Start workout"].firstMatch
+    }
+
+    /// Done control in the workout-plan toolbar during the create-from-template flow.
+    @MainActor
+    static func planDoneButton(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["Done"].firstMatch
+    }
+
+    /// First element whose label or identifier matches, scrolling the screen between attempts.
+    /// iOS 26 lists often omit off-screen rows from the accessibility tree until they scroll in.
+    @MainActor
+    static func reveal(
+        in app: XCUIApplication,
+        predicate: NSPredicate,
+        swipes: Int = 5
+    ) -> XCUIElement {
+        let match = app.descendants(matching: .any).matching(predicate).firstMatch
+        if match.waitForExistence(timeout: 2) {
+            return match
+        }
+        let skipTour = app.buttons["spotlight.skip"]
+        if skipTour.waitForExistence(timeout: 1) {
+            skipTour.tap()
+        }
+        if match.waitForExistence(timeout: 1) {
+            return match
+        }
+        for _ in 0..<swipes {
+            app.swipeUp()
+            if match.waitForExistence(timeout: 1) {
+                return match
+            }
+        }
+        return match
+    }
+
+    /// A saved workout row on Home. iOS 26 exposes the row as one element, not a static text of the name.
+    @MainActor
+    static func libraryWorkout(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        reveal(
+            in: app,
+            predicate: NSPredicate(
+                format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+                "fitlog.libraryWorkout.\(name)",
+                name,
+                name + ",",
+                name + " "
+            )
+        )
+    }
+
     /// First matching control by accessibility identifier, then label.
     @MainActor
     static func control(

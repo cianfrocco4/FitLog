@@ -1481,6 +1481,7 @@ private struct HomeWorkoutListRow: View {
                 }
             }
         }
+        .accessibilityIdentifier("fitlog.libraryWorkout.\(workout.name)")
         .contextMenu {
             Button {
                 onStartLibrary(workout)

@@ -8,7 +8,7 @@ Run on a **physical device** with a **Release** or TestFlight build before submi
 |-------|--------|
 | Debug build compiles | `xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,id=<iPhone>' build` |
 | Unit tests | `FitLogTests` including SwiftData V5→V6, readiness, entitlement, history range |
-| UI journeys | `FitLogUITests` plus **daily living** (`scripts/run-daily-living-users.sh`) to grow History and write likes/dislikes/bugs into `INBOX.md`. Snapshot UI tests stay on a Mac / `fitlog-mac` (not GitHub iOS CI). See [AUTOMATED_USER_TESTING.md](AUTOMATED_USER_TESTING.md). |
+| UI journeys | GitHub **iOS CI** `ui-tests` runs the `FitLogUITests` smoke on every PR (persona loops and launch metrics stay out of that job). Full `FitLogUITests` still runs on a Mac / `fitlog-mac`. **Daily living** (`scripts/run-daily-living-users.sh` or the Living users workflow) grows History and writes likes/dislikes/bugs into `INBOX.md`. See [AUTOMATED_USER_TESTING.md](AUTOMATED_USER_TESTING.md). |
 | StoreKit config | FitLog scheme → Run → StoreKit Configuration = `Configuration.storekit` |
 | RevenueCat SPM | `purchases-ios-spm` resolved (see Package.resolved) |
 

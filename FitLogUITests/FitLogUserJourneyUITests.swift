@@ -65,7 +65,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         XCTAssertTrue(pushA.waitForExistence(timeout: 8), "Push A quick-start template should be visible")
         pushA.tap()
 
-        let startWorkout = app.buttons["Start workout"]
+        let startWorkout = FitLogUITestSupport.planStartWorkoutButton(app)
         XCTAssertTrue(
             startWorkout.waitForExistence(timeout: 15),
             "Creating Push A should land on the workout plan with Start workout enabled"
@@ -73,7 +73,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         XCTAssertTrue(startWorkout.isEnabled, "Push A should include starter exercises so Start is enabled")
         FitLogUITestSupport.attachScreenshot(app, name: "PushA-Plan", in: self)
 
-        let done = app.buttons["Done"]
+        let done = FitLogUITestSupport.planDoneButton(app)
         XCTAssertTrue(done.waitForExistence(timeout: 6), "Creation flow should offer Done to return Home")
         done.tap()
 
@@ -81,8 +81,9 @@ final class FitLogUserJourneyUITests: XCTestCase {
             app.tabBars.firstMatch.waitForExistence(timeout: 10),
             "Done should dismiss the new-workout sheet back to Home"
         )
+        let savedPushA = FitLogUITestSupport.libraryWorkout("Push A", in: app)
         XCTAssertTrue(
-            app.staticTexts["Push A"].waitForExistence(timeout: 10),
+            savedPushA.waitForExistence(timeout: 2),
             "Home library should list the Push A workout that was just created"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "Home-AfterPushA", in: self)
@@ -90,7 +91,9 @@ final class FitLogUserJourneyUITests: XCTestCase {
 
     @MainActor
     func testCoachTabShowsComposerAndPremiumGate() throws {
-        let app = FitLogUITestSupport.launchConfiguredApp(persona: "newFree")
+        // The banner is shown once a free user has workouts or a program.
+        // `newFree` starts empty, so this uses the returning free library.
+        let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("Coach", in: app)
 
         XCTAssertTrue(
@@ -98,10 +101,13 @@ final class FitLogUserJourneyUITests: XCTestCase {
             "Coach tab should show the Coach navigation title"
         )
 
+        let viewPremium = app.buttons["View Premium"]
+        let premiumLabel = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Premium AI Coach")
+        ).firstMatch
         XCTAssertTrue(
-            app.staticTexts["Premium AI Coach"].waitForExistence(timeout: 8)
-                || app.buttons["View Premium"].waitForExistence(timeout: 4),
-            "Free persona should see the Coach Premium banner"
+            viewPremium.waitForExistence(timeout: 8) || premiumLabel.waitForExistence(timeout: 2),
+            "Returning free user with saved workouts should see the Coach Premium banner"
         )
 
         let message = app.textFields["Message"]
@@ -111,7 +117,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
             "Coach composer should be visible for VoiceOver (Message)."
         )
 
-        let send = app.buttons["Send"]
+        let send = app.buttons["Send"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 8), "Send control should exist")
         XCTAssertFalse(
             send.isEnabled,
