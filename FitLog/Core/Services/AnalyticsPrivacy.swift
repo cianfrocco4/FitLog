@@ -1,0 +1,241 @@
+//
+//  AnalyticsPrivacy.swift
+//  FitLog
+//
+//  Allow-list for analytics properties. Applied before any sink so OSLog and
+//  the on-device funnel store never receive raw readiness scores or localized
+//  purchase-error strings.
+//
+
+import Foundation
+import StoreKit
+
+#if canImport(RevenueCat)
+import RevenueCat
+#endif
+
+/// Coarse purchase-failure token. Localized StoreKit / RevenueCat text is never stored.
+enum PurchaseFailureCode: String, Sendable, Equatable {
+    case userCancelled = "user_cancelled"
+    case networkError = "network_error"
+    case storeProblem = "store_problem"
+    case notAllowed = "not_allowed"
+    case entitlementNotActive = "entitlement_not_active"
+    case notConfigured = "not_configured"
+    case unknown = "unknown"
+
+    static func classify(_ error: Error) -> PurchaseFailureCode {
+        classify(error, depth: 0)
+    }
+
+    /// Maps an already-built message. Known codes pass through. Any other text
+    /// becomes a coarse code — the original string is discarded.
+    static func classify(message: String) -> PurchaseFailureCode {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let known = PurchaseFailureCode(rawValue: trimmed) {
+            return known
+        }
+        let lower = trimmed.lowercased()
+        if lower.contains("cancel") { return .userCancelled }
+        if lower.contains("not allowed") || lower.contains("not permitted") || lower.contains("restricted") {
+            return .notAllowed
+        }
+        if lower.contains("network") || lower.contains("internet") || lower.contains("offline")
+            || lower.contains("timed out") || lower.contains("timeout") || lower.contains("connect") {
+            return .networkError
+        }
+        if lower.contains("not configured") { return .notConfigured }
+        if lower.contains("app store") || lower.contains("store") || lower.contains("unavailable") {
+            return .storeProblem
+        }
+        return .unknown
+    }
+
+    private static func classify(_ error: Error, depth: Int) -> PurchaseFailureCode {
+        let direct = classifyDirect(error)
+        if direct != .unknown { return direct }
+        if depth > 0 { return .unknown }
+        let nsError = error as NSError
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            let nested = classify(underlying, depth: 1)
+            if nested != .unknown { return nested }
+        }
+        return classify(message: nsError.localizedDescription)
+    }
+
+    private static func classifyDirect(_ error: Error) -> PurchaseFailureCode {
+        if let service = error as? PurchaseServiceError {
+            switch service {
+            case .purchaseCancelled:
+                return .userCancelled
+            case .notConfigured:
+                return .notConfigured
+            case .noPackageSelected:
+                return .storeProblem
+            case .underlying(let message):
+                return classify(message: message)
+            }
+        }
+        if let storeKit = error as? StoreKitError {
+            switch storeKit {
+            case .userCancelled:
+                return .userCancelled
+            case .networkError:
+                return .networkError
+            case .unknown:
+                return .unknown
+            default:
+                return .storeProblem
+            }
+        }
+        if let purchase = error as? Product.PurchaseError {
+            switch purchase {
+            case .purchaseNotAllowed:
+                return .notAllowed
+            default:
+                return .storeProblem
+            }
+        }
+#if canImport(RevenueCat)
+        if let code = error as? ErrorCode {
+            switch code {
+            case .purchaseCancelledError:
+                return .userCancelled
+            case .networkError:
+                return .networkError
+            case .purchaseNotAllowedError:
+                return .notAllowed
+            case .storeProblemError, .productNotAvailableForPurchaseError, .purchaseInvalidError:
+                return .storeProblem
+            default:
+                return .unknown
+            }
+        }
+#endif
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain {
+            return .networkError
+        }
+        if nsError.domain == SKErrorDomain, let code = SKError.Code(rawValue: nsError.code) {
+            switch code {
+            case .paymentCancelled, .overlayCancelled:
+                return .userCancelled
+            case .paymentNotAllowed, .clientInvalid, .privacyAcknowledgementRequired,
+                 .cloudServicePermissionDenied, .unauthorizedRequestData:
+                return .notAllowed
+            case .cloudServiceNetworkConnectionFailed:
+                return .networkError
+            case .unknown:
+                return .unknown
+            default:
+                return .storeProblem
+            }
+        }
+        return .unknown
+    }
+}
+
+enum AnalyticsPrivacy {
+    /// Properties safe to hand to a sink.
+    ///
+    /// Funnel events keep their categorical allow-list. `readiness_viewed` is
+    /// reduced to a band. `purchase_failed` is reduced to a `PurchaseFailureCode`.
+    /// Other events are unchanged.
+    static func sanitize(event: AnalyticsEvent, properties: [String: String]) -> [String: String] {
+        switch event {
+        case .readinessViewed:
+            return readinessProperties(properties)
+        case .purchaseFailed:
+            return purchaseFailureProperties(properties)
+        default:
+            break
+        }
+        guard let step = FunnelStep(event: event) else { return properties }
+        var cleaned: [String: String] = [:]
+        for (key, value) in properties {
+            guard let safe = sanitizedValue(key: key, value: value, step: step) else { continue }
+            cleaned[key] = safe
+        }
+        return cleaned
+    }
+
+    static func purchaseFailureProperties(for error: Error) -> [String: String] {
+        ["code": PurchaseFailureCode.classify(error).rawValue]
+    }
+
+    /// `low` / `moderate` / `good` / `optimal`, matching `ReadinessBand`. Anything
+    /// that is not a band name or a whole-number score becomes `unknown`.
+    static func readinessBand(from raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = trimmed.lowercased()
+        if let band = ReadinessBand(rawValue: lowered) {
+            return band.rawValue
+        }
+        if let score = Int(trimmed) {
+            return ReadinessScoreCalculator.band(for: score).rawValue
+        }
+        return "unknown"
+    }
+
+    private static func readinessProperties(_ properties: [String: String]) -> [String: String] {
+        let raw = properties["band"] ?? properties["score"] ?? ""
+        return ["band": readinessBand(from: raw)]
+    }
+
+    private static func purchaseFailureProperties(_ properties: [String: String]) -> [String: String] {
+        let raw = properties["code"] ?? properties["message"] ?? ""
+        return ["code": PurchaseFailureCode.classify(message: raw).rawValue]
+    }
+
+    static func containsDisallowedContent(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let needles = [
+            "@",
+            "rcanonymous",
+            "appleid",
+            "idfa",
+            "idfv",
+            "user_id",
+            "userid",
+            "app_user",
+            "appuser",
+            "transaction",
+            "receipt",
+            "bearer"
+        ]
+        return needles.contains { lower.contains($0) }
+    }
+
+    private static func sanitizedValue(key: String, value: String, step: FunnelStep) -> String? {
+        switch (step, key) {
+        case (.onboardingCompleted, "path"):
+            return OnboardingCompletionPath(rawValue: value)?.rawValue
+        case (.paywallViewed, "feature"):
+            if value == "unknown" { return value }
+            return PremiumFeature(rawValue: value)?.rawValue
+        case (.paywallViewed, "source"):
+            return safeToken(value)
+        case (.trialStarted, "channel"):
+            return TrialBillingChannel(rawValue: value)?.rawValue
+        case (.reviewPromptShown, "surface"), (.reviewPromptShown, "reason"):
+            return safeToken(value)
+        default:
+            return nil
+        }
+    }
+
+    /// Short categorical token. Rejects emails, ids, and free-form text.
+    static func safeToken(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...48).contains(trimmed.count) else { return nil }
+        guard trimmed.range(of: #"^[A-Za-z0-9_\.\-]+$"#, options: .regularExpression) != nil else { return nil }
+        if trimmed.range(
+            of: #"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"#,
+            options: .regularExpression
+        ) != nil {
+            return nil
+        }
+        if containsDisallowedContent(trimmed) { return nil }
+        return trimmed
+    }
+}

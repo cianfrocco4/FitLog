@@ -179,7 +179,10 @@ final class EntitlementStore {
             }
             let message = "Purchase completed but Premium is not active yet. Tap Restore purchases, or contact support with your App User ID."
             lastErrorMessage = message
-            AnalyticsService.shared.track(.purchaseFailed, properties: ["message": "entitlement_not_active"])
+            AnalyticsService.shared.track(
+                .purchaseFailed,
+                properties: ["code": PurchaseFailureCode.entitlementNotActive.rawValue]
+            )
             NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             log.error("Purchase succeeded without active premium entitlement")
             return false
@@ -188,7 +191,10 @@ final class EntitlementStore {
             return false
         } catch {
             lastErrorMessage = error.localizedDescription
-            AnalyticsService.shared.track(.purchaseFailed, properties: ["message": error.localizedDescription])
+            AnalyticsService.shared.track(
+                .purchaseFailed,
+                properties: AnalyticsPrivacy.purchaseFailureProperties(for: error)
+            )
             NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             return false
         }
@@ -295,11 +301,29 @@ final class EntitlementStore {
         if Purchases.isConfigured {
             appUserID = Purchases.shared.appUserID
         }
+        noteTrialStartIfNeeded(customerInfo)
         // Settings restore, sync, and customer-info updates all land here. A rising
         // edge clears a prior purchase failure so review prompts are not stuck after Premium returns.
         if isPremium && !wasPremium {
             NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
         }
+    }
+
+    /// Free-trial funnel only. Repeating customer-info refreshes dedupe locally.
+    /// Promotional grants and paid periods do not count. No App User ID is recorded.
+    private func noteTrialStartIfNeeded(_ customerInfo: CustomerInfo) {
+        guard let entitlement = customerInfo.entitlements[RevenueCatConfig.premiumEntitlementID] else { return }
+        guard let startedAt = entitlement.latestPurchaseDate ?? entitlement.originalPurchaseDate else { return }
+        let isPromotional = entitlement.store == .promotional
+            || entitlement.productIdentifier.lowercased().hasPrefix("rc_promo")
+        guard let observation = TrialStartDetector.revenueCatObservation(
+            isActive: entitlement.isActive,
+            isTrialPeriod: entitlement.periodType == .trial,
+            isPromotional: isPromotional,
+            productID: entitlement.productIdentifier,
+            startedAt: startedAt
+        ) else { return }
+        AnalyticsService.shared.trackTrialStarted(observation)
     }
 #else
     func refreshCustomerInfo() async {}

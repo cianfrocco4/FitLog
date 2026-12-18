@@ -140,6 +140,8 @@ final class CurrentWorkoutSessionViewModel {
         session.endTime = Date()
         let elapsed = workoutElapsedSeconds
         let finishedAt = session.endTime ?? Date()
+        let sessionID = session.id
+        let isNewCompletion = !dataManager.completedSessions.contains { $0.id == sessionID }
 
         // Persist first so the streak counters include the session that just finished.
         dataManager.appendCompletedSession(session)
@@ -153,6 +155,9 @@ final class CurrentWorkoutSessionViewModel {
             )
             : nil
         dataManager.syncSessionToHealthIfEnabled(session)
+        if isNewCompletion {
+            AnalyticsService.shared.trackWorkoutLogged(sessionID: sessionID)
+        }
         NotificationCenter.default.post(name: .fitlogWorkoutCompleted, object: nil)
 
         workoutTimer?.invalidate()
