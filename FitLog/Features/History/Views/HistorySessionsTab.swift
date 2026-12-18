@@ -85,7 +85,7 @@ struct HistorySessionsTab: View {
         ) {
             HistorySessionRow(
                 session: session,
-                summary: viewModel.sessionSummary(for: session),
+                summary: viewModel.sessionSummary(for: session, dataVM: dataVM),
                 volumeUnit: userPreferences.weightDisplayUnit
             )
         }

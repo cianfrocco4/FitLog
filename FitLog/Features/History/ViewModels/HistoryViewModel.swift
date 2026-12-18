@@ -44,6 +44,7 @@ final class HistoryViewModel {
     private(set) var exerciseStats: [ExerciseStat] = []
     private(set) var muscleGroupStats: [MuscleGroupStat] = []
 
+    @ObservationIgnored
     private var sessionSummaries: [UUID: HistorySessionSummary] = [:]
     private var lastDataRevision: Int = -1
     private var lastDayRange: HistoryDayRange?
@@ -85,6 +86,16 @@ final class HistoryViewModel {
         )
     }
 
+    /// Builds a row summary on demand so opening Sessions does not scan PRs for every workout.
+    func sessionSummary(for session: WorkoutSession, dataVM: DataManager) -> HistorySessionSummary {
+        if let cached = sessionSummaries[session.id] {
+            return cached
+        }
+        let summary = HistoryAggregator.sessionSummary(session: session, dataVM: dataVM)
+        sessionSummaries[session.id] = summary
+        return summary
+    }
+
     func recompute(dataVM: DataManager) {
         let revision = HistoryAggregator.contentRevision(for: dataVM.completedSessions)
         let rangeChanged = lastDayRange != dayRange
@@ -94,21 +105,15 @@ final class HistoryViewModel {
         lastDayRange = dayRange
         sessionsDataRevision = -1
         exploreDataRevision = -1
+        sessionSummaries = [:]
 
         recomputeCore(dataVM: dataVM)
     }
 
-    func ensureSessionsData(dataVM: DataManager) {
+    func ensureSessionsData(dataVM _: DataManager) {
         guard sessionsDataRevision != lastDataRevision else { return }
         let calendar = Calendar.current
-        let sessions = sessionsForSessionsTab
-        sessionSections = HistoryAggregator.groupedSessionSections(sessions, calendar: calendar)
-
-        var summaries: [UUID: HistorySessionSummary] = [:]
-        for session in sessions {
-            summaries[session.id] = HistoryAggregator.sessionSummary(session: session, dataVM: dataVM)
-        }
-        sessionSummaries = summaries
+        sessionSections = HistoryAggregator.groupedSessionSections(sessionsForSessionsTab, calendar: calendar)
         sessionsDataRevision = lastDataRevision
     }
 

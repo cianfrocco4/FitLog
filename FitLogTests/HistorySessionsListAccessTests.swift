@@ -27,6 +27,8 @@ struct HistorySessionsListAccessTests {
         #expect(listedIDs.contains(recent.id))
         #expect(listedIDs.contains(older.id))
         #expect(viewModel.sessionSections.flatMap(\.sessions).contains { $0.id == older.id })
+        #expect(viewModel.sessionSummary(for: older).setCount == 0)
+        #expect(viewModel.sessionSummary(for: older, dataVM: dataVM).setCount == 1)
         #expect(viewModel.sessionSummary(for: older).setCount == 1)
     }
 
