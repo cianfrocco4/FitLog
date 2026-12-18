@@ -24,7 +24,7 @@ struct HomeView: View {
     @State private var readinessOverlayStore = ReadinessDailyPlanOverlayStore.shared
     @State private var showReadinessDetail = false
     @State private var showPaywall = false
-    @State private var paywallTrigger: PremiumFeature = .aiCoach
+    @State private var paywallTrigger: PremiumFeature?
     @State private var paywallAnalyticsSource: String?
     @State private var showDailyAdjust = false
 
