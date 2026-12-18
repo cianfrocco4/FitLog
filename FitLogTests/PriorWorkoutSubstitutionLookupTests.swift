@@ -366,6 +366,136 @@ struct PriorWorkoutSubstitutionLookupTests {
         #expect(performance?.performedAt == Date(timeIntervalSince1970: 2_000))
     }
 
+    @Test func lastPerformanceUsesEarlierSameWorkoutWhenLatestSkippedTheRow() {
+        let libraryId = UUID()
+        let rowId = UUID()
+        let bench = exercise("Bench Press")
+        let library = workout(id: libraryId, exercises: [concrete(bench, id: rowId)])
+        var earlier = completedSession(
+            libraryId: libraryId,
+            exercises: [concrete(bench, id: rowId)],
+            end: Date(timeIntervalSince1970: 2_000)
+        )
+        earlier.exerciseLogs[0].loggedSets = [
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 8,
+                restTime: 90,
+                timestamp: Date(timeIntervalSince1970: 1_900),
+                setType: .working
+            )
+        ]
+        var latestSkipped = completedSession(
+            libraryId: libraryId,
+            exercises: [concrete(bench, id: rowId)],
+            end: Date(timeIntervalSince1970: 3_000)
+        )
+        latestSkipped.exerciseLogs[0].loggedSets = []
+        let imported = importedSession(
+            exercise: bench,
+            weight: 225,
+            reps: 3,
+            end: Date(timeIntervalSince1970: 5_000)
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(bench, id: rowId)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [earlier, latestSkipped, imported]
+        )
+
+        #expect(performance?.sets.first?.weight == 135)
+        #expect(performance?.sets.first?.reps == 8)
+        #expect(performance?.performedAt == Date(timeIntervalSince1970: 2_000))
+    }
+
+    @Test func lastPerformanceFallbackDoesNotMarkAnInSessionSwap() {
+        let libraryId = UUID()
+        let bench = exercise("Bench Press")
+        let dumbbell = exercise("Dumbbell Bench Press")
+        let library = workout(id: libraryId, exercises: [concrete(bench)])
+        let imported = importedSession(
+            exercise: dumbbell,
+            weight: 70,
+            reps: 10,
+            end: Date(timeIntervalSince1970: 4_000)
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(dumbbell)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [imported]
+        )
+
+        #expect(performance?.performedName == "Dumbbell Bench Press")
+        #expect(performance?.wasSwapped == false)
+        #expect(performance?.sets.first?.weight == 70)
+    }
+
+    @Test func lastPerformanceFallbackPrefersLaterLogWhenExerciseRepeatsInOneSession() {
+        let libraryId = UUID()
+        let bench = exercise("Bench Press")
+        let library = workout(id: libraryId, exercises: [concrete(bench)])
+        let firstRow = concrete(bench)
+        let secondRow = concrete(bench)
+        let workout = Workout(id: UUID(), name: "Imported Push", exercises: [firstRow, secondRow])
+        let imported = WorkoutSession(
+            id: UUID(),
+            workout: workout,
+            startTime: Date(timeIntervalSince1970: 3_000),
+            endTime: Date(timeIntervalSince1970: 4_000),
+            exerciseLogs: [
+                ExerciseLog(
+                    id: UUID(),
+                    workoutExercise: firstRow,
+                    loggedSets: [
+                        LoggedSet(
+                            id: UUID(),
+                            weight: 135,
+                            reps: 8,
+                            restTime: 90,
+                            timestamp: Date(timeIntervalSince1970: 3_200),
+                            setType: .working
+                        )
+                    ]
+                ),
+                ExerciseLog(
+                    id: UUID(),
+                    workoutExercise: secondRow,
+                    loggedSets: [
+                        LoggedSet(
+                            id: UUID(),
+                            weight: 155,
+                            reps: 5,
+                            restTime: 90,
+                            timestamp: Date(timeIntervalSince1970: 3_800),
+                            setType: .working
+                        )
+                    ]
+                )
+            ]
+        )
+        let live = liveSession(libraryId: libraryId, exercises: [concrete(bench)])
+
+        let performance = PriorWorkoutSubstitutionLookup.lastPerformance(
+            for: live.exerciseLogs[0],
+            exerciseIndex: 0,
+            session: live,
+            libraryWorkout: library,
+            completedSessions: [imported]
+        )
+
+        #expect(performance?.sets.first?.weight == 155)
+        #expect(performance?.sets.first?.reps == 5)
+    }
+
     @Test func lastPerformanceExerciseIdFallbackIgnoresOtherLifts() {
         let libraryId = UUID()
         let bench = exercise("Bench Press")

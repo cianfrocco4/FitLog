@@ -117,9 +117,10 @@ enum PriorWorkoutSubstitutionLookup {
     }
 
     /// Last completion of this workout row, including swaps, setup, and every logged set.
-    /// Prefers the same workout. When that match is missing — including Hevy / Strong
-    /// sessions with a nil origin and a foreign workout id — falls back to the most
-    /// recent completed log of the same `exerciseId`.
+    /// Prefers the same workout, including an earlier completion when the latest one
+    /// skipped the row. When that history is missing — including Hevy / Strong sessions
+    /// with a nil origin and a foreign workout id — falls back to the most recent
+    /// completed log of the same `exerciseId`.
     static func lastPerformance(
         for currentLog: ExerciseLog,
         exerciseIndex: Int,
@@ -141,7 +142,8 @@ enum PriorWorkoutSubstitutionLookup {
             libraryWorkout: libraryWorkout,
             exerciseIndex: exerciseIndex,
             session: session,
-            completedSessions: completedSessions
+            completedSessions: completedSessions,
+            detectSwap: false
         )
     }
 
@@ -156,31 +158,42 @@ enum PriorWorkoutSubstitutionLookup {
             ?? currentLog.workoutExercise.templateSlotId
             ?? libraryWorkout?.templateSlotId(forWorkoutExerciseRow: currentLog.workoutExercise.id)
 
-        let matchingSessions = completedSessions.filter {
-            belongs($0, library: libraryWorkout, sessionWorkoutId: session.workout.id)
-        }
-        guard let latest = matchingSessions.max(by: {
-            ($0.endTime ?? .distantPast) < ($1.endTime ?? .distantPast)
-        }) else {
-            return nil
+        let matchingSessions = completedSessions
+            .filter { belongs($0, library: libraryWorkout, sessionWorkoutId: session.workout.id) }
+            .sorted { ($0.endTime ?? .distantPast) > ($1.endTime ?? .distantPast) }
+
+        for completed in matchingSessions {
+            guard let historical = matchingLog(
+                in: completed,
+                workoutExerciseId: currentLog.workoutExercise.id,
+                exerciseIndex: exerciseIndex,
+                slotId: slotId,
+                libraryExerciseCount: libraryWorkout?.exercises.count
+            ) else {
+                continue
+            }
+            if let performance = performance(
+                from: historical,
+                in: completed,
+                currentLog: currentLog,
+                exerciseIndex: exerciseIndex,
+                session: session,
+                libraryWorkout: libraryWorkout,
+                detectSwap: true
+            ) {
+                return performance
+            }
         }
 
-        guard let historical = matchingLog(
-            in: latest,
-            workoutExerciseId: currentLog.workoutExercise.id,
-            exerciseIndex: exerciseIndex,
-            slotId: slotId,
-            libraryExerciseCount: libraryWorkout?.exercises.count
-        ) else {
-            return nil
-        }
-        return performance(
-            from: historical,
-            in: latest,
-            currentLog: currentLog,
+        // Same library workout, but row / slot / index matching missed. Stay on
+        // that workout's history before considering a different workout.
+        return lastPerformanceMatchingExerciseId(
+            for: currentLog,
+            libraryWorkout: libraryWorkout,
             exerciseIndex: exerciseIndex,
             session: session,
-            libraryWorkout: libraryWorkout
+            completedSessions: matchingSessions,
+            detectSwap: true
         )
     }
 
@@ -192,7 +205,8 @@ enum PriorWorkoutSubstitutionLookup {
         libraryWorkout: Workout?,
         exerciseIndex: Int,
         session: WorkoutSession,
-        completedSessions: [WorkoutSession]
+        completedSessions: [WorkoutSession],
+        detectSwap: Bool
     ) -> PriorWorkoutPerformance? {
         let matchIds = exerciseMatchIds(for: currentLog.workoutExercise)
         guard !matchIds.isEmpty else { return nil }
@@ -200,9 +214,8 @@ enum PriorWorkoutSubstitutionLookup {
         var latest: (log: ExerciseLog, session: WorkoutSession, date: Date)?
         for completed in completedSessions where completed.endTime != nil {
             for log in completed.exerciseLogs {
-                guard !log.loggedSets.isEmpty else { continue }
                 guard logMatchesExercise(log, matchIds: matchIds) else { continue }
-                let date = completed.endTime ?? completed.startTime
+                guard let date = log.loggedSets.map(\.timestamp).max() else { continue }
                 if let existing = latest {
                     if date > existing.date {
                         latest = (log, completed, date)
@@ -219,7 +232,8 @@ enum PriorWorkoutSubstitutionLookup {
             currentLog: currentLog,
             exerciseIndex: exerciseIndex,
             session: session,
-            libraryWorkout: libraryWorkout
+            libraryWorkout: libraryWorkout,
+            detectSwap: detectSwap
         )
     }
 
@@ -229,7 +243,8 @@ enum PriorWorkoutSubstitutionLookup {
         currentLog: ExerciseLog,
         exerciseIndex: Int,
         session: WorkoutSession,
-        libraryWorkout: Workout?
+        libraryWorkout: Workout?,
+        detectSwap: Bool
     ) -> PriorWorkoutPerformance? {
         guard !historical.loggedSets.isEmpty else { return nil }
         guard let performedId = historical.workoutExercise.exerciseId else { return nil }
@@ -245,7 +260,7 @@ enum PriorWorkoutSubstitutionLookup {
         )
         let plannedName = plannedDisplayName(library: libraryWorkout, exerciseId: plannedId)
         let performedName = displayName(for: historical.workoutExercise)
-        let wasSwapped = plannedId != nil && performedId != plannedId
+        let wasSwapped = detectSwap && plannedId != nil && performedId != plannedId
 
         return PriorWorkoutPerformance(
             performedName: performedName,
