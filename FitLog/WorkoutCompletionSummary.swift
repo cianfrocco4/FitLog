@@ -448,7 +448,14 @@ extension DataManager {
         let prCount = countNewPersonalRecords(in: session)
         let breakdown = buildWorkoutCompletionBreakdown(session: session)
         let dayKey = TrainingProgramState.dayKey(for: end)
-        let readiness = ShareCardReadiness.normalized(readinessStore.load(dayKey: dayKey)?.score)
+        // Home recomputes and saves today's readiness when the dashboard appears.
+        // A UI-test score stays the completion value so the share-card toggle is deterministic.
+        let readiness: Int?
+        if let seeded = FitLogUITestLaunch.readinessScore {
+            readiness = seeded
+        } else {
+            readiness = ShareCardReadiness.normalized(readinessStore.load(dayKey: dayKey)?.score)
+        }
 
         return WorkoutCompletionSummary(
             id: session.id,

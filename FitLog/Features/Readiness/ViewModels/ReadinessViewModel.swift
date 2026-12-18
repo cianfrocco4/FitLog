@@ -21,6 +21,12 @@ final class ReadinessViewModel {
 
     /// Refreshes readiness without prompting for HealthKit permission.
     func refresh(dataVM: DataManager, dayKey: String, userPreferences: UserPreferences) async {
+        if FitLogUITestLaunch.readinessScore != nil,
+           let cached = dataVM.readinessStore.load(dayKey: dayKey) {
+            todayScore = cached
+            isLoading = false
+            return
+        }
         isLoading = true
         defer { isLoading = false }
         isHealthDataAvailable = reader.isHealthDataAvailable
