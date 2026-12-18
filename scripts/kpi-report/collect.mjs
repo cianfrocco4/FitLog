@@ -133,6 +133,18 @@ export function windowFor(asOf, lookbackDays) {
   return { start, end };
 }
 
+/**
+ * Discovery and Engagement is final one day later than downloads.
+ * Use a window of the same length that ends a day earlier, so its last date
+ * can actually be finalized on the run day.
+ */
+export function engagementWindow(window) {
+  return {
+    start: shiftIsoDate(window.start, -1),
+    end: shiftIsoDate(window.end, -1),
+  };
+}
+
 export function datesInWindow(window) {
   const dates = [];
   let cursor = new Date(`${window.start}T00:00:00.000Z`);
@@ -723,7 +735,8 @@ async function collectAnalytics(token, appId, window, issues, errors) {
     const loaded = {};
     for (const [kind, report] of Object.entries(picked)) {
       const finalizedLagDays = kind === "engagement" ? 3 : 2;
-      loaded[kind] = await loadAnalyticsReport(token, report, window, errors, finalizedLagDays);
+      const reportWindow = kind === "engagement" ? engagementWindow(window) : window;
+      loaded[kind] = await loadAnalyticsReport(token, report, reportWindow, errors, finalizedLagDays);
     }
 
     const engagement = loaded.engagement;
@@ -734,6 +747,7 @@ async function collectAnalytics(token, appId, window, issues, errors) {
     const downloadMetrics = publishAnalytics(downloadsReport);
     const crashMetrics = publishAnalytics(crashesReport);
     const sessionMetrics = publishAnalytics(sessionsReport);
+    analytics.engagement_window = engagementWindow(window);
     analytics.impressions = engagementMetrics.impressions;
     analytics.product_page_views = engagementMetrics.productPageViews;
     analytics.first_time_downloads = downloadMetrics.firstTimeDownloads;

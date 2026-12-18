@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 
 import { FINANCE_KEYS } from "./catalog.mjs";
-import { collectReport, datesInWindow, isNoSalesReport, windowFor } from "./collect.mjs";
+import { collectReport, datesInWindow, engagementWindow, isNoSalesReport, windowFor } from "./collect.mjs";
 import { assertRevenueCatUrl } from "./http.mjs";
 import { parseArgs, resolveDryRun, main } from "./run.mjs";
 import { renderMarkdown } from "./format.mjs";
@@ -321,6 +321,10 @@ describe("windowFor", () => {
     assert.equal(datesInWindow(early).length, 7);
     const afterPublish = windowFor(new Date("2026-12-18T20:00:00.000Z"), 7);
     assert.equal(afterPublish.end, "2026-12-16");
+    const engagement = engagementWindow(early);
+    assert.equal(engagement.end, "2026-12-15");
+    assert.equal(engagement.start, "2026-12-09");
+    assert.equal(datesInWindow(engagement).length, 7);
   });
 });
 

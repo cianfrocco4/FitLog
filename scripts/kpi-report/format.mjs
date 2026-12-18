@@ -202,6 +202,10 @@ export function renderMarkdown(report) {
   sections.push(`- Analytics: ${asc.analytics?.status || "skipped"}`);
   sections.push(`- Impressions: ${cell(asc.analytics?.impressions)}`);
   sections.push(`- Product page views: ${cell(asc.analytics?.product_page_views)}`);
+  if (asc.analytics?.engagement_window) {
+    const engagement = asc.analytics.engagement_window;
+    sections.push(`- Engagement window: ${engagement.start} – ${engagement.end} (one day earlier than downloads; Discovery and Engagement needs three days to finish)`);
+  }
   sections.push(`- First-time downloads: ${cell(asc.analytics?.first_time_downloads)}`);
   sections.push(`- Crashes (opt-in): ${cell(asc.analytics?.crashes)}`);
   sections.push(`- Sessions (opt-in): ${cell(asc.analytics?.sessions)}`);
