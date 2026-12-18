@@ -314,6 +314,120 @@ struct RepeatWorkoutTests {
         #expect(restored.exerciseLogs[0].prefilledSets.isEmpty)
     }
 
+    @Test func completingRepeatedSessionClearsPrefillTemplates() throws {
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        defer { vm.cancelWorkout() }
+
+        let ended = Date(timeIntervalSince1970: 1_701_000_000)
+        let today = Date(timeIntervalSince1970: 1_701_100_000)
+        let historical = completedSession(
+            name: "Push",
+            ended: ended,
+            logs: [
+                exerciseLog(
+                    name: "Bench Press",
+                    sets: [
+                        set(weight: 135, reps: 8, rest: 90, at: ended, type: .warmup),
+                        set(weight: 185, reps: 5, rest: 120, at: ended.addingTimeInterval(90), type: .working)
+                    ]
+                ),
+                exerciseLog(
+                    name: "Overhead Press",
+                    sets: [set(weight: 95, reps: 8, rest: 90, at: ended, type: .working)]
+                )
+            ]
+        )
+        dataVM.appendCompletedSession(historical)
+
+        vm.startWorkoutRepeatingFromCompleted(historical, now: today) { _ in }
+        let repeatedID = try #require(vm.currentSession?.id)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.count == 2)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 135, reps: 8, restTime: 90))
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetCursor == 1)
+        #expect(vm.currentSession?.exerciseLogs[1].prefilledSets.count == 1)
+
+        vm.finishWorkoutFromUI(showCompletionSummary: false)
+
+        let completed = try #require(dataVM.completedSessions.first { $0.id == repeatedID })
+        #expect(completed.endTime != nil)
+        #expect(completed.exerciseLogs.count == 2)
+        for log in completed.exerciseLogs {
+            #expect(log.prefilledSets.isEmpty)
+            #expect(log.prefilledSetCursor == 0)
+        }
+        #expect(completed.exerciseLogs[0].loggedSets.count == 1)
+        #expect(completed.exerciseLogs[0].loggedSets[0].weight == 135)
+
+        let stored = try #require(dataVM.sessionStore.loadSessions().first { $0.id == repeatedID })
+        for log in stored.exerciseLogs {
+            #expect(log.prefilledSets.isEmpty)
+            #expect(log.prefilledSetCursor == 0)
+        }
+    }
+
+    @Test func persistingCompletedRepeatedSessionStoresBareWorkoutExercise() throws {
+        let container = try makeInMemoryContainer()
+        let context = ModelContext(container)
+        let ended = Date(timeIntervalSince1970: 1_701_200_000)
+        let today = Date(timeIntervalSince1970: 1_701_300_000)
+        let historical = completedSession(
+            name: "Pull",
+            ended: ended,
+            logs: [exerciseLog(name: "Row", sets: [set(weight: 100, reps: 10, rest: 60, at: ended, type: .working)])]
+        )
+        var repeated = WorkoutSession.repeatingFromCompletedSession(historical, now: today)
+        #expect(repeated.exerciseLogs[0].prefilledSets.count == 1)
+        repeated.endTime = today.addingTimeInterval(1_800)
+
+        let sd = SDWorkoutSessionV2.from(repeated)
+        context.insert(sd)
+        try context.save()
+
+        let sdLog = try #require(sd.logs.first)
+        let decodedExercise = try #require(versionedDecode(WorkoutExercise.self, from: sdLog.workoutExerciseData))
+        #expect(decodedExercise.id == repeated.exerciseLogs[0].workoutExercise.id)
+
+        let restored = try #require(sd.toDomain())
+        #expect(restored.endTime == repeated.endTime)
+        #expect(restored.exerciseLogs[0].prefilledSets.isEmpty)
+        #expect(restored.exerciseLogs[0].prefilledSetCursor == 0)
+        #expect(restored.exerciseLogs[0].workoutExercise.id == repeated.exerciseLogs[0].workoutExercise.id)
+    }
+
+    @Test func inProgressRepeatedSessionRoundTripsPrefillThroughSwiftData() throws {
+        let ended = Date(timeIntervalSince1970: 1_701_400_000)
+        let today = Date(timeIntervalSince1970: 1_701_500_000)
+        let historical = completedSession(
+            name: "Legs",
+            ended: ended,
+            logs: [
+                exerciseLog(
+                    name: "Squat",
+                    sets: [
+                        set(weight: 185, reps: 5, rest: 180, at: ended, type: .working),
+                        set(weight: 205, reps: 3, rest: 180, at: ended.addingTimeInterval(180), type: .working)
+                    ]
+                )
+            ]
+        )
+        var repeated = WorkoutSession.repeatingFromCompletedSession(historical, now: today)
+        repeated.exerciseLogs[0].loggedSets = [repeated.exerciseLogs[0].prefilledSets[0]]
+        repeated.exerciseLogs[0].advancePrefillCursorAfterLogging()
+        #expect(repeated.endTime == nil)
+        #expect(repeated.exerciseLogs[0].prefilledSetCursor == 1)
+
+        let sd = SDWorkoutSessionV2.from(repeated)
+        let restored = try #require(sd.toDomain())
+        #expect(restored.endTime == nil)
+        #expect(restored.exerciseLogs[0].prefilledSets.map(\.weight) == [185, 205])
+        #expect(restored.exerciseLogs[0].prefilledSets.map(\.reps) == [5, 3])
+        #expect(restored.exerciseLogs[0].prefilledSetCursor == 1)
+        #expect(restored.exerciseLogs[0].loggedSets.count == 1)
+        #expect(restored.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 205)
+    }
+
     @Test func yesterdayLookupReturnsMostRecentCompletedSession() {
         let calendar = utcCalendar()
         let reference = date(2026, 12, 18, 15, calendar: calendar)

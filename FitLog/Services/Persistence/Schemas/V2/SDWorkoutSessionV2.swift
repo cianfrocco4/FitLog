@@ -84,7 +84,18 @@ final class SDWorkoutSessionV2 {
             completedExerciseIdsData: completedData,
             planOriginData: originData
         )
-        sd.logs = s.exerciseLogs.enumerated().map { idx, log in SDExerciseLogV2.from(log, orderIndex: idx) }
+        // Completed sessions must persist a bare WorkoutExercise so older builds can decode history.
+        let logsToPersist: [ExerciseLog]
+        if s.endTime != nil {
+            logsToPersist = s.exerciseLogs.map { log in
+                var cleared = log
+                cleared.clearPrefillTemplate()
+                return cleared
+            }
+        } else {
+            logsToPersist = s.exerciseLogs
+        }
+        sd.logs = logsToPersist.enumerated().map { idx, log in SDExerciseLogV2.from(log, orderIndex: idx) }
         return sd
     }
 }
