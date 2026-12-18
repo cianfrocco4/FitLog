@@ -86,4 +86,7 @@ struct DailyAdjustContextPack: Equatable, Sendable {
     var recentLoadSummary: String
     var userNote: String
     var hasDynamicProgram: Bool
+    /// Component rows on the score. `0` with a score of `0` is the placeholder, not a real zero.
+    var readinessComponentCount: Int = 0
+    var busyDayPolicy: BusyDayPolicy? = nil
 }

@@ -21,6 +21,7 @@ struct HomeView: View {
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
 
     @State private var readinessVM = ReadinessViewModel()
+    @State private var readinessOverlayStore = ReadinessDailyPlanOverlayStore.shared
     @State private var showReadinessDetail = false
     @State private var showPaywall = false
     @State private var paywallTrigger: PremiumFeature = .aiCoach
@@ -809,7 +810,10 @@ struct HomeView: View {
             .sheet(isPresented: $showDailyAdjust) {
                 DailyAdjustSheet(
                     readinessScore: readinessVM.todayScore,
-                    plannedWorkout: scheduledWorkoutForToday
+                    readinessInputs: readinessVM.latestInputs,
+                    completedSessionCount: dataVM.completedSessions.count,
+                    plannedWorkout: scheduledWorkoutForToday,
+                    onConnectAppleHealth: connectAppleHealthFromHome
                 )
                 .environment(dataVM)
                 .environmentObject(aiService)
@@ -1299,6 +1303,7 @@ struct HomeView: View {
                     let durationSuffix = duration.isEmpty ? "" : " · \(duration)"
                     let subtitle = "\(workout.listDetailSubtitle)\(durationSuffix) · from your plan"
                     let skip = dataVM.rotationSkipPreview()
+                    let readinessBanner = todayReadinessBanner(for: workout)
                     TodayWorkoutCard(
                         title: workout.name,
                         subtitle: subtitle,
@@ -1311,7 +1316,8 @@ struct HomeView: View {
                         onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(id) },
                         detailLabel: "View workout",
                         skipTitle: skip.map { "Skip to \($0.nextName)" },
-                        onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true }
+                        onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
+                        readinessBanner: readinessBanner
                     )
                     .confirmationDialog(
                         "Skip \(workout.name)?",
@@ -1354,6 +1360,27 @@ struct HomeView: View {
             }
         }
         .homeCardTier(.primary)
+    }
+
+    private func todayReadinessBanner(for workout: Workout) -> TodayReadinessBanner? {
+        if readinessVM.isLoading, readinessVM.todayScore == nil { return nil }
+        let adjustment = ReadinessDailyPlanAdjuster.adjust(
+            score: readinessVM.todayScore,
+            inputs: readinessVM.latestInputs,
+            completedSessionCount: dataVM.completedSessions.count,
+            plannedWorkout: workout,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil
+        )
+        let dayKey = dayMonitor.currentDayKey
+        return TodayReadinessBanner(
+            adjustment: adjustment,
+            overlay: readinessOverlayStore.overlay(for: dayKey),
+            plannedExercises: workout.exercises,
+            showsConnectHealth: adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none,
+            onConnectHealth: connectAppleHealthFromHome,
+            onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
+            onUsePlanned: { readinessOverlayStore.revert(dayKey: dayKey) }
+        )
     }
 
     private func shouldShowCatchUpMakeupCard(_: DataManager.OutstandingMissedMakeup) -> Bool {
@@ -1593,6 +1620,45 @@ private enum TodayPlanDetailRoute: Hashable, Identifiable {
     }
 }
 
+// MARK: - Today readiness banner
+
+private struct TodayReadinessBanner {
+    var adjustment: ReadinessDailyPlanAdjustment
+    var overlay: ReadinessDailyPlanOverlay?
+    var plannedExercises: [WorkoutExercise]
+    var showsConnectHealth: Bool
+    var onConnectHealth: () -> Void
+    var onUseAdjusted: () -> Void
+    var onUsePlanned: () -> Void
+
+    var line: String {
+        guard let overlay else { return adjustment.headline }
+        let phrase = ReadinessDailyPlanAdjustment.readinessPhrase(for: overlay.mode)
+        if let sets = ReadinessDailyPlanAdjustment.totalSetsLine(exercises: plannedExercises, multiplier: overlay.setMultiplier) {
+            return "Adjusted for \(phrase) · \(sets)"
+        }
+        if let hint = ReadinessDailyPlanAdjustment.intensityHint(rpeDelta: overlay.targetRPEDelta) {
+            return "Adjusted for \(phrase). \(hint)"
+        }
+        return overlay.headline
+    }
+
+    var accessibilitySummary: String {
+        var parts = ["Adjusted for readiness.", line]
+        if let hint = ReadinessDailyPlanAdjustment.intensityHint(rpeDelta: overlay?.targetRPEDelta ?? adjustment.targetRPEDelta),
+           overlay != nil || adjustment.targetRPEDelta != 0 {
+            parts.append(hint)
+        }
+        parts.append(contentsOf: adjustment.reasons.map { "\($0.component.displayTitle). \($0.signalText)" })
+        parts.append(contentsOf: adjustment.notes)
+        if let missing = adjustment.missingHealthNote {
+            parts.append(missing)
+        }
+        parts.append(ReadinessDailyPlanAdjustment.medicalFooter)
+        return parts.joined(separator: " ")
+    }
+}
+
 // MARK: - Reusable today-workout card
 
 /// Unified card component for the today-plan section, handling active/completed/startable states.
@@ -1609,6 +1675,9 @@ private struct TodayWorkoutCard: View {
     let detailLabel: String
     var skipTitle: String? = nil
     var onSkipToNext: (() -> Void)? = nil
+    var readinessBanner: TodayReadinessBanner? = nil
+
+    @State private var whyExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1617,6 +1686,7 @@ private struct TodayWorkoutCard: View {
             Text(subtitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            readinessAdjustmentBlock
 
             if isThisPlanActive {
                 Label("In progress", systemImage: "figure.run")
@@ -1685,6 +1755,49 @@ private struct TodayWorkoutCard: View {
                 .accessibilityLabel(skipTitle)
                 .accessibilityHint("Skips this planned workout and makes the next one in your rotation today's workout")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var readinessAdjustmentBlock: some View {
+        if let banner = readinessBanner {
+            VStack(alignment: .leading, spacing: 6) {
+                Button {
+                    whyExpanded.toggle()
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if banner.adjustment.mode != .insufficientData {
+                            Text("Adjusted for readiness")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        }
+                        Text(banner.line)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(whyExpanded ? "Adjusted for readiness. \(banner.line)" : banner.accessibilitySummary)
+                .accessibilityHint("Shows why today is adjusted")
+
+                if whyExpanded {
+                    ReadinessDailyPlanSection(
+                        adjustment: banner.adjustment,
+                        plannedExercises: banner.plannedExercises,
+                        overlayActive: banner.overlay != nil,
+                        showsHeadline: false,
+                        showsConnectHealth: banner.showsConnectHealth,
+                        onConnectHealth: banner.onConnectHealth,
+                        onUseAdjustedTargets: banner.onUseAdjusted,
+                        onUsePlannedTargets: banner.onUsePlanned
+                    )
+                }
+            }
+            .sensoryFeedback(.selection, trigger: whyExpanded)
         }
     }
 

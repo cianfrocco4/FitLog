@@ -14,6 +14,8 @@ final class ReadinessViewModel {
     private(set) var errorMessage: String?
     private(set) var connectState: ReadinessHealthConnectState = .hidden
     private(set) var isHealthDataAvailable = false
+    /// Last inputs used to score today, including training-load-only when Health is unavailable.
+    private(set) var latestInputs: ReadinessInputs = .empty
 
     private let reader = HealthMetricsReader()
 
@@ -29,6 +31,7 @@ final class ReadinessViewModel {
                 trainingLoad: trainingLoad,
                 userPreferences: userPreferences
             )
+            latestInputs = inputs
 
             let score = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: dayKey)
             todayScore = score
@@ -46,8 +49,15 @@ final class ReadinessViewModel {
             errorMessage = error.localizedDescription
             if let cached = dataVM.readinessStore.load(dayKey: dayKey) {
                 todayScore = cached
+                // Keep the last successful inputs when the cached score includes Health signals.
+                // Replacing them with training-load-only values would explain a health score as if sleep and HRV were missing.
+                let cachedHasHealth = cached.components.contains { $0.isAvailable && $0.kind != .trainingLoad }
+                if !cachedHasHealth {
+                    latestInputs = trainingLoadOnlyInputs(trainingLoad)
+                }
                 dataVM.publishWidgetSnapshot(readiness: cached)
             } else {
+                latestInputs = trainingLoadOnlyInputs(trainingLoad)
                 todayScore = ReadinessScore.placeholder(dayKey: dayKey)
             }
             connectState = Self.resolveConnectState(

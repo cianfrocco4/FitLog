@@ -39,15 +39,22 @@ final class DailyAdjustViewModel {
         }()
         let load = dataVM.trainingLoadMetrics()
         let loadSummary = "72h hard sets \(load.recentHardSets); typical 72h \(Int(load.typicalHardSets72h))"
+        let scoreValue: Int? = {
+            guard let readinessScore else { return nil }
+            if readinessScore.score == 0, readinessScore.components.isEmpty { return nil }
+            return readinessScore.score
+        }()
         return DailyAdjustContextPack(
             dayKey: dayKey,
-            readinessScore: readinessScore?.score,
+            readinessScore: scoreValue,
             readinessSummary: readinessScore?.summary ?? "No readiness score yet",
             plannedWorkoutName: plannedWorkout?.name ?? "Unscheduled",
             plannedWorkoutDetail: detail,
             recentLoadSummary: loadSummary,
             userNote: userNote.trimmingCharacters(in: .whitespacesAndNewlines),
-            hasDynamicProgram: dataVM.dynamicProgramState != nil
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            readinessComponentCount: readinessScore?.components.count ?? 0,
+            busyDayPolicy: dataVM.dynamicProgramState?.program.busyDayPolicy
         )
     }
 

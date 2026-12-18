@@ -879,6 +879,45 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
     }
 
+    @ViewBuilder
+    private func exercisePillStrip(logs: [ExerciseLog]) -> some View {
+        let appliesReadinessOverlay = todayOverlayApplies
+        WorkoutExercisePillStrip(
+            logs: logs,
+            expandedExerciseIndex: $expandedExerciseIndex,
+            activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
+            displayName: { dataVM.displayName(for: $0) },
+            isExerciseCompleted: { isExerciseCompleted($0) },
+            isExerciseActive: { isExerciseActive($0) },
+            supersetLetter: { supersetLetter(for: $0) },
+            repGoal: { repGoalText(for: $0) },
+            appliesReadinessOverlay: appliesReadinessOverlay,
+            onSelectExercise: { _ in
+                if sheetDetent != FitlogWorkoutSheetDetent.expanded {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        sheetDetent = FitlogWorkoutSheetDetent.expanded
+                    }
+                }
+            },
+            onAddExercise: { showQuickAddExercise = true },
+            onQuickSwap: { swapSheetExerciseIndex = $0 },
+            onToggleSuperset: { idx in
+                guard logs.indices.contains(idx),
+                      let exId = logs[idx].workoutExercise.exerciseId else { return }
+                currentVM.toggleSupersetExercise(exerciseId: exId)
+            },
+            onMarkCompleted: { idx in
+                guard logs.indices.contains(idx),
+                      let exId = logs[idx].workoutExercise.exerciseId else { return }
+                currentVM.markExerciseCompleted(exerciseId: exId)
+            },
+            onRemoveExercise: { idx in
+                guard logs.indices.contains(idx) else { return }
+                removeExerciseAtListIndex(idx, rowId: logs[idx].workoutExercise.id)
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -927,39 +966,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 restCompleteNextUpBanner
 
                 if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
-                    WorkoutExercisePillStrip(
-                        logs: logs,
-                        expandedExerciseIndex: $expandedExerciseIndex,
-                        activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
-                        displayName: { dataVM.displayName(for: $0) },
-                        isExerciseCompleted: { isExerciseCompleted($0) },
-                        isExerciseActive: { isExerciseActive($0) },
-                        supersetLetter: { supersetLetter(for: $0) },
-                        repGoal: { repGoalText(for: $0) },
-                        onSelectExercise: { _ in
-                            if sheetDetent != FitlogWorkoutSheetDetent.expanded {
-                                withAnimation(.easeInOut(duration: 0.35)) {
-                                    sheetDetent = FitlogWorkoutSheetDetent.expanded
-                                }
-                            }
-                        },
-                        onAddExercise: { showQuickAddExercise = true },
-                        onQuickSwap: { swapSheetExerciseIndex = $0 },
-                        onToggleSuperset: { idx in
-                            guard logs.indices.contains(idx),
-                                  let exId = logs[idx].workoutExercise.exerciseId else { return }
-                            currentVM.toggleSupersetExercise(exerciseId: exId)
-                        },
-                        onMarkCompleted: { idx in
-                            guard logs.indices.contains(idx),
-                                  let exId = logs[idx].workoutExercise.exerciseId else { return }
-                            currentVM.markExerciseCompleted(exerciseId: exId)
-                        },
-                        onRemoveExercise: { idx in
-                            guard logs.indices.contains(idx) else { return }
-                            removeExerciseAtListIndex(idx, rowId: logs[idx].workoutExercise.id)
-                        }
-                    )
+                    exercisePillStrip(logs: logs)
                 }
 
                 // Keep the list mounted at every detent. Swapping to a peek placeholder when
@@ -1498,7 +1505,7 @@ struct CurrentWorkoutPullUpSheet: View {
               let index = logs.firstIndex(where: { $0.id == logId })
         else { return }
         let log = logs[index]
-        let recommended = log.workoutExercise.recommendedSets
+        let recommended = displayedRecommendedSets(for: log.workoutExercise)
         if recommended <= 0 || newCount < recommended || newCount <= oldCount {
             if pendingAutoAdvanceLogId == log.id {
                 pendingAutoAdvanceLogId = nil
@@ -1594,8 +1601,9 @@ struct CurrentWorkoutPullUpSheet: View {
 
         let primaryLog = logs[primaryIndex]
         let we = primaryLog.workoutExercise
-        guard !we.isSlotPlaceholder, we.recommendedSets > 0,
-              primaryLog.workingSetCount >= we.recommendedSets
+        let primaryTarget = displayedRecommendedSets(for: we)
+        guard !we.isSlotPlaceholder, primaryTarget > 0,
+              primaryLog.workingSetCount >= primaryTarget
         else {
             applyAutoExpandForPrimaryExercise()
             return
@@ -1606,7 +1614,7 @@ struct CurrentWorkoutPullUpSheet: View {
             let log = logs[i]
             guard !log.workoutExercise.isSlotPlaceholder, let eid = log.workoutExercise.exerciseId else { return false }
             if currentVM.currentSession?.completedExerciseIds.contains(eid) == true { return false }
-            let rec = log.workoutExercise.recommendedSets
+            let rec = displayedRecommendedSets(for: log.workoutExercise)
             return rec == 0 || log.workingSetCount < rec
         }) {
             expandedExerciseIndex = nextIndex
@@ -2012,7 +2020,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     @ViewBuilder
     private func exerciseCollapsedHeader(log: ExerciseLog, isExpanded: Bool) -> some View {
-        let rec = log.workoutExercise.recommendedSets
+        let rec = displayedRecommendedSets(for: log.workoutExercise)
         let done = log.workingSetCount
         let progress: Double = {
             guard rec > 0 else { return done == 0 ? 0 : 1 }
@@ -2051,6 +2059,13 @@ struct CurrentWorkoutPullUpSheet: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Plan target, \(target)")
+                }
+                if log.workoutExercise.effectiveCardioPrescription == nil,
+                   let hint = ReadinessDailyPlanTargets.activeIntensityHint(appliesToSession: todayOverlayApplies) {
+                    Text(hint)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(hint)
                 }
                 ProgressView(value: progress)
                     .tint(exerciseProgressTint(for: log))
@@ -2248,10 +2263,29 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     /// "Target 4 × 8-12" for the focused exercise header.
+    private var todayOverlayApplies: Bool {
+        ReadinessDailyPlanTargets.appliesToSession(
+            origin: currentVM.currentSession?.sessionPlanOrigin,
+            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(dataVM: dataVM)
+        )
+    }
+
+    private func displayedRecommendedSets(for exercise: WorkoutExercise) -> Int {
+        ReadinessDailyPlanTargets.displayedSetCount(
+            planned: exercise.recommendedSets,
+            isCardio: exercise.effectiveCardioPrescription != nil,
+            appliesToSession: todayOverlayApplies
+        )
+    }
+
     private func planTargetText(for log: ExerciseLog) -> String? {
         guard let reps = repGoalText(for: log) else { return nil }
-        let sets = log.workoutExercise.recommendedSets
-        guard sets > 0 else { return "Target \(reps) reps" }
+        let planned = log.workoutExercise.recommendedSets
+        let sets = displayedRecommendedSets(for: log.workoutExercise)
+        guard planned > 0 else { return "Target \(reps) reps" }
+        if sets != planned {
+            return "\(planned) sets → \(sets) sets · \(reps)"
+        }
         return "Target \(sets) × \(reps)"
     }
 
@@ -3364,7 +3398,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func setProgressIndicatorStrip(log: ExerciseLog) -> some View {
-        let rec = log.workoutExercise.recommendedSets
+        let rec = displayedRecommendedSets(for: log.workoutExercise)
         let done = log.workingSetCount
         let workingSets = log.loggedSets.filter(\.countsTowardRecommendedSets)
         let slots = max(1, max(rec, done))

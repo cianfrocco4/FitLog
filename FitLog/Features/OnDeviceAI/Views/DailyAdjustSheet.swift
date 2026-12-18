@@ -12,76 +12,75 @@ struct DailyAdjustSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let readinessScore: ReadinessScore?
+    var readinessInputs: ReadinessInputs = .empty
+    var completedSessionCount: Int = 0
     let plannedWorkout: Workout?
+    var onConnectAppleHealth: () -> Void = {}
 
     @State private var viewModel = DailyAdjustViewModel()
+    @State private var overlayStore = ReadinessDailyPlanOverlayStore.shared
+    @State private var showFreeWhyPaywall = false
+
+    private var dayKey: String {
+        TrainingProgramState.dayKey(for: Date())
+    }
+
+    private var adjustment: ReadinessDailyPlanAdjustment {
+        ReadinessDailyPlanAdjuster.adjust(
+            score: readinessScore,
+            inputs: readinessInputs,
+            completedSessionCount: completedSessionCount,
+            plannedWorkout: plannedWorkout,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil
+        )
+    }
+
+    private var plannedExercises: [WorkoutExercise] {
+        plannedWorkout?.exercises ?? []
+    }
+
+    private var showsConnectHealth: Bool {
+        adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let note = viewModel.availabilityNote {
-                    Section {
-                        Label(note, systemImage: "sparkles")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(note)
-                    }
-                }
-
-                Section("How are you feeling?") {
-                    TextField("Optional note (e.g. shoulders sore, slept poorly)", text: $viewModel.userNote, axis: .vertical)
-                        .lineLimit(3...6)
-                        .accessibilityLabel("How you feel today")
-                        .accessibilityHint("Optional note used to adjust today's plan")
-                }
-
                 Section {
-                    Button {
-                        Task {
-                            await viewModel.generate(
-                                dataVM: dataVM,
-                                aiService: aiService,
-                                entitlementStore: entitlementStore,
-                                readinessScore: readinessScore,
-                                plannedWorkout: plannedWorkout
-                            )
+                    ReadinessDailyPlanSection(
+                        adjustment: adjustment,
+                        plannedExercises: plannedExercises,
+                        overlayActive: overlayStore.isActive(dayKey: dayKey),
+                        showsConnectHealth: showsConnectHealth,
+                        onConnectHealth: onConnectAppleHealth,
+                        onUseAdjustedTargets: {
+                            overlayStore.accept(adjustment, dayKey: dayKey)
+                        },
+                        onUsePlannedTargets: {
+                            overlayStore.revert(dayKey: dayKey)
                         }
-                    } label: {
-                        if viewModel.isLoading {
-                            ProgressView()
-                        } else {
-                            Label("Suggest adjustment", systemImage: "sparkles")
-                        }
-                    }
-                    .disabled(viewModel.isLoading)
-                    .accessibilityHint("Generates a readiness-aware plan adjustment")
+                    )
+                } header: {
+                    Text("Today's adjustment")
                 }
 
-                if let proposal = viewModel.proposal {
-                    Section("Recommendation") {
-                        Text(proposal.summary)
-                            .font(.headline)
-                        Text(proposal.rationale)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        ForEach(proposal.changes) { change in
-                            Label(change.detail, systemImage: "arrow.triangle.branch")
-                                .font(.subheadline)
-                        }
-                        Text("Route: \(proposal.routeUsed.rawValue) · Not medical advice")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-
+                if !entitlementStore.isPremium {
                     Section {
-                        Button("Accept changes") {
-                            viewModel.accept(dataVM: dataVM)
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Want AI to rebuild today's session or your week around how you feel? Unlock AI adjustments with Premium.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("See Premium") {
+                                showFreeWhyPaywall = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityHint("Shows Premium subscription options for AI plan adjustments")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityHint("Applies the suggested changes to today's plan")
-
-                        Button("Dismiss") { dismiss() }
+                        .padding(.vertical, 4)
                     }
+                } else {
+                    aiAdjustmentSections
                 }
 
                 if let message = viewModel.applyResultMessage {
@@ -107,9 +106,81 @@ struct DailyAdjustSheet: View {
                     Button("Close") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showFreeWhyPaywall) {
+                PaywallView(triggerFeature: .aiCoach, analyticsSource: "daily_adjust_free_why")
+                    .environment(entitlementStore)
+            }
             .sheet(isPresented: $viewModel.showPaywall) {
                 PaywallView(triggerFeature: .aiCoach, analyticsSource: "daily_adjust")
                     .environment(entitlementStore)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var aiAdjustmentSections: some View {
+        if let note = viewModel.availabilityNote {
+            Section {
+                Label(note, systemImage: "sparkles")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(note)
+            }
+        }
+
+        Section("How are you feeling?") {
+            TextField("Optional note (e.g. shoulders sore, slept poorly)", text: $viewModel.userNote, axis: .vertical)
+                .lineLimit(3...6)
+                .accessibilityLabel("How you feel today")
+                .accessibilityHint("Optional note used to adjust today's plan")
+        }
+
+        Section {
+            Button {
+                Task {
+                    await viewModel.generate(
+                        dataVM: dataVM,
+                        aiService: aiService,
+                        entitlementStore: entitlementStore,
+                        readinessScore: readinessScore,
+                        plannedWorkout: plannedWorkout
+                    )
+                }
+            } label: {
+                if viewModel.isLoading {
+                    ProgressView()
+                } else {
+                    Label("Suggest adjustment", systemImage: "sparkles")
+                }
+            }
+            .disabled(viewModel.isLoading)
+            .accessibilityHint("Generates a readiness-aware plan adjustment")
+        }
+
+        if let proposal = viewModel.proposal {
+            Section("Recommendation") {
+                Text(proposal.summary)
+                    .font(.headline)
+                Text(proposal.rationale)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                ForEach(proposal.changes) { change in
+                    Label(change.detail, systemImage: "arrow.triangle.branch")
+                        .font(.subheadline)
+                }
+                Text("Route: \(proposal.routeUsed.rawValue) · Not medical advice")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Section {
+                Button("Accept changes") {
+                    viewModel.accept(dataVM: dataVM)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityHint("Applies the suggested changes to today's plan")
+
+                Button("Dismiss") { dismiss() }
             }
         }
     }
