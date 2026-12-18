@@ -209,7 +209,7 @@ describe('HTTP chat contract', () => {
       if (href.startsWith('https://api.openai.com/')) {
         const body = JSON.parse(opts.body);
         openaiCalls.push(body);
-        return upstreamHandler(body);
+        return upstreamHandler(body, opts);
       }
       return realFetch(url, opts);
     };
@@ -355,19 +355,23 @@ describe('HTTP chat contract', () => {
   it('cancels the OpenAI stream when the client disconnects', async () => {
     delete process.env.OPENAI_MODEL;
     let cancelled = false;
+    let upstreamSignal;
     const chunk = new TextEncoder().encode(`data: ${'x'.repeat(64 * 1024)}\n\n`);
-    upstreamHandler = async () => new Response(new ReadableStream({
-      pull(controller) {
-        if (cancelled) return;
-        controller.enqueue(chunk);
-      },
-      cancel() {
-        cancelled = true;
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'text/event-stream' },
-    });
+    upstreamHandler = async (_body, opts) => {
+      upstreamSignal = opts.signal;
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (cancelled) return;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    };
 
     await new Promise((resolve, reject) => {
       const req = http.request({
@@ -399,10 +403,11 @@ describe('HTTP chat contract', () => {
     });
 
     const deadline = Date.now() + 2000;
-    while (!cancelled && Date.now() < deadline) {
+    while ((!cancelled || !upstreamSignal?.aborted) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     assert.equal(cancelled, true);
+    assert.equal(upstreamSignal?.aborted, true);
   });
 
   it('uses OPENAI_MODEL on the wire when it is set', async () => {

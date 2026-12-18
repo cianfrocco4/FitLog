@@ -229,7 +229,7 @@ function validateChatBody(body) {
   return { ok: true };
 }
 
-async function forwardToOpenAI(apiKey, body) {
+async function forwardToOpenAI(apiKey, body, signal) {
   const built = buildChatPayload(body);
   const upstream = await fetch(OPENAI_URL, {
     method: 'POST',
@@ -238,6 +238,7 @@ async function forwardToOpenAI(apiKey, body) {
       'Authorization': `Bearer ${apiKey}`,
     },
     body: JSON.stringify(built.payload),
+    signal,
   });
   return {
     status: upstream.status,
@@ -273,6 +274,10 @@ async function pipeUpstream(upstream, res) {
   const contentType = upstream.headers.get('content-type');
   headers['Content-Type'] = contentType || 'text/event-stream';
   headers['Cache-Control'] = upstream.headers.get('cache-control') || 'no-cache';
+  if (!responseStillWritable(res)) {
+    upstream.body?.cancel().catch(() => {});
+    return;
+  }
   res.writeHead(upstream.status, headers);
   if (!upstream.body) {
     res.end();
@@ -416,8 +421,17 @@ async function handleChatCompletions(req, res) {
     return;
   }
 
+  const abortController = new AbortController();
+  const onClientClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  res.once('close', onClientClose);
+
   try {
-    const forwarded = await forwardToOpenAI(apiKey, body);
+    if (!responseStillWritable(res)) return;
+    const forwarded = await forwardToOpenAI(apiKey, body, abortController.signal);
     logProxyCall({
       kind: forwarded.stream ? 'chat-stream' : 'chat',
       req,
@@ -429,16 +443,22 @@ async function handleChatCompletions(req, res) {
       return;
     }
     const openaiBody = await forwarded.upstream.text();
+    if (!responseStillWritable(res)) return;
     const contentType = forwarded.upstream.headers.get('content-type') || 'application/json';
     res.writeHead(forwarded.status, { 'Content-Type': contentType });
     res.end(openaiBody);
   } catch (e) {
+    if (abortController.signal.aborted || !responseStillWritable(res)) {
+      return;
+    }
     if (res.headersSent) {
       res.destroy(e);
       return;
     }
     logProxyCall({ kind: 'chat', req, status: 502 });
     sendJSON(res, 502, { error: 'Proxy error: ' + (e.message || 'Unknown') });
+  } finally {
+    res.off('close', onClientClose);
   }
 }
 
