@@ -191,6 +191,26 @@ describe("parseWhatsNew", () => {
     assert.equal(parseWhatsNew(ownFence, { marketingVersion: "1.0.2" }).text, "Right notes");
   });
 
+  it("does not publish the next section when a fence is left open", () => {
+    const markdown = [
+      "## What's new – 1.0.2",
+      "",
+      "```",
+      "Bug fixes",
+      "",
+      "## What's new – 1.0.3",
+      "",
+      "```",
+      "Later notes",
+      "```",
+    ].join("\n");
+    const open = parseWhatsNew(markdown, { marketingVersion: "1.0.2" });
+    assert.equal(open.text, null);
+    assert.equal(open.matched, true);
+    assert.match(open.reason, /not closed/);
+    assert.equal(parseWhatsNew(markdown, { marketingVersion: "1.0.3" }).text, "Later notes");
+  });
+
   it("keeps a markdown heading that is inside the fenced notes", () => {
     const markdown = [
       "## What's new – 1.0.2",

@@ -421,12 +421,22 @@ export function planAppStoreVersion(versions, { marketingVersion, releaseType, b
 
 const WHATS_NEW_HEADING_SOURCE = "^##\\s+What['’]s new\\b.*$";
 
-/** Text after a What's New heading, stopping at the next real heading. */
+/**
+ * Text after a What's New heading.
+ * A closed fence may contain lines like "# Highlights".
+ * A level-2 heading before the fence closes means the fence was never closed;
+ * later sections are not part of these notes.
+ */
 function sectionUntilNextHeading(rest) {
   const lines = rest.split("\n");
   let openFence = null;
+  let unclosed = false;
   const kept = [];
   for (const line of lines) {
+    if (openFence && /^#{2,6}\s/.test(line)) {
+      unclosed = true;
+      break;
+    }
     const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence) {
       const marker = fence[1];
@@ -448,7 +458,8 @@ function sectionUntilNextHeading(rest) {
     if (!openFence && /^#{1,6}\s/.test(line)) break;
     kept.push(line);
   }
-  return kept.join("\n");
+  if (openFence) unclosed = true;
+  return { text: kept.join("\n"), unclosed };
 }
 
 export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
@@ -463,10 +474,15 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
     const versionMatch = heading.match(/\b(\d+\.\d+(?:\.\d+)?)\b/);
     const headingVersion = versionMatch ? versionMatch[1] : null;
     const start = (match.index ?? 0) + heading.length;
-    const sectionText = sectionUntilNextHeading(source.slice(start));
-    const fence = sectionText.match(/```[^\n]*\n([\s\S]*?)```/);
+    const section = sectionUntilNextHeading(source.slice(start));
+    const fence = section.unclosed ? null : section.text.match(/```[^\n]*\n([\s\S]*?)```/);
     const body = fence ? fence[1].replace(/^\n/, "").replace(/\s+$/, "") : null;
-    sections.push({ headingVersion, body, hasFence: Boolean(fence) });
+    sections.push({
+      headingVersion,
+      body,
+      hasFence: Boolean(fence),
+      unclosed: section.unclosed,
+    });
   }
   if (sections.length === 0) {
     return {
@@ -490,6 +506,14 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
       };
     }
     section = matched;
+  }
+  if (section.unclosed) {
+    return {
+      text: null,
+      reason: "What's New code fence is not closed",
+      headingVersion: section.headingVersion,
+      matched: true,
+    };
   }
   if (!section.hasFence) {
     return {
