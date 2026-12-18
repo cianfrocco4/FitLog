@@ -191,6 +191,27 @@ describe("parseWhatsNew", () => {
     assert.equal(parseWhatsNew(ownFence, { marketingVersion: "1.0.2" }).text, "Right notes");
   });
 
+  it("keeps a markdown heading that is inside the fenced notes", () => {
+    const markdown = [
+      "## What's new – 1.0.2",
+      "",
+      "```",
+      "# Highlights",
+      "Bug fixes",
+      "```",
+      "",
+      "## Other",
+      "",
+      "```",
+      "Wrong notes",
+      "```",
+    ].join("\n");
+    assert.equal(
+      parseWhatsNew(markdown, { marketingVersion: "1.0.2" }).text,
+      "# Highlights\nBug fixes"
+    );
+  });
+
   it("refuses notes written for a different version", () => {
     const parsed = parseWhatsNew(NOTES, { marketingVersion: "1.0.3" });
     assert.equal(parsed.text, null);
@@ -244,6 +265,27 @@ describe("planSubmit", () => {
       "PATCH /v1/reviewSubmissions/{new-submission-id}",
     ]);
     assert.equal(paths.some((path) => path.includes("appStoreVersionReleaseRequests")), false);
+  });
+
+  it("does not keep existing notes when the matching section cannot be read", () => {
+    const broken = planSubmit({
+      builds: [build()],
+      versions: [live, draft],
+      existingWhatsNew: "Old notes",
+      metadataMarkdown: "## What's new – 1.0.2\n\nNo fence here.\n",
+    });
+    assert.equal(broken.ok, false);
+    assert.match(broken.errors[0], /no fenced code block/);
+
+    const otherVersion = planSubmit({
+      builds: [build()],
+      versions: [live, draft],
+      existingWhatsNew: "Old notes",
+      metadataMarkdown: NOTES.replace("1.0.2", "1.0.1"),
+    });
+    assert.equal(otherVersion.ok, true);
+    assert.equal(otherVersion.plan.whatsNew.source, "existing");
+    assert.equal(otherVersion.plan.whatsNew.text, "Old notes");
   });
 
   it("fails a dry-run validation when an update has no What's New", () => {

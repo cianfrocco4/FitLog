@@ -421,10 +421,40 @@ export function planAppStoreVersion(versions, { marketingVersion, releaseType, b
 
 const WHATS_NEW_HEADING_SOURCE = "^##\\s+What['’]s new\\b.*$";
 
+/** Text after a What's New heading, stopping at the next real heading. */
+function sectionUntilNextHeading(rest) {
+  const lines = rest.split("\n");
+  let openFence = null;
+  const kept = [];
+  for (const line of lines) {
+    const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      const marker = fence[1];
+      const info = fence[2];
+      if (!openFence) {
+        openFence = { char: marker[0], length: marker.length };
+        kept.push(line);
+        continue;
+      }
+      const closes = marker[0] === openFence.char
+        && marker.length >= openFence.length
+        && info.trim() === "";
+      if (closes) {
+        kept.push(line);
+        openFence = null;
+        continue;
+      }
+    }
+    if (!openFence && /^#{1,6}\s/.test(line)) break;
+    kept.push(line);
+  }
+  return kept.join("\n");
+}
+
 export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
   const source = String(markdown ?? "");
   if (!source.trim()) {
-    return { text: null, reason: "metadata file is empty", headingVersion: null };
+    return { text: null, reason: "metadata file is empty", headingVersion: null, matched: false };
   }
   const sections = [];
   const headingRe = new RegExp(WHATS_NEW_HEADING_SOURCE, "gim");
@@ -433,9 +463,7 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
     const versionMatch = heading.match(/\b(\d+\.\d+(?:\.\d+)?)\b/);
     const headingVersion = versionMatch ? versionMatch[1] : null;
     const start = (match.index ?? 0) + heading.length;
-    const rest = source.slice(start);
-    const nextHeading = rest.search(/^#{1,6}\s/m);
-    const sectionText = nextHeading === -1 ? rest : rest.slice(0, nextHeading);
+    const sectionText = sectionUntilNextHeading(source.slice(start));
     const fence = sectionText.match(/```[^\n]*\n([\s\S]*?)```/);
     const body = fence ? fence[1].replace(/^\n/, "").replace(/\s+$/, "") : null;
     sections.push({ headingVersion, body, hasFence: Boolean(fence) });
@@ -445,6 +473,7 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
       text: null,
       reason: "APP_STORE_METADATA.md has no What's New heading",
       headingVersion: null,
+      matched: false,
     };
   }
 
@@ -457,6 +486,7 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
         text: null,
         reason: `APP_STORE_METADATA.md What's New does not include ${marketingVersion} (found ${found})`,
         headingVersion: sections[0].headingVersion,
+        matched: false,
       };
     }
     section = matched;
@@ -466,6 +496,7 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
       text: null,
       reason: "What's New heading has no fenced code block",
       headingVersion: section.headingVersion,
+      matched: true,
     };
   }
   if (!section.body || !section.body.trim()) {
@@ -473,6 +504,7 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
       text: null,
       reason: "What's New code block is empty",
       headingVersion: section.headingVersion,
+      matched: true,
     };
   }
   if (section.body.length > WHATS_NEW_LIMIT) {
@@ -480,9 +512,10 @@ export function parseWhatsNew(markdown, { marketingVersion = null } = {}) {
       text: null,
       reason: `What's New is ${section.body.length} characters (Apple's limit is ${WHATS_NEW_LIMIT})`,
       headingVersion: section.headingVersion,
+      matched: true,
     };
   }
-  return { text: section.body, reason: null, headingVersion: section.headingVersion };
+  return { text: section.body, reason: null, headingVersion: section.headingVersion, matched: true };
 }
 
 function planReview({ versionAction, versionId, marketingVersion, openReviewSubmissions }) {
@@ -551,6 +584,13 @@ function resolveWhatsNew({
       return {
         ok: true,
         whatsNew: { source: "metadata", text: parsed.text, headingVersion: parsed.headingVersion },
+        warnings,
+      };
+    }
+    if (parsed.matched) {
+      return {
+        ok: false,
+        reason: `${parsed.reason} Refusing to keep the What's New text already on the version.`,
         warnings,
       };
     }
