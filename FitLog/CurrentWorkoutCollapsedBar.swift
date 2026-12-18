@@ -29,10 +29,15 @@ struct CurrentWorkoutCollapsedBar: View {
 
     private var primarySetProgressLine: String? {
         guard let log = primaryExerciseLog else { return nil }
+        let applies = ReadinessDailyPlanTargets.appliesToSession(
+            origin: currentVM.currentSession?.sessionPlanOrigin,
+            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(dataVM: dataVM)
+        )
         let planned = log.workoutExercise.recommendedSets
         let target = ReadinessDailyPlanTargets.displayedSetCount(
             planned: planned,
-            isCardio: log.workoutExercise.effectiveCardioPrescription != nil
+            isCardio: log.workoutExercise.effectiveCardioPrescription != nil,
+            appliesToSession: applies
         )
         if target != planned {
             return "\(log.workingSetCount)/\(target) sets · adjusted"

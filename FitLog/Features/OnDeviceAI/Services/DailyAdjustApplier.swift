@@ -22,6 +22,8 @@ enum DailyAdjustApplier {
                 // Only `.flexDay` substitutes a lighter template. `.skip` (and compress/shift)
                 // turn a busy day into rest, which would drop today's workout.
                 if dataVM.dynamicProgramState?.program.busyDayPolicy == .flexDay {
+                    // The flex template is already about half volume. A leftover overlay would halve it again.
+                    overlayStore.revert(dayKey: dayKey)
                     dataVM.setDynamicProgramBusyDay(dayKey: dayKey, isBusy: true)
                     applied.append("Marked today as a lighter flex day.")
                 } else {

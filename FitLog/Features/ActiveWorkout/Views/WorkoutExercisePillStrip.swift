@@ -17,6 +17,8 @@ struct WorkoutExercisePillStrip: View {
     let supersetLetter: (ExerciseLog) -> String?
     /// Prescribed reps for strength rows, nil for cardio (the caller knows the modality).
     var repGoal: ((ExerciseLog) -> String?)? = nil
+    /// When true, today's accepted readiness overlay changes the displayed set target.
+    var appliesReadinessOverlay: Bool = false
     var onSelectExercise: ((Int) -> Void)? = nil
     var onAddExercise: (() -> Void)? = nil
     var onQuickSwap: ((Int) -> Void)? = nil
@@ -80,7 +82,8 @@ struct WorkoutExercisePillStrip: View {
         let name = abbreviatedName(for: log.workoutExercise)
         let rec = ReadinessDailyPlanTargets.displayedSetCount(
             planned: log.workoutExercise.recommendedSets,
-            isCardio: log.workoutExercise.effectiveCardioPrescription != nil
+            isCardio: log.workoutExercise.effectiveCardioPrescription != nil,
+            appliesToSession: appliesReadinessOverlay
         )
         let done = log.workingSetCount
         let isPlaceholder = log.workoutExercise.isSlotPlaceholder

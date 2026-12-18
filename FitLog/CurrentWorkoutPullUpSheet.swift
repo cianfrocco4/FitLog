@@ -931,6 +931,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         logs: logs,
                         expandedExerciseIndex: $expandedExerciseIndex,
                         activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
+                        appliesReadinessOverlay: todayOverlayApplies,
                         displayName: { dataVM.displayName(for: $0) },
                         isExerciseCompleted: { isExerciseCompleted($0) },
                         isExerciseActive: { isExerciseActive($0) },
@@ -2054,7 +2055,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .accessibilityLabel("Plan target, \(target)")
                 }
                 if log.workoutExercise.effectiveCardioPrescription == nil,
-                   let hint = ReadinessDailyPlanTargets.activeIntensityHint() {
+                   let hint = ReadinessDailyPlanTargets.activeIntensityHint(appliesToSession: todayOverlayApplies) {
                     Text(hint)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -2256,10 +2257,18 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     /// "Target 4 × 8-12" for the focused exercise header.
+    private var todayOverlayApplies: Bool {
+        ReadinessDailyPlanTargets.appliesToSession(
+            origin: currentVM.currentSession?.sessionPlanOrigin,
+            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(dataVM: dataVM)
+        )
+    }
+
     private func displayedRecommendedSets(for exercise: WorkoutExercise) -> Int {
         ReadinessDailyPlanTargets.displayedSetCount(
             planned: exercise.recommendedSets,
-            isCardio: exercise.effectiveCardioPrescription != nil
+            isCardio: exercise.effectiveCardioPrescription != nil,
+            appliesToSession: todayOverlayApplies
         )
     }
 

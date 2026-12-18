@@ -96,7 +96,7 @@ struct ReadinessDetailView: View {
                 Section("Today's plan") {
                     ReadinessDailyPlanSection(
                         adjustment: todayPlanAdjustment,
-                        plannedSetTotal: plannedSetTotal,
+                        plannedExercises: plannedExercises,
                         overlayActive: ReadinessDailyPlanOverlayStore.shared.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectOnPlan,
                         onConnectHealth: {
@@ -181,8 +181,8 @@ extension ReadinessDetailView {
         return dataVM.userWorkouts.first { $0.id == ref.libraryWorkoutId }
     }
 
-    fileprivate var plannedSetTotal: Int {
-        plannedWorkout?.exercises.reduce(0) { $0 + $1.recommendedSets } ?? 0
+    fileprivate var plannedExercises: [WorkoutExercise] {
+        plannedWorkout?.exercises ?? []
     }
 
     fileprivate var showsConnectOnPlan: Bool {

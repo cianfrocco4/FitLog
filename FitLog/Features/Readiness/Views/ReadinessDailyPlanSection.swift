@@ -9,7 +9,7 @@ import SwiftUI
 
 struct ReadinessDailyPlanSection: View {
     let adjustment: ReadinessDailyPlanAdjustment
-    var plannedSetTotal: Int = 0
+    var plannedExercises: [WorkoutExercise] = []
     var overlayActive: Bool = false
     var showsHeadline: Bool = true
     var showsConnectHealth: Bool = false
@@ -36,7 +36,7 @@ struct ReadinessDailyPlanSection: View {
             }
 
             if let sets = ReadinessDailyPlanAdjustment.totalSetsLine(
-                planned: plannedSetTotal,
+                exercises: plannedExercises,
                 multiplier: overlayActive ? activeMultiplier : adjustment.setMultiplier
             ) {
                 Text(overlayActive ? "Using adjusted targets · \(sets)" : "Suggested · \(sets)")
@@ -145,7 +145,26 @@ struct ReadinessDailyPlanSection: View {
                     confidence: .high,
                     notes: []
                 ),
-                plannedSetTotal: 12,
+                plannedExercises: [
+                    WorkoutExercise(
+                        id: UUID(),
+                        resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Bench")),
+                        recommendedSets: 4,
+                        recommendedReps: "8"
+                    ),
+                    WorkoutExercise(
+                        id: UUID(),
+                        resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Row")),
+                        recommendedSets: 4,
+                        recommendedReps: "8"
+                    ),
+                    WorkoutExercise(
+                        id: UUID(),
+                        resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Squat")),
+                        recommendedSets: 4,
+                        recommendedReps: "8"
+                    )
+                ],
                 overlayActive: false,
                 onUseAdjustedTargets: {},
                 onUsePlannedTargets: {}

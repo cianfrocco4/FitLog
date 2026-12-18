@@ -107,11 +107,27 @@ struct ReadinessDailyPlanAdjustment: Equatable, Sendable {
         return "\(planned) sets → \(adjusted) sets"
     }
 
-    static func totalSetsLine(planned: Int, multiplier: Double) -> String? {
-        guard planned > 0, multiplier < 0.999 else { return nil }
-        let adjusted = adjustedSetCount(plannedSets: planned, multiplier: multiplier)
-        guard adjusted != planned else { return nil }
-        return "\(planned) → \(adjusted) sets"
+    /// Planned vs displayed set totals. Each strength exercise is rounded on its own, and cardio keeps its stored count, matching the logger.
+    static func totalSetsLine(exercises: [WorkoutExercise], multiplier: Double) -> String? {
+        let totals = summedSets(exercises: exercises, multiplier: multiplier)
+        guard totals.planned > 0, totals.adjusted != totals.planned else { return nil }
+        return "\(totals.planned) → \(totals.adjusted) sets"
+    }
+
+    static func summedSets(exercises: [WorkoutExercise], multiplier: Double) -> (planned: Int, adjusted: Int) {
+        var planned = 0
+        var adjusted = 0
+        for exercise in exercises {
+            let sets = exercise.recommendedSets
+            guard sets > 0 else { continue }
+            planned += sets
+            if exercise.effectiveCardioPrescription != nil || multiplier >= 0.999 {
+                adjusted += sets
+            } else {
+                adjusted += adjustedSetCount(plannedSets: sets, multiplier: multiplier)
+            }
+        }
+        return (planned, adjusted)
     }
 
     static func readinessPhrase(for mode: Mode) -> String {
@@ -369,13 +385,24 @@ enum ReadinessDailyPlanAdjuster {
     }
 
     private static func signalText(for component: ReadinessComponent, inputs: ReadinessInputs) -> String {
-        if component.kind == .hrv {
-            let baseline = inputs.hrvBaselineMs ?? 0
-            if baseline <= 0 {
-                return "HRV baseline still building"
-            }
+        if component.kind == .hrv, shouldDescribeHRVBaselineAsBuilding(component: component, inputs: inputs) {
+            return "HRV baseline still building"
         }
         return component.detail
+    }
+
+    /// Rewrite HRV copy only when this refresh actually has a sample and no baseline.
+    /// A cached score whose inputs failed to reload keeps the stored detail, including any percent delta.
+    private static func shouldDescribeHRVBaselineAsBuilding(
+        component: ReadinessComponent,
+        inputs: ReadinessInputs
+    ) -> Bool {
+        let hasCurrent = (inputs.hrvSDNNMs ?? 0) > 0
+        let baseline = inputs.hrvBaselineMs ?? 0
+        if hasCurrent {
+            return baseline <= 0
+        }
+        return component.detail.localizedCaseInsensitiveContains("building")
     }
 
     private static func direction(for score: Double) -> AdjustmentReason.Direction {

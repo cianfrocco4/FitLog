@@ -96,19 +96,32 @@ final class ReadinessDailyPlanOverlayStore {
 }
 
 enum ReadinessDailyPlanTargets {
-    /// Displayed working-set count for today when the user has accepted an overlay.
-    /// Cardio prescriptions keep their stored set count.
+    /// Displayed working-set count when today's overlay applies to this session.
+    /// Cardio prescriptions keep their stored set count. `appliesToSession` is false for a workout that is not today's planned session.
     @MainActor
-    static func displayedSetCount(planned: Int, isCardio: Bool, dayKey: String? = nil) -> Int {
-        guard !isCardio, planned > 0 else { return planned }
+    static func displayedSetCount(planned: Int, isCardio: Bool, appliesToSession: Bool, dayKey: String? = nil) -> Int {
+        guard appliesToSession, !isCardio, planned > 0 else { return planned }
         let key = dayKey ?? TrainingProgramState.dayKey(for: Date())
         guard let overlay = ReadinessDailyPlanOverlayStore.shared.overlay(for: key) else { return planned }
         guard overlay.setMultiplier < 0.999 else { return planned }
         return ReadinessDailyPlanAdjustment.adjustedSetCount(plannedSets: planned, multiplier: overlay.setMultiplier)
     }
 
+    /// True when the in-progress session is the workout today's plan adjustment was accepted for.
+    static func appliesToSession(origin: WorkoutPlanRef?, plannedWorkoutID: UUID?) -> Bool {
+        guard let origin, let plannedWorkoutID else { return false }
+        return origin.libraryWorkoutId == plannedWorkoutID
+    }
+
     @MainActor
-    static func activeIntensityHint(dayKey: String? = nil) -> String? {
+    static func plannedWorkoutID(dataVM: DataManager, on date: Date = Date()) -> UUID? {
+        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: date) else { return nil }
+        return ref.libraryWorkoutId
+    }
+
+    @MainActor
+    static func activeIntensityHint(appliesToSession: Bool, dayKey: String? = nil) -> String? {
+        guard appliesToSession else { return nil }
         let key = dayKey ?? TrainingProgramState.dayKey(for: Date())
         guard let overlay = ReadinessDailyPlanOverlayStore.shared.overlay(for: key) else { return nil }
         return ReadinessDailyPlanAdjustment.intensityHint(rpeDelta: overlay.targetRPEDelta)

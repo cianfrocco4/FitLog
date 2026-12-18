@@ -46,11 +46,17 @@ final class ReadinessViewModel {
             AnalyticsService.shared.track(.readinessViewed, properties: ["score": "\(score.score)"])
         } catch {
             errorMessage = error.localizedDescription
-            latestInputs = trainingLoadOnlyInputs(trainingLoad)
             if let cached = dataVM.readinessStore.load(dayKey: dayKey) {
                 todayScore = cached
+                // Keep the last successful inputs when the cached score includes Health signals.
+                // Replacing them with training-load-only values would explain a health score as if sleep and HRV were missing.
+                let cachedHasHealth = cached.components.contains { $0.isAvailable && $0.kind != .trainingLoad }
+                if !cachedHasHealth {
+                    latestInputs = trainingLoadOnlyInputs(trainingLoad)
+                }
                 dataVM.publishWidgetSnapshot(readiness: cached)
             } else {
+                latestInputs = trainingLoadOnlyInputs(trainingLoad)
                 todayScore = ReadinessScore.placeholder(dayKey: dayKey)
             }
             connectState = Self.resolveConnectState(

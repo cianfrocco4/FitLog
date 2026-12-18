@@ -1375,7 +1375,7 @@ struct HomeView: View {
         return TodayReadinessBanner(
             adjustment: adjustment,
             overlay: readinessOverlayStore.overlay(for: dayKey),
-            plannedSetTotal: workout.exercises.reduce(0) { $0 + $1.recommendedSets },
+            plannedExercises: workout.exercises,
             showsConnectHealth: adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none,
             onConnectHealth: connectAppleHealthFromHome,
             onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
@@ -1624,19 +1624,22 @@ private enum TodayPlanDetailRoute: Hashable, Identifiable {
 private struct TodayReadinessBanner {
     var adjustment: ReadinessDailyPlanAdjustment
     var overlay: ReadinessDailyPlanOverlay?
-    var plannedSetTotal: Int
+    var plannedExercises: [WorkoutExercise]
     var showsConnectHealth: Bool
     var onConnectHealth: () -> Void
     var onUseAdjusted: () -> Void
     var onUsePlanned: () -> Void
 
     var line: String {
-        if let overlay,
-           let sets = ReadinessDailyPlanAdjustment.totalSetsLine(planned: plannedSetTotal, multiplier: overlay.setMultiplier) {
-            let phrase = ReadinessDailyPlanAdjustment.readinessPhrase(for: overlay.mode)
+        guard let overlay else { return adjustment.headline }
+        let phrase = ReadinessDailyPlanAdjustment.readinessPhrase(for: overlay.mode)
+        if let sets = ReadinessDailyPlanAdjustment.totalSetsLine(exercises: plannedExercises, multiplier: overlay.setMultiplier) {
             return "Adjusted for \(phrase) · \(sets)"
         }
-        return adjustment.headline
+        if let hint = ReadinessDailyPlanAdjustment.intensityHint(rpeDelta: overlay.targetRPEDelta) {
+            return "Adjusted for \(phrase). \(hint)"
+        }
+        return overlay.headline
     }
 
     var accessibilitySummary: String {
@@ -1783,7 +1786,7 @@ private struct TodayWorkoutCard: View {
                 if whyExpanded {
                     ReadinessDailyPlanSection(
                         adjustment: banner.adjustment,
-                        plannedSetTotal: banner.plannedSetTotal,
+                        plannedExercises: banner.plannedExercises,
                         overlayActive: banner.overlay != nil,
                         showsHeadline: false,
                         showsConnectHealth: banner.showsConnectHealth,

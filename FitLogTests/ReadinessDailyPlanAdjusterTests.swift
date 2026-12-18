@@ -326,6 +326,71 @@ struct ReadinessDailyPlanAdjusterTests {
         #expect(ReadinessDailyPlanAdjustment.adjustedSetCount(plannedSets: 1, multiplier: 0.5) == 1)
     }
 
+    @Test func totalSetsLine_roundsEachExerciseAndSkipsCardio() {
+        let bench = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Bench")),
+            recommendedSets: 4,
+            recommendedReps: "8"
+        )
+        let row = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Row")),
+            recommendedSets: 4,
+            recommendedReps: "8"
+        )
+        let squat = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Squat")),
+            recommendedSets: 4,
+            recommendedReps: "8"
+        )
+        #expect(ReadinessDailyPlanAdjustment.totalSetsLine(exercises: [bench, row, squat], multiplier: 0.75) == "12 → 9 sets")
+
+        let threes = [bench, row, squat].map { exercise -> WorkoutExercise in
+            var copy = exercise
+            copy.recommendedSets = 3
+            return copy
+        }
+        #expect(ReadinessDailyPlanAdjustment.totalSetsLine(exercises: threes, multiplier: 0.75) == nil)
+
+        var cardio = bench
+        cardio.recommendedSets = 1
+        cardio.cardioPrescription = CardioPrescription(kind: .steadyState, targetDurationSec: 1200)
+        let totals = ReadinessDailyPlanAdjustment.summedSets(exercises: [bench, cardio], multiplier: 0.5)
+        #expect(totals.planned == 5)
+        #expect(totals.adjusted == 3)
+    }
+
+    @Test func hrvDetailKeptWhenInputsOmitTheSample() {
+        let components = [
+            component(
+                .hrv,
+                score: 40,
+                weight: 0.35,
+                detail: "HRV 40 ms is 12% below your 28-day baseline."
+            )
+        ]
+        let adjustment = ReadinessDailyPlanAdjuster.adjust(
+            score: makeScore(40, components: components),
+            inputs: .empty,
+            completedSessionCount: 3,
+            plannedWorkout: nil,
+            hasDynamicProgram: false
+        )
+        #expect(adjustment.reasons[0].signalText == "HRV 40 ms is 12% below your 28-day baseline.")
+        #expect(!adjustment.reasons[0].signalText.contains("baseline still building"))
+    }
+
+    @Test func overlayAppliesOnlyToTodaysPlannedWorkout() {
+        let planned = UUID()
+        let other = UUID()
+        #expect(ReadinessDailyPlanTargets.appliesToSession(origin: .workout(planned), plannedWorkoutID: planned))
+        #expect(!ReadinessDailyPlanTargets.appliesToSession(origin: .workout(other), plannedWorkoutID: planned))
+        #expect(!ReadinessDailyPlanTargets.appliesToSession(origin: nil, plannedWorkoutID: planned))
+        #expect(!ReadinessDailyPlanTargets.appliesToSession(origin: .workout(planned), plannedWorkoutID: nil))
+    }
+
     // MARK: 15
 
     @Test func sameInputs_areDeterministic() {
@@ -439,6 +504,64 @@ struct ReadinessDailyPlanAdjusterTests {
         #expect(dataVM.dynamicProgramState?.program.busyDayPolicy == .skip)
         #expect(store.overlay(for: dayKey)?.setMultiplier == 0.5)
         #expect(dataVM.userWorkouts.first?.exercises.first?.recommendedSets == 4)
+    }
+
+    @Test @MainActor func makeLighterFlexDay_clearsExistingOverlay() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let weekday = calendar.component(.weekday, from: today)
+        let dayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let templateId = UUID()
+        let workoutId = UUID()
+        let template = BlockWeeklyTemplate(
+            id: templateId,
+            dayName: "Push",
+            focus: "Push",
+            slots: [
+                SplitBuilderEditableSlot(
+                    label: "Main",
+                    targetMuscleNames: [MuscleGroup.chest.rawValue],
+                    sets: 4,
+                    reps: "8"
+                )
+            ]
+        )
+        let program = DynamicProgram(
+            name: "Test",
+            blocks: [
+                ProgramBlock(
+                    name: "Block",
+                    focus: BlockFocus(kind: .hypertrophy),
+                    durationWeeks: 8,
+                    weeklyTemplates: [template]
+                )
+            ],
+            defaultSessionsPerWeek: 1,
+            preferredWeekdays: [weekday],
+            busyDayPolicy: .flexDay
+        )
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.dynamicProgramState = DynamicProgramState(
+            program: program,
+            anchorDate: today,
+            materializedTemplateWorkoutIds: [templateId: workoutId]
+        )
+        let defaults = UserDefaults(suiteName: "fitlog.tests.readinessOverlay.flex.\(UUID().uuidString)")!
+        let store = ReadinessDailyPlanOverlayStore(defaults: defaults)
+        store.acceptHalfVolume(dayKey: dayKey)
+        let proposal = DailyAdjustmentProposal(
+            summary: "Make today lighter",
+            changes: [DailyAdjustmentChange(kind: .makeLighter, detail: "Flex")],
+            rationale: "Low readiness",
+            disclaimerAck: true,
+            routeUsed: .heuristic
+        )
+        _ = DailyAdjustApplier.apply(proposal, dataVM: dataVM, dayKey: dayKey, overlayStore: store)
+        #expect(store.overlay(for: dayKey) == nil)
+        #expect(dataVM.dynamicProgramState?.busyDayKeys.contains(dayKey) == true)
+        let resolved = dataVM.resolvedScheduleDay(for: today, calendar: calendar)
+        #expect(resolved != .rest)
     }
 
     // MARK: - Helpers

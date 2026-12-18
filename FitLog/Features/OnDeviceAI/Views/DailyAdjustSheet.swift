@@ -35,8 +35,8 @@ struct DailyAdjustSheet: View {
         )
     }
 
-    private var plannedSetTotal: Int {
-        plannedWorkout?.exercises.reduce(0) { $0 + $1.recommendedSets } ?? 0
+    private var plannedExercises: [WorkoutExercise] {
+        plannedWorkout?.exercises ?? []
     }
 
     private var showsConnectHealth: Bool {
@@ -49,7 +49,7 @@ struct DailyAdjustSheet: View {
                 Section {
                     ReadinessDailyPlanSection(
                         adjustment: adjustment,
-                        plannedSetTotal: plannedSetTotal,
+                        plannedExercises: plannedExercises,
                         overlayActive: overlayStore.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectHealth,
                         onConnectHealth: onConnectAppleHealth,
