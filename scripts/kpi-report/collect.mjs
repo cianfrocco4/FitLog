@@ -748,7 +748,7 @@ async function collectAnalytics(token, appId, window, issues, errors) {
         id: "app_store_connect_analytics_incomplete",
         kind: "unavailable",
         detail:
-          "An analytics instance was undated, failed to download, or was truncated. Measures from that report stay null so a partial sum is not reported as the lookback total. Rows are filtered by the Date column, and a later instance replaces an earlier restatement of the same date.",
+          "An analytics instance was undated, failed to download, was truncated, or has not yet reached Apple's two-day completion date. Measures from that report stay null so a partial sum is not reported as the lookback total. Rows are filtered by the Date column, and a later instance replaces an earlier restatement of the same date.",
         fields,
       });
     }

@@ -108,10 +108,22 @@ describe("combineAnalyticsInstances", () => {
         { processingDate: "2026-12-17", complete: true, summaries: [early] },
         { processingDate: "2026-12-18", complete: true, summaries: [later] },
       ],
-      { start: "2026-12-11", end: "2026-12-17" }
+      { start: "2026-12-11", end: "2026-12-16" }
     );
     assert.equal(combined.complete, true);
     assert.equal(combined.firstTimeDownloads, 6);
+  });
+
+  it("treats the window as incomplete until an instance two days after window.end is processed", () => {
+    const partial = summarizeAnalyticsCsv(
+      ["Date,Download Type,Counts", "2026-12-17,First-time download,4"].join("\n")
+    );
+    const combined = combineAnalyticsInstances(
+      [{ processingDate: "2026-12-18", complete: true, summaries: [partial] }],
+      { start: "2026-12-11", end: "2026-12-17" }
+    );
+    assert.equal(combined.complete, false);
+    assert.equal(combined.firstTimeDownloads, null);
   });
 
   it("returns null measures when an instance failed to download", () => {

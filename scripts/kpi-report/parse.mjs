@@ -209,19 +209,31 @@ export function summarizeAnalyticsCsv(text) {
   return result;
 }
 
+function addIsoDays(iso, days) {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * Segments of one instance are partitions and are summed.
  * A later instance that restates the same event date replaces the earlier one.
- * Rows outside the lookback window are dropped. Undated or incomplete
- * instances produce null measures rather than a partial total.
+ * Rows outside the lookback window are dropped. Undated, incomplete, or
+ * unfinalized instances (before two days after window.end) produce null
+ * measures rather than a partial total.
  */
 export function combineAnalyticsInstances(instances, window) {
   const totals = emptyAnalyticsMetrics();
   const byDate = new Map();
   let complete = true;
+  let latestProcessingDate = null;
 
   for (const instance of instances) {
     if (!instance.complete) complete = false;
+    const processingDate = String(instance.processingDate ?? "").slice(0, 10);
+    if (processingDate && (!latestProcessingDate || processingDate > latestProcessingDate)) {
+      latestProcessingDate = processingDate;
+    }
     const summed = {};
     for (const summary of instance.summaries || []) {
       if (!summary?.dated || !summary.byDate) {
@@ -235,10 +247,15 @@ export function combineAnalyticsInstances(instances, window) {
     }
     for (const [date, metrics] of Object.entries(summed)) {
       const previous = byDate.get(date);
-      if (!previous || String(instance.processingDate) >= previous.processingDate) {
-        byDate.set(date, { processingDate: String(instance.processingDate), metrics });
+      if (!previous || processingDate >= previous.processingDate) {
+        byDate.set(date, { processingDate, metrics });
       }
     }
+  }
+
+  const finalizedProcessingDate = addIsoDays(window.end, 2);
+  if (instances.length > 0 && (!latestProcessingDate || latestProcessingDate < finalizedProcessingDate)) {
+    complete = false;
   }
 
   if (!complete) return { complete: false, dates: 0, ...totals };
