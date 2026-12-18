@@ -39,6 +39,7 @@ final class ReadinessViewModel {
                 authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
             )
             try? dataVM.readinessStore.upsert(score)
+            NotificationCenter.default.post(name: .fitlogReadinessDidUpdate, object: nil)
             dataVM.publishWidgetSnapshot(readiness: score)
             AnalyticsService.shared.track(.readinessViewed, properties: ["score": "\(score.score)"])
         } catch {

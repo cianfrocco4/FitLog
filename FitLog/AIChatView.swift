@@ -39,29 +39,13 @@ struct AIChatView: View {
                     errorBannerView(err)
                 }
 
+                if !entitlementStore.isPremium {
+                    freeCoachCards
+                }
+
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
-                            if !entitlementStore.isPremium {
-                                if let localTip {
-                                    CoachLocalTipCard(tip: localTip)
-                                }
-                                if shouldShowCoachUpgradeCard {
-                                    CoachPremiumUpgradeCard(
-                                        onSeePremium: {
-                                            paywallAnalyticsSource = "coach_free_upgrade_card"
-                                            showPaywall = true
-                                        },
-                                        onRemindLater: {
-                                            userPreferences.snoozeCoachUpgradeCard()
-                                        },
-                                        onDismiss: {
-                                            userPreferences.dismissedCoachUpgradeCard = true
-                                        }
-                                    )
-                                }
-                            }
-
                             if viewModel.isConversationEmpty {
                                 emptyStateHero
                             }
@@ -78,7 +62,7 @@ struct AIChatView: View {
                         }
                         .padding()
                     }
-                    .defaultScrollAnchor(scrollsFreeIntroToTop ? .top : .bottom)
+                    .defaultScrollAnchor(.bottom)
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: viewModel.messages.count) { _, _ in
                         scrollToBottom(proxy: proxy)
@@ -156,6 +140,24 @@ struct AIChatView: View {
                 } else {
                     refreshLocalTip()
                 }
+            }
+            .onChange(of: dataVM.completedSessions.count) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: dataVM.userWorkouts.count) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: dataVM.dynamicProgramState?.program.id) { _, _ in
+                refreshLocalTip()
+            }
+            .onChange(of: userPreferences.weightDisplayUnit) { _, _ in
+                refreshLocalTip()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
+                refreshLocalTip()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogReadinessDidUpdate)) { _ in
+                refreshLocalTip()
             }
             .onChange(of: coachDeepLink.wrappedValue, initial: true) { _, new in
                 switch new {
@@ -258,9 +260,28 @@ struct AIChatView: View {
 
     // MARK: - Empty state
 
-    /// Empty free Coach starts on the local tip instead of the bottom of the transcript.
-    private var scrollsFreeIntroToTop: Bool {
-        !entitlementStore.isPremium && viewModel.isConversationEmpty
+    private var freeCoachCards: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let localTip {
+                CoachLocalTipCard(tip: localTip)
+            }
+            if shouldShowCoachUpgradeCard {
+                CoachPremiumUpgradeCard(
+                    onSeePremium: {
+                        paywallAnalyticsSource = "coach_free_upgrade_card"
+                        showPaywall = true
+                    },
+                    onRemindLater: {
+                        userPreferences.snoozeCoachUpgradeCard()
+                    },
+                    onDismiss: {
+                        userPreferences.dismissedCoachUpgradeCard = true
+                    }
+                )
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 
     private var shouldShowCoachUpgradeCard: Bool {
