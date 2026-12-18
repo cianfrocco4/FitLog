@@ -1,0 +1,280 @@
+# On-demand Carbide v1.1 Simulator screenshots for the silent reel and App Store set.
+# Does not run on PRs. Trigger from Actions → Carbide screenshots.
+name: Carbide screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Simulator device name"
+        required: false
+        default: "iPhone 16 Pro Max"
+      ref:
+        description: "Optional git ref (branch, tag, or SHA). Defaults to the current ref."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture Carbide screenshots
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcode-select -p
+          echo "--- simctl devices ---"
+          xcrun simctl list devices available | head -80 || true
+          echo "--- runtimes ---"
+          xcrun simctl list runtimes | head -40 || true
+
+      - name: Resolve Swift packages
+        env:
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -derivedDataPath "$DERIVED_DATA"
+
+      - name: Pick and boot simulator
+        id: dest
+        env:
+          REQUESTED_DEVICE: ${{ inputs.device || 'iPhone 16 Pro Max' }}
+        run: |
+          set -euo pipefail
+          DEST_FILE="${RUNNER_TEMP}/carbide-sim-dest.txt"
+          python3 - "$REQUESTED_DEVICE" "$DEST_FILE" <<'PY'
+          import json, subprocess, sys
+
+          requested = sys.argv[1].strip() or "iPhone 16 Pro Max"
+          dest_file = sys.argv[2]
+          data = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+          ))
+
+          devices = []
+          for runtime, items in data.get("devices", {}).items():
+              for device in items:
+                  if device.get("isAvailable") is False:
+                      continue
+                  name = device.get("name") or ""
+                  if not name.startswith("iPhone"):
+                      continue
+                  devices.append((name, device["udid"], runtime))
+
+          if not devices:
+              print("No available iPhone simulators", file=sys.stderr)
+              sys.exit(1)
+
+          def runtime_key(runtime: str) -> tuple:
+              # Prefer the newest iOS runtime when falling back.
+              digits = [int(part) for part in runtime.replace("-", ".").split(".") if part.isdigit()]
+              return tuple(digits)
+
+          exact = [item for item in devices if item[0] == requested]
+          if exact:
+              name, udid, runtime = sorted(exact, key=lambda item: runtime_key(item[2]))[-1]
+          else:
+              pro_max = [item for item in devices if "Pro Max" in item[0]]
+              pool = pro_max or devices
+              name, udid, runtime = sorted(
+                  pool, key=lambda item: (runtime_key(item[2]), item[0])
+              )[-1]
+              print(
+                  f"Requested '{requested}' is unavailable; falling back to {name} ({runtime})",
+                  file=sys.stderr,
+              )
+
+          print(f"Using simulator: {name} ({udid}) runtime={runtime}", file=sys.stderr)
+          with open(dest_file, "w", encoding="utf-8") as handle:
+              handle.write(f"{name}\n{udid}\n")
+          PY
+          name="$(sed -n '1p' "$DEST_FILE")"
+          udid="$(sed -n '2p' "$DEST_FILE")"
+          if [[ -z "$name" || -z "$udid" ]]; then
+            echo "Failed to pick a simulator" >&2
+            exit 1
+          fi
+          echo "Booting ${name} (${udid})"
+          xcrun simctl boot "$udid" 2>/dev/null || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance dark
+          xcrun simctl status_bar "$udid" override \
+            --time 9:41 \
+            --batteryState charged \
+            --batteryLevel 100 \
+            --wifiBars 3 \
+            --cellularBars 4
+          {
+            echo "id=${udid}"
+            echo "name=${name}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run Carbide screenshot UI test
+        env:
+          SIM_ID: ${{ steps.dest.outputs.id }}
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/CarbideScreenshots.xcresult
+          # TEST_RUNNER_ prefix is stripped by xcodebuild before the UI-test runner sees it,
+          # so the test reads ProcessInfo.environment["CAPTURE_CARBIDE_SCREENSHOTS"].
+          TEST_RUNNER_CAPTURE_CARBIDE_SCREENSHOTS=1 \
+          xcodebuild test \
+            -project FitLog.xcodeproj \
+            -scheme FitLog \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:FitLogUITests/CaptureCarbideScreenshotsUITests \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -resultBundlePath /tmp/CarbideScreenshots.xcresult \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Export PNG attachments
+        if: always()
+        run: |
+          set -euo pipefail
+          OUT="${GITHUB_WORKSPACE}/carbide-screenshots"
+          EXPORT="${RUNNER_TEMP}/carbide-attachments"
+          rm -rf "$OUT" "$EXPORT"
+          mkdir -p "$OUT" "$EXPORT"
+
+          if [[ ! -d /tmp/CarbideScreenshots.xcresult ]]; then
+            echo "Result bundle /tmp/CarbideScreenshots.xcresult is missing" >&2
+            exit 1
+          fi
+
+          xcrun xcresulttool export attachments \
+            --path /tmp/CarbideScreenshots.xcresult \
+            --output-path "$EXPORT"
+
+          python3 - "$EXPORT" "$OUT" <<'PY'
+          import json, os, shutil, sys
+
+          export_dir, out_dir = sys.argv[1], sys.argv[2]
+          expected = [
+              "01-readiness.png",
+              "02-active-workout.png",
+              "03-history.png",
+              "04-coach.png",
+              "05-pr-share-card.png",
+              "06-paywall.png",
+          ]
+          expected_set = set(expected)
+
+          manifest_path = os.path.join(export_dir, "manifest.json")
+          mapping = {}
+
+          def consider(suggested, exported):
+              if not suggested or not exported:
+                  return
+              base = os.path.basename(suggested)
+              if not base.endswith(".png"):
+                  base = f"{base}.png" if not base.endswith(".png") else base
+              # XCTAttachment names may omit the extension.
+              stem = os.path.splitext(base)[0]
+              for name in expected:
+                  expected_stem = os.path.splitext(name)[0]
+                  if (
+                      stem == expected_stem
+                      or base == name
+                      or stem.startswith(expected_stem)
+                      or expected_stem in stem
+                  ):
+                      mapping[name] = exported
+
+          if os.path.isfile(manifest_path):
+              with open(manifest_path, encoding="utf-8") as handle:
+                  manifest = json.load(handle)
+              rows = manifest if isinstance(manifest, list) else manifest.get("attachments") or manifest.get("tests") or []
+              if isinstance(manifest, dict) and not rows:
+                  rows = [manifest]
+              for row in rows:
+                  attachments = row.get("attachments", [row] if "exportedFileName" in row else [])
+                  for item in attachments:
+                      consider(
+                          item.get("suggestedHumanReadableName") or item.get("name"),
+                          item.get("exportedFileName") or item.get("filename"),
+                      )
+
+          # Fallback: files already named correctly in the export directory.
+          for name in expected:
+              candidate = os.path.join(export_dir, name)
+              if name not in mapping and os.path.isfile(candidate):
+                  mapping[name] = name
+
+          missing = [name for name in expected if name not in mapping]
+          if missing:
+              print("Attachment export contents:", file=sys.stderr)
+              for root, _dirs, files in os.walk(export_dir):
+                  for filename in files:
+                      print(os.path.join(root, filename), file=sys.stderr)
+              if os.path.isfile(manifest_path):
+                  print(open(manifest_path, encoding="utf-8").read(), file=sys.stderr)
+              raise SystemExit(f"Missing screenshot attachments: {', '.join(missing)}")
+
+          for name in expected:
+              src = mapping[name]
+              src_path = src if os.path.isabs(src) else os.path.join(export_dir, src)
+              if not os.path.isfile(src_path):
+                  # xcresulttool sometimes writes into a nested folder.
+                  found = None
+                  for root, _dirs, files in os.walk(export_dir):
+                      if os.path.basename(src) in files:
+                          found = os.path.join(root, os.path.basename(src))
+                          break
+                  if not found:
+                      raise SystemExit(f"Exported file for {name} not found: {src}")
+                  src_path = found
+              shutil.copy2(src_path, os.path.join(out_dir, name))
+          PY
+
+          fail=0
+          for name in 01-readiness.png 02-active-workout.png 03-history.png 04-coach.png 05-pr-share-card.png 06-paywall.png; do
+            path="${OUT}/${name}"
+            if [[ ! -s "$path" ]]; then
+              echo "Missing or empty screenshot: $path" >&2
+              fail=1
+              continue
+            fi
+            echo "== ${name} =="
+            sips -g pixelWidth -g pixelHeight "$path"
+            width="$(sips -g pixelWidth "$path" | awk '/pixelWidth/ {print $2}')"
+            height="$(sips -g pixelHeight "$path" | awk '/pixelHeight/ {print $2}')"
+            if [[ -z "$width" || -z "$height" || "$width" -le 0 || "$height" -le 0 ]]; then
+              echo "sips could not read pixel size for $path" >&2
+              fail=1
+            fi
+          done
+          if [[ "$fail" -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: Upload Carbide screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: carbide-screenshots
+          path: carbide-screenshots/
+          if-no-files-found: warn
+          retention-days: 30
