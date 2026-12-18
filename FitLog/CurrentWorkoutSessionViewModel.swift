@@ -853,6 +853,7 @@ final class CurrentWorkoutSessionViewModel {
             sessionId: session.id
         )
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
+        session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         let isAlreadyActive = session.activeExerciseIds.contains(exId)
 
         // If logging a set on a different, not-yet-active exercise, complete the previous primary
@@ -1366,6 +1367,25 @@ final class CurrentWorkoutSessionViewModel {
         }
     }
 
+    /// Starts a new session today from a completed one. Last sets are a prefill, not restored logs.
+    /// Uses the same active-session conflict rules as `startWorkoutResolvingConflict`.
+    func startWorkoutRepeatingFromCompleted(
+        _ completed: WorkoutSession,
+        now: Date = Date(),
+        onNeedReplaceConfirmation: @escaping (PendingWorkoutReplace) -> Void
+    ) {
+        let repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: now)
+        switch resolveStartingResumedSession(repeated) {
+        case .performStart:
+            beginInProgressSession(repeated)
+        case .noOpAlreadyActive:
+            break
+        case .needsReplaceConfirmation(var pending):
+            pending.repeatsAsPrefill = true
+            onNeedReplaceConfirmation(pending)
+        }
+    }
+
     // MARK: - Cardio logging & timers
 
     func logCardioSet(
@@ -1412,6 +1432,7 @@ final class CurrentWorkoutSessionViewModel {
         )
 
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
+        session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         activateExerciseIfNeeded(exerciseId: exId, session: &session)
         let exerciseName = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
         let prEvents = dataManager.prStore.updateIfPR(
@@ -1873,4 +1894,6 @@ struct PendingWorkoutReplace: Identifiable {
     let sessionPlanOrigin: WorkoutPlanRef?
     /// When set, confirming replace applies this in-progress session instead of starting an empty workout from `workout`.
     var resumedSession: WorkoutSession? = nil
+    /// True when `resumedSession` is a Repeat workout: sets are an unlogged prefill, not restored history.
+    var repeatsAsPrefill: Bool = false
 }

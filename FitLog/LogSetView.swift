@@ -583,6 +583,43 @@ struct LogSetView: View {
         }
     }
 
+    private func applyPrefill(from set: LoggedSet) {
+        weight = clampDisplay(
+            WeightStoreConversion.displayValue(storedPounds: set.weight, unit: displayUnit)
+        )
+        reps = set.reps
+        restTime = set.restTime
+        switch set.setType {
+        case .warmup, .dropSet:
+            setTypeChoice = .working
+        default:
+            setTypeChoice = set.setType
+        }
+        if !set.configuration.isEmpty {
+            configValues = set.configuration
+        }
+        if !set.dropSegments.isEmpty {
+            dropSetEnabled = true
+            dropRows = set.dropSegments.map {
+                EditableDropRow(
+                    weight: clampDisplay(
+                        WeightStoreConversion.displayValue(storedPounds: $0.weight, unit: displayUnit)
+                    ),
+                    reps: $0.reps
+                )
+            }
+        } else {
+            dropSetEnabled = false
+            dropRows = []
+        }
+        if let r = set.rpe {
+            let rounded = Int(r.rounded())
+            rpeChoice = (6...10).contains(rounded) ? rounded : nil
+        } else {
+            rpeChoice = nil
+        }
+    }
+
     private func prefillFromRecentSet() {
         guard
             let session = sessionVM.currentSession,
@@ -591,6 +628,16 @@ struct LogSetView: View {
 
         let currentLog = session.exerciseLogs[exerciseIndex]
         setTypeChoice = .working
+
+        // A repeated workout carries the next template set, including rest, setup, drops, and RPE.
+        if let template = currentLog.prefilledSetForUpcomingLog() {
+            applyPrefill(from: template)
+            restOverride = nil
+            if isSupersetContext && !autoRestAfterSet {
+                restTime = 0
+            }
+            return
+        }
 
         // Prefer the most recent set from the current session for this exercise.
         if let lastInSession = currentLog.loggedSets.last {

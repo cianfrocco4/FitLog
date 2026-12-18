@@ -10,6 +10,7 @@ struct HistorySessionsTab: View {
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Bindable var viewModel: HistoryViewModel
@@ -101,6 +102,22 @@ struct HistorySessionsTab: View {
                     Label("Continue", systemImage: "arrow.clockwise.circle.fill")
                 }
                 .tint(FitlogPalette.success)
+                .accessibilityHint("Continues this session with the same logged sets")
+            }
+            if session.isCompleted {
+                Button {
+                    repeatWorkoutFromCompletedSession(
+                        session,
+                        currentVM: currentVM,
+                        openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                        dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
+                        setPendingReplace: { pendingStartAgainReplace = $0 }
+                    )
+                } label: {
+                    Label("Repeat workout", systemImage: "arrow.counterclockwise")
+                }
+                .tint(FitlogPalette.accent)
+                .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {

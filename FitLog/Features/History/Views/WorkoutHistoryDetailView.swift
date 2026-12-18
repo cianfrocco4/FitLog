@@ -10,6 +10,7 @@ struct WorkoutHistoryDetailView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
     let workoutId: UUID
@@ -112,6 +113,22 @@ struct WorkoutHistoryDetailView: View {
                             Label("Continue", systemImage: "arrow.clockwise.circle.fill")
                         }
                         .tint(FitlogPalette.success)
+                        .accessibilityHint("Continues this session with the same logged sets")
+                    }
+                    if session.isCompleted {
+                        Button {
+                            repeatWorkoutFromCompletedSession(
+                                session,
+                                currentVM: currentVM,
+                                openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                                dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
+                                setPendingReplace: { pendingStartAgainReplace = $0 }
+                            )
+                        } label: {
+                            Label("Repeat workout", systemImage: "arrow.counterclockwise")
+                        }
+                        .tint(FitlogPalette.accent)
+                        .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
