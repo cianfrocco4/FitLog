@@ -26,6 +26,7 @@ enum AnalyticsEvent: String, Sendable {
     case onDeviceAIUsed = "on_device_ai_used"
     case onDeviceAIUnavailable = "on_device_ai_unavailable"
     case aiRoutedCloudFallback = "ai_routed_cloud_fallback"
+    case reviewPromptShown = "review_prompt_shown"
 }
 
 /// Protocol seam for injecting a real analytics backend (RevenueCat events, Mixpanel, etc.).
@@ -65,3 +66,5 @@ final class AnalyticsService {
         sink.track(event, properties: properties)
     }
 }
+
+extension AnalyticsService: AnalyticsSink {}

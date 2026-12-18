@@ -151,6 +151,10 @@ struct MainTabView: View {
             )
             .environmentObject(userPreferences)
         }
+        .onChange(of: currentVM.pendingWorkoutCompletionSummary?.id) { _, newID in
+            guard newID != nil, let summary = currentVM.pendingWorkoutCompletionSummary else { return }
+            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: true)
+        }
         .sheet(isPresented: $showPostWorkoutPaywall) {
             PaywallView(
                 triggerFeature: .aiCoach,
@@ -340,10 +344,35 @@ struct MainTabView: View {
                 name: .fitlogOpenHistorySession,
                 object: summary.id
             )
+            // Done would have opened the paywall; History does not, so the completion
+            // moment can still request a review.
+            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: false)
         }
         if WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: kind) {
             maybePresentPostWorkoutPaywall()
         }
+    }
+
+    /// Asks for an App Store review on the completion flow when the moment is eligible.
+    /// While Done will present the paywall, the request waits so the two prompts do not stack.
+    private func considerAppStoreReviewPrompt(
+        for summary: WorkoutCompletionSummary,
+        deferForUpcomingPaywall: Bool
+    ) {
+        guard !FitLogUITestLaunch.isActive else { return }
+        let upcomingPaywall = deferForUpcomingPaywall && AppStoreReviewPromptPolicy.blocksForPaywall(
+            paywallPresented: false,
+            isPremium: entitlementStore.isPremium,
+            hasSeenPostWorkoutPaywall: userPreferences.hasSeenPostWorkoutPaywall,
+            completedSessionCount: dataVM.completedSessions.count
+        )
+        AppStoreReviewPrompting.live.considerPrompt(
+            personalRecordCount: summary.personalRecordCount,
+            completedSessionCount: dataVM.completedSessions.count,
+            isOnboarding: showOnboarding || !userPreferences.hasCompletedOnboarding,
+            isPaywallPresented: showPostWorkoutPaywall || upcomingPaywall,
+            preferences: userPreferences
+        )
     }
 
     private func maybePresentPostWorkoutPaywall() {
