@@ -104,7 +104,7 @@ Cursor / Slack (Mac awake):
 @Cursor worker=fitlog-mac repo=cianfrocco4/FitLog Follow docs/automation-prompts/n-user-simulation.md with N=5.
 ```
 
-Seeder logic is covered by `FitLogTests/SimulatedUserSeederTests` (runs in GitHub iOS CI). The five persona tap journeys (`FitLogSimulatedUserUITests`) stay on `fitlog-mac`. Create-workout and Coach-gate coverage for a new free user also runs on every PR via `FitLogUserJourneyUITests` in the iOS CI `ui-tests` job.
+Seeder logic is covered by `FitLogTests/SimulatedUserSeederTests` (runs in GitHub iOS CI). The five persona tap journeys (`FitLogSimulatedUserUITests`) stay on `fitlog-mac`. Create-workout coverage for a new free user, and the Coach Premium banner for a returning free user who already has workouts, also run on every PR via `FitLogUserJourneyUITests` in the iOS CI `ui-tests` job.
 
 ## Layer 1c — Daily living users (history that grows)
 

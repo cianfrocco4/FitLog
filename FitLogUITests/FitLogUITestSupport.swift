@@ -74,6 +74,26 @@ enum FitLogUITestSupport {
         test.add(attachment)
     }
 
+    /// Element with this accessibility identifier, whatever control type the OS exposes.
+    /// Card chrome and plain buttons on iOS 26 are often a generic node, not `XCUIElement.Button`.
+    @MainActor
+    static func identifiedElement(_ app: XCUIApplication, identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Start control in the workout-plan toolbar.
+    /// The Home `fitlog.startWorkout` button stays in the hierarchy behind the sheet and uses the same label.
+    @MainActor
+    static func planStartWorkoutButton(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["Start workout"].firstMatch
+    }
+
+    /// Done control in the workout-plan toolbar during the create-from-template flow.
+    @MainActor
+    static func planDoneButton(_ app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["Done"].firstMatch
+    }
+
     /// First matching control by accessibility identifier, then label.
     @MainActor
     static func control(

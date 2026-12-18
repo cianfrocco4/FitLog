@@ -36,8 +36,12 @@ final class FitLogSimulatedUserUITests: XCTestCase {
         XCTAssertTrue(pushA.waitForExistence(timeout: 8), "Push A template should be visible")
         pushA.tap()
 
-        XCTAssertTrue(app.buttons["Start workout"].waitForExistence(timeout: 15))
-        app.buttons["Done"].tap()
+        let startWorkout = FitLogUITestSupport.planStartWorkoutButton(app)
+        XCTAssertTrue(startWorkout.waitForExistence(timeout: 15))
+        XCTAssertTrue(startWorkout.isEnabled)
+        let done = FitLogUITestSupport.planDoneButton(app)
+        XCTAssertTrue(done.waitForExistence(timeout: 6))
+        done.tap()
         XCTAssertTrue(app.staticTexts["Push A"].waitForExistence(timeout: 10))
 
         FitLogUITestSupport.tapTab("Coach", in: app)
