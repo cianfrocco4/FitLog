@@ -93,6 +93,30 @@ struct ReadinessDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Today's plan") {
+                    ReadinessDailyPlanSection(
+                        adjustment: todayPlanAdjustment,
+                        plannedSetTotal: plannedSetTotal,
+                        overlayActive: ReadinessDailyPlanOverlayStore.shared.isActive(dayKey: dayKey),
+                        showsConnectHealth: showsConnectOnPlan,
+                        onConnectHealth: {
+                            Task {
+                                await viewModel.connectAppleHealth(
+                                    dataVM: dataVM,
+                                    dayKey: dayKey,
+                                    userPreferences: userPreferences
+                                )
+                            }
+                        },
+                        onUseAdjustedTargets: {
+                            ReadinessDailyPlanOverlayStore.shared.accept(todayPlanAdjustment, dayKey: dayKey)
+                        },
+                        onUsePlannedTargets: {
+                            ReadinessDailyPlanOverlayStore.shared.revert(dayKey: dayKey)
+                        }
+                    )
+                }
+
                 Section("Trends") {
                     if entitlementStore.hasAccess(to: .readinessTrends) {
                         Picker("Range", selection: $trendDays) {
@@ -138,6 +162,32 @@ struct ReadinessDetailView: View {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: "readiness_detail_trends")
                 .environment(entitlementStore)
         }
+    }
+}
+
+extension ReadinessDetailView {
+    fileprivate var todayPlanAdjustment: ReadinessDailyPlanAdjustment {
+        ReadinessDailyPlanAdjuster.adjust(
+            score: viewModel.todayScore,
+            inputs: viewModel.latestInputs,
+            completedSessionCount: dataVM.completedSessions.count,
+            plannedWorkout: plannedWorkout,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil
+        )
+    }
+
+    fileprivate var plannedWorkout: Workout? {
+        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
+        return dataVM.userWorkouts.first { $0.id == ref.libraryWorkoutId }
+    }
+
+    fileprivate var plannedSetTotal: Int {
+        plannedWorkout?.exercises.reduce(0) { $0 + $1.recommendedSets } ?? 0
+    }
+
+    fileprivate var showsConnectOnPlan: Bool {
+        let basis = todayPlanAdjustment.dataBasis
+        return basis == .trainingLoadOnly || basis == .none
     }
 }
 

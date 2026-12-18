@@ -757,13 +757,61 @@ struct WorkoutPlanView: View {
         }
     }
 
+    /// Today's accepted readiness overlay, only when this library workout is the one on today's plan.
+    private var todayTargetOverlay: ReadinessDailyPlanOverlay? {
+        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()),
+              ref.libraryWorkoutId == workout.id
+        else { return nil }
+        return ReadinessDailyPlanTargets.activeOverlay()
+    }
+
     @ViewBuilder
     private func strengthRecLabel(for we: WorkoutExercise) -> some View {
         if we.effectiveCardioPrescription == nil {
-            Text("Rec: \(we.recommendedSets) sets x \(we.recommendedReps)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            let planned = we.recommendedSets
+            if let overlay = todayTargetOverlay {
+                let adjusted = ReadinessDailyPlanAdjustment.adjustedSetCount(
+                    plannedSets: planned,
+                    multiplier: overlay.setMultiplier
+                )
+                let hint = ReadinessDailyPlanAdjustment.intensityHint(rpeDelta: overlay.targetRPEDelta)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if adjusted != planned {
+                        Text("\(planned) sets → \(adjusted) sets")
+                            .font(.caption.weight(.semibold))
+                        Text("× \(we.recommendedReps)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Rec: \(planned) sets x \(we.recommendedReps)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let hint {
+                        Text(hint)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(adjustedSetAccessibility(planned: planned, adjusted: adjusted, reps: we.recommendedReps, hint: hint))
+            } else {
+                Text("Rec: \(planned) sets x \(we.recommendedReps)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func adjustedSetAccessibility(planned: Int, adjusted: Int, reps: String, hint: String?) -> String {
+        var spoken = adjusted == planned
+            ? "\(planned) sets by \(reps) reps"
+            : "\(planned) sets adjusted to \(adjusted) sets, \(reps) reps"
+        if let hint {
+            spoken += ". \(hint)"
+        }
+        return spoken
     }
 
     @ViewBuilder

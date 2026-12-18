@@ -14,6 +14,8 @@ final class ReadinessViewModel {
     private(set) var errorMessage: String?
     private(set) var connectState: ReadinessHealthConnectState = .hidden
     private(set) var isHealthDataAvailable = false
+    /// Last inputs used to score today, including training-load-only when Health is unavailable.
+    private(set) var latestInputs: ReadinessInputs = .empty
 
     private let reader = HealthMetricsReader()
 
@@ -29,6 +31,7 @@ final class ReadinessViewModel {
                 trainingLoad: trainingLoad,
                 userPreferences: userPreferences
             )
+            latestInputs = inputs
 
             let score = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: dayKey)
             todayScore = score
@@ -43,6 +46,7 @@ final class ReadinessViewModel {
             AnalyticsService.shared.track(.readinessViewed, properties: ["score": "\(score.score)"])
         } catch {
             errorMessage = error.localizedDescription
+            latestInputs = trainingLoadOnlyInputs(trainingLoad)
             if let cached = dataVM.readinessStore.load(dayKey: dayKey) {
                 todayScore = cached
                 dataVM.publishWidgetSnapshot(readiness: cached)

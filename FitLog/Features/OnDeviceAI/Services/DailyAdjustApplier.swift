@@ -12,17 +12,21 @@ enum DailyAdjustApplier {
     static func apply(
         _ proposal: DailyAdjustmentProposal,
         dataVM: DataManager,
-        dayKey: String
+        dayKey: String,
+        overlayStore: ReadinessDailyPlanOverlayStore = .shared
     ) -> String {
         var applied: [String] = []
         for change in proposal.changes {
             switch change.kind {
             case .makeLighter:
-                if dataVM.dynamicProgramState != nil {
+                // Only `.flexDay` substitutes a lighter template. `.skip` (and compress/shift)
+                // turn a busy day into rest, which would drop today's workout.
+                if dataVM.dynamicProgramState?.program.busyDayPolicy == .flexDay {
                     dataVM.setDynamicProgramBusyDay(dayKey: dayKey, isBusy: true)
-                    applied.append("Marked today as a lighter/flex day.")
+                    applied.append("Marked today as a lighter flex day.")
                 } else {
-                    applied.append("Noted lighter effort — no dynamic program to auto-flex; train with reduced intensity.")
+                    overlayStore.acceptHalfVolume(dayKey: dayKey)
+                    applied.append("Today's targets are lighter. Your scheduled workout stays on the plan.")
                 }
             case .markRest:
                 dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .rest, planRef: nil)

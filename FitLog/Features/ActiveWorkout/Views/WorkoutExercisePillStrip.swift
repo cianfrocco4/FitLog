@@ -78,7 +78,10 @@ struct WorkoutExercisePillStrip: View {
     private func exercisePill(index: Int, log: ExerciseLog) -> some View {
         let isSelected = expandedExerciseIndex == index
         let name = abbreviatedName(for: log.workoutExercise)
-        let rec = log.workoutExercise.recommendedSets
+        let rec = ReadinessDailyPlanTargets.displayedSetCount(
+            planned: log.workoutExercise.recommendedSets,
+            isCardio: log.workoutExercise.effectiveCardioPrescription != nil
+        )
         let done = log.workingSetCount
         let isPlaceholder = log.workoutExercise.isSlotPlaceholder
         let isCompleted = isExerciseCompleted(log)
