@@ -144,14 +144,66 @@ struct PaywallPlanPresentationTests {
         session.begin(plan: .monthly)
         session.markPending()
         session.finishCheckout()
-        #expect(session.successPlanForPendingUpdate() == .monthly)
-        #expect(session.successPlanForPendingUpdate() == nil)
+        #expect(session.successPlanForPendingUpdate(transactionProductID: RevenueCatConfig.monthlyProductID) == .monthly)
+        #expect(session.successPlanForPendingUpdate(transactionProductID: RevenueCatConfig.monthlyProductID) == nil)
         #expect(session.successPlanForCompletedCheckout() == nil)
     }
 
     @Test func unrelatedPremiumUnlockDoesNotRecordAPendingPurchase() {
         var session = PaywallCheckoutSession()
-        #expect(session.successPlanForPendingUpdate() == nil)
+        #expect(session.successPlanForPendingUpdate(transactionProductID: "unknown_product") == nil)
+    }
+
+    @Test func laterCheckoutClearsAnEarlierPendingPlan() {
+        var session = PaywallCheckoutSession()
+        session.begin(plan: .monthly)
+        session.markPending()
+        session.finishCheckout()
+        session.begin(plan: .annual)
+        #expect(session.pendingPlan == nil)
+        #expect(
+            session.successPlanForPendingUpdate(transactionProductID: RevenueCatConfig.monthlyProductID) == .monthly
+        )
+    }
+
+    @Test func pendingUnlockRecordsTheTransactionPlan() {
+        var session = PaywallCheckoutSession()
+        session.begin(plan: .monthly)
+        session.markPending()
+        session.finishCheckout()
+        #expect(
+            session.successPlanForPendingUpdate(transactionProductID: RevenueCatConfig.annualProductID) == .annual
+        )
+    }
+
+    @Test func failedCustomerInfoRefreshDoesNotResolveEntitlements() {
+        #expect(
+            EntitlementStore.shouldMarkEntitlementsResolved(
+                customerInfoApplied: false,
+                liveStoreAvailable: true
+            ) == false
+        )
+        #expect(
+            EntitlementStore.shouldMarkEntitlementsResolved(
+                customerInfoApplied: true,
+                liveStoreAvailable: true
+            )
+        )
+        #expect(
+            EntitlementStore.shouldMarkEntitlementsResolved(
+                customerInfoApplied: false,
+                liveStoreAvailable: false
+            )
+        )
+        #expect(
+            PremiumUpgradeEntry.showsPersistentUpgrade(
+                isPremium: false,
+                entitlementsResolved: EntitlementStore.shouldMarkEntitlementsResolved(
+                    customerInfoApplied: false,
+                    liveStoreAvailable: true
+                )
+            ) == false
+        )
     }
 
     @Test func retryAppearsOnlyAfterLoadWhenTheSelectedPlanIsMissing() {

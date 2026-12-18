@@ -228,6 +228,7 @@ struct PaywallCheckoutSession: Equatable, Sendable {
 
     mutating func begin(plan: PaywallBillingPeriod) {
         checkoutPlan = plan
+        pendingPlan = nil
     }
 
     mutating func markPending() {
@@ -246,8 +247,12 @@ struct PaywallCheckoutSession: Equatable, Sendable {
     }
 
     /// Plan to record when a pending purchase later unlocks Premium.
-    mutating func successPlanForPendingUpdate() -> PaywallBillingPeriod? {
-        guard !didTrackSuccess, let plan = pendingPlan else { return nil }
+    /// The verified transaction wins so a later checkout cannot record the old plan.
+    mutating func successPlanForPendingUpdate(transactionProductID: String) -> PaywallBillingPeriod? {
+        guard !didTrackSuccess else { return nil }
+        guard pendingPlan != nil || checkoutPlan != nil else { return nil }
+        let plan = PaywallPlanPresentation.period(for: transactionProductID) ?? pendingPlan
+        guard let plan else { return nil }
         didTrackSuccess = true
         pendingPlan = nil
         return plan

@@ -87,6 +87,14 @@ final class EntitlementStore {
 #endif
     }
 
+    /// A failed customer-info refresh leaves status unresolved. No live store is already resolved.
+    nonisolated static func shouldMarkEntitlementsResolved(
+        customerInfoApplied: Bool,
+        liveStoreAvailable: Bool
+    ) -> Bool {
+        !liveStoreAvailable || customerInfoApplied
+    }
+
     nonisolated static func grantsAccess(isPremium: Bool, to feature: PremiumFeature) -> Bool {
         switch feature.requiredTier {
         case .premium:
@@ -130,16 +138,26 @@ final class EntitlementStore {
 #if canImport(RevenueCat)
     func refreshCustomerInfo() async {
         guard isConfigured, Purchases.isConfigured else {
-            if isConfigured { hasResolvedEntitlements = true }
+            if isConfigured,
+               Self.shouldMarkEntitlementsResolved(customerInfoApplied: false, liveStoreAvailable: false) {
+                hasResolvedEntitlements = true
+            }
             return
         }
-        defer { hasResolvedEntitlements = true }
+        var customerInfoApplied = false
         do {
             let info = try await Purchases.shared.customerInfo()
             apply(customerInfo: info)
+            customerInfoApplied = true
         } catch {
             lastErrorMessage = error.localizedDescription
             log.error("Failed to refresh customer info: \(error.localizedDescription, privacy: .public)")
+        }
+        if Self.shouldMarkEntitlementsResolved(
+            customerInfoApplied: customerInfoApplied,
+            liveStoreAvailable: true
+        ) {
+            hasResolvedEntitlements = true
         }
     }
 
@@ -330,6 +348,7 @@ final class EntitlementStore {
         if isPremium && !wasPremium {
             NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
         }
+        hasResolvedEntitlements = true
     }
 
     /// Free-trial funnel only. Repeating customer-info refreshes dedupe locally.

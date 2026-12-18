@@ -493,7 +493,7 @@ struct PaywallView: View {
         _ = await entitlementStore.syncPurchases()
         await transaction.finish()
         if !wasPremium && entitlementStore.isPremium {
-            if let plan = checkout.successPlanForPendingUpdate() {
+            if let plan = checkout.successPlanForPendingUpdate(transactionProductID: transaction.productID) {
                 trackSubscriptionPurchased(plan: plan)
             }
             NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
