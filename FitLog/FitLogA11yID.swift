@@ -15,4 +15,7 @@ enum FitLogA11yID {
     static let coachLocalTip = "fitlog.coach.localTip"
     static let coachLocalTipCaption = "fitlog.coach.localTip.caption"
     static let coachPremiumUpgrade = "fitlog.coach.premiumUpgrade"
+    static let homePremiumCard = "fitlog.home.premiumCard"
+    static let homePremiumUpgrade = "fitlog.home.premiumUpgrade"
+    static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
 }

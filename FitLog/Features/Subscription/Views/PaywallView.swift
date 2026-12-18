@@ -2,7 +2,9 @@
 //  PaywallView.swift
 //  FitLog
 //
-//  Premium paywall using StoreKit SubscriptionStoreView (Guideline 3.1.2(c)).
+//  Premium paywall. Annual is selected by default. Prices come from StoreKit,
+//  then RevenueCat, then the US list-price fallback. Purchase uses StoreKit 2
+//  and syncs the RevenueCat entitlement.
 //
 
 import StoreKit
@@ -13,50 +15,70 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
 
     var triggerFeature: PremiumFeature?
-    /// Analytics `source` for paywall_shown / paywall_dismissed (e.g. `post_workout`, `home_card`).
+    /// Analytics `source` for paywall and purchase funnel events.
     var analyticsSource: String?
     var onDismiss: (() -> Void)?
 
     @State private var alertMessage: String?
     @State private var showRestoreSuccess = false
-    @State private var storeProductsFailed = false
+    @State private var storeProducts: [Product] = []
+    @State private var resolvedPlans = PaywallPlanPresentation.resolvedPlans(livePrices: [])
+    @State private var selectedProductID = PaywallPlanPresentation.defaultProductID
     @State private var isRetryingStoreProducts = false
+    @State private var isPurchasing = false
     @State private var didTrackDismiss = false
     @State private var didTrackPaywallPresentation = false
     @State private var paywallPresentationID = UUID().uuidString
+    @State private var selectionTick = 0
+    @State private var didLoadStoreProducts = false
+    @State private var checkout = PaywallCheckoutSession()
 
-    private var paywallAnalyticsProperties: [String: String] {
-        var props: [String: String] = [
-            "feature": triggerFeature?.rawValue ?? "unknown"
-        ]
-        if let analyticsSource, !analyticsSource.isEmpty {
-            props["source"] = analyticsSource
-        }
-        return props
+    private var selectedPlan: PaywallResolvedPlan? {
+        resolvedPlans.first { $0.productID == selectedProductID } ?? resolvedPlans.first
+    }
+
+    private var selectedStoreProduct: Product? {
+        storeProducts.first { $0.id == selectedProductID }
+    }
+
+    private var canPurchaseSelectedPlan: Bool {
+        selectedStoreProduct != nil && !isPurchasing
     }
 
     var body: some View {
-        SubscriptionStoreView(productIDs: SubscriptionCatalog.autoRenewableProductIDs) {
-            marketingContent
-        }
-        .subscriptionStorePolicyDestination(url: LegalURLs.privacyPolicy, for: .privacyPolicy)
-        .subscriptionStorePolicyDestination(url: LegalURLs.termsOfUse, for: .termsOfService)
-        // Built-in Restore only runs AppStore.sync() and will not sync RevenueCat.
-        .storeButton(.hidden, for: .restorePurchases)
-        .storeButton(.visible, for: .cancellation)
-        .onInAppPurchaseStart { product in
-            let productID = product.id
-            await MainActor.run {
-                AnalyticsService.shared.track(.purchaseStarted, properties: ["product_id": productID])
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    heroSection
+                    benefitsSection
+                    planSection
+                    purchaseSection
+                    legalSection
+                }
+                .padding()
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .carbideScreen()
+            .navigationTitle(PaywallUpgradeCopy.headerTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(FitlogPalette.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        trackDismissIfNeeded()
+                        dismiss()
+                    }
+                    .accessibilityLabel("Close Premium")
+                    .accessibilityHint("Returns without subscribing. Workout logging stays free.")
+                }
             }
         }
-        .onInAppPurchaseCompletion { _, result in
-            await handlePurchaseCompletion(result)
-        }
+        .tint(FitlogPalette.accent)
         .task {
             trackPaywallPresentationIfNeeded()
-            await loadStoreProducts()
-            await entitlementStore.loadOfferings()
+            await refreshPlans()
         }
         .task {
             for await verification in StoreKit.Transaction.updates {
@@ -66,6 +88,7 @@ struct PaywallView: View {
         .onDisappear {
             trackDismissIfNeeded()
         }
+        .sensoryFeedback(.selection, trigger: selectionTick)
         .alert("Subscription", isPresented: Binding(
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
@@ -83,25 +106,11 @@ struct PaywallView: View {
         }
     }
 
-    private var marketingContent: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            heroSection
-            benefitsSection
-            if storeProductsFailed {
-                staticPlanDisclosure
-            }
-            legalSection
-        }
-        .padding()
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-    }
-
     private var heroSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: "sparkles")
                 .font(.system(size: 44))
-                .foregroundStyle(.tint)
+                .foregroundStyle(FitlogPalette.accent)
                 .accessibilityHidden(true)
 
             CarbideWordmark(markSize: 28, titleSize: 16)
@@ -109,14 +118,14 @@ struct PaywallView: View {
                 .font(.title.weight(.bold))
                 .foregroundStyle(FitlogPalette.primaryText)
 
-            Text("Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice.")
+            Text(PaywallUpgradeCopy.paywallSubtitle)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(FitlogPalette.secondaryText)
 
             if let triggerFeature {
                 Text("Unlock \(triggerFeature.displayTitle) and everything below.")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(FitlogPalette.accent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,71 +137,181 @@ struct PaywallView: View {
             ForEach(PremiumFeature.paywallHighlights) { feature in
                 Label(feature.paywallBullet, systemImage: "checkmark.circle.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .symbolRenderingMode(.hierarchical)
             }
         }
         .padding()
         .carbideCardChrome()
     }
 
-    private var staticPlanDisclosure: some View {
+    private var planSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Subscription options", systemImage: "info.circle")
-                .font(.subheadline.weight(.semibold))
-            Text("Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ForEach(SubscriptionCatalog.autoRenewablePlans) { plan in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(plan.title)
-                        .font(.headline)
-                    Text("\(plan.duration) · \(plan.listPriceUSD)")
-                        .font(.subheadline)
-                    Text(plan.disclosure)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
-                )
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(plan.title), \(plan.duration), \(plan.listPriceUSD). \(plan.disclosure)")
+            Text(PaywallUpgradeCopy.plansHeading)
+                .font(.headline)
+                .foregroundStyle(FitlogPalette.primaryText)
+                .accessibilityAddTraits(.isHeader)
+
+            ForEach(resolvedPlans) { plan in
+                planCard(plan)
             }
-            Button {
-                Task { await retryLoadStoreProducts() }
-            } label: {
-                if isRetryingStoreProducts {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("Retrying…")
-                    }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    Label("Retry loading plans", systemImage: "arrow.clockwise")
+
+            if showsStoreRetry {
+                Text(storeFailureMessage)
+                    .font(.caption)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                Button {
+                    Task { await retryLoadStoreProducts() }
+                } label: {
+                    if isRetryingStoreProducts {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Retrying…")
+                        }
                         .frame(maxWidth: .infinity)
+                    } else {
+                        Label(PaywallUpgradeCopy.retryPlans, systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(FitlogPalette.ice)
+                .disabled(isRetryingStoreProducts)
+                .accessibilityLabel(isRetryingStoreProducts ? "Retrying loading plans" : PaywallUpgradeCopy.retryPlans)
+                .accessibilityHint("Tries again to load App Store subscription products")
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(isRetryingStoreProducts)
-            .accessibilityLabel(isRetryingStoreProducts ? "Retrying loading plans" : "Retry loading plans")
-            .accessibilityHint("Tries again to load App Store subscription products")
-            LegalLinksView(style: .compact)
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var showsStoreRetry: Bool {
+        PaywallPlanPresentation.shouldOfferStoreRetry(
+            loadFinished: didLoadStoreProducts,
+            selectedProductID: selectedProductID,
+            loadedProductIDs: storeProducts.map(\.id)
+        ) || (didLoadStoreProducts && storeProducts.count < SubscriptionCatalog.autoRenewableProductIDs.count)
+    }
+
+    private var storeFailureMessage: String {
+        if storeProducts.isEmpty {
+            return resolvedPlans.contains(where: \.usesLivePrice)
+                ? PaywallUpgradeCopy.purchaseWaiting
+                : PaywallUpgradeCopy.plansUnavailable
+        }
+        return PaywallUpgradeCopy.plansPartial
+    }
+
+    private func planCard(_ plan: PaywallResolvedPlan) -> some View {
+        let selected = plan.productID == selectedProductID
+        return Button {
+            guard !isPurchasing else { return }
+            selectedProductID = plan.productID
+            selectionTick += 1
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(plan.title)
+                            .font(.headline)
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        if plan.period == .annual {
+                            Text(PaywallUpgradeCopy.bestValue)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .foregroundStyle(FitlogPalette.obsidian)
+                                .background(FitlogPalette.ice, in: Capsule())
+                        }
+                    }
+                    Text(plan.priceLine)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.primaryText)
+                    Text(plan.duration)
+                        .font(.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                    if let trialLine = plan.trialLine {
+                        Text(trialLine)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.success)
+                    }
+                    Text(plan.disclosure)
+                        .font(.caption2)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? FitlogPalette.accent : FitlogPalette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(selected ? FitlogPalette.ice : FitlogPalette.cardBorder, lineWidth: selected ? 2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isPurchasing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selected ? AccessibilityTraits.isSelected : AccessibilityTraits())
+        .accessibilityLabel(planAccessibilityLabel(plan, selected: selected))
+        .accessibilityHint(selected ? "Selected plan" : "Selects this subscription plan")
+    }
+
+    private func planAccessibilityLabel(_ plan: PaywallResolvedPlan, selected: Bool) -> String {
+        var parts = [plan.title, plan.duration, plan.priceLine]
+        if let trialLine = plan.trialLine {
+            parts.append(trialLine)
+        }
+        parts.append(plan.disclosure)
+        if selected {
+            parts.append("Selected")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private var purchaseSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Task { await purchaseSelectedPlan() }
+            } label: {
+                Group {
+                    if isPurchasing {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Purchasing…")
+                        }
+                    } else {
+                        Text(PaywallUpgradeCopy.continueButton)
+                    }
+                }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+            }
+            .buttonStyle(.carbideProminent)
+            .disabled(!canPurchaseSelectedPlan)
+            .opacity(canPurchaseSelectedPlan ? 1 : 0.55)
+            .accessibilityLabel(isPurchasing ? "Purchasing" : PaywallUpgradeCopy.continueButton)
+            .accessibilityHint(
+                canPurchaseSelectedPlan
+                    ? "Subscribes to the selected plan with your Apple ID"
+                    : "Available after App Store plans finish loading"
+            )
+        }
     }
 
     private var legalSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Not medical advice — general fitness coaching tool only.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(FitlogPalette.secondaryText)
             Text("Payment is charged to your Apple ID. Subscriptions renew automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel in iOS Settings or More → Subscription.")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(FitlogPalette.secondaryText)
             LegalLinksView(style: .compact)
             Button {
                 Task { await restorePurchasesFromPaywall() }
@@ -214,13 +333,62 @@ struct PaywallView: View {
         }
     }
 
+    @MainActor
+    private func refreshPlans() async {
+        await loadStoreProducts()
+        await entitlementStore.loadOfferings()
+        let merged = PaywallPlanPresentation.mergePrices(
+            storeKit: storeKitPriceInputs(),
+            revenueCat: entitlementStore.paywallLivePrices()
+        )
+        resolvedPlans = PaywallPlanPresentation.resolvedPlans(
+            livePrices: merged,
+            introEligibility: entitlementStore.introEligibilityByProductID
+        )
+        selectedProductID = PaywallPlanPresentation.purchasableSelection(
+            current: selectedProductID,
+            loadedProductIDs: storeProducts.map(\.id)
+        )
+        didLoadStoreProducts = true
+    }
+
     private func loadStoreProducts() async {
         do {
             let products = try await Product.products(for: Set(SubscriptionCatalog.autoRenewableProductIDs))
-            storeProductsFailed = products.isEmpty
+            storeProducts = products.filter { PaywallPlanPresentation.period(for: $0.id) != nil }
         } catch {
-            storeProductsFailed = true
+            storeProducts = []
         }
+    }
+
+    private func storeKitPriceInputs() -> [PaywallPriceInput] {
+        storeProducts.map { product in
+            PaywallPriceInput(
+                productID: product.id,
+                displayPrice: product.displayPrice,
+                freeTrialDays: freeTrialDays(for: product)
+            )
+        }
+    }
+
+    private func freeTrialDays(for product: Product) -> Int? {
+        guard let offer = product.subscription?.introductoryOffer,
+              offer.paymentMode == .freeTrial
+        else { return nil }
+        let unit: PaywallPeriodUnit
+        switch offer.period.unit {
+        case .day:
+            unit = .day
+        case .week:
+            unit = .week
+        case .month:
+            unit = .month
+        case .year:
+            unit = .year
+        @unknown default:
+            return nil
+        }
+        return PaywallPlanPresentation.freeTrialDays(value: offer.period.value, unit: unit)
     }
 
     @MainActor
@@ -228,9 +396,32 @@ struct PaywallView: View {
         guard !isRetryingStoreProducts else { return }
         isRetryingStoreProducts = true
         defer { isRetryingStoreProducts = false }
-        await loadStoreProducts()
-        if !storeProductsFailed {
-            await entitlementStore.loadOfferings()
+        await refreshPlans()
+    }
+
+    @MainActor
+    private func purchaseSelectedPlan() async {
+        guard !isPurchasing, let product = selectedStoreProduct else { return }
+        isPurchasing = true
+        if let plan = PaywallPlanPresentation.period(for: product.id) {
+            checkout.begin(plan: plan)
+        }
+        defer {
+            isPurchasing = false
+            checkout.finishCheckout()
+        }
+        var started = PaywallAnalytics.properties(
+            feature: triggerFeature,
+            source: analyticsSource,
+            plan: PaywallPlanPresentation.period(for: product.id)
+        )
+        started["product_id"] = product.id
+        AnalyticsService.shared.track(.purchaseStarted, properties: started)
+        do {
+            let result = try await product.purchase()
+            await handlePurchaseCompletion(.success(result))
+        } catch {
+            await handlePurchaseCompletion(.failure(error))
         }
     }
 
@@ -240,7 +431,6 @@ struct PaywallView: View {
         case .success(let purchaseResult):
             switch purchaseResult {
             case .success(let verification):
-                AnalyticsService.shared.track(.purchaseCompleted)
                 if case .verified(let transaction) = verification {
                     trackStoreKitFreeTrialIfNeeded(transaction)
                 }
@@ -249,25 +439,31 @@ struct PaywallView: View {
                     await transaction.finish()
                 }
                 if entitlementStore.isPremium {
+                    if let plan = checkout.successPlanForCompletedCheckout() {
+                        trackSubscriptionPurchased(plan: plan)
+                    }
                     NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
                     dismiss()
                 } else {
+                    trackPurchaseFailed(code: PurchaseFailureCode.entitlementNotActive.rawValue)
                     NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
                     alertMessage = entitlementStore.lastErrorMessage
                         ?? "Purchase completed but Premium is not active yet. Use Restore purchases, or contact support with your App User ID."
                 }
             case .userCancelled:
-                AnalyticsService.shared.track(.purchaseCancelled)
+                AnalyticsService.shared.track(.purchaseCancelled, properties: sourcedProperties())
             case .pending:
+                checkout.markPending()
                 alertMessage = "Your purchase is pending approval. Premium will unlock after Apple confirms the transaction."
             @unknown default:
                 break
             }
         case .failure(let error):
-            AnalyticsService.shared.track(
-                .purchaseFailed,
-                properties: AnalyticsPrivacy.purchaseFailureProperties(for: error)
-            )
+            var props = AnalyticsPrivacy.purchaseFailureProperties(for: error)
+            if let analyticsSource {
+                props["source"] = analyticsSource
+            }
+            AnalyticsService.shared.track(.purchaseFailed, properties: props)
             NotificationCenter.default.post(name: .fitlogPurchaseFailed, object: nil)
             alertMessage = error.localizedDescription
         }
@@ -297,6 +493,9 @@ struct PaywallView: View {
         _ = await entitlementStore.syncPurchases()
         await transaction.finish()
         if !wasPremium && entitlementStore.isPremium {
+            if let plan = checkout.successPlanForPendingUpdate(transactionProductID: transaction.productID) {
+                trackSubscriptionPurchased(plan: plan)
+            }
             NotificationCenter.default.post(name: .fitlogPurchaseSucceeded, object: nil)
             dismiss()
         }
@@ -305,12 +504,36 @@ struct PaywallView: View {
     private func trackPaywallPresentationIfNeeded() {
         guard !didTrackPaywallPresentation else { return }
         didTrackPaywallPresentation = true
-        AnalyticsService.shared.track(.paywallShown, properties: paywallAnalyticsProperties)
+        PaywallAnalytics.notePresentation(source: analyticsSource)
+        let props = sourcedProperties()
+        AnalyticsService.shared.track(.paywallShown, properties: props)
         AnalyticsService.shared.trackPaywallViewed(
             feature: triggerFeature?.rawValue ?? "unknown",
-            source: analyticsSource,
+            source: props["source"],
             presentationID: paywallPresentationID
         )
+    }
+
+    private func trackSubscriptionPurchased(plan: PaywallBillingPeriod) {
+        let props = PaywallAnalytics.properties(
+            feature: triggerFeature,
+            source: analyticsSource,
+            plan: plan
+        )
+        AnalyticsService.shared.track(.purchaseCompleted, properties: props)
+        AnalyticsService.shared.track(.subscriptionPurchased, properties: props)
+    }
+
+    private func trackPurchaseFailed(code: String) {
+        var props = ["code": code]
+        if let analyticsSource {
+            props["source"] = analyticsSource
+        }
+        AnalyticsService.shared.track(.purchaseFailed, properties: props)
+    }
+
+    private func sourcedProperties() -> [String: String] {
+        PaywallAnalytics.properties(feature: triggerFeature, source: analyticsSource, plan: selectedPlan?.period)
     }
 
     /// Free-trial offer on a verified StoreKit transaction. RevenueCat's entitlement
@@ -323,29 +546,29 @@ struct PaywallView: View {
             startedAt: transaction.purchaseDate,
             channel: .storeKit
         )
-        AnalyticsService.shared.trackTrialStarted(observation)
+        AnalyticsService.shared.trackTrialStarted(observation, source: analyticsSource)
     }
 
     private func trackDismissIfNeeded() {
         guard !didTrackDismiss else { return }
         didTrackDismiss = true
-        AnalyticsService.shared.track(.paywallDismissed, properties: paywallAnalyticsProperties)
+        AnalyticsService.shared.track(.paywallDismissed, properties: sourcedProperties())
         onDismiss?()
     }
 }
 
 #Preview("Paywall") {
-    PaywallView(triggerFeature: .aiCoach)
+    PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.homeHeader.rawValue)
         .environment(EntitlementStore())
 }
 
 #Preview("Paywall Dark") {
-    PaywallView(triggerFeature: .aiCoach)
+    PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.homeCard.rawValue)
         .environment(EntitlementStore())
         .preferredColorScheme(.dark)
 }
 
 #Preview("Paywall iPad", traits: .fixedLayout(width: 834, height: 1194)) {
-    PaywallView(triggerFeature: .readinessTrends)
+    PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
         .environment(EntitlementStore())
 }

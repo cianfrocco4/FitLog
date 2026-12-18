@@ -107,11 +107,11 @@ struct DailyAdjustSheet: View {
                 }
             }
             .sheet(isPresented: $showFreeWhyPaywall) {
-                PaywallView(triggerFeature: .aiCoach, analyticsSource: "daily_adjust_free_why")
+                PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.dailyAdjustFreeWhy.rawValue)
                     .environment(entitlementStore)
             }
             .sheet(isPresented: $viewModel.showPaywall) {
-                PaywallView(triggerFeature: .aiCoach, analyticsSource: "daily_adjust")
+                PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.dailyAdjust.rawValue)
                     .environment(entitlementStore)
             }
         }

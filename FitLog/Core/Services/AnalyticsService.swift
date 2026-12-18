@@ -15,6 +15,8 @@ enum AnalyticsEvent: String, Sendable {
     case paywallDismissed = "paywall_dismissed"
     case purchaseStarted = "purchase_started"
     case purchaseCompleted = "purchase_completed"
+    /// Successful subscription purchase. Carries `source` and `plan` only.
+    case subscriptionPurchased = "subscription_purchased"
     case purchaseCancelled = "purchase_cancelled"
     case purchaseFailed = "purchase_failed"
     case aiBlockedByPaywall = "ai_blocked_by_paywall"
@@ -169,10 +171,14 @@ final class AnalyticsService {
     }
 
     @discardableResult
-    func trackTrialStarted(_ observation: TrialStartObservation) -> Bool {
-        emit(
+    func trackTrialStarted(_ observation: TrialStartObservation, source: String? = nil) -> Bool {
+        var properties: [String: String] = ["channel": observation.channel.rawValue]
+        if let source, !source.isEmpty {
+            properties["source"] = source
+        }
+        return emit(
             .trialStarted,
-            properties: ["channel": observation.channel.rawValue],
+            properties: properties,
             dedupeKey: observation.dedupeKey,
             occurredAt: observation.startedAt
         )
