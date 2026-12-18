@@ -323,11 +323,44 @@ final class EntitlementStore {
             productID: entitlement.productIdentifier,
             startedAt: startedAt
         ) else { return }
-        AnalyticsService.shared.trackTrialStarted(observation)
+        AnalyticsService.shared.trackTrialStarted(observation, source: PaywallAnalytics.lastSource)
+    }
+
+    /// Localized prices from the current RevenueCat offering. Monthly and annual only.
+    func paywallLivePrices() -> [PaywallPriceInput] {
+        guard let packages = offerings?.current?.availablePackages else { return [] }
+        return packages.compactMap { package in
+            let product = package.storeProduct
+            guard PaywallPlanPresentation.period(for: product.productIdentifier) != nil else { return nil }
+            let price = product.localizedPriceString.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard PaywallPlanPresentation.isUsableLivePrice(price) else { return nil }
+            return PaywallPriceInput(
+                productID: product.productIdentifier,
+                displayPrice: price,
+                freeTrialDays: Self.freeTrialDays(from: product.introductoryDiscount)
+            )
+        }
+    }
+
+    private static func freeTrialDays(from discount: StoreProductDiscount?) -> Int? {
+        guard let discount, discount.paymentMode == .freeTrial else { return nil }
+        let unit: PaywallPeriodUnit
+        switch discount.subscriptionPeriod.unit {
+        case .day:
+            unit = .day
+        case .week:
+            unit = .week
+        case .month:
+            unit = .month
+        case .year:
+            unit = .year
+        }
+        return PaywallPlanPresentation.freeTrialDays(value: discount.subscriptionPeriod.value, unit: unit)
     }
 #else
     func refreshCustomerInfo() async {}
     func loadOfferings() async {}
+    func paywallLivePrices() -> [PaywallPriceInput] { [] }
     func purchase(package: Any) async -> Bool { false }
     func restorePurchases() async -> Bool { false }
     func syncPurchases() async -> Bool { false }

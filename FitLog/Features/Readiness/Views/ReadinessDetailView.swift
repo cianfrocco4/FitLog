@@ -176,7 +176,7 @@ struct ReadinessDetailView: View {
             viewModel.loadTrend(dataVM: dataVM, days: newValue, endingDayKey: dayKey)
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView(triggerFeature: .readinessTrends, analyticsSource: "readiness_detail_trends")
+            PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
         }
     }

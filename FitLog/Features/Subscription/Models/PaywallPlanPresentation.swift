@@ -1,0 +1,248 @@
+//
+//  PaywallPlanPresentation.swift
+//  FitLog
+//
+//  Annual-default plan rows. Live StoreKit or RevenueCat prices win.
+//  Static copy is the Guideline 3.1.2 fallback when the store is unreachable.
+//
+
+import Foundation
+
+enum PaywallBillingPeriod: String, Sendable, Equatable, CaseIterable {
+    case monthly
+    case annual
+}
+
+enum PaywallPeriodUnit: Sendable, Equatable {
+    case day
+    case week
+    case month
+    case year
+}
+
+struct PaywallPriceInput: Equatable, Sendable {
+    var productID: String
+    var displayPrice: String
+    var freeTrialDays: Int?
+}
+
+enum PaywallTrialDisplay: Equatable, Sendable {
+    case fallback
+    case live(days: Int)
+    case hidden
+}
+
+struct PaywallResolvedPlan: Equatable, Identifiable, Sendable {
+    var id: String { productID }
+    var productID: String
+    var period: PaywallBillingPeriod
+    var title: String
+    var duration: String
+    var priceLine: String
+    var trialLine: String?
+    var disclosure: String
+    var usesLivePrice: Bool
+}
+
+enum PaywallPlanPresentation {
+    static let defaultProductID = RevenueCatConfig.annualProductID
+    static let defaultPeriod = PaywallBillingPeriod.annual
+    static let monthlyFallbackPrice = "$5.99/mo"
+    static let annualFallbackPrice = "$49.99/yr"
+    static let trialFallback = "14-day free trial"
+
+    static func period(for productID: String) -> PaywallBillingPeriod? {
+        switch productID {
+        case RevenueCatConfig.annualProductID:
+            return .annual
+        case RevenueCatConfig.monthlyProductID:
+            return .monthly
+        default:
+            return nil
+        }
+    }
+
+    /// StoreKit quotes replace RevenueCat quotes for the same product.
+    /// Any other product id, including a non-renewing SKU, is dropped.
+    static func mergePrices(storeKit: [PaywallPriceInput], revenueCat: [PaywallPriceInput]) -> [PaywallPriceInput] {
+        var byID: [String: PaywallPriceInput] = [:]
+        for price in revenueCat where period(for: price.productID) != nil {
+            byID[price.productID] = price
+        }
+        for price in storeKit where period(for: price.productID) != nil {
+            byID[price.productID] = price
+        }
+        return [RevenueCatConfig.annualProductID, RevenueCatConfig.monthlyProductID].compactMap { byID[$0] }
+    }
+
+    static func resolvedPlans(
+        livePrices: [PaywallPriceInput],
+        introEligibility: [String: Bool] = [:]
+    ) -> [PaywallResolvedPlan] {
+        let byID = Dictionary(livePrices.map { ($0.productID, $0) }, uniquingKeysWith: { _, latest in latest })
+        return [RevenueCatConfig.annualProductID, RevenueCatConfig.monthlyProductID].compactMap { productID in
+            guard let period = period(for: productID),
+                  let catalog = SubscriptionCatalog.autoRenewablePlans.first(where: { $0.productID == productID })
+            else { return nil }
+            let live = byID[productID]
+            let trimmed = live?.displayPrice.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let usableLive = isUsableLivePrice(trimmed)
+            let priceLine = priceLine(live: usableLive ? trimmed : nil, period: period)
+            let trial = trialDisplay(
+                hasLiveProduct: usableLive,
+                freeTrialDays: live?.freeTrialDays,
+                introEligible: introEligibility[productID]
+            )
+            return PaywallResolvedPlan(
+                productID: productID,
+                period: period,
+                title: catalog.title,
+                duration: catalog.duration,
+                priceLine: priceLine,
+                trialLine: trialCopy(trial),
+                disclosure: disclosure(
+                    catalog: catalog.disclosure,
+                    livePriceLine: usableLive ? priceLine : nil,
+                    trial: trial
+                ),
+                usesLivePrice: usableLive
+            )
+        }
+    }
+
+    static func priceLine(live: String?, period: PaywallBillingPeriod) -> String {
+        if let live, isUsableLivePrice(live) {
+            if live.contains("/") { return live }
+            switch period {
+            case .monthly:
+                return "\(live)/mo"
+            case .annual:
+                return "\(live)/yr"
+            }
+        }
+        switch period {
+        case .monthly:
+            return monthlyFallbackPrice
+        case .annual:
+            return annualFallbackPrice
+        }
+    }
+
+    /// Fallback rows always state the catalog trial. A loaded product shows a trial
+    /// only when the store reports one and the user is not known to be ineligible.
+    static func trialDisplay(
+        hasLiveProduct: Bool,
+        freeTrialDays: Int?,
+        introEligible: Bool?
+    ) -> PaywallTrialDisplay {
+        if !hasLiveProduct { return .fallback }
+        if introEligible == false { return .hidden }
+        if let days = freeTrialDays, days > 0 { return .live(days: days) }
+        return .hidden
+    }
+
+    static func trialCopy(_ display: PaywallTrialDisplay) -> String? {
+        switch display {
+        case .fallback:
+            return trialFallback
+        case .live(let days):
+            if days == 14 { return trialFallback }
+            if days == 1 { return "1-day free trial" }
+            return "\(days)-day free trial"
+        case .hidden:
+            return nil
+        }
+    }
+
+    static func disclosure(catalog: String, livePriceLine: String?, trial: PaywallTrialDisplay) -> String {
+        guard let livePriceLine else { return catalog }
+        switch trial {
+        case .fallback, .live:
+            let trialText = trialCopy(trial) ?? trialFallback
+            return "\(trialText), then \(livePriceLine). Auto-renews until cancelled."
+        case .hidden:
+            return "\(livePriceLine). Auto-renews until cancelled."
+        }
+    }
+
+    static func freeTrialDays(value: Int, unit: PaywallPeriodUnit) -> Int? {
+        guard value > 0 else { return nil }
+        switch unit {
+        case .day:
+            return value
+        case .week:
+            return value * 7
+        case .month:
+            return value * 30
+        case .year:
+            return value * 365
+        }
+    }
+
+    static func isUsableLivePrice(_ price: String) -> Bool {
+        let trimmed = price.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return !PaywallUpgradeCopy.mentionsLifetime(trimmed)
+    }
+}
+
+enum PaywallUpgradeCopy {
+    static let homeCardTitle = "\(AppBrand.name) Premium"
+    static let homeCardBody = "AI coaching, readiness trends, and full history when you want to go deeper. Logging stays free."
+    static let upgradeButton = "Upgrade"
+    static let remindLater = "Remind me later"
+    static let dismissLabel = "Dismiss Premium card"
+    static let dismissHint = "Hides this card. Premium stays available from the Home header."
+    static let headerTitle = "Premium"
+    static let headerAccessibilityLabel = "Upgrade to Premium"
+    static let headerHint = "Opens Premium plans. Workout logging stays free."
+    static let settingsUpgrade = "Upgrade to Premium"
+    static let settingsFooter = "Logging stays free. Premium adds AI coaching, readiness trends, and advanced analytics."
+    static let paywallSubtitle = "Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice."
+    static let bestValue = "Best value"
+    static let plansHeading = "Choose a plan"
+    static let continueButton = "Continue"
+    static let plansUnavailable = "Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:"
+    static let purchaseWaiting = "Prices are shown from your store account. Purchase unlocks when the App Store products finish loading."
+    static let retryPlans = "Retry loading plans"
+
+    static var userFacingLines: [String] {
+        var lines = [
+            homeCardTitle,
+            homeCardBody,
+            upgradeButton,
+            remindLater,
+            dismissLabel,
+            dismissHint,
+            headerTitle,
+            headerAccessibilityLabel,
+            headerHint,
+            settingsUpgrade,
+            settingsFooter,
+            paywallSubtitle,
+            bestValue,
+            plansHeading,
+            continueButton,
+            plansUnavailable,
+            purchaseWaiting,
+            retryPlans,
+            PaywallPlanPresentation.monthlyFallbackPrice,
+            PaywallPlanPresentation.annualFallbackPrice,
+            PaywallPlanPresentation.trialFallback
+        ]
+        for plan in PaywallPlanPresentation.resolvedPlans(livePrices: []) {
+            lines.append(plan.title)
+            lines.append(plan.duration)
+            lines.append(plan.priceLine)
+            if let trialLine = plan.trialLine {
+                lines.append(trialLine)
+            }
+            lines.append(plan.disclosure)
+        }
+        return lines
+    }
+
+    static func mentionsLifetime(_ text: String) -> Bool {
+        text.range(of: "lifetime", options: .caseInsensitive) != nil
+    }
+}

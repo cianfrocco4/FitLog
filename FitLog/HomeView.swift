@@ -377,7 +377,7 @@ struct HomeView: View {
             onConnectHealth: connectAppleHealthFromHome,
             onUnlockTrends: {
                 paywallTrigger = .readinessTrends
-                paywallAnalyticsSource = "home_readiness_card"
+                paywallAnalyticsSource = PaywallSource.homeReadiness.rawValue
                 showPaywall = true
             }
         )
@@ -397,7 +397,7 @@ struct HomeView: View {
         HomePremiumCardView(
             onSeePremium: {
                 paywallTrigger = .aiCoach
-                paywallAnalyticsSource = "home_card"
+                paywallAnalyticsSource = PaywallSource.homeCard.rawValue
                 showPaywall = true
             },
             onRemindLater: {
@@ -712,7 +712,14 @@ struct HomeView: View {
                         .opacity(isFirstRunHome ? 0 : 1)
                         .accessibilityHidden(isFirstRunHome)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: entitlementStore.isPremium) {
+                        PremiumUpgradeHeaderButton {
+                            paywallTrigger = nil
+                            paywallAnalyticsSource = PaywallSource.homeHeader.rawValue
+                            showPaywall = true
+                        }
+                    }
                     Menu {
                         Button("New workout", systemImage: "plus.rectangle.on.folder") {
                             newWorkoutLaunchHint = nil
@@ -727,6 +734,8 @@ struct HomeView: View {
                     } label: {
                         Label("Add", systemImage: "plus.circle")
                     }
+                    .accessibilityLabel("Add")
+                    .accessibilityHint("New workout, program, or exercise")
                 }
             }
     }

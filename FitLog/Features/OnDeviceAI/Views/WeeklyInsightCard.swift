@@ -105,7 +105,7 @@ struct WeeklyInsightCard: View {
             }
         }
         .sheet(isPresented: $viewModel.showPaywall) {
-            PaywallView(triggerFeature: .aiCoach, analyticsSource: "weekly_insight")
+            PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.weeklyInsight.rawValue)
                 .environment(entitlementStore)
         }
         .accessibilityElement(children: .contain)

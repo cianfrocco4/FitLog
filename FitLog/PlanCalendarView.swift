@@ -26,6 +26,7 @@ struct PlanCalendarView: View {
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @EnvironmentObject var aiService: AIService
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(EntitlementStore.self) private var entitlementStore
 
     @State private var visibleMonth: Date = Date()
     @State private var weekStripWeekOffset: Int = 0
@@ -34,6 +35,7 @@ struct PlanCalendarView: View {
     @State private var showProgramBuilder = false
     @State private var showSplitBuilder = false
     @State private var showActiveProgramDetail = false
+    @State private var showPremiumPaywall = false
     @State private var resolvedDayCache: [String: ResolvedScheduleDay] = [:]
     @State private var pendingWorkoutReplace: PendingWorkoutReplace?
     @State private var blockTransitionToast: String?
@@ -173,6 +175,14 @@ struct PlanCalendarView: View {
                     .accessibilityHint("Weekly schedule and training day order")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: entitlementStore.isPremium) {
+                        PremiumUpgradeHeaderButton(
+                            title: nil,
+                            accessibilityIdentifier: FitLogA11yID.planPremiumUpgrade
+                        ) {
+                            showPremiumPaywall = true
+                        }
+                    }
                     Button {
                         presentSplitBuilder()
                     } label: {
@@ -230,6 +240,13 @@ struct PlanCalendarView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+            }
+            .sheet(isPresented: $showPremiumPaywall) {
+                PaywallView(
+                    triggerFeature: nil,
+                    analyticsSource: PaywallSource.planHeader.rawValue
+                )
+                .environment(entitlementStore)
             }
             .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
         }

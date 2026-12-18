@@ -139,7 +139,8 @@ enum AnalyticsPrivacy {
     /// Properties safe to hand to a sink.
     ///
     /// Funnel events keep their categorical allow-list. `readiness_viewed` is
-    /// reduced to a band. `purchase_failed` is reduced to a `PurchaseFailureCode`.
+    /// reduced to a band. `purchase_failed` keeps a coarse code and an optional
+    /// paywall source. Purchase success keeps feature, source, and plan.
     /// Other events are unchanged.
     static func sanitize(event: AnalyticsEvent, properties: [String: String]) -> [String: String] {
         switch event {
@@ -147,6 +148,8 @@ enum AnalyticsPrivacy {
             return readinessProperties(properties)
         case .purchaseFailed:
             return purchaseFailureProperties(properties)
+        case .subscriptionPurchased, .purchaseCompleted:
+            return subscriptionPurchaseProperties(properties)
         default:
             break
         }
@@ -184,7 +187,27 @@ enum AnalyticsPrivacy {
 
     private static func purchaseFailureProperties(_ properties: [String: String]) -> [String: String] {
         let raw = properties["code"] ?? properties["message"] ?? ""
-        return ["code": PurchaseFailureCode.classify(message: raw).rawValue]
+        var cleaned: [String: String] = ["code": PurchaseFailureCode.classify(message: raw).rawValue]
+        if let source = properties["source"], let token = safeToken(source) {
+            cleaned["source"] = token
+        }
+        return cleaned
+    }
+
+    /// Purchase success keeps a feature token, paywall source, and monthly/annual plan.
+    private static func subscriptionPurchaseProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned: [String: String] = [:]
+        if let feature = properties["feature"],
+           (feature == "unknown" || PremiumFeature(rawValue: feature) != nil) {
+            cleaned["feature"] = feature
+        }
+        if let source = properties["source"], let token = safeToken(source) {
+            cleaned["source"] = token
+        }
+        if let plan = properties["plan"], plan == PaywallBillingPeriod.monthly.rawValue || plan == PaywallBillingPeriod.annual.rawValue {
+            cleaned["plan"] = plan
+        }
+        return cleaned
     }
 
     static func containsDisallowedContent(_ text: String) -> Bool {
@@ -217,6 +240,8 @@ enum AnalyticsPrivacy {
             return safeToken(value)
         case (.trialStarted, "channel"):
             return TrialBillingChannel(rawValue: value)?.rawValue
+        case (.trialStarted, "source"):
+            return safeToken(value)
         case (.reviewPromptShown, "surface"), (.reviewPromptShown, "reason"):
             return safeToken(value)
         default:

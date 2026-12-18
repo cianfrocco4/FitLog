@@ -157,7 +157,7 @@ struct MainTabView: View {
         .sheet(isPresented: $showPostWorkoutPaywall) {
             PaywallView(
                 triggerFeature: .aiCoach,
-                analyticsSource: "post_workout",
+                analyticsSource: PaywallSource.postWorkout.rawValue,
                 onDismiss: {
                     userPreferences.hasSeenPostWorkoutPaywall = true
                 }

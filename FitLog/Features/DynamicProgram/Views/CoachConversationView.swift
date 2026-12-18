@@ -14,6 +14,7 @@ struct CoachConversationView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @State private var showPaywall = false
     @State private var paywallTrigger: PremiumFeature = .aiCoach
+    @State private var paywallAnalyticsSource = PaywallSource.guidedCoachProgram.rawValue
     @State private var hoveredGoalTeaser: String?
     @FocusState private var isIntakeNotesFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,7 +49,7 @@ struct CoachConversationView: View {
             }
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView(triggerFeature: paywallTrigger)
+            PaywallView(triggerFeature: paywallTrigger, analyticsSource: paywallAnalyticsSource)
                 .environment(entitlementStore)
         }
         .sensoryFeedback(.selection, trigger: coachVM.selectionFeedbackCount)
@@ -242,6 +243,7 @@ struct CoachConversationView: View {
                             onBuild: {
                                 guard entitlementStore.hasAccess(to: .aiProgramGeneration) else {
                                     paywallTrigger = .aiProgramGeneration
+                                    paywallAnalyticsSource = PaywallSource.guidedCoachProgram.rawValue
                                     showPaywall = true
                                     return
                                 }
@@ -280,6 +282,7 @@ struct CoachConversationView: View {
                         onSend: {
                             guard entitlementStore.hasAccess(to: .aiCoach) else {
                                 paywallTrigger = .aiCoach
+                                paywallAnalyticsSource = PaywallSource.guidedCoachMessage.rawValue
                                 showPaywall = true
                                 return
                             }

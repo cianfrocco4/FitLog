@@ -24,7 +24,7 @@ struct SubscriptionSettingsView: View {
                     Label("Premium", systemImage: entitlementStore.isPremium ? "checkmark.seal.fill" : "lock.fill")
                     Spacer()
                     Text(premiumStatusTitle)
-                        .foregroundStyle(entitlementStore.isPremium ? .green : .secondary)
+                        .foregroundStyle(entitlementStore.isPremium ? FitlogPalette.success : FitlogPalette.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Premium status, \(premiumStatusTitle)")
@@ -38,8 +38,13 @@ struct SubscriptionSettingsView: View {
                     Button {
                         showPaywall = true
                     } label: {
-                        Label("Upgrade to Premium", systemImage: "sparkles")
+                        Label(PaywallUpgradeCopy.settingsUpgrade, systemImage: "sparkles")
                     }
+                    .accessibilityHint("Opens Premium plans. Workout logging stays free.")
+                }
+            } footer: {
+                if !entitlementStore.isPremium {
+                    Text(PaywallUpgradeCopy.settingsFooter)
                 }
             }
 
@@ -131,8 +136,11 @@ struct SubscriptionSettingsView: View {
         }
         .navigationTitle("Subscription")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(FitlogPalette.canvas)
+        .tint(FitlogPalette.accent)
         .sheet(isPresented: $showPaywall) {
-            PaywallView(triggerFeature: nil)
+            PaywallView(triggerFeature: nil, analyticsSource: PaywallSource.subscriptionSettings.rawValue)
                 .environment(entitlementStore)
         }
         .alert("Subscription", isPresented: Binding(
