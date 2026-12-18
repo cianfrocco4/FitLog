@@ -2,7 +2,7 @@
 //  FitLogUserJourneyUITests.swift
 //  FitLogUITests
 //
-//  Scripted “real user” smoke: tabs, create-from-template, Coach Premium gate.
+//  Scripted “real user” smoke: tabs, create-from-template, Coach local tip.
 //
 
 import XCTest
@@ -99,10 +99,21 @@ final class FitLogUserJourneyUITests: XCTestCase {
         )
 
         XCTAssertTrue(
-            app.staticTexts["Premium AI Coach"].waitForExistence(timeout: 8)
-                || app.buttons["View Premium"].waitForExistence(timeout: 4),
-            "Free persona should see the Coach Premium banner"
+            app.descendants(matching: .any)["fitlog.coach.localTip"].waitForExistence(timeout: 8)
+                || app.staticTexts["Log your first workout"].waitForExistence(timeout: 4),
+            "Free persona should see a local coaching tip"
         )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.coach.localTip.caption"].waitForExistence(timeout: 4)
+                || app.staticTexts["General fitness guidance"].waitForExistence(timeout: 4),
+            "Local tip should be labeled as general fitness guidance"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.coach.premiumUpgrade"].waitForExistence(timeout: 8)
+                || app.buttons["See Premium"].waitForExistence(timeout: 4),
+            "Free persona should see a non-blocking Premium upgrade card"
+        )
+        XCTAssertFalse(app.staticTexts["Premium AI Coach"].exists)
 
         let message = app.textFields["Message"]
         let messageTextView = app.textViews["Message"]

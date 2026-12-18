@@ -43,4 +43,17 @@ enum PremiumPromptPolicy {
     static func homeCardSnoozeDeadline(from now: Date = .now) -> Date {
         Calendar.current.date(byAdding: .day, value: homeCardSnoozeDays, to: now) ?? now.addingTimeInterval(TimeInterval(homeCardSnoozeDays * 24 * 60 * 60))
     }
+
+    /// Dismissible / snoozable Coach upgrade card for free users. Never hides the local tip.
+    static func shouldShowCoachUpgradeCard(
+        isPremium: Bool,
+        dismissed: Bool,
+        snoozedUntil: Date?,
+        now: Date = .now
+    ) -> Bool {
+        guard !isPremium else { return false }
+        guard !dismissed else { return false }
+        if let snoozedUntil, snoozedUntil > now { return false }
+        return true
+    }
 }

@@ -42,11 +42,17 @@ final class FitLogSimulatedUserUITests: XCTestCase {
 
         FitLogUITestSupport.tapTab("Coach", in: app)
         XCTAssertTrue(
-            app.staticTexts["Premium AI Coach"].waitForExistence(timeout: 8)
-                || app.buttons["View Premium"].waitForExistence(timeout: 4),
-            "New free user should see the Coach Premium gate"
+            app.descendants(matching: .any)["fitlog.coach.localTip"].waitForExistence(timeout: 8)
+                || app.staticTexts["Log your first workout"].waitForExistence(timeout: 4),
+            "New free user should see a local coaching tip"
         )
-        FitLogUITestSupport.attachScreenshot(app, name: "newFree-CoachGate", in: self)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.coach.premiumUpgrade"].waitForExistence(timeout: 8)
+                || app.staticTexts["Go deeper with Premium"].waitForExistence(timeout: 4),
+            "New free user should see a non-blocking Premium upgrade card"
+        )
+        XCTAssertFalse(app.staticTexts["Premium AI Coach"].exists)
+        FitLogUITestSupport.attachScreenshot(app, name: "newFree-CoachLocalTip", in: self)
     }
 
     @MainActor

@@ -104,4 +104,32 @@ struct PremiumPromptPolicyTests {
         let days = Calendar.current.dateComponents([.day], from: now, to: deadline).day
         #expect(days == PremiumPromptPolicy.homeCardSnoozeDays)
     }
+
+    @Test func coachUpgradeCard_hidesForPremiumDismissAndActiveSnooze() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(!PremiumPromptPolicy.shouldShowCoachUpgradeCard(
+            isPremium: true,
+            dismissed: false,
+            snoozedUntil: nil,
+            now: now
+        ))
+        #expect(!PremiumPromptPolicy.shouldShowCoachUpgradeCard(
+            isPremium: false,
+            dismissed: true,
+            snoozedUntil: nil,
+            now: now
+        ))
+        #expect(!PremiumPromptPolicy.shouldShowCoachUpgradeCard(
+            isPremium: false,
+            dismissed: false,
+            snoozedUntil: now.addingTimeInterval(60),
+            now: now
+        ))
+        #expect(PremiumPromptPolicy.shouldShowCoachUpgradeCard(
+            isPremium: false,
+            dismissed: false,
+            snoozedUntil: now.addingTimeInterval(-60),
+            now: now
+        ))
+    }
 }

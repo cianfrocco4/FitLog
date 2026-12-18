@@ -27,7 +27,8 @@ struct SimulatedUserReviewerTests {
         )
         #expect(review.dislikes.contains { $0.id == "dislike.history.14_day_cap" })
         #expect(review.improvements.contains { $0.id == "improve.history.free_peek" })
-        #expect(review.dislikes.contains { $0.id == "dislike.coach.premium_gate" })
+        #expect(review.likes.contains { $0.id == "like.coach.local_tip" })
+        #expect(!review.dislikes.contains { $0.id == "dislike.coach.premium_gate" })
         #expect(review.likes.contains { $0.id == "like.home.start_recent" })
         #expect(review.oldestSessionDaysAgo ?? 0 >= 30)
         #expect(review.markdown().contains("Dislikes"))
@@ -46,6 +47,8 @@ struct SimulatedUserReviewerTests {
         #expect(review.likes.contains { $0.id == "like.history.unlimited" })
         #expect(review.dislikes.contains { $0.id == "dislike.coach.ai_unconfigured" })
         #expect(!review.dislikes.contains { $0.id == "dislike.history.14_day_cap" })
+        #expect(!review.likes.contains { $0.id == "like.coach.local_tip" })
+        #expect(!review.dislikes.contains { $0.id == "dislike.coach.premium_gate" })
         #expect(review.likes.contains { $0.id == "like.idempotent.no_duplicate" })
         #expect(review.improvements.contains { $0.id == "improve.home.already_trained" })
     }
@@ -79,6 +82,7 @@ struct SimulatedUserReviewerTests {
             isAIConfigured: false
         )
         #expect(review.likes.contains { $0.id == "like.library.templates" })
+        #expect(review.likes.contains { $0.id == "like.coach.local_tip" })
         #expect(review.dislikes.contains { $0.id == "dislike.home.few_templates" })
         #expect(review.sessionCount == 1)
         #expect(review.bugs.isEmpty)

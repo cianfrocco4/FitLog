@@ -12,4 +12,7 @@ enum FitLogA11yID {
     static let fromTemplate = "fitlog.fromTemplate"
     static let createWorkout = "fitlog.createWorkout"
     static let quickStartPushA = "fitlog.quickStart.pushA"
+    static let coachLocalTip = "fitlog.coach.localTip"
+    static let coachLocalTipCaption = "fitlog.coach.localTip.caption"
+    static let coachPremiumUpgrade = "fitlog.coach.premiumUpgrade"
 }

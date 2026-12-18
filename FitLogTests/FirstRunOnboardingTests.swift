@@ -17,6 +17,8 @@ struct FirstRunOnboardingTests {
         prefs.markSpotlightTourCompleted()
         prefs.coachMarkHomeDismissed = true
         prefs.hasLoggedFirstWorkout = true
+        prefs.dismissedCoachUpgradeCard = true
+        prefs.snoozeCoachUpgradeCard()
 
         prefs.resetFirstRunExperience()
 
@@ -24,6 +26,8 @@ struct FirstRunOnboardingTests {
         #expect(!prefs.spotlightTourCompleted)
         #expect(!prefs.coachMarkHomeDismissed)
         #expect(!prefs.hasLoggedFirstWorkout)
+        #expect(!prefs.dismissedCoachUpgradeCard)
+        #expect(prefs.coachUpgradeCardSnoozedUntil == nil)
     }
 
     @Test @MainActor func applyUITestDefaults_skipsOnboardingAndSpotlight() {

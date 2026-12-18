@@ -32,7 +32,7 @@ enum FitLogSimulatedUserPersona: String, CaseIterable, Sendable {
     var workflowSummary: String {
         switch self {
         case .newFree:
-            return "Empty Home → create Push A → Coach Premium gate."
+            return "Empty Home → create Push A → Coach local tip and Premium upgrade card."
         case .returningFree:
             return "Start a recent library workout; History stays on 14 days when 30-day range is locked."
         case .premiumLifter:

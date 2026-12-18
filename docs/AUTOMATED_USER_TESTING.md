@@ -28,7 +28,7 @@ Current coverage:
 - Launch + main tab bar
 - Tab smoke: Home, Plan, History, Coach, More (screenshots attached)
 - Empty Home → **New workout** → **Push A** template → **Done** (workout listed on Home)
-- Coach composer / Premium gate is visible
+- Coach composer, local tip, and non-blocking Premium upgrade card are visible
 - Delete Account returns to sign-in (Guideline 5.1.1(v))
 
 Run on a Mac (or ask `fitlog-mac`):

@@ -163,13 +163,30 @@ enum FitLogSimulatedUserReviewer {
             )
         }
         if !persona.isPremium {
-            dislikes.append(
-                note(
-                    "dislike.coach.premium_gate",
-                    area: "Coach",
-                    detail: "Coach is a tab I can open, then it stops me. I'd rather see a short local tip than a paywall as the first thing in that tab."
-                )
+            let tipInput = CoachLocalTipInputBuilder.makeInput(
+                dataVM: dataVM,
+                preferences: UserPreferences(),
+                now: now,
+                calendar: calendar
             )
+            let localTip = CoachLocalTipEngine().tip(for: tipInput)
+            if localTip.title.isEmpty || localTip.message.isEmpty {
+                dislikes.append(
+                    note(
+                        "dislike.coach.premium_gate",
+                        area: "Coach",
+                        detail: "Coach is a tab I can open, then it stops me. I'd rather see a short local tip than a paywall as the first thing in that tab."
+                    )
+                )
+            } else {
+                likes.append(
+                    note(
+                        "like.coach.local_tip",
+                        area: "Coach",
+                        detail: "Coach opens with a short on-device tip (\"\(localTip.title)\") instead of a paywall. I can still look at Premium when I want the full chat."
+                    )
+                )
+            }
             dislikes.append(
                 note(
                     "dislike.more.subscription_buried",
