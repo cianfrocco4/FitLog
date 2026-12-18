@@ -4,9 +4,6 @@
 //
 
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#endif
 
 // MARK: - Summary model
 
@@ -53,6 +50,48 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
     let totalCardioDurationSeconds: Int
     let totalCardioDistanceMeters: Double
     let cardioSegmentCount: Int
+    /// Session end. Nil omits the date on the share card.
+    let completedAt: Date?
+    /// Workout-day streak from the same counters as `homeProgressSummary`, including this session.
+    let dayStreak: Int
+    /// Workout-week consistency streak from the same counters, including this session.
+    let weekStreak: Int
+
+    init(
+        id: UUID,
+        workoutName: String,
+        durationSeconds: Int,
+        totalSets: Int,
+        totalVolumePounds: Double,
+        exercisesWithSets: Int,
+        totalResolvedExercises: Int,
+        personalRecordCount: Int,
+        exerciseBreakdown: [WorkoutCompletionExerciseLine],
+        personalRecordHighlights: [String],
+        totalCardioDurationSeconds: Int,
+        totalCardioDistanceMeters: Double,
+        cardioSegmentCount: Int,
+        completedAt: Date? = nil,
+        dayStreak: Int = 0,
+        weekStreak: Int = 0
+    ) {
+        self.id = id
+        self.workoutName = workoutName
+        self.durationSeconds = durationSeconds
+        self.totalSets = totalSets
+        self.totalVolumePounds = totalVolumePounds
+        self.exercisesWithSets = exercisesWithSets
+        self.totalResolvedExercises = totalResolvedExercises
+        self.personalRecordCount = personalRecordCount
+        self.exerciseBreakdown = exerciseBreakdown
+        self.personalRecordHighlights = personalRecordHighlights
+        self.totalCardioDurationSeconds = totalCardioDurationSeconds
+        self.totalCardioDistanceMeters = totalCardioDistanceMeters
+        self.cardioSegmentCount = cardioSegmentCount
+        self.completedAt = completedAt
+        self.dayStreak = dayStreak
+        self.weekStreak = weekStreak
+    }
 
     var durationFormatted: String {
         let h = durationSeconds / 3600
@@ -106,7 +145,66 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
                 "Cardio: \(CardioMetricsCalculator.formatDuration(seconds: totalCardioDurationSeconds)) · \(CardioMetricsCalculator.formatDistance(meters: totalCardioDistanceMeters))"
             )
         }
+        lines.append("")
+        lines.append(AppBrand.storeCreditLine)
+        lines.append(AppBrand.storeSearchLine)
         return lines.joined(separator: "\n")
+    }
+
+    /// Short caption passed with the share image. Cardio-only sessions skip a "0 sets" line.
+    func shareCaption(displayUnit: WeightDisplayUnit) -> String {
+        "\(workoutName) done: \(captionDetail(displayUnit: displayUnit))\n\(AppBrand.storeCreditLine)"
+    }
+
+    /// Workout name, time, and load (or cardio) for the PR card's secondary row.
+    func shareSecondaryLine(displayUnit: WeightDisplayUnit) -> String {
+        "\(workoutName) · \(secondaryStatDetail(displayUnit: displayUnit))"
+    }
+
+    var automaticShareVariant: ShareCardVariant {
+        ShareCardVariant.automatic(personalRecordCount: personalRecordCount)
+    }
+
+    var shareMilestone: ShareCardMilestone? {
+        ShareCardMilestone.detect(dayStreak: dayStreak, weekStreak: weekStreak)
+    }
+
+    var shareVariantChoices: [ShareCardVariant] {
+        ShareCardVariant.choices(personalRecordCount: personalRecordCount, milestone: shareMilestone)
+    }
+
+    private func captionDetail(displayUnit: WeightDisplayUnit) -> String {
+        let base: String
+        if totalSets == 0, cardioSegmentCount > 0 {
+            base = cardioShareDetail()
+        } else {
+            let volume = WorkoutShareFormatting.volume(storedPounds: totalVolumePounds, unit: displayUnit)
+            base = "\(totalSets) sets · \(volume)"
+        }
+        guard let prs = WorkoutShareFormatting.prPhrase(personalRecordCount) else { return base }
+        return "\(base) · \(prs)"
+    }
+
+    private func secondaryStatDetail(displayUnit: WeightDisplayUnit) -> String {
+        if totalSets == 0, cardioSegmentCount > 0 {
+            return cardioShareDetail()
+        }
+        var parts = [
+            durationFormatted,
+            WorkoutShareFormatting.volume(storedPounds: totalVolumePounds, unit: displayUnit)
+        ]
+        if cardioSegmentCount > 0 {
+            parts.append(CardioMetricsCalculator.formatDuration(seconds: totalCardioDurationSeconds))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func cardioShareDetail() -> String {
+        var parts = [CardioMetricsCalculator.formatDuration(seconds: totalCardioDurationSeconds)]
+        if totalCardioDistanceMeters > 0 {
+            parts.append(CardioMetricsCalculator.formatDistance(meters: totalCardioDistanceMeters))
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -275,7 +373,12 @@ extension DataManager {
         return (lines, Array(highlights.prefix(12)))
     }
 
-    func buildWorkoutCompletionSummary(session: WorkoutSession, activeElapsedSeconds: Int? = nil) -> WorkoutCompletionSummary {
+    func buildWorkoutCompletionSummary(
+        session: WorkoutSession,
+        activeElapsedSeconds: Int? = nil,
+        dayStreak: Int = 0,
+        weekStreak: Int = 0
+    ) -> WorkoutCompletionSummary {
         let end = session.endTime ?? Date()
         let wallDuration = max(0, Int(end.timeIntervalSince(session.startTime)))
         let durationSeconds = max(0, activeElapsedSeconds ?? wallDuration)
@@ -307,147 +410,13 @@ extension DataManager {
             personalRecordHighlights: breakdown.highlights,
             totalCardioDurationSeconds: cardioDuration,
             totalCardioDistanceMeters: cardioDistance,
-            cardioSegmentCount: cardioSetsAll.count
+            cardioSegmentCount: cardioSetsAll.count,
+            completedAt: session.endTime,
+            dayStreak: dayStreak,
+            weekStreak: weekStreak
         )
     }
 }
-
-// MARK: - Share card (image)
-
-private struct WorkoutCompletionShareCard: View {
-    let summary: WorkoutCompletionSummary
-    let displayUnit: WeightDisplayUnit
-
-    private var volumeDisplay: Double {
-        WeightStoreConversion.displayValue(storedPounds: summary.totalVolumePounds, unit: displayUnit)
-    }
-
-    private var unitLabel: String { displayUnit.shortLabel }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(AppBrand.name)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.75))
-            Text(summary.workoutName)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 14) {
-                statPill(title: "Time", value: summary.durationFormatted)
-                if summary.cardioSegmentCount > 0 && summary.totalSets == 0 {
-                    statPill(
-                        title: "Cardio",
-                        value: CardioMetricsCalculator.formatDuration(seconds: summary.totalCardioDurationSeconds)
-                    )
-                    if summary.totalCardioDistanceMeters > 0 {
-                        statPill(
-                            title: "Distance",
-                            value: CardioMetricsCalculator.formatDistance(meters: summary.totalCardioDistanceMeters)
-                        )
-                    }
-                } else {
-                    statPill(title: "Sets", value: "\(summary.totalSets)")
-                    statPill(
-                        title: "Volume",
-                        value: {
-                            let v = volumeDisplay
-                            let num = v == floor(v) ? "\(Int(v))" : String(format: "%.1f", v)
-                            return "\(num) \(unitLabel)"
-                        }()
-                    )
-                    if summary.cardioSegmentCount > 0 {
-                        statPill(
-                            title: "Cardio",
-                            value: CardioMetricsCalculator.formatDuration(seconds: summary.totalCardioDurationSeconds)
-                        )
-                    }
-                }
-            }
-
-            if !summary.exerciseBreakdown.isEmpty {
-                Divider().overlay(Color.white.opacity(0.25))
-                Text("Exercises")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.85))
-                ForEach(Array(summary.exerciseBreakdown.prefix(8))) { row in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(row.exerciseName)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Spacer(minLength: 8)
-                        if row.newPRSetCount > 0 {
-                            Text("PR")
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.yellow.opacity(0.95)))
-                                .foregroundStyle(.black)
-                        }
-                        if let cardio = row.cardioSummary {
-                            Text(cardio)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.85))
-                                .multilineTextAlignment(.trailing)
-                                .lineLimit(2)
-                        } else {
-                            let v = WeightStoreConversion.displayValue(storedPounds: row.volumePounds, unit: displayUnit)
-                            let vStr = v == floor(v) ? "\(Int(v))" : String(format: "%.0f", v)
-                            Text("\(row.workingSetCount)× · \(vStr)")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-                    }
-                }
-                if summary.exerciseBreakdown.count > 8 {
-                    Text("+ \(summary.exerciseBreakdown.count - 8) more")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.55))
-                }
-            }
-        }
-        .padding(22)
-        .frame(width: 340, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.12, green: 0.14, blue: 0.22),
-                            Color(red: 0.06, green: 0.08, blue: 0.14)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-    }
-
-    private func statPill(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title.uppercased())
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-            Text(value)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.white)
-        }
-    }
-}
-
-#if canImport(UIKit)
-private struct ActivityShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
-#endif
 
 // MARK: - UI
 
@@ -456,11 +425,13 @@ struct WorkoutCompletionSummaryView: View {
     var onDone: () -> Void
     /// When set, shows a “View in History” action that opens this session in History.
     var onViewInHistory: (() -> Void)? = nil
+    /// Asks for the in-app review once sharing is not on screen.
+    var onConsiderReview: (() -> Void)? = nil
     @EnvironmentObject var userPreferences: UserPreferences
     @State private var appearHapticTick = 0
+    @State private var reviewGate = CompletionShareReviewGate()
     #if canImport(UIKit)
-    @State private var showImageShareSheet = false
-    @State private var shareImageItems: [Any] = []
+    @State private var showSharePreview = false
     #endif
 
     var body: some View {
@@ -592,12 +563,16 @@ struct WorkoutCompletionSummaryView: View {
                         ShareLink(item: summary.shareLines(displayUnit: userPreferences.weightDisplayUnit)) {
                             Label("Text", systemImage: "square.and.arrow.up")
                         }
+                        .accessibilityLabel("Text")
+                        .accessibilityHint("Shares a text summary of this workout")
                         #if canImport(UIKit)
                         Button {
-                            shareSummaryImage()
+                            beginImageShare()
                         } label: {
                             Label("Image", systemImage: "photo")
                         }
+                        .accessibilityLabel("Image")
+                        .accessibilityHint("Opens a preview to share a workout card")
                         #endif
                     }
                 }
@@ -617,25 +592,52 @@ struct WorkoutCompletionSummaryView: View {
                     )
                 ).post()
             }
+            .task {
+                // `.task` cancels if this view goes away. Image share sets `shareVisible`
+                // first, so a resume during the preview does not ask for a review.
+                try? await Task.sleep(nanoseconds: CompletionShareReviewGate.settleBeforeReviewNanoseconds)
+                guard !Task.isCancelled else { return }
+                deliverReview(reviewGate.completionSettled())
+            }
+            .onDisappear {
+                if reviewGate.shareVisible {
+                    // The preview dismiss path asks for the review. Drop a stuck hold
+                    // if this completion surface is going away underneath it.
+                    AppStoreReviewPrompting.live.cancelShareHold()
+                    return
+                }
+                deliverReview(reviewGate.completionDismissed())
+            }
             #if canImport(UIKit)
-            .sheet(isPresented: $showImageShareSheet) {
-                ActivityShareSheet(items: shareImageItems)
-                    .ignoresSafeArea()
+            .sheet(isPresented: $showSharePreview, onDismiss: handleSharePreviewDismiss) {
+                WorkoutSharePreviewSheet(
+                    summary: summary,
+                    displayUnit: userPreferences.weightDisplayUnit
+                )
             }
             #endif
         }
     }
 
+    private func deliverReview(_ action: CompletionShareReviewGate.Action) {
+        guard action == .request else { return }
+        onConsiderReview?()
+    }
+
     #if canImport(UIKit)
-    @MainActor
-    private func shareSummaryImage() {
-        let card = WorkoutCompletionShareCard(summary: summary, displayUnit: userPreferences.weightDisplayUnit)
-        let renderer = ImageRenderer(content: card)
-        renderer.scale = UIScreen.main.scale
-        renderer.proposedSize = ProposedViewSize(width: 340, height: 520)
-        guard let uiImage = renderer.uiImage else { return }
-        shareImageItems = [uiImage]
-        showImageShareSheet = true
+    private func beginImageShare() {
+        reviewGate.shareBecameVisible()
+        AppStoreReviewPrompting.live.setSharePresentationActive(true)
+        showSharePreview = true
+    }
+
+    private func handleSharePreviewDismiss() {
+        let flushed = AppStoreReviewPrompting.live.setSharePresentationActive(false)
+        if flushed {
+            reviewGate.markRequested()
+        } else {
+            deliverReview(reviewGate.shareDismissed())
+        }
     }
     #endif
 }

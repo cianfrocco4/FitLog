@@ -138,15 +138,20 @@ final class CurrentWorkoutSessionViewModel {
         guard var session = currentSession else { return }
 
         session.endTime = Date()
+        let elapsed = workoutElapsedSeconds
+        let finishedAt = session.endTime ?? Date()
+
+        // Persist first so the streak counters include the session that just finished.
+        dataManager.appendCompletedSession(session)
 
         let summary: WorkoutCompletionSummary? = showCompletionSummary
             ? dataManager.buildWorkoutCompletionSummary(
                 session: session,
-                activeElapsedSeconds: workoutElapsedSeconds
+                activeElapsedSeconds: elapsed,
+                dayStreak: dataManager.currentWorkoutDayStreak(referenceDate: finishedAt),
+                weekStreak: dataManager.currentWorkoutWeekStreak(referenceDate: finishedAt)
             )
             : nil
-
-        dataManager.appendCompletedSession(session)
         dataManager.syncSessionToHealthIfEnabled(session)
         NotificationCenter.default.post(name: .fitlogWorkoutCompleted, object: nil)
 

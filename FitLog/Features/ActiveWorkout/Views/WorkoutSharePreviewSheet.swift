@@ -1,0 +1,266 @@
+//
+//  WorkoutSharePreviewSheet.swift
+//  FitLog
+//
+//  Compact preview for the completion Image action. Sharing stays one tap from here.
+//
+
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+struct WorkoutSharePreviewSheet: View {
+    let summary: WorkoutCompletionSummary
+    let displayUnit: WeightDisplayUnit
+
+    @State private var variant: ShareCardVariant
+    @State private var format: ShareCardFormat
+    @State private var transparentBackground = false
+    @State private var shareHapticTick = 0
+    @Environment(\.dismiss) private var dismiss
+    #if canImport(UIKit)
+    @State private var activityItems: [Any] = []
+    @State private var showActivitySheet = false
+    #endif
+
+    init(summary: WorkoutCompletionSummary, displayUnit: WeightDisplayUnit) {
+        self.summary = summary
+        self.displayUnit = displayUnit
+        _variant = State(initialValue: summary.automaticShareVariant)
+        _format = State(initialValue: ShareCardFormat.default)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        cardPreview
+                            .frame(maxWidth: .infinity)
+                        variantChips
+                        formatChips
+                        if format == .story9x16 {
+                            Toggle(isOn: $transparentBackground) {
+                                Text("Transparent background")
+                                    .font(.subheadline.weight(.medium))
+                            }
+                            .tint(.accentColor)
+                            .accessibilityHint("Exports the story card without a solid background. Off keeps the navy card.")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                }
+                shareButton
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+            }
+            .navigationTitle("Share workout")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
+                        .accessibilityHint("Closes the share preview")
+                }
+            }
+            .sensoryFeedback(.selection, trigger: variant)
+            .sensoryFeedback(.selection, trigger: format)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #if canImport(UIKit)
+        .sheet(isPresented: $showActivitySheet) {
+            ActivityShareSheet(items: activityItems)
+                .ignoresSafeArea()
+        }
+        #endif
+    }
+
+    private var cardPreview: some View {
+        ViewThatFits(in: .vertical) {
+            scaledCard(maxHeight: 280)
+            scaledCard(maxHeight: 220)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+    }
+
+    private func scaledCard(maxHeight: CGFloat) -> some View {
+        let size = format.pointSize
+        let scale = min(1, maxHeight / size.height, 340 / size.width)
+        return Color.clear
+            .frame(width: size.width * scale, height: size.height * scale)
+            .overlay(alignment: .top) {
+                WorkoutShareCardView(
+                    summary: summary,
+                    displayUnit: displayUnit,
+                    variant: variant,
+                    format: format,
+                    opaqueBackground: !transparentBackground
+                )
+                .scaleEffect(scale, anchor: .top)
+            }
+            .clipped()
+            .accessibilityElement(children: .contain)
+    }
+
+    private var variantChips: some View {
+        chipRow(
+            title: "Card",
+            items: summary.shareVariantChoices
+        ) { choice in
+            chip(
+                title: choice.chipTitle,
+                hint: choice.chipHint,
+                selected: variant == choice
+            ) {
+                variant = choice
+            }
+        }
+    }
+
+    private var formatChips: some View {
+        chipRow(title: "Format", items: Array(ShareCardFormat.allCases)) { choice in
+            chip(
+                title: choice.chipTitle,
+                hint: choice.chipHint,
+                selected: format == choice
+            ) {
+                format = choice
+                if choice != .story9x16 {
+                    transparentBackground = false
+                }
+            }
+        }
+    }
+
+    private func chipRow<Item: Identifiable, Chip: View>(
+        title: String,
+        items: [Item],
+        @ViewBuilder chip: @escaping (Item) -> Chip
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(items) { item in
+                        chip(item)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(title: String, hint: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(
+                    Capsule().fill(selected ? Color.accentColor : Color.secondary.opacity(0.16))
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
+    }
+
+    private var shareButton: some View {
+        Button {
+            shareImage()
+        } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .accessibilityLabel("Share image")
+        .accessibilityHint("Opens the share sheet with this workout card and a caption")
+        .sensoryFeedback(.success, trigger: shareHapticTick)
+    }
+
+    #if canImport(UIKit)
+    @MainActor
+    private func shareImage() {
+        guard let image = WorkoutShareCardRenderer.image(
+            summary: summary,
+            displayUnit: displayUnit,
+            variant: variant,
+            format: format,
+            opaqueBackground: format == .story9x16 ? !transparentBackground : true
+        ) else { return }
+        activityItems = [image, summary.shareCaption(displayUnit: displayUnit)]
+        shareHapticTick += 1
+        showActivitySheet = true
+    }
+    #else
+    private func shareImage() {}
+    #endif
+}
+
+#if canImport(UIKit)
+enum WorkoutShareCardRenderer {
+    @MainActor
+    static func image(
+        summary: WorkoutCompletionSummary,
+        displayUnit: WeightDisplayUnit,
+        variant: ShareCardVariant,
+        format: ShareCardFormat,
+        opaqueBackground: Bool
+    ) -> UIImage? {
+        let card = WorkoutShareCardView(
+            summary: summary,
+            displayUnit: displayUnit,
+            variant: variant,
+            format: format,
+            opaqueBackground: opaqueBackground
+        )
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = ShareCardFormat.exportScale
+        renderer.proposedSize = ProposedViewSize(
+            width: format.pointSize.width,
+            height: format.pointSize.height
+        )
+        renderer.isOpaque = opaqueBackground
+        return renderer.uiImage
+    }
+}
+
+struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        configurePopover(controller)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {
+        configurePopover(controller)
+    }
+
+    /// iPhone and iPad both ship. Without a source rect the iPad share popover crashes.
+    private func configurePopover(_ controller: UIActivityViewController) {
+        guard let popover = controller.popoverPresentationController else { return }
+        popover.sourceView = controller.view
+        let bounds = controller.view.bounds
+        popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)
+        popover.permittedArrowDirections = []
+    }
+}
+#endif
+
+#Preview("Preview sheet") {
+    WorkoutSharePreviewSheet(
+        summary: WorkoutShareCardPreviewData.withPRs,
+        displayUnit: .pounds
+    )
+}
