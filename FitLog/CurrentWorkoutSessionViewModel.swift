@@ -138,17 +138,22 @@ final class CurrentWorkoutSessionViewModel {
         guard var session = currentSession else { return }
 
         session.endTime = Date()
+        let elapsed = workoutElapsedSeconds
+        let finishedAt = session.endTime ?? Date()
+        let sessionID = session.id
+        let isNewCompletion = !dataManager.completedSessions.contains { $0.id == sessionID }
+
+        // Persist first so the streak counters include the session that just finished.
+        dataManager.appendCompletedSession(session)
 
         let summary: WorkoutCompletionSummary? = showCompletionSummary
             ? dataManager.buildWorkoutCompletionSummary(
                 session: session,
-                activeElapsedSeconds: workoutElapsedSeconds
+                activeElapsedSeconds: elapsed,
+                dayStreak: dataManager.currentWorkoutDayStreak(referenceDate: finishedAt),
+                weekStreak: dataManager.currentWorkoutWeekStreak(referenceDate: finishedAt)
             )
             : nil
-
-        let sessionID = session.id
-        let isNewCompletion = !dataManager.completedSessions.contains { $0.id == sessionID }
-        dataManager.appendCompletedSession(session)
         dataManager.syncSessionToHealthIfEnabled(session)
         if isNewCompletion {
             AnalyticsService.shared.trackWorkoutLogged(sessionID: sessionID)

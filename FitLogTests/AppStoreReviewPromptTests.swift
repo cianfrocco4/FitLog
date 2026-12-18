@@ -469,4 +469,125 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(retried)
         #expect(sink.events.count == 1)
     }
+
+    @Test func shareSheet_defersPromptUntilDismissAndPreservesFirstPR() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        #expect(coordinator.setSharePresentationActive(true) == false)
+        let held = coordinator.considerPrompt(
+            personalRecordCount: 1,
+            completedSessionCount: 1,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(!held)
+        #expect(requester.requestCount == 0)
+        #expect(!preferences.hasLoggedPersonalRecord)
+        #expect(preferences.lastAppStoreReviewPromptAt == nil)
+
+        let flushed = coordinator.setSharePresentationActive(false)
+        #expect(flushed)
+        #expect(requester.requestCount == 1)
+        #expect(preferences.hasLoggedPersonalRecord)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.firstPersonalRecord.rawValue)
+
+        let later = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 3,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(!later)
+        #expect(requester.requestCount == 1)
+    }
+
+    @Test func shareSheet_ineligiblePromptStaysQuietAfterDismiss() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        coordinator.setSharePresentationActive(true)
+        let held = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 2,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(!held)
+        let flushed = coordinator.setSharePresentationActive(false)
+        #expect(flushed)
+        #expect(requester.requestCount == 0)
+        #expect(sink.events.isEmpty)
+        #expect(preferences.lastAppStoreReviewPromptAt == nil)
+    }
+
+    @Test func cancelShareHold_dropsQueuedPrompt() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        coordinator.setSharePresentationActive(true)
+        _ = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 4,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        coordinator.cancelShareHold()
+        #expect(requester.requestCount == 0)
+
+        let prompted = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 4,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(prompted)
+        #expect(requester.requestCount == 1)
+    }
+}
+
+struct CompletionShareReviewGateTests {
+
+    @Test func settledRequestsOnce() {
+        var gate = CompletionShareReviewGate()
+        #expect(gate.completionSettled() == .request)
+        #expect(gate.completionSettled() == .none)
+        #expect(gate.completionDismissed() == .none)
+        #expect(gate.shareDismissed() == .none)
+    }
+
+    @Test func openShareHoldsUntilDismiss() {
+        var gate = CompletionShareReviewGate()
+        gate.shareBecameVisible()
+        #expect(gate.completionSettled() == .none)
+        #expect(gate.completionDismissed() == .none)
+        #expect(gate.shareDismissed() == .request)
+        #expect(gate.shareDismissed() == .none)
+    }
+
+    @Test func shareDismissAfterSettleDoesNotRequestAgain() {
+        var gate = CompletionShareReviewGate()
+        #expect(gate.completionSettled() == .request)
+        gate.shareBecameVisible()
+        #expect(gate.shareDismissed() == .none)
+    }
+
+    @Test func markRequestedSkipsLaterDismiss() {
+        var gate = CompletionShareReviewGate()
+        gate.shareBecameVisible()
+        gate.markRequested()
+        #expect(gate.shareDismissed() == .none)
+        #expect(gate.completionDismissed() == .none)
+    }
 }

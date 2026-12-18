@@ -147,13 +147,12 @@ struct MainTabView: View {
                 },
                 onViewInHistory: {
                     dismissWorkoutCompletion(summary: summary, kind: .viewInHistory)
+                },
+                onConsiderReview: {
+                    considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: true)
                 }
             )
             .environmentObject(userPreferences)
-        }
-        .onChange(of: currentVM.pendingWorkoutCompletionSummary?.id) { _, newID in
-            guard newID != nil, let summary = currentVM.pendingWorkoutCompletionSummary else { return }
-            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: true)
         }
         .sheet(isPresented: $showPostWorkoutPaywall) {
             PaywallView(
@@ -354,7 +353,8 @@ struct MainTabView: View {
     }
 
     /// Asks for an App Store review on the completion flow when the moment is eligible.
-    /// While Done will present the paywall, the request waits so the two prompts do not stack.
+    /// The completion view waits until the share preview and activity sheet are gone.
+    /// While Done will present the paywall, the request is skipped so the two prompts do not stack.
     private func considerAppStoreReviewPrompt(
         for summary: WorkoutCompletionSummary,
         deferForUpcomingPaywall: Bool
