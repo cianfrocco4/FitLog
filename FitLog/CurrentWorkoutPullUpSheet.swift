@@ -886,12 +886,12 @@ struct CurrentWorkoutPullUpSheet: View {
             logs: logs,
             expandedExerciseIndex: $expandedExerciseIndex,
             activeExerciseIdsCount: currentVM.currentSession?.activeExerciseIds.count ?? 0,
-            appliesReadinessOverlay: appliesReadinessOverlay,
             displayName: { dataVM.displayName(for: $0) },
             isExerciseCompleted: { isExerciseCompleted($0) },
             isExerciseActive: { isExerciseActive($0) },
             supersetLetter: { supersetLetter(for: $0) },
             repGoal: { repGoalText(for: $0) },
+            appliesReadinessOverlay: appliesReadinessOverlay,
             onSelectExercise: { _ in
                 if sheetDetent != FitlogWorkoutSheetDetent.expanded {
                     withAnimation(.easeInOut(duration: 0.35)) {
