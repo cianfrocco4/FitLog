@@ -3,30 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workout Log AI: Free iPhone Workout Log with Daily Readiness</title>
-  <meta name="description" content="A local-first strength and lifting log for iPhone. Logging is free, with no account required. Get a daily readiness score from training load plus optional Apple Health sleep, HRV, and resting heart rate. Optional Premium AI Coach.">
+  <title>Carbide — AI Workout &amp; Gym Log with Daily Readiness</title>
+  <meta name="description" content="Carbide is a local-first workout and gym log for iPhone, formerly Workout Log AI. Logging is free, with no account required. Workouts are stored on your iPhone. Daily readiness from sleep, HRV, and resting heart rate. Optional Premium AI Coach.">
   <link rel="canonical" href="https://cianfrocco4.github.io/FitLog/">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 68'%3E%3Crect width='64' height='68' fill='%230B0F14'/%3E%3Cdefs%3E%3ClinearGradient id='s' x1='6' y1='4' x2='58' y2='64' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23F7FBFF'/%3E%3Cstop offset='.48' stop-color='%239AA6B4'/%3E%3Cstop offset='.56' stop-color='%23F3F6FA'/%3E%3Cstop offset='1' stop-color='%2366717E'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='64' height='68' fill='%23000'/%3E%3Cpolygon fill='%23fff' points='32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19'/%3E%3Cpolygon fill='%23000' points='32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25'/%3E%3Cpolygon fill='%23000' points='57.98,19 57.98,49 47.16,42.75 47.16,25.25'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='64' height='68' fill='url(%23s)' mask='url(%23m)'/%3E%3Cline x1='6.4' y1='32' x2='17.4' y2='45' stroke='%23F8FBFF' stroke-width='1.5' mask='url(%23m)'/%3E%3C/svg%3E">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0B0F14">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Workout Log AI">
-  <meta property="og:title" content="Workout Log AI: Free workout logging. Train by how recovered you are today.">
-  <meta property="og:description" content="Your log, not a social network. Free logging, no account required, workouts stored on your iPhone. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach that suggests while you decide.">
+  <meta property="og:site_name" content="Carbide">
+  <meta property="og:title" content="Carbide — AI Workout &amp; Gym Log with Daily Readiness">
+  <meta property="og:description" content="Local-first lifting log for iPhone. No account required to log. Workouts stored on your iPhone. Daily readiness from sleep, HRV, and resting heart rate. Optional Premium AI Coach.">
   <meta property="og:url" content="https://cianfrocco4.github.io/FitLog/">
-
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Workout Log AI: Free workout logging. Train by how recovered you are today.">
+  <meta name="twitter:title" content="Carbide — AI Workout &amp; Gym Log with Daily Readiness">
   <meta name="twitter:description" content="Free logging, no account required. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach.">
-
   <meta name="apple-itunes-app" content="app-id=6759616774">
-
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "name": "Workout Log AI",
+    "name": "Carbide",
+    "alternateName": "Workout Log AI",
     "operatingSystem": "iOS 18.0 or later",
     "applicationCategory": "HealthApplication",
     "url": "https://apps.apple.com/us/app/workout-log-ai/id6759616774",
@@ -52,44 +49,24 @@
     ]
   }
   </script>
-
   <style>
     :root {
-      --text: #333;
-      --heading: #333;
-      --muted: #666;
-      --link: #007AFF;
-      --link-pressed: #005ec4;
-      --bg: #fff;
-      --surface: #f6f6f8;
-      --line: #e5e5ea;
-      --accent: #007AFF;
-      --button: #0066CC;
-      --on-accent: #fff;
-      --yes: #1a7f37;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      --bg: #0B0F14;
+      --card: #151B23;
+      --line: #26303D;
+      --text: #F3F6FA;
+      --muted: #9AA6B6;
+      --ice: #38BDF8;
+      --ice-2: #7DD3FC;
+      --ink: #0B0F14;
+      --emerald: #10B981;
+      --emerald-2: #34D399;
+      --amber: #F59E0B;
+      --amber-2: #FBBF24;
       --max: 1080px;
       --gutter: 24px;
-      --focus: 3px solid #007AFF;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --text: #f2f2f7;
-        --heading: #f2f2f7;
-        --muted: #aeaeb2;
-        --link: #0A84FF;
-        --link-pressed: #409cff;
-        --bg: #000;
-        --surface: #1c1c1e;
-        --line: #38383a;
-        --accent: #0A84FF;
-        --button: #0066CC;
-        --on-accent: #fff;
-        --yes: #32d74b;
-        --shadow: none;
-        --focus: 3px solid #0A84FF;
-      }
+      --focus: 3px solid #38BDF8;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -105,13 +82,18 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       line-height: 1.6;
       color: var(--text);
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 42% at 50% -12%, rgba(56, 189, 248, 0.10), transparent 58%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cpath d='M28 1 L55 16.5 V47 L28 62.5 L1 47 V16.5 Z M28 62.5 L55 78 V108 M28 62.5 L1 78 V108' fill='none' stroke='%2326303D' stroke-width='1'/%3E%3C/svg%3E");
+      background-size: auto, 56px 98px;
     }
 
-    a { color: var(--link); }
-    a:hover { color: var(--link-pressed); }
+    a { color: var(--ice-2); }
+    a:hover { color: #fff; }
     a:focus-visible,
-    summary:focus-visible {
+    summary:focus-visible,
+    .button:focus-visible {
       outline: var(--focus);
       outline-offset: 3px;
     }
@@ -120,13 +102,14 @@
       position: absolute;
       left: 12px;
       top: -48px;
-      background: var(--button);
-      color: var(--on-accent);
+      background: var(--ice);
+      color: var(--ink);
       padding: 10px 14px;
       border-radius: 10px;
-      z-index: 5;
+      z-index: 6;
+      font-weight: 700;
     }
-    .skip:focus { top: 12px; color: var(--on-accent); }
+    .skip:focus { top: 12px; color: var(--ink); }
 
     .sr-only {
       position: absolute;
@@ -144,16 +127,16 @@
       width: min(var(--max), 100%);
       margin-inline: auto;
       padding-inline: var(--gutter);
-      box-sizing: border-box;
+      min-width: 0;
     }
 
     .site-header {
       position: sticky;
       top: 0;
       z-index: 4;
-      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
       border-bottom: 1px solid var(--line);
-      backdrop-filter: saturate(1.2) blur(12px);
+      backdrop-filter: saturate(1.2) blur(14px);
     }
 
     .nav-inner {
@@ -161,26 +144,42 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px 20px;
-      min-height: 60px;
+      gap: 8px 16px;
+      min-height: 64px;
       min-width: 0;
       max-width: 100%;
       padding: 8px 0;
     }
 
-    .wordmark {
-      color: var(--heading);
-      font-weight: 700;
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      color: var(--text);
       text-decoration: none;
-      letter-spacing: -0.01em;
     }
-    .wordmark:hover { color: var(--heading); }
+    .brand:hover { color: var(--text); }
+
+    .mark { width: 30px; height: 32px; flex: none; display: block; }
+    .mark.tiny { width: 18px; height: 19px; }
+    .mark-lg { width: 42px; height: 44px; }
+
+    .wordmark {
+      color: var(--text);
+      font-weight: 650;
+      font-size: 0.92rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      line-height: 1;
+      margin-right: -0.28em;
+    }
 
     .nav-links {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 4px 18px;
+      gap: 4px 16px;
       min-width: 0;
       max-width: 100%;
     }
@@ -201,46 +200,47 @@
       min-height: 44px;
       padding: 10px 18px;
       border-radius: 12px;
-      background: var(--button);
-      color: var(--on-accent);
-      font-weight: 600;
+      background: var(--ice);
+      color: var(--ink);
+      font-weight: 700;
       text-decoration: none;
       line-height: 1.2;
     }
-    .button:hover { color: var(--on-accent); filter: brightness(0.92); text-decoration: none; }
-    .button:focus-visible { outline: var(--focus); outline-offset: 3px; }
+    .button:hover { background: var(--ice-2); color: var(--ink); text-decoration: none; }
     .nav-links .button { padding-inline: 14px; }
     .nav-links .button:hover { text-decoration: none; }
 
     .hero {
       display: grid;
-      gap: 36px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
       align-items: center;
-      padding: 40px 0 28px;
+      padding: 36px 0 20px;
+      min-width: 0;
     }
 
     .eyebrow {
       margin: 0 0 10px;
-      color: var(--muted);
+      color: var(--ice-2);
       font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.06em;
+      font-weight: 700;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
     }
 
     h1 {
       margin: 0 0 14px;
-      color: var(--heading);
-      font-size: clamp(1.85rem, 4vw, 2.55rem);
+      color: var(--text);
+      font-size: clamp(1.9rem, 4.4vw, 2.7rem);
       font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.15;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
     }
 
     h2 {
       margin: 0 0 10px;
-      color: var(--heading);
-      font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+      color: var(--text);
+      font-size: clamp(1.35rem, 2.4vw, 1.75rem);
       font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.25;
@@ -248,24 +248,22 @@
 
     h3 {
       margin: 0 0 8px;
-      color: var(--heading);
+      color: var(--text);
       font-size: 1.05rem;
-      font-weight: 600;
+      font-weight: 650;
       line-height: 1.35;
     }
 
-    .lede, .section-intro {
-      margin: 0;
-      font-size: 1.05rem;
-      max-width: 42rem;
-    }
+    .lede, .section-intro { margin: 0; font-size: 1.05rem; max-width: 42rem; }
+    .section-intro, .lede { color: var(--muted); }
+    .lede strong, .section-intro strong { color: var(--text); font-weight: 650; }
 
     .cta-row { margin: 22px 0 0; }
-    .cta-note, .hint, .micro, .note {
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-    .cta-note { margin: 10px 0 0; }
+    .cta-note, .hint, .micro, .note, .footnote, .legal { color: var(--muted); }
+    .cta-note { margin: 10px 0 0; font-size: 0.92rem; }
+    .hint { margin: 10px 0 0; max-width: 42rem; font-size: 0.92rem; }
+    .hint strong { color: var(--text); }
+
     .micro {
       display: flex;
       flex-wrap: wrap;
@@ -275,136 +273,191 @@
       min-width: 0;
       max-width: 100%;
       list-style: none;
+      color: var(--muted);
+      font-size: 0.92rem;
     }
     .micro li { min-width: 0; }
     .micro li:not(:last-child)::after {
       content: "·";
       margin: 0 0.45em;
-      color: var(--muted);
+      color: var(--line);
     }
-    .hint { margin: 10px 0 0; max-width: 40rem; }
+
+    figure { margin: 0; }
 
     .stage {
-      display: grid;
-      grid-template-columns: minmax(0, 220px) minmax(88px, 132px);
+      display: flex;
       justify-content: center;
-      align-items: end;
-      gap: 12px;
-      max-width: 100%;
+      width: 100%;
       min-width: 0;
+      max-width: 100%;
     }
 
     .phone {
-      width: 100%;
-      max-width: 230px;
+      width: min(100%, 280px);
       padding: 10px;
-      border-radius: 32px;
-      background: #1c1c1e;
-      color: #f2f2f7;
-      box-shadow: var(--shadow);
+      border-radius: 36px;
+      background: linear-gradient(165deg, #3A4656 0%, #151B23 28%, #0E141B 70%, #2A3542 100%);
+      border: 1px solid #3D4A5C;
+      box-shadow: inset 0 1px 0 rgba(243, 246, 250, 0.22), var(--shadow), 0 0 70px rgba(16, 185, 129, 0.12);
     }
 
     .screen {
-      border-radius: 24px;
-      background: #111113;
-      padding: 16px 14px 18px;
+      border-radius: 28px;
+      background: var(--bg);
+      padding: 12px 12px 14px;
+      min-width: 0;
     }
 
-    .island {
-      width: 72px;
-      height: 18px;
-      margin: 0 auto 14px;
-      border-radius: 999px;
-      background: #000;
+    .status, .appbar, .session-row, .log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
     }
 
-    .screen-kicker, .widget-kicker, .panel-kicker {
-      margin: 0;
+    .status {
+      color: var(--muted);
       font-size: 0.72rem;
-      letter-spacing: 0.04em;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 6px 8px;
+    }
+    .sig {
+      width: 46px;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0 20%, #F3F6FA 20% 32%, transparent 32% 40%, #F3F6FA 40% 62%, transparent 62% 70%, #F3F6FA 70% 100%);
+      opacity: 0.85;
+    }
+
+    .appbar { justify-content: center; position: relative; min-height: 22px; margin-bottom: 8px; }
+    .appbar .mark { position: absolute; right: 2px; top: 0; }
+    .appbar-word {
+      font-size: 0.68rem;
+      font-weight: 650;
+      letter-spacing: 0.28em;
       text-transform: uppercase;
-      color: #aeaeb2;
+      margin-right: -0.28em;
     }
 
-    .screen-title, .panel-title {
-      margin: 2px 0 12px;
-      color: inherit;
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.25;
+    .screen-kicker {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
     }
 
-    .ring {
-      width: 96px;
-      height: 96px;
-      margin: 4px auto 8px;
-      border-radius: 50%;
-      background: conic-gradient(#5ee0b5 0 281deg, #3a3a3c 281deg 360deg);
+    .hex {
+      width: min(148px, 62%);
+      aspect-ratio: 1 / 1.12;
+      margin: 8px auto 10px;
       display: grid;
       place-items: center;
     }
-
-    .ring span {
-      width: 74px;
-      height: 74px;
-      border-radius: 50%;
-      background: #111113;
+    .hex-ring, .hex-face {
+      grid-area: 1 / 1;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    }
+    .hex-ring {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(160deg, #6EE7B7 0%, #34D399 38%, #10B981 72%, #065F46 100%);
+      filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.55));
+    }
+    .hex-face {
+      width: 80%;
+      height: 80%;
+      background: radial-gradient(circle at 50% 38%, #13241f, #0B0F14 72%);
       display: grid;
-      place-items: center;
-      font-size: 1.45rem;
+      align-content: center;
+      justify-items: center;
+      text-align: center;
+    }
+    .hex-face strong {
+      font-size: 1.85rem;
+      line-height: 1;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+    .hex-face span {
+      margin-top: 3px;
+      max-width: 86%;
+      color: var(--emerald-2);
+      font-size: 0.56rem;
+      font-weight: 750;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      line-height: 1.15;
     }
 
-    .band {
-      margin: 0 0 12px;
-      text-align: center;
-      font-size: 0.92rem;
-    }
-
-    .metrics, .log-list, .chat, .summary-stats {
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
       margin: 0;
       padding: 0;
       list-style: none;
     }
-
-    .metrics li, .log-list li, .summary-stats li {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 7px 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 0.86rem;
-    }
-
-    .widget {
-      width: 100%;
-      max-width: 132px;
-      margin-bottom: 28px;
-      padding: 14px 14px 16px;
+    .metrics li {
+      min-width: 0;
+      background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 22px;
-      background: var(--surface);
-      box-shadow: var(--shadow);
+      border-radius: 10px;
+      padding: 6px 4px 7px;
+      text-align: center;
     }
-
-    .widget strong {
+    .metrics span, .coach-card .k, .ex-name, .cols, .log-head, .panel-kicker {
+      color: var(--muted);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .panel-title {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      text-transform: none;
+    }
+    .metrics-gap { margin-top: 12px; }
+    .metrics strong {
       display: block;
-      margin-top: 4px;
-      font-size: 2rem;
+      margin-top: 2px;
+      font-size: 0.78rem;
       font-variant-numeric: tabular-nums;
-      letter-spacing: -0.03em;
-      line-height: 1.1;
     }
 
-    .widget p:last-child { margin: 4px 0 0; color: var(--muted); font-size: 0.82rem; }
+    .coach-card {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      border-left: 2px solid var(--ice);
+    }
+    .coach-card p { margin: 0; font-size: 0.78rem; }
+    .coach-card .k { margin-bottom: 2px; }
 
-    .band-section, .pricing, .faq, .footer-cta {
-      padding: 18px 0 8px;
+    .fake-cta {
+      margin-top: 10px;
+      min-height: 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--ice);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 750;
     }
 
-    .section-head { margin-bottom: 22px; }
+    .band-section, .pricing, .faq, .workflow { padding: 22px 0 8px; }
+    .section-head { margin-bottom: 18px; }
 
     .columns {
       display: grid;
@@ -413,139 +466,245 @@
     }
 
     .card, .panel, details {
-      background: var(--surface);
+      background: linear-gradient(180deg, rgba(243, 246, 250, 0.035), transparent 32%), var(--card);
       border: 1px solid var(--line);
-      border-radius: 14px;
+      border-radius: 16px;
+      box-shadow: inset 0 1px 0 rgba(243, 246, 250, 0.05);
+      min-width: 0;
     }
-
-    .card, .panel { padding: 18px 18px 16px; min-width: 0; }
-
+    .card, .panel { padding: 18px 18px 16px; }
     .card p:last-child, .panel p:last-child { margin-bottom: 0; }
+    .card p, .panel p, .feature p { color: var(--muted); }
+    .card h3, .feature h3 { color: var(--text); }
 
     .pill {
       margin: 16px 0 8px;
       padding: 14px 16px;
       border-radius: 14px;
-      background: color-mix(in srgb, var(--accent) 8%, var(--bg));
-      border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: var(--text);
     }
 
-    .workflow { display: grid; gap: 28px; padding-bottom: 12px; }
-
+    .workflow { display: grid; gap: 28px; }
     .feature {
       display: flex;
       flex-direction: column;
       gap: 18px;
       min-width: 0;
     }
-
-    .feature .visual { order: -1; }
-
-    .feature ul { margin: 12px 0; padding-left: 1.2em; }
-    .feature li { margin: 0.2em 0; }
+    .feature .visual {
+      order: -1;
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .feature ul { margin: 12px 0; padding-left: 1.15em; color: var(--text); }
+    .feature li { margin: 0.25em 0; }
     .kicker-label {
       margin: 0 0 6px;
-      color: var(--link);
+      color: var(--ice-2);
       font-size: 0.78rem;
-      font-weight: 700;
-      letter-spacing: 0.05em;
+      font-weight: 750;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
     }
 
-    .panel { color: var(--text); }
-    .panel-dark {
-      background: #16161a;
-      color: #f2f2f7;
-      border-color: #2c2c2e;
-    }
-    .panel-dark .panel-title { color: #fff; }
-    .panel-dark .panel-kicker { color: #aeaeb2; }
-
-    .log-list li strong { font-weight: 600; }
-    .rest {
-      margin: 10px 0 0;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-      color: var(--link);
+    .log-head {
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      text-transform: none;
       font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .session-row { margin-bottom: 8px; }
+    .session-row strong { font-size: 1.05rem; letter-spacing: -0.02em; }
+    .timer-pill {
+      flex: none;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--ice);
+      font-size: 0.75rem;
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
+    .ex-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .ex-name { margin: 2px 4px 6px; letter-spacing: 0.04em; }
+    .cols, .set {
+      display: grid;
+      grid-template-columns: 1.5rem minmax(0, 1fr) 2.2rem 1rem;
+      column-gap: 8px;
+      align-items: center;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .cols { padding-bottom: 2px; }
+    .set { border-radius: 8px; }
+    .set.selected {
+      border: 1px solid var(--ice);
+      background: rgba(56, 189, 248, 0.08);
+      padding: 5px;
+    }
+    .ok { color: var(--emerald-2); font-weight: 750; text-align: right; }
+    .rest-bar {
+      margin: 10px 0 4px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .rest-bar strong { color: var(--ice); font-variant-numeric: tabular-nums; }
 
+    .share {
+      width: min(100%, 300px);
+      margin-inline: auto;
+      aspect-ratio: 9 / 14;
+      max-height: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+      padding: 22px 16px 18px;
+      border-radius: 18px;
+      border: 1px solid #8E9BAB;
+      background-color: #0B0F14;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='73' viewBox='0 0 42 73'%3E%3Cpath d='M21 1 L41 12.5 V35 L21 46.5 L1 35 V12.5 Z M21 46.5 L41 58 V80 M21 46.5 L1 58 V80' fill='none' stroke='%2326303D' stroke-width='1.2'/%3E%3C/svg%3E");
+      box-shadow: inset 0 0 0 1px rgba(243, 246, 250, 0.05), var(--shadow);
+    }
+    .pr-pill {
+      display: inline-grid;
+      padding: 1px;
+      background: linear-gradient(180deg, #FBBF24, #F59E0B);
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+    }
+    .pr-pill span {
+      display: block;
+      padding: 5px 16px 4px;
+      background: #0B0F14;
+      color: var(--amber-2);
+      font-size: 0.68rem;
+      font-weight: 750;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+    }
+    .lift {
+      margin: 4px 0 0;
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 650;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .load {
+      margin: 0;
+      font-size: clamp(2rem, 7vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 0.95;
+      background: linear-gradient(180deg, #FFFFFF 10%, #D5DEE8 55%, #8E9BAB 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: #F3F6FA;
+    }
+    @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+      .load { color: transparent; }
+    }
+    .load span { font-size: 0.62em; letter-spacing: -0.03em; }
+    .hairline {
+      width: min(180px, 70%);
+      height: 2px;
+      margin: 4px 0;
+      background: linear-gradient(90deg, transparent, #38BDF8, transparent);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+    .share-meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .share-meta em {
+      font-style: normal;
+      color: var(--emerald-2);
+      font-weight: 750;
+    }
+    .share-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .share-brand span {
+      font-size: 0.84rem;
+      font-weight: 650;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      margin-right: -0.24em;
+    }
+
+    .chat { margin: 0; padding: 0; list-style: none; }
     .chat li {
       margin: 0 0 8px;
       padding: 10px 12px;
       border-radius: 12px;
       background: var(--bg);
       border: 1px solid var(--line);
+      color: var(--text);
     }
     .chat .coach {
-      background: color-mix(in srgb, var(--accent) 10%, var(--bg));
-      border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+      background: rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.35);
     }
     .who {
       display: block;
       margin-bottom: 2px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
+      font-size: 0.72rem;
+      font-weight: 750;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
     }
 
-    .pr-badge {
-      display: inline-block;
-      margin-left: 6px;
-      padding: 1px 7px;
-      border-radius: 999px;
-      background: #ffe14a;
-      color: #1d1d1f;
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }
-
     .table-scroll {
-      overflow-x: auto;
-      max-width: 100%;
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      background: var(--bg);
-    }
-
-    table {
       width: 100%;
-      border-collapse: collapse;
-      font-size: 0.95rem;
+      max-width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
     }
-
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
     th, td {
       padding: 12px 14px;
       text-align: left;
       vertical-align: top;
       border-bottom: 1px solid var(--line);
-      overflow-wrap: break-word;
+      overflow-wrap: anywhere;
     }
-
-    thead th {
-      background: var(--surface);
-      font-size: 0.95rem;
-    }
-
-    tbody th { font-weight: 600; width: 46%; }
+    thead th { background: #10161d; font-size: 0.92rem; }
+    tbody th { font-weight: 650; width: 46%; }
     td { width: 27%; }
-    td.yes { color: var(--yes); font-weight: 600; }
+    td.yes { color: var(--emerald-2); font-weight: 700; }
     td.no { color: var(--muted); }
-
     tr:last-child th, tr:last-child td { border-bottom: 0; }
-
     .price { font-variant-numeric: tabular-nums; }
-
-    .footnote { margin: 12px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .footnote { margin: 12px 0 0; font-size: 0.9rem; }
 
     .faq-list { display: grid; gap: 10px; }
-
-    details { padding: 0; background: var(--bg); }
+    details { padding: 0; background: var(--card); }
     summary {
       min-height: 44px;
       display: flex;
@@ -553,8 +712,8 @@
       gap: 12px;
       padding: 12px 16px;
       cursor: pointer;
-      font-weight: 600;
-      color: var(--heading);
+      font-weight: 650;
+      color: var(--text);
       list-style: none;
     }
     summary::-webkit-details-marker { display: none; }
@@ -567,14 +726,13 @@
       line-height: 1;
     }
     details[open] summary::after { content: "–"; }
-    details p { margin: 0; padding: 0 16px 16px; }
+    details p { margin: 0; padding: 0 16px 16px; color: var(--muted); }
 
     .closing {
       margin-top: 28px;
-      padding: 28px 0 36px;
+      padding: 28px 0 40px;
       border-top: 1px solid var(--line);
     }
-
     .footer-links {
       display: flex;
       flex-wrap: wrap;
@@ -585,64 +743,84 @@
       max-width: 100%;
       list-style: none;
     }
-
     .footer-links a { min-height: 44px; display: inline-flex; align-items: center; }
+    .legal { margin: 8px 0 0; font-size: 0.9rem; max-width: 46rem; }
+    .footer-brand { margin-bottom: 8px; }
 
-    .legal {
-      margin: 8px 0 0;
-      color: var(--muted);
-      font-size: 0.9rem;
-      max-width: 46rem;
-    }
-
-    @media (min-width: 800px) {
+    @media (min-width: 760px) {
       .hero {
-        grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-        padding: 64px 0 36px;
-        gap: 48px;
+        grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+        padding: 64px 0 28px;
+        gap: 40px;
       }
-
+      .stage { justify-content: flex-end; }
       .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
       .feature {
         display: grid;
-        grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
-        gap: 40px;
+        grid-template-columns: minmax(0, 1.05fr) minmax(240px, 0.9fr);
+        gap: 36px;
         align-items: center;
       }
-
       .feature .visual { order: 0; }
       .feature:nth-child(even) .visual { order: -1; }
     }
 
     @media (max-width: 480px) {
+      :root { --gutter: 16px; }
       .cta-row .button { width: 100%; }
-    }
-
-    @media (max-width: 420px) {
-      .widget { margin-bottom: 12px; }
-      .widget strong { font-size: 1.45rem; }
-      .ring { width: 78px; height: 78px; }
-      .ring span { width: 60px; height: 60px; font-size: 1.2rem; }
-      th, td {
-        padding: 10px 8px;
-        font-size: 0.86rem;
-        overflow-wrap: anywhere;
-      }
+      .wordmark { letter-spacing: 0.16em; margin-right: -0.16em; font-size: 0.82rem; }
+      .hex-face strong { font-size: 1.55rem; }
+      th, td { padding: 10px 8px; font-size: 0.84rem; }
     }
   </style>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
-
   <header class="site-header">
     <div class="wrap nav-inner">
-      <a class="wordmark" href="#top">Workout Log AI</a>
+      <a class="brand" href="#top">
+        <svg class="mark" viewBox="0 0 64 68" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="steel-h" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#F7FBFF"/>
+              <stop offset="0.34" stop-color="#C9D3DE"/>
+              <stop offset="0.48" stop-color="#8E9BAB"/>
+              <stop offset="0.55" stop-color="#F4F7FB"/>
+              <stop offset="0.8" stop-color="#A9B6C4"/>
+              <stop offset="1" stop-color="#66717E"/>
+            </linearGradient>
+            <linearGradient id="facet-h" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#EEF3F8"/>
+              <stop offset="0.5" stop-color="#556270"/>
+              <stop offset="1" stop-color="#C5D0DC"/>
+            </linearGradient>
+            <filter id="glow-h" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="0.7" flood-color="#38BDF8" flood-opacity="0.8"/>
+            </filter>
+            <mask id="cmask-h">
+              <rect width="64" height="68" fill="#000"/>
+              <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+              <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+              <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+            </mask>
+          </defs>
+          <g filter="url(#glow-h)">
+            <g mask="url(#cmask-h)">
+              <rect width="64" height="68" fill="url(#steel-h)"/>
+              <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
+              <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-h)"/>
+              <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.4"/>
+              <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.25"/>
+            </g>
+          </g>
+        </svg>
+        <span class="wordmark">Carbide</span>
+      </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="support.html">Support</a>
         <a href="privacy-policy.html">Privacy</a>
         <a href="terms-of-use.html">Terms</a>
-        <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download<span class="sr-only"> Workout Log AI free on the App Store</span></a>
+        <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download<span class="sr-only"> Carbide free on the App Store</span></a>
       </nav>
     </div>
   </header>
@@ -651,43 +829,69 @@
     <div class="wrap">
       <section class="hero" aria-labelledby="hero-title">
         <div>
-          <p class="eyebrow">Free iPhone workout log · Strength, HRV &amp; readiness</p>
-          <h1 id="hero-title">Log every set for free. Train by how recovered you are today.</h1>
-          <p class="lede">Workout Log AI is a local-first lifting log for iPhone. Logging is free and needs no account. Your workouts are stored on your iPhone with SwiftData. Each day you get a readiness score from your training load, plus sleep, HRV, and resting heart rate from Apple Health if you choose to connect it.</p>
+          <p class="eyebrow">Carbide · AI workout &amp; gym log</p>
+          <h1 id="hero-title">Log every set for free. Train by today's readiness.</h1>
+          <p class="lede">Carbide is a local-first lifting log for iPhone, formerly Workout Log AI. Logging is free, and no account is required to log. Your workouts are stored on your iPhone. Each day you get a readiness score from your training load, plus sleep, HRV, and resting heart rate from Apple Health if you choose to connect it.</p>
           <p class="cta-row">
             <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download free on the App Store</a>
           </p>
           <p class="cta-note">Try it without a card. Keep logging free.</p>
           <ul class="micro">
             <li>No account required to log</li>
+            <li>Optional sign-in</li>
             <li>Rest timer with Live Activity</li>
-            <li>Readiness widget</li>
             <li>iOS 18 or later</li>
           </ul>
-          <p class="hint">Can’t find it in App Store search? Open the link above or search <strong>WorkoutLogAI</strong> as one word.</p>
+          <p class="hint">On the App Store this listing is still <strong>Workout Log AI</strong> while 1.0.1 is in review. Carbide is the v1.1 name. The button opens the app by ID 6759616774. Until the rename ships, search <strong>Workout Log AI</strong>.</p>
         </div>
-
         <figure class="stage">
-          <figcaption class="sr-only">Illustration of the Workout Log AI Home screen with today’s readiness score, and the readiness widget beside it.</figcaption>
+          <figcaption class="sr-only">Carbide Home, with today's readiness at 88, ready to push, plus HRV, sleep, and resting heart rate.</figcaption>
           <div class="phone" aria-hidden="true">
             <div class="screen">
-              <div class="island"></div>
-              <p class="screen-kicker">Today</p>
-              <p class="screen-title">Readiness</p>
-              <div class="ring"><span>78</span></div>
-              <p class="band">Good readiness</p>
+              <div class="status"><span>9:41</span><span class="sig"></span></div>
+              <div class="appbar">
+                <span class="appbar-word">Carbide</span>
+                <svg class="mark tiny" viewBox="0 0 64 68" focusable="false">
+                  <defs>
+                    <linearGradient id="steel-p" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#F7FBFF"/>
+                      <stop offset="0.48" stop-color="#8E9BAB"/>
+                      <stop offset="0.55" stop-color="#F4F7FB"/>
+                      <stop offset="1" stop-color="#66717E"/>
+                    </linearGradient>
+                    <mask id="cmask-p">
+                      <rect width="64" height="68" fill="#000"/>
+                      <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+                      <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+                      <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+                    </mask>
+                  </defs>
+                  <g mask="url(#cmask-p)">
+                    <rect width="64" height="68" fill="url(#steel-p)"/>
+                    <polygon points="0,33 19,47 22,68 0,68" fill="#4E5966"/>
+                    <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.4"/>
+                  </g>
+                </svg>
+              </div>
+              <p class="screen-kicker">Today / Readiness</p>
+              <div class="hex">
+                <div class="hex-ring"></div>
+                <div class="hex-face">
+                  <strong>88</strong>
+                  <span>Ready to push</span>
+                </div>
+              </div>
               <ul class="metrics">
-                <li><span>Training load</span><span>Normal</span></li>
-                <li><span>Sleep</span><span>7h 10m</span></li>
-                <li><span>HRV</span><span>In range</span></li>
-                <li><span>Resting HR</span><span>In range</span></li>
+                <li><span>HRV</span><strong>74 ms</strong></li>
+                <li><span>Sleep</span><strong>7h 48m</strong></li>
+                <li><span>RHR</span><strong>51 bpm</strong></li>
               </ul>
+              <div class="coach-card">
+                <p class="k">AI Coach</p>
+                <p>Upper Push · Push +5 lb on Bench today</p>
+              </div>
+              <div class="fake-cta">Start Workout</div>
             </div>
-          </div>
-          <div class="widget" aria-hidden="true">
-            <p class="widget-kicker">Widget</p>
-            <strong>78</strong>
-            <p>Good readiness</p>
           </div>
         </figure>
       </section>
@@ -695,7 +899,7 @@
       <section class="band-section" aria-labelledby="switch-title">
         <div class="section-head">
           <h2 id="switch-title">Why lifters switch</h2>
-          <p class="section-intro">A log should help you train, not get in your way.</p>
+          <p class="section-intro">A log should help you train, then get out of the way.</p>
         </div>
         <div class="columns">
           <article class="card">
@@ -703,15 +907,15 @@
             <p>No social feed, no followers, no discovery tab. Open the app, log your sets, see your progress, get back to the bar.</p>
           </article>
           <article class="card">
-            <h3>No consent wall to log a workout.</h3>
-            <p>Start logging right away. Sign in with Apple is optional, and you never need an account to log a workout.</p>
+            <h3>No account required to log.</h3>
+            <p>Start logging right away. Sign-in is optional, and you never need an account to log a workout.</p>
           </article>
           <article class="card">
             <h3>AI that suggests, you decide.</h3>
-            <p>The optional Premium AI Coach and program generator make suggestions. Programs arrive as previews you review, edit, and apply. Your plan stays yours, and nothing changes unless you say so.</p>
+            <p>The optional Premium AI Coach and program generator make suggestions. Programs arrive as previews you review, edit, and apply. Nothing in your plan changes unless you say so.</p>
           </article>
         </div>
-        <p class="pill"><strong>Try it without a card. Keep logging free.</strong> Logging, the rest timer, plans, today’s readiness score, and the widget don’t cost anything.</p>
+        <p class="pill"><strong>Try it without a card. Keep logging free.</strong> Logging, the rest timer, plans, today's readiness score, and the widget don't cost anything.</p>
       </section>
 
       <section class="workflow" aria-labelledby="workflow-title">
@@ -721,26 +925,35 @@
 
         <article class="feature">
           <div class="copy">
-            <h3>See last time’s numbers while you log today’s</h3>
-            <p>While you log, Workout Log AI shows what you did for that exercise last session, so you know exactly what to beat. Tap to log a set, and the rest timer starts with a Live Activity on your Lock Screen and Dynamic Island. When rest ends, it moves you on, with Stay, Done, or Skip if you want to change course. Prefer hands-free? Siri and Shortcuts can start a workout, log a set, or start the rest timer.</p>
+            <h3>See last time's numbers while you log today's</h3>
+            <p>While you log, Carbide shows what you did for that exercise last session, so you know what to beat. Tap to log a set, and the rest timer starts with a Live Activity on your Lock Screen and Dynamic Island. When rest ends, it moves you on, with Stay, Done, or Skip if you want to change course. Siri and Shortcuts can start a workout, log a set, or start the rest timer.</p>
             <ul>
-              <li>Last-session sets beside today’s</li>
-              <li>Rest timer + Live Activity</li>
+              <li>Last-session sets beside today's</li>
+              <li>Rest timer and Live Activity</li>
               <li>App Shortcuts and Siri logging</li>
               <li>Templates, custom exercises, and split builder</li>
               <li>Cardio logging with intervals</li>
             </ul>
           </div>
           <figure class="visual">
-            <figcaption class="sr-only">Illustration of logging a set with last session’s sets shown for comparison.</figcaption>
-            <div class="panel" aria-hidden="true">
-              <p class="panel-kicker">Active workout</p>
-              <p class="panel-title">Bench press</p>
-              <ul class="log-list">
-                <li><span>Last session</span><strong>185 lb × 5</strong></li>
-                <li><span>Today, set 1</span><strong>185 lb × 5</strong></li>
-              </ul>
-              <p class="rest">Rest 1:30</p>
+            <figcaption class="sr-only">Active Workout Log for Upper Push. Barbell bench press sets of 225, 235, and 245 pounds for five reps, with the rest timer at 1:45.</figcaption>
+            <div class="phone" aria-hidden="true">
+              <div class="screen">
+                <div class="status"><span>9:41</span><span class="sig"></span></div>
+                <div class="log-head"><span>‹</span><span>Active Workout Log</span><span></span></div>
+                <div class="session-row">
+                  <strong>Upper Push</strong>
+                  <span class="timer-pill">01:45</span>
+                </div>
+                <div class="ex-card">
+                  <p class="ex-name">Barbell Bench Press</p>
+                  <div class="cols"><span>Set</span><span>Lb</span><span>Reps</span><span></span></div>
+                  <div class="set"><span>1</span><span>225 lb</span><span>5</span><span class="ok">✓</span></div>
+                  <div class="set"><span>2</span><span>235 lb</span><span>5</span><span class="ok">✓</span></div>
+                  <div class="set selected"><span>3</span><span>245 lb</span><span>5</span><span class="ok">✓</span></div>
+                </div>
+                <p class="rest-bar">Rest Timer <strong>01:45</strong></p>
+              </div>
             </div>
           </figure>
         </article>
@@ -748,25 +961,24 @@
         <article class="feature">
           <div class="copy">
             <h3>Train by how recovered you are today.</h3>
-            <p>Every day, Workout Log AI gives you a Readiness Score based on your recent training load. If you connect Apple Health, it also factors in your sleep, heart rate variability (HRV), and resting heart rate, compared against your own baseline. The score is calculated on your iPhone. Add the readiness widget to your Home Screen to see it at a glance and jump straight into the app.</p>
+            <p>Every day, Carbide gives you a readiness score from your recent training load. If you connect Apple Health, it also factors in sleep, heart rate variability (HRV), and resting heart rate, compared with your own baseline. The score is calculated on your iPhone. The gauge reads in the open: 88, ready to push, or whatever today actually is. Add the readiness widget to your Home Screen and jump straight into the app.</p>
             <p class="note">Apple Health is optional. Without it, readiness still works from your training load. Readiness is general fitness guidance, not medical advice.</p>
             <ul>
               <li>Free for everyone</li>
-              <li>Training load + optional sleep, HRV, resting HR</li>
-              <li>Computed on device</li>
-              <li>Home Screen widget with shortcut into the app</li>
+              <li>Training load, plus optional sleep, HRV, and resting heart rate</li>
+              <li>Calculated on your iPhone</li>
+              <li>Home Screen widget</li>
             </ul>
           </div>
           <figure class="visual">
-            <figcaption class="sr-only">Illustration of today’s readiness score with sleep, HRV, and resting heart rate inputs.</figcaption>
+            <figcaption class="sr-only">Readiness inputs: training load, and optional sleep, HRV, and resting heart rate.</figcaption>
             <div class="panel" aria-hidden="true">
               <p class="panel-kicker">Readiness</p>
-              <p class="panel-title">78 · Good readiness</p>
-              <ul class="log-list">
-                <li><span>Training load</span><strong>Normal</strong></li>
-                <li><span>Sleep</span><strong>Optional</strong></li>
-                <li><span>HRV</span><strong>Optional</strong></li>
-                <li><span>Resting HR</span><strong>Optional</strong></li>
+              <p class="panel-title">88 · Ready to push</p>
+              <ul class="metrics metrics-gap">
+                <li><span>HRV</span><strong>74 ms</strong></li>
+                <li><span>Sleep</span><strong>7h 48m</strong></li>
+                <li><span>RHR</span><strong>51</strong></li>
               </ul>
             </div>
           </figure>
@@ -776,23 +988,23 @@
           <div class="copy">
             <p class="kicker-label">Premium</p>
             <h3>AI that suggests, you decide.</h3>
-            <p>Premium adds an AI Coach you can ask about your training, plus program generation, daily plan adjustments, exercise substitutions, and form tips. Suggestions are there for you to accept, change, or ignore. Generated programs show up as previews you review and edit before applying them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed.</p>
+            <p>Premium adds an AI Coach you can ask about your training, plus program generation, daily plan adjustments, exercise substitutions, and form tips. Suggestions are there to accept, change, or ignore. Generated programs show up as previews you review and edit before applying them. On iPhones with Apple Intelligence, coaching can run on your device first and fall back to the cloud when needed.</p>
             <ul>
               <li>Coach chat</li>
               <li>Program generation with editable previews</li>
-              <li>Adjust today’s plan</li>
+              <li>Adjust today's plan</li>
               <li>Form tips and substitutions</li>
             </ul>
-            <p class="note">AI coaching is general fitness guidance, not medical advice.</p>
+            <p class="note">AI coaching is general fitness guidance, not medical advice. Optional Premium AI may send workout context, such as exercise names and session structure, to generate a suggestion.</p>
           </div>
           <figure class="visual">
-            <figcaption class="sr-only">Illustration of an AI Coach suggestion shown for review.</figcaption>
+            <figcaption class="sr-only">An AI Coach suggestion shown for review before anything is applied.</figcaption>
             <div class="panel" aria-hidden="true">
               <p class="panel-kicker">AI Coach</p>
-              <p class="panel-title">Suggestion</p>
+              <h3 class="panel-title">Suggestion</h3>
               <ul class="chat">
                 <li><span class="who">You</span>How should I train today?</li>
-                <li class="coach"><span class="who">Coach</span>Here’s a program preview. Review and edit it before you apply anything.</li>
+                <li class="coach"><span class="who">Coach</span>Upper Push. Push +5 lb on bench. Review and edit the preview before you apply it.</li>
               </ul>
             </div>
           </figure>
@@ -801,7 +1013,7 @@
         <article class="feature">
           <div class="copy">
             <h3>Know when you hit a PR, and share it</h3>
-            <p>Workout Log AI tracks personal records for max weight, estimated 1RM, and best set volume, plus cardio records for distance, pace, duration, and calories. When you finish a workout, you get a summary you can share as text or as an image card. Streaks on the Home screen keep your consistency visible.</p>
+            <p>Carbide tracks personal records for max weight, estimated 1RM, and best set volume, plus cardio records for distance, pace, duration, and calories. When you finish a workout, the summary can be shared as text or as a card: the lift, the set, the volume, and today's readiness, with the Carbide mark. Streaks on Home keep consistency visible.</p>
             <ul>
               <li>Max weight, estimated 1RM, best set volume</li>
               <li>Cardio PRs</li>
@@ -810,16 +1022,50 @@
             </ul>
           </div>
           <figure class="visual">
-            <figcaption class="sr-only">Illustration of a workout summary card with a PR badge. The card does not include a link.</figcaption>
-            <div class="panel panel-dark" aria-hidden="true">
-              <p class="panel-kicker">Workout Log AI</p>
-              <p class="panel-title">Push <span class="pr-badge">PR</span></p>
-              <ul class="summary-stats">
-                <li><span>Time</span><span>52 min</span></li>
-                <li><span>Sets</span><span>18</span></li>
-                <li><span>Volume</span><span>8,420 lb</span></li>
-                <li><span>Bench press</span><span>PR</span></li>
-              </ul>
+            <figcaption class="sr-only">Share card for a new barbell bench press personal record of 245 pounds for five reps. Volume 14,820 pounds, 52 minutes, readiness 88.</figcaption>
+            <div class="share" aria-hidden="true">
+              <p class="pr-pill"><span>New PR</span></p>
+              <p class="lift">Barbell Bench Press</p>
+              <p class="load">245 <span>LB × 5</span></p>
+              <div class="hairline"></div>
+              <p class="share-meta">14,820 LB volume · 52 min · Readiness <em>88</em></p>
+              <div class="share-brand">
+                <svg class="mark mark-lg" viewBox="0 0 64 68" focusable="false">
+                  <defs>
+                    <linearGradient id="steel-s" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#F7FBFF"/>
+                      <stop offset="0.34" stop-color="#C9D3DE"/>
+                      <stop offset="0.48" stop-color="#8E9BAB"/>
+                      <stop offset="0.55" stop-color="#F4F7FB"/>
+                      <stop offset="1" stop-color="#66717E"/>
+                    </linearGradient>
+                    <linearGradient id="facet-s" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#EEF3F8"/>
+                      <stop offset="0.5" stop-color="#556270"/>
+                      <stop offset="1" stop-color="#C5D0DC"/>
+                    </linearGradient>
+                    <filter id="glow-s" x="-40%" y="-40%" width="180%" height="180%">
+                      <feDropShadow dx="0" dy="0" stdDeviation="0.8" flood-color="#38BDF8" flood-opacity="0.75"/>
+                    </filter>
+                    <mask id="cmask-s">
+                      <rect width="64" height="68" fill="#000"/>
+                      <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+                      <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+                      <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+                    </mask>
+                  </defs>
+                  <g filter="url(#glow-s)">
+                    <g mask="url(#cmask-s)">
+                      <rect width="64" height="68" fill="url(#steel-s)"/>
+                      <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
+                      <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-s)"/>
+                      <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.45"/>
+                      <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.3"/>
+                    </g>
+                  </g>
+                </svg>
+                <span>Carbide</span>
+              </div>
             </div>
           </figure>
         </article>
@@ -828,7 +1074,7 @@
       <section class="pricing" aria-labelledby="pricing-title">
         <div class="section-head">
           <h2 id="pricing-title">Logging stays free. Premium is optional.</h2>
-          <p class="section-intro">Try it without a card. Keep logging free. Upgrade only if you want the AI Coach and deeper analysis.</p>
+          <p class="section-intro">Try it without a card. Keep logging free. Upgrade only if you want the AI Coach and deeper analysis. Premium is <strong>$5.99/month</strong> or <strong>$49.99/year</strong>, each with a 14-day free trial.</p>
         </div>
         <div class="table-scroll">
           <table>
@@ -872,7 +1118,7 @@
                 <td class="yes">Yes</td>
               </tr>
               <tr>
-                <th scope="row">Today’s Readiness Score</th>
+                <th scope="row">Today's readiness score</th>
                 <td class="yes">Yes</td>
                 <td class="yes">Yes</td>
               </tr>
@@ -929,33 +1175,70 @@
         <div class="faq-list">
           <details name="faq">
             <summary>Do I need an account?</summary>
-            <p>No. No consent wall to log a workout: you can start logging right away without signing in. Sign in with Apple is optional.</p>
+            <p>No. No account is required to log a workout. You can start right away. Sign-in is optional.</p>
           </details>
           <details name="faq">
             <summary>Is logging really free?</summary>
-            <p>Yes. Try it without a card. Keep logging free. Workout logging, the rest timer and Live Activity, plans and templates, today’s readiness score, the widget, and 14 days of history are free. Premium is optional and adds the AI Coach, program generation, readiness trends, advanced analytics, unlimited history, and export, for $5.99/month or $49.99/year with a 14-day free trial.</p>
+            <p>Yes. Try it without a card. Keep logging free. Workout logging, the rest timer and Live Activity, plans and templates, today's readiness score, the widget, and 14 days of history are free. Premium is optional and adds the AI Coach, program generation, readiness trends, advanced analytics, unlimited history, and export, for $5.99/month or $49.99/year with a 14-day free trial.</p>
           </details>
           <details name="faq">
             <summary>Does it need an Apple Watch?</summary>
-            <p>No. Workout Log AI is an iPhone app (iOS 18 or later), and it doesn’t have an Apple Watch app. If you wear an Apple Watch or another device that writes sleep, HRV, or resting heart rate to Apple Health, the app can read that data on your iPhone to improve your readiness score, if you choose to connect Apple Health. Without any Health data, readiness still works from your training load.</p>
+            <p>No. Carbide is an iPhone app (iOS 18 or later). If you wear an Apple Watch or another device that writes sleep, HRV, or resting heart rate into Apple Health, the app can read that data on your iPhone when you connect Apple Health. Without Health data, readiness still works from your training load.</p>
           </details>
           <details name="faq">
             <summary>How does the AI Coach work?</summary>
-            <p>The AI Coach is part of Premium. It suggests: coach chat answers, program previews, daily plan adjustments, substitutions, and form tips. You decide what to use, and programs only apply after you review them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed. It’s general fitness guidance, not medical advice.</p>
+            <p>The AI Coach is part of Premium. It suggests: coach chat answers, program previews, daily plan adjustments, substitutions, and form tips. You decide what to use, and programs only apply after you review them. On iPhones with Apple Intelligence, coaching can run on your device first and fall back to the cloud when needed. It is general fitness guidance, not medical advice.</p>
           </details>
           <details name="faq">
             <summary>Where is my data stored?</summary>
-            <p>Your workouts, history, programs, body measurements, and progress photos are stored on your iPhone with SwiftData. Readiness is calculated on your device. If you use optional Premium AI features, the app may send workout context such as exercise names and workout structure to our AI service to generate a response. For full details, see the <a href="privacy-policy.html">Privacy Policy</a>.</p>
+            <p>Carbide is local-first. Your workouts, history, programs, body measurements, and progress photos are stored on your iPhone. Readiness is calculated on your iPhone. If you use optional Premium AI, the app may send workout context such as exercise names and session structure to generate a response. For the full account, see the <a href="privacy-policy.html">Privacy Policy</a>.</p>
           </details>
         </div>
       </section>
 
       <footer class="closing">
+        <a class="brand footer-brand" href="#top">
+          <svg class="mark" viewBox="0 0 64 68" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="steel-f" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#F7FBFF"/>
+                <stop offset="0.34" stop-color="#C9D3DE"/>
+                <stop offset="0.48" stop-color="#8E9BAB"/>
+                <stop offset="0.55" stop-color="#F4F7FB"/>
+                <stop offset="1" stop-color="#66717E"/>
+              </linearGradient>
+              <linearGradient id="facet-f" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#EEF3F8"/>
+                <stop offset="0.5" stop-color="#556270"/>
+                <stop offset="1" stop-color="#C5D0DC"/>
+              </linearGradient>
+              <filter id="glow-f" x="-40%" y="-40%" width="180%" height="180%">
+                <feDropShadow dx="0" dy="0" stdDeviation="0.7" flood-color="#38BDF8" flood-opacity="0.8"/>
+              </filter>
+              <mask id="cmask-f">
+                <rect width="64" height="68" fill="#000"/>
+                <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+                <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+                <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+              </mask>
+            </defs>
+            <g filter="url(#glow-f)">
+              <g mask="url(#cmask-f)">
+                <rect width="64" height="68" fill="url(#steel-f)"/>
+                <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
+                <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-f)"/>
+                <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.4"/>
+                <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.25"/>
+              </g>
+            </g>
+          </svg>
+          <span class="wordmark">Carbide</span>
+        </a>
         <h2>Ready to log your next session?</h2>
         <p class="cta-row">
           <a class="button" href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">Download free on the App Store</a>
         </p>
-        <p class="hint">Can’t find it? Search <strong>WorkoutLogAI</strong> as one word.</p>
+        <p class="hint">Can’t find Carbide in search yet? The live listing is still <strong>Workout Log AI</strong>. Open the button above — Apple redirects by app ID 6759616774.</p>
         <ul class="footer-links">
           <li><a href="https://apps.apple.com/us/app/workout-log-ai/id6759616774">App Store</a></li>
           <li><a href="support.html">Support</a></li>
@@ -964,8 +1247,8 @@
           <li><a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></li>
         </ul>
         <p class="legal">Terms of Use points to Apple’s Standard EULA, the same terms the app links to.</p>
-        <p class="legal">Workout Log AI provides general fitness guidance only. Readiness scores and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program.</p>
-        <p class="legal">© 2026 Anthony Cianfrocco · Workout Log AI</p>
+        <p class="legal">Carbide provides general fitness guidance only. Readiness scores and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program.</p>
+        <p class="legal">© 2026 Anthony Cianfrocco · Carbide</p>
       </footer>
     </div>
   </main>
