@@ -722,7 +722,8 @@ async function collectAnalytics(token, appId, window, issues, errors) {
 
     const loaded = {};
     for (const [kind, report] of Object.entries(picked)) {
-      loaded[kind] = await loadAnalyticsReport(token, report, window, errors);
+      const finalizedLagDays = kind === "engagement" ? 3 : 2;
+      loaded[kind] = await loadAnalyticsReport(token, report, window, errors, finalizedLagDays);
     }
 
     const engagement = loaded.engagement;
@@ -798,7 +799,7 @@ function publishAnalytics(loaded) {
   return loaded.metrics;
 }
 
-async function loadAnalyticsReport(token, report, window, errors) {
+async function loadAnalyticsReport(token, report, window, errors, finalizedLagDays) {
   const listed = await listInstances(token, report.id, window);
   if (listed.truncated) {
     return { complete: false, metrics: null };
@@ -828,7 +829,7 @@ async function loadAnalyticsReport(token, report, window, errors) {
     }
     instances.push({ processingDate, complete, summaries });
   }
-  const metrics = combineAnalyticsInstances(instances, window);
+  const metrics = combineAnalyticsInstances(instances, window, { finalizedLagDays });
   return { complete: metrics.complete, metrics };
 }
 

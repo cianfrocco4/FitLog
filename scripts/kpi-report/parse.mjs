@@ -218,22 +218,19 @@ function addIsoDays(iso, days) {
 /**
  * Segments of one instance are partitions and are summed.
  * A later instance that restates the same event date replaces the earlier one.
- * Rows outside the lookback window are dropped. Undated, incomplete, or
- * unfinalized instances (before two days after window.end) produce null
- * measures rather than a partial total.
+ * Rows outside the lookback window are dropped. An event date is included only
+ * after `finalizedLagDays` (downloads are final after 2 days, Discovery and
+ * Engagement after 3). A date that is still being restated is omitted.
+ * Undated or incomplete instances produce null measures rather than a partial total.
  */
-export function combineAnalyticsInstances(instances, window) {
+export function combineAnalyticsInstances(instances, window, { finalizedLagDays = 2 } = {}) {
   const totals = emptyAnalyticsMetrics();
   const byDate = new Map();
   let complete = true;
-  let latestProcessingDate = null;
 
   for (const instance of instances) {
     if (!instance.complete) complete = false;
     const processingDate = String(instance.processingDate ?? "").slice(0, 10);
-    if (processingDate && (!latestProcessingDate || processingDate > latestProcessingDate)) {
-      latestProcessingDate = processingDate;
-    }
     const summed = {};
     for (const summary of instance.summaries || []) {
       if (!summary?.dated || !summary.byDate) {
@@ -253,27 +250,29 @@ export function combineAnalyticsInstances(instances, window) {
     }
   }
 
-  const finalizedProcessingDate = addIsoDays(window.end, 2);
-  if (instances.length > 0 && (!latestProcessingDate || latestProcessingDate < finalizedProcessingDate)) {
-    complete = false;
-  }
-
-  if (!complete) return { complete: false, dates: 0, ...totals };
+  if (!complete) return { complete: false, dates: 0, finalizedThrough: null, ...totals };
 
   let dates = 0;
+  let finalizedThrough = null;
   for (const [date, entry] of byDate) {
     if (date < window.start || date > window.end) continue;
+    const readyOn = addIsoDays(date, finalizedLagDays);
+    if (!entry.processingDate || entry.processingDate < readyOn) continue;
     dates += 1;
+    if (!finalizedThrough || date > finalizedThrough) finalizedThrough = date;
     for (const key of ANALYTICS_METRIC_KEYS) {
       if (key === "uniqueDevices") continue;
       addMetric(totals, key, entry.metrics[key]);
     }
   }
+  if (dates === 0 && instances.length > 0) {
+    return { complete: false, dates: 0, finalizedThrough: null, ...emptyAnalyticsMetrics() };
+  }
   if (dates === 1) {
     const only = [...byDate.entries()].find(([date]) => date >= window.start && date <= window.end);
     totals.uniqueDevices = only ? only[1].metrics.uniqueDevices : null;
   }
-  return { complete: true, dates, ...totals };
+  return { complete: true, dates, finalizedThrough, ...totals };
 }
 
 export function reportKind(name) {

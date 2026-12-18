@@ -58,7 +58,7 @@ Actions → **KPI report** → **Run workflow**.
 
 The schedule is Friday 12:00 UTC (07:00 EST / 08:00 EDT).
 
-A lookback of 7 is seven settled dates, not including yesterday. Daily sales for a Pacific date are published the next day by 8 a.m. Pacific, and analytics for a date stay partial until two days later. The window ends on the older of those two dates. `as_of_utc` is still when the job ran. A sales `404` whose detail says there were no sales is a real zero for that day. Any other missing day leaves the sales totals `null`.
+A lookback of 7 is seven settled dates, not including yesterday. Daily sales for a Pacific date are published the next day by 8 a.m. Pacific. App Store Downloads are final two days after the event date. Discovery and Engagement (impressions and product page views) is final three days after the event date, so that last day is left out until then. `as_of_utc` is still when the job ran. A sales `404` whose detail says there were no sales is a real zero for that day. Any other missing day leaves the sales totals `null`.
 
 The job summary is the Markdown report. The `kpi-report` artifact contains `kpi-report.json` and `kpi-report.md` (kept 90 days). Scheduled runs and manual runs with `post_issue` comment on one open issue with that title. They do not open a new issue every week.
 

@@ -114,7 +114,27 @@ describe("combineAnalyticsInstances", () => {
     assert.equal(combined.firstTimeDownloads, 6);
   });
 
-  it("treats the window as incomplete until an instance two days after window.end is processed", () => {
+  it("omits Discovery and Engagement dates until three days after the event", () => {
+    const summary = summarizeAnalyticsCsv(
+      ["Date,Event,Counts", "2026-12-16,Impression,10"].join("\n")
+    );
+    const tooSoon = combineAnalyticsInstances(
+      [{ processingDate: "2026-12-18", complete: true, summaries: [summary] }],
+      { start: "2026-12-16", end: "2026-12-16" },
+      { finalizedLagDays: 3 }
+    );
+    assert.equal(tooSoon.complete, false);
+    assert.equal(tooSoon.impressions, null);
+    const ready = combineAnalyticsInstances(
+      [{ processingDate: "2026-12-19", complete: true, summaries: [summary] }],
+      { start: "2026-12-16", end: "2026-12-16" },
+      { finalizedLagDays: 3 }
+    );
+    assert.equal(ready.complete, true);
+    assert.equal(ready.impressions, 10);
+  });
+
+  it("treats the window as incomplete until an instance two days after the event date is processed", () => {
     const partial = summarizeAnalyticsCsv(
       ["Date,Download Type,Counts", "2026-12-17,First-time download,4"].join("\n")
     );
