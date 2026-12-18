@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 
 import { FINANCE_KEYS } from "./catalog.mjs";
-import { collectReport, datesInWindow, windowFor } from "./collect.mjs";
+import { collectReport, datesInWindow, isNoSalesReport, windowFor } from "./collect.mjs";
 import { assertRevenueCatUrl } from "./http.mjs";
 import { parseArgs, resolveDryRun, main } from "./run.mjs";
 import { renderMarkdown } from "./format.mjs";
@@ -305,12 +305,22 @@ describe("assertRevenueCatUrl", () => {
   });
 });
 
+describe("isNoSalesReport", () => {
+  it("accepts Apple's no-sales 404 and rejects an unpublished report", () => {
+    assert.equal(isNoSalesReport({ status: 404, message: "There were no sales for the date specified." }), true);
+    assert.equal(isNoSalesReport({ status: 404, message: "Report is not available." }), false);
+    assert.equal(isNoSalesReport({ status: 500, message: "There were no sales for the date specified." }), false);
+  });
+});
+
 describe("windowFor", () => {
-  it("covers exactly lookbackDays complete dates ending yesterday", () => {
-    const window = windowFor(new Date("2026-12-18T12:00:00.000Z"), 7);
-    assert.equal(window.start, "2026-12-11");
-    assert.equal(window.end, "2026-12-17");
-    assert.equal(datesInWindow(window).length, 7);
+  it("ends on the last settled Pacific date, not yesterday", () => {
+    const early = windowFor(new Date("2026-12-18T12:00:00.000Z"), 7);
+    assert.equal(early.end, "2026-12-16");
+    assert.equal(early.start, "2026-12-10");
+    assert.equal(datesInWindow(early).length, 7);
+    const afterPublish = windowFor(new Date("2026-12-18T20:00:00.000Z"), 7);
+    assert.equal(afterPublish.end, "2026-12-16");
   });
 });
 
@@ -325,8 +335,8 @@ describe("sales report window", () => {
         return jsonResponse({ errors: [{ code: "FORBIDDEN_ERROR", detail: "no analytics" }] }, 403);
       }
       if (url.includes("salesReports")) {
-        if (url.includes("2026-12-17")) return textResponse(`${header}\n${row}\n`);
-        return jsonResponse({ errors: [{ code: "NOT_FOUND", detail: "no report" }] }, 404);
+        if (url.includes("2026-12-16")) return textResponse(`${header}\n${row}\n`);
+        return jsonResponse({ errors: [{ code: "NOT_FOUND", detail: "Report is not available." }] }, 404);
       }
       if (url.includes("appStoreVersions") || url.includes("customerReview")) return jsonResponse({ data: [] });
       return jsonResponse({ data: { id: "123", attributes: { name: "Workout Log AI", bundleId: "com.acianfrocco.FitLog" } } });
@@ -352,7 +362,12 @@ describe("sales report window", () => {
         return jsonResponse({ errors: [{ code: "FORBIDDEN_ERROR", detail: "no analytics" }] }, 403);
       }
       if (url.includes("salesReports")) {
-        if (url.includes("2026-12-17")) return textResponse(`${header}\n${row}\n`);
+        if (url.includes("2026-12-16")) return textResponse(`${header}\n${row}\n`);
+        if (url.includes("2026-12-15")) {
+          return jsonResponse({
+            errors: [{ code: "NOT_FOUND", detail: "There were no sales for the date specified." }],
+          }, 404);
+        }
         return textResponse(`${header}\n`);
       }
       if (url.includes("appStoreVersions") || url.includes("customerReview")) return jsonResponse({ data: [] });

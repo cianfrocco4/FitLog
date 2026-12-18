@@ -88,14 +88,49 @@ export function addUtcDays(date, days) {
   return next;
 }
 
-/** Last `lookbackDays` complete UTC dates, ending yesterday. Both ends are inclusive. */
-export function windowFor(asOf, lookbackDays) {
-  const end = addUtcDays(asOf, -1);
-  const start = addUtcDays(end, -(lookbackDays - 1));
+const SALES_READY_HOUR_PT = 8;
+const ANALYTICS_COMPLETE_LAG_DAYS = 2;
+
+/** Calendar date and hour in America/Los_Angeles. Daily App Store reports use that clock. */
+export function pacificClock(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const value = (type) => parts.find((part) => part.type === type)?.value;
+  const hour = Number(value("hour"));
   return {
-    start: isoDate(start),
-    end: isoDate(end),
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    hour: hour === 24 ? 0 : hour,
   };
+}
+
+function shiftIsoDate(iso, days) {
+  return isoDate(addUtcDays(new Date(`${iso}T00:00:00.000Z`), days));
+}
+
+/**
+ * Last event date that both sales and analytics have finished.
+ * Sales for a Pacific date are published the next day by 8 a.m. PT.
+ * Analytics for a date are still partial until two days later.
+ */
+export function settledWindowEnd(asOf) {
+  const clock = pacificClock(asOf);
+  const salesLag = clock.hour >= SALES_READY_HOUR_PT ? 1 : 2;
+  const salesEnd = shiftIsoDate(clock.date, -salesLag);
+  const analyticsEnd = shiftIsoDate(clock.date, -ANALYTICS_COMPLETE_LAG_DAYS);
+  return salesEnd < analyticsEnd ? salesEnd : analyticsEnd;
+}
+
+/** Last `lookbackDays` settled dates, inclusive. Yesterday is excluded while Apple is still revising it. */
+export function windowFor(asOf, lookbackDays) {
+  const end = settledWindowEnd(asOf);
+  const start = shiftIsoDate(end, -(lookbackDays - 1));
+  return { start, end };
 }
 
 export function datesInWindow(window) {
@@ -501,6 +536,18 @@ async function lookupRatings(appId, reviews, reviewsOk, errors) {
   return ratings;
 }
 
+const EMPTY_SALES_TSV = "SKU\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tCurrency of Proceeds\n";
+
+/** Apple uses 404 both for "not published yet" and for a day that had no sales. */
+export function isNoSalesReport(err) {
+  if (err?.status !== 404) return false;
+  const details = [
+    err.message,
+    ...(Array.isArray(err.body?.errors) ? err.body.errors.map((error) => error.detail || error.title || "") : []),
+  ].join(" ");
+  return /no sales/i.test(details);
+}
+
 function emptySales(status) {
   return {
     status,
@@ -539,6 +586,10 @@ async function collectSales({ token, creds, window, issues, errors }) {
       const text = await ascGetText(token, `/v1/salesReports?${params}`);
       parts.push(summarizeSalesTsv(text));
     } catch (err) {
+      if (isNoSalesReport(err)) {
+        parts.push(summarizeSalesTsv(EMPTY_SALES_TSV));
+        continue;
+      }
       missingDates.push(date);
       if (err.status === 404) continue;
       errors.push({ id: "sales_reports", status: err.status ?? null, message: err.message });
