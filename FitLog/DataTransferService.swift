@@ -535,14 +535,50 @@ enum DataTransferService {
         if text.hasPrefix("\u{FEFF}") {
             text.removeFirst()
         }
-        let lines = text
-            .split(whereSeparator: \.isNewline)
-            .map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        guard let headerLine = lines.first else { return nil }
+        let records = splitCSVRecords(text).filter {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard let headerLine = records.first else { return nil }
         let delimiter = detectDelimiter(in: headerLine)
-        let rows = lines.map { parseCSVRow($0, delimiter: delimiter) }
+        let rows = records.map { parseCSVRow($0, delimiter: delimiter) }
         return CSVTable(delimiter: delimiter, rows: rows)
+    }
+
+    /// Splits records on newlines that sit outside quoted fields, so a note can contain a line break.
+    static func splitCSVRecords(_ text: String) -> [String] {
+        var records: [String] = []
+        var current = ""
+        var inQuotes = false
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "\"" {
+                current.append(character)
+                let next = text.index(after: index)
+                if inQuotes, next < text.endIndex, text[next] == "\"" {
+                    current.append("\"")
+                    index = next
+                } else {
+                    inQuotes.toggle()
+                }
+            } else if !inQuotes, character == "\n" || character == "\r" {
+                if character == "\r" {
+                    let next = text.index(after: index)
+                    if next < text.endIndex, text[next] == "\n" {
+                        index = next
+                    }
+                }
+                records.append(current)
+                current = ""
+            } else {
+                current.append(character)
+            }
+            index = text.index(after: index)
+        }
+        if !current.isEmpty {
+            records.append(current)
+        }
+        return records
     }
 
     static func detectDelimiter(in line: String) -> Character {

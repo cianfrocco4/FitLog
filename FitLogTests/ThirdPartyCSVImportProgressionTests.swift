@@ -122,6 +122,57 @@ struct ThirdPartyCSVImportProgressionTests {
         #expect(headerLbSet.weight == 225)
     }
 
+    @Test func strongWeightUnitColumnOverridesPlainWeightDefault() throws {
+        let dm = try makeDataManager()
+        let csv = """
+        Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Weight Unit,Reps,RPE
+        2026-12-18 07:30:00,Push,45m,Bench Press (Barbell),1,100,kg,5,8
+        """
+        let summary = try DataTransferService.importThirdPartyCSV(
+            Data(csv.utf8),
+            library: dm.globalExercises,
+            strongPlainWeightUnit: .pounds
+        )
+        let set = try workingSet(in: summary, libraryName: "Barbell Bench Press")
+        #expect(abs(set.weight - (100 * WeightStoreConversion.poundsPerKilogram)) < 0.001)
+        let session = try #require(summary.sessions.first)
+        let end = try #require(session.endTime)
+        #expect(end.timeIntervalSince(session.startTime) == 45 * 60)
+    }
+
+    @Test func quotedMultilineNoteKeepsFollowingColumns() throws {
+        let dm = try makeDataManager()
+        let csv = """
+        title,start_time,end_time,description,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00","Felt strong
+        and steady",Bench Press (Barbell),0,normal,135,8,8
+        """
+        let summary = try DataTransferService.importThirdPartyCSV(
+            Data(csv.utf8),
+            library: dm.globalExercises
+        )
+        #expect(summary.skippedRows == 0)
+        #expect(summary.sessions.count == 1)
+        let set = try workingSet(in: summary, libraryName: "Barbell Bench Press")
+        #expect(set.weight == 135)
+        #expect(set.reps == 8)
+    }
+
+    @Test func mergeUpdatesStoredPersonalRecordsFromImportedWorkingSets() throws {
+        let dm = try makeDataManager()
+        let csv = hevyCSV(
+            weightColumn: "weight_lbs",
+            rows: [
+                hevyRow(exercise: "Bench Press (Barbell)", setIndex: 0, setType: "warmup", weight: "315", reps: 3),
+                hevyRow(exercise: "Bench Press (Barbell)", setIndex: 1, setType: "normal", weight: "225", reps: 5),
+            ]
+        )
+        _ = try dm.dataTransferService.importData(Data(csv.utf8), format: .csv)
+        let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
+        let best = dm.prStore.bestValues(forExerciseId: bench.id)
+        #expect(best.maxWeight == 225.0)
+    }
+
     @Test func skipsNonNumericWeightWithoutCorruptingNeighbors() throws {
         let dm = try makeDataManager()
         let summary = try importHevy(

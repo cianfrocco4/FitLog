@@ -2482,6 +2482,17 @@ final class DataManager {
             if !sessionStore.saveSessions(completedSessions) {
                 persistenceFailureReporter.report("Could not save workout history.")
             }
+            var importedExerciseIDs = Set<UUID>()
+            for session in sessionsToAdd {
+                for log in session.exerciseLogs {
+                    if let exerciseID = log.workoutExercise.exerciseId {
+                        importedExerciseIDs.insert(exerciseID)
+                    }
+                }
+            }
+            for exerciseID in importedExerciseIDs {
+                reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: nil)
+            }
         }
     }
 

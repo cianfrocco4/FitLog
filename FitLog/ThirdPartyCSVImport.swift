@@ -104,10 +104,11 @@ extension DataTransferService {
         let title = column(row, header, "workout name")
         let workoutName = title.isEmpty ? "Imported Workout" : title
         let order = strongSetOrder(column(row, header, "set order"))
+        let endTime = strongEndTime(start: date, row: row, header: header)
         return .row(
             ImportedSetRow(
                 date: date,
-                endTime: nil,
+                endTime: endTime,
                 workoutName: workoutName,
                 exerciseName: exerciseName,
                 weight: load.pounds,
@@ -118,6 +119,67 @@ extension DataTransferService {
                 setOrder: order.setOrder
             )
         )
+    }
+
+    /// Strong repeats the workout start on every row. Duration, when present, is the session length.
+    private static func strongEndTime(start: Date, row: [String], header: [String: Int]) -> Date? {
+        let secondsHeader = header["duration (sec)"] != nil || header["duration (seconds)"] != nil
+        let raw: String
+        if header["duration (sec)"] != nil {
+            raw = column(row, header, "duration (sec)")
+        } else if header["duration (seconds)"] != nil {
+            raw = column(row, header, "duration (seconds)")
+        } else if header["duration"] != nil {
+            raw = column(row, header, "duration")
+        } else {
+            return nil
+        }
+        guard let seconds = parseStrongDuration(raw, numericMeansSeconds: secondsHeader), seconds > 0 else {
+            return nil
+        }
+        return start.addingTimeInterval(seconds)
+    }
+
+    private static func parseStrongDuration(_ raw: String, numericMeansSeconds: Bool) -> TimeInterval? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !text.isEmpty else { return nil }
+        if numericMeansSeconds {
+            guard let seconds = Double(text.replacingOccurrences(of: ",", with: ".")), seconds.isFinite, seconds >= 0 else {
+                return nil
+            }
+            return seconds
+        }
+        if text.contains(":") {
+            let parts = text.split(separator: ":").compactMap { Double($0) }
+            guard parts.count == 2 || parts.count == 3, parts.allSatisfy({ $0 >= 0 }) else { return nil }
+            if parts.count == 3 {
+                return parts[0] * 3600 + parts[1] * 60 + parts[2]
+            }
+            return parts[0] * 60 + parts[1]
+        }
+
+        var seconds: TimeInterval = 0
+        var matched = false
+        let pattern = #"(\d+(?:[.,]\d+)?)\s*(hours|hour|hrs|hr|h|minutes|minute|mins|min|m|seconds|second|secs|sec|s)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        regex.enumerateMatches(in: text, range: range) { match, _, _ in
+            guard let match,
+                  let valueRange = Range(match.range(at: 1), in: text),
+                  let unitRange = Range(match.range(at: 2), in: text),
+                  let value = Double(text[valueRange].replacingOccurrences(of: ",", with: "."))
+            else { return }
+            matched = true
+            let unit = String(text[unitRange])
+            if unit.hasPrefix("h") {
+                seconds += value * 3600
+            } else if unit.hasPrefix("m") {
+                seconds += value * 60
+            } else {
+                seconds += value
+            }
+        }
+        return matched ? seconds : nil
     }
 
     private static func hevyWeight(row: [String], header: [String: Int]) -> (pounds: Double, unit: WeightDisplayUnit)? {
@@ -153,9 +215,32 @@ extension DataTransferService {
             return storedPounds(from: column(row, header, "weight (lb)"), unit: .pounds)
         }
         if header["weight"] != nil {
-            return storedPounds(from: column(row, header, "weight"), unit: plainUnit)
+            let unit = strongRowWeightUnit(row: row, header: header) ?? plainUnit
+            return storedPounds(from: column(row, header, "weight"), unit: unit)
         }
         return nil
+    }
+
+    /// Older Strong exports put `kg` or `lbs` in a per-row `Weight Unit` column beside plain `Weight`.
+    private static func strongRowWeightUnit(row: [String], header: [String: Int]) -> WeightDisplayUnit? {
+        let raw: String
+        if header["weight unit"] != nil {
+            raw = column(row, header, "weight unit")
+        } else if header["weight units"] != nil {
+            raw = column(row, header, "weight units")
+        } else if header["unit"] != nil {
+            raw = column(row, header, "unit")
+        } else {
+            return nil
+        }
+        switch raw.lowercased() {
+        case "kg", "kgs", "kilogram", "kilograms":
+            return .kilograms
+        case "lb", "lbs", "pound", "pounds":
+            return .pounds
+        default:
+            return nil
+        }
     }
 
     /// Blank cells are bodyweight (0). Non-numeric text returns nil so the row is skipped.
