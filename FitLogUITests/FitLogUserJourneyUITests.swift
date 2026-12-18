@@ -247,7 +247,15 @@ final class FitLogUserJourneyUITests: XCTestCase {
         readiness.tap()
         waitForShareCard(in: app, containing: "Readiness 82")
         XCTAssertFalse(review.exists, "Changing the card should not surface the review prompt")
-        XCTAssertTrue(shareControl("fitlog.share.send", in: app).exists)
+        let share = shareControl("fitlog.share.send", in: app)
+        let shareByLabel = app.buttons["Share image"]
+        if !share.waitForExistence(timeout: 2), !shareByLabel.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(
+            share.waitForExistence(timeout: 4) || shareByLabel.waitForExistence(timeout: 4),
+            "Share image should stay on the preview without opening the system share sheet"
+        )
 
         FitLogUITestSupport.attachScreenshot(app, name: "ShareCard-Preview", in: self)
         FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.share.close")

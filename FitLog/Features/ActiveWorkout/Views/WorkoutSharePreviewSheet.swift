@@ -62,6 +62,7 @@ struct WorkoutSharePreviewSheet: View {
             }
             .navigationTitle("Share workout")
             .navigationBarTitleDisplayMode(.inline)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(FitLogA11yID.sharePreview)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
