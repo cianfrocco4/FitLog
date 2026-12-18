@@ -2,6 +2,8 @@
 
 A local-first iOS strength-training app built with **SwiftUI**, **SwiftData**, and optional **Apple Health** readiness scoring. Log workouts, track readiness from sleep/HRV/resting HR, and unlock AI coaching with **Premium**.
 
+**App Store:** [Workout Log AI](https://apps.apple.com/us/app/workout-log-ai/id6759616774). If search does not show the spaced name, search **WorkoutLogAI**.
+
 ## Core features (free)
 
 - Workout logging, rest timer, and Live Activity

@@ -392,8 +392,8 @@ Paste from [APP_STORE_METADATA.md](../APP_STORE_METADATA.md):
 
 | Field            | Limit     | Recommended                                                                                                                                                   |
 | ---------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Subtitle         | 30        | `Train smarter. Recover better.`                                                                                                                              |
-| Keywords         | 100 total | `gym,fitness,strength,readiness,HRV,sleep,AI,coach,hypertrophy,training,lifting,periodization` (no spaces after commas; don’t repeat words from the app name) |
+| Subtitle         | 30        | `Strength, HRV & readiness` (25 characters)                                                                                                                    |
+| Keywords         | 100 total | `hypertrophy,periodization,lifting,timer,gym,training,recovery,sleep,coach,program,overload,rest,reps` (100 characters; no spaces after commas; don’t repeat the app name or subtitle) |
 | Promotional Text | 170       | Optional; can update without a new binary                                                                                                                     |
 | Description      | 4000      | Full free/Premium/readiness/privacy blurb in metadata doc                                                                                                     |
 | What’s New       | —         | Readiness, Premium AI, on-device coaching note, widget, trial, SIWA optional                                                                                  |

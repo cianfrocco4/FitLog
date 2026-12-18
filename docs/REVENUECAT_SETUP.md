@@ -11,11 +11,11 @@ Do this **in order**: App Store Connect products must exist before RevenueCat ca
 | Offering identifier | `default` (and set as **Current**) |
 | Monthly product | `workoutlogai_premium_monthly` — $5.99/mo, 14-day trial |
 | Annual product | `workoutlogai_premium_annual` — $49.99/yr, 14-day trial |
-| Lifetime (optional) | `workoutlogai_premium_lifetime` — non-consumable |
+| Lifetime | `workoutlogai_premium_lifetime` — Test Store and local StoreKit only. Not on the live App Store. |
 
 Source of truth in code: `FitLog/Features/Subscription/Models/RevenueCatConfig.swift`.
 
-The in-app purchase UI is StoreKit **`SubscriptionStoreView`** for monthly and annual only (Guideline 3.1.2(c)). After a StoreKit purchase or restore, `EntitlementStore.syncPurchases()` refreshes RevenueCat so entitlement **`premium`** still gates features. Do **not** put lifetime on the paywall unless that non-consumable is created **and** submitted with the version.
+The in-app purchase UI is StoreKit **`SubscriptionStoreView`** for monthly and annual only (Guideline 3.1.2(c)). After a StoreKit purchase or restore, `EntitlementStore.syncPurchases()` refreshes RevenueCat so entitlement **`premium`** still gates features. `workoutlogai_premium_lifetime` is Test Store and local StoreKit only. It is not an active live App Store product, and it stays off the paywall.
 
 The **public** SDK key (`appl_…`) lives in `FitLog/Info.plist` under `REVENUECAT_API_KEY`. You may override via Xcode scheme env var `REVENUECAT_API_KEY` for local experiments. Do **not** put the RevenueCat **secret** API key in the app.
 
@@ -27,7 +27,7 @@ The **public** SDK key (`appl_…`) lives in `FitLog/Info.plist` under `REVENUEC
 - [ ] **Users and Access → Sandbox** → create a Sandbox Apple ID
 - [ ] **Subscriptions** → create group **Workout Log AI Premium**
 - [ ] Add `workoutlogai_premium_monthly` ($5.99, 14-day free trial) and `workoutlogai_premium_annual` ($49.99, 14-day free trial)
-- [ ] Optional: non-consumable `workoutlogai_premium_lifetime`
+- [ ] Leave `workoutlogai_premium_lifetime` off the live App Store. It is Test Store and local StoreKit only.
 - [ ] Localize display names/descriptions; **attach products to the app version** and upload Review Information screenshots — [APP_REVIEW_RESOLUTION.md](APP_REVIEW_RESOLUTION.md)
 - [ ] RevenueCat → add iOS app `com.acianfrocco.FitLog` + App Store Connect API key
 - [ ] Import products; attach all to entitlement **`premium`**
@@ -155,14 +155,11 @@ Same as monthly, but:
 | Intro offer | 14-day free trial |
 | Localization | `Premium Annual` + short description |
 
-### A7. Optional lifetime (non-subscription)
+### A7. Lifetime (Test Store / local StoreKit only)
 
-1. **Monetization** → **In-App Purchases** (not Subscriptions).
-2. **+** → **Non-Consumable**.
-3. Product ID: `workoutlogai_premium_lifetime`.
-4. Price: e.g. **$99.99**.
-5. Localization: `Premium Lifetime` / description.
-6. Optional for Phase 1; monthly + annual are enough to ship.
+`workoutlogai_premium_lifetime` is not on the live App Store. RevenueCat has it on the Test Store, and `Configuration.storekit` includes it for simulator purchases (`displayPrice` `99.99`). That local figure is not a live App Store price.
+
+Live Premium is `workoutlogai_premium_monthly` (**$5.99**) and `workoutlogai_premium_annual` (**$49.99**) only. Leave lifetime off the live listing until a launch is decided.
 
 ### A8. Review levels in the subscription group
 
@@ -284,7 +281,7 @@ Official docs: [Configuring Products](https://www.revenuecat.com/docs/projects/c
 |---|---|---|
 | `workoutlogai_premium_monthly` | Auto-renewable subscription | Yes |
 | `workoutlogai_premium_annual` | Auto-renewable subscription | Yes |
-| `workoutlogai_premium_lifetime` | Non-consumable | Optional |
+| `workoutlogai_premium_lifetime` | Non-consumable | No — Test Store and local StoreKit only |
 
 IDs are case-sensitive and must match ASC **character-for-character**. A typo here is the #1 cause of “purchase works but app stays free” or empty offerings later.
 
@@ -534,7 +531,7 @@ The repo includes `Configuration.storekit` at the project root with:
 |---|---|
 | `workoutlogai_premium_monthly` | Auto-renewable ($5.99/mo, 14-day trial) |
 | `workoutlogai_premium_annual` | Auto-renewable ($49.99/yr, 14-day trial) |
-| `workoutlogai_premium_lifetime` | Non-consumable |
+| `workoutlogai_premium_lifetime` | Local StoreKit / Test Store only (`displayPrice` 99.99). Not on the live App Store. |
 
 1. Open the FitLog scheme → **Run** → confirm **StoreKit Configuration** = `Configuration.storekit`.
 2. Run on the simulator, open **More → Subscription → Upgrade**, and complete a test purchase.

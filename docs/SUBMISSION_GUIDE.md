@@ -27,7 +27,7 @@ Step-by-step guide to publish **Workout Log AI** (`com.acianfrocco.FitLog`) to t
 | Field | Value |
 |-------|--------|
 | Name | Workout Log AI |
-| Subtitle | Train smarter. Recover better. |
+| Subtitle | Strength, HRV & readiness (25 characters) |
 | Category (Primary) | Health & Fitness |
 | Category (Secondary) | Optional — Lifestyle |
 | Content Rights | **Yes** if MuscleWiki form media ships (confirm you have rights via API); otherwise No — see SHIP_CHECKLIST §1a |
