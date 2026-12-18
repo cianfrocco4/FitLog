@@ -11,8 +11,10 @@
 //  Daily living: `-fitlog-ui-daily-living -fitlog-ui-persistent-store -fitlog-ui-persona <id>`
 //  (does not reset; each persona has its own FitLogData-sim-*.store).
 //  Reviews: `-fitlog-ui-write-review` writes likes/dislikes/bugs to Documents JSONL.
-//  Screenshot capture: `-fitlog-ui-readiness-score 88` (UI testing only) paints a populated
-//  Home readiness gauge when Simulator HealthKit has no samples.
+//  In-app review probe: `-fitlog-ui-surface-review` shows a test marker instead of StoreKit.
+//  Optional `-fitlog-ui-readiness-score <1-100>` seeds today's readiness snapshot.
+//  Screenshot capture uses the same flag to paint a populated Home readiness gauge
+//  when Simulator HealthKit has no samples.
 //
 
 import Foundation
@@ -62,6 +64,15 @@ enum FitLogUITestLaunch {
             || ProcessInfo.processInfo.environment["FITLOG_UI_WRITE_REVIEW"] == "1"
     }
 
+    /// UI tests only. Replaces the system review dialog with an in-app marker the test can see.
+    /// Production launches never set this, and StoreKit is still skipped for every other UI test.
+    static var shouldSurfaceReviewPrompt: Bool {
+        isActive && (
+            ProcessInfo.processInfo.arguments.contains("-fitlog-ui-surface-review")
+            || ProcessInfo.processInfo.environment["FITLOG_UI_SURFACE_REVIEW"] == "1"
+        )
+    }
+
     /// True only when this process was launched as a UI test (`-fitlog-ui-testing` / `FITLOG_UI_TESTING`).
     /// Narrower than `isActive`, which is also true for hosted unit tests and CI.
     static var isUITestingProcess: Bool {
@@ -69,7 +80,8 @@ enum FitLogUITestLaunch {
             || ProcessInfo.processInfo.environment["FITLOG_UI_TESTING"] == "1"
     }
 
-    /// Populated readiness score for Simulator screenshot capture. Ignored unless UI testing is on.
+    /// Populated readiness score for Simulator screenshot capture and share-card UI tests.
+    /// Ignored unless UI testing is on.
     static var uiTestingReadinessScoreOverride: Int? {
         guard isUITestingProcess else { return nil }
         let args = ProcessInfo.processInfo.arguments
@@ -83,6 +95,11 @@ enum FitLogUITestLaunch {
         }
         return nil
     }
+
+    /// Share-card tests read the same UI-test readiness override.
+    static var readinessScore: Int? { uiTestingReadinessScoreOverride }
+
+    static let reviewProbeReasonKey = "reason"
 
     static var persona: FitLogSimulatedUserPersona? {
         let args = ProcessInfo.processInfo.arguments
@@ -102,4 +119,15 @@ enum FitLogUITestLaunch {
         }
         return "FitLogData.store"
     }
+}
+
+extension Notification.Name {
+    /// Posted when the UI-test review probe records a prompt StoreKit would have shown.
+    static let fitlogUITestReviewPrompted = Notification.Name("fitlog.uitest.reviewPrompted")
+}
+
+/// Survives completion-view recreation when the share preview dismisses.
+@MainActor
+enum FitLogUITestReviewProbe {
+    static var lastReason: String?
 }

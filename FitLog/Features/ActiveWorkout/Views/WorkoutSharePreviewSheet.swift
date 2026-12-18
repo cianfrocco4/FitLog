@@ -48,6 +48,7 @@ struct WorkoutSharePreviewSheet: View {
                                     .font(.subheadline.weight(.medium))
                             }
                             .tint(FitlogPalette.ice)
+                            .accessibilityIdentifier(FitLogA11yID.shareTransparentBackground)
                             .accessibilityHint("Exports the story card without a solid background. Off keeps the obsidian card.")
                         }
                     }
@@ -61,9 +62,12 @@ struct WorkoutSharePreviewSheet: View {
             }
             .navigationTitle("Share workout")
             .navigationBarTitleDisplayMode(.inline)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(FitLogA11yID.sharePreview)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close") { dismiss() }
+                        .accessibilityIdentifier(FitLogA11yID.shareClose)
                         .accessibilityHint("Closes the share preview")
                 }
             }
@@ -124,6 +128,7 @@ struct WorkoutSharePreviewSheet: View {
             }
         }
         .disabled(!summary.hasShareableReadiness)
+        .accessibilityIdentifier(FitLogA11yID.shareReadiness)
         .tint(FitlogPalette.ice)
         .accessibilityHint(
             summary.hasShareableReadiness
@@ -140,6 +145,7 @@ struct WorkoutSharePreviewSheet: View {
             chip(
                 title: choice.chipTitle,
                 hint: choice.chipHint,
+                identifier: variantIdentifier(choice),
                 selected: variant == choice
             ) {
                 variant = choice
@@ -152,6 +158,7 @@ struct WorkoutSharePreviewSheet: View {
             chip(
                 title: choice.chipTitle,
                 hint: choice.chipHint,
+                identifier: formatIdentifier(choice),
                 selected: format == choice
             ) {
                 format = choice
@@ -181,7 +188,23 @@ struct WorkoutSharePreviewSheet: View {
         }
     }
 
-    private func chip(title: String, hint: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func variantIdentifier(_ choice: ShareCardVariant) -> String {
+        switch choice {
+        case .summary: return FitLogA11yID.shareVariantSummary
+        case .prCelebration: return FitLogA11yID.shareVariantPR
+        case .milestone: return FitLogA11yID.shareVariantMilestone
+        }
+    }
+
+    private func formatIdentifier(_ choice: ShareCardFormat) -> String {
+        switch choice {
+        case .story9x16: return FitLogA11yID.shareFormatStory
+        case .portrait4x5: return FitLogA11yID.shareFormatPost
+        case .square1x1: return FitLogA11yID.shareFormatSquare
+        }
+    }
+
+    private func chip(title: String, hint: String, identifier: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
@@ -196,6 +219,7 @@ struct WorkoutSharePreviewSheet: View {
                 )
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
         .accessibilityLabel(title)
         .accessibilityHint(hint)
         .accessibilityAddTraits(selected ? .isSelected : AccessibilityTraits())
@@ -212,6 +236,7 @@ struct WorkoutSharePreviewSheet: View {
         }
         .buttonStyle(.carbideProminent)
         .controlSize(.large)
+        .accessibilityIdentifier(FitLogA11yID.shareSend)
         .accessibilityLabel("Share image")
         .accessibilityHint("Opens the share sheet with this workout card and a caption")
         .sensoryFeedback(.success, trigger: shareHapticTick)

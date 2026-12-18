@@ -262,6 +262,15 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.fromTemplate` | Empty Home “From template” |
 | `fitlog.createWorkout` | New-workout sheet **Create** |
 | `fitlog.quickStart.pushA` | Quick-start template **Push A** |
+| `fitlog.startLibrary.{name}` | Start-sheet row for a saved workout |
+| `fitlog.completion.imageShare` | Completion toolbar **Image** |
+| `fitlog.share.preview` | Share-card preview sheet |
+| `fitlog.share.card` | Rendered Carbide share card |
+| `fitlog.share.variant.summary` / `.pr` / `.milestone` | Card variant chips |
+| `fitlog.share.format.story` / `.post` / `.square` | Story, post, and square formats |
+| `fitlog.share.readiness` | Show Readiness opt-in |
+| `fitlog.share.close` | Closes the preview without the system share sheet |
+| `fitlog.review.prompt` | UI-test stand-in for the in-app review prompt |
 
 Prefer these IDs in new UI tests. Keep `.accessibilityLabel` / `.accessibilityHint` for VoiceOver.
 

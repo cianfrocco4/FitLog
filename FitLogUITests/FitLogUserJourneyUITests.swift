@@ -2,7 +2,8 @@
 //  FitLogUserJourneyUITests.swift
 //  FitLogUITests
 //
-//  Scripted “real user” smoke: tabs, create-from-template, Coach local tip.
+//  Scripted “real user” smoke: tabs, create-from-template, Coach local tip,
+//  Carbide share card, and the deferred in-app review prompt.
 //
 
 import XCTest
@@ -156,5 +157,230 @@ final class FitLogUserJourneyUITests: XCTestCase {
             "History should show Overview/Sessions/Explore sections"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "History", in: self)
+    }
+
+    /// Finish Push A with a progression set, open the Carbide share preview, and confirm
+    /// the review marker stays hidden until that preview closes. Does not tap Share, so the
+    /// system activity sheet never comes up.
+    @MainActor
+    func testCompleteWorkoutOpensCarbideShareCardAndDefersReview() throws {
+        let app = FitLogUITestSupport.launchConfiguredApp(
+            persona: "premiumLifter",
+            surfaceReviewPrompt: true,
+            readinessScore: 82
+        )
+        FitLogUITestSupport.tapTab("Home", in: app)
+
+        let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
+        XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout should be on Home")
+        start.tap()
+        XCTAssertTrue(app.navigationBars["Start workout"].waitForExistence(timeout: 8))
+        let pushA = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.startLibrary.Push A")
+        if !pushA.waitForExistence(timeout: 4) || !pushA.isHittable {
+            app.swipeUp()
+        }
+        FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.startLibrary.Push A")
+
+        XCTAssertTrue(
+            app.navigationBars["Current Workout"].waitForExistence(timeout: 15),
+            "Starting Push A should open the workout sheet"
+        )
+        logSuggestedSet(in: app)
+        dismissPersonalRecordBannerIfNeeded(in: app)
+        tapFinishWorkout(in: app)
+
+        let finishAnyway = app.buttons["Finish anyway"]
+        XCTAssertTrue(
+            finishAnyway.waitForExistence(timeout: 8),
+            "Logging one set should ask to finish the exercises that still have no sets"
+        )
+        finishAnyway.tap()
+        let skipCardio = app.buttons["Skip cardio finisher"]
+        if skipCardio.waitForExistence(timeout: 1) {
+            skipCardio.tap()
+        }
+
+        XCTAssertTrue(
+            app.navigationBars["Workout complete"].waitForExistence(timeout: 12),
+            "Finishing should show the workout completion sheet"
+        )
+        FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.completion.imageShare")
+        XCTAssertTrue(
+            app.navigationBars["Share workout"].waitForExistence(timeout: 8),
+            "Image should open the Carbide share preview"
+        )
+        app.swipeUp()
+
+        let review = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.review.prompt")
+        XCTAssertFalse(review.exists, "Review prompt should stay deferred while the share preview is open")
+
+        XCTAssertTrue(shareControl("fitlog.share.variant.summary", in: app).waitForExistence(timeout: 6))
+        XCTAssertTrue(shareControl("fitlog.share.variant.pr", in: app).waitForExistence(timeout: 4))
+        XCTAssertTrue(shareControl("fitlog.share.format.story", in: app).waitForExistence(timeout: 4))
+        XCTAssertTrue(shareControl("fitlog.share.format.post", in: app).waitForExistence(timeout: 4))
+        XCTAssertTrue(shareControl("fitlog.share.format.square", in: app).waitForExistence(timeout: 4))
+        waitForShareCard(in: app, containing: "New personal record")
+        waitForShareCard(in: app, containing: "Logged with Carbide")
+
+        let transparent = shareControl("fitlog.share.transparent", in: app)
+        XCTAssertFalse(transparent.exists, "Transparent background is offered only for the story format")
+
+        tapShareControl("fitlog.share.variant.summary", in: app)
+        waitForShareCard(in: app, containing: "Push A.")
+        tapShareControl("fitlog.share.variant.pr", in: app)
+        waitForShareCard(in: app, containing: "New personal record")
+
+        tapShareControl("fitlog.share.format.story", in: app)
+        XCTAssertTrue(transparent.waitForExistence(timeout: 4), "Story format should offer a transparent background")
+        tapShareControl("fitlog.share.format.square", in: app)
+        assertElementGone(transparent)
+        tapShareControl("fitlog.share.format.post", in: app)
+        XCTAssertFalse(transparent.exists)
+
+        let readiness = shareControl("fitlog.share.readiness", in: app)
+        XCTAssertTrue(readiness.waitForExistence(timeout: 4))
+        XCTAssertTrue(readiness.isEnabled, "A seeded readiness score should enable Show Readiness")
+        XCTAssertFalse(
+            shareCardLabels(in: app).contains { $0.contains("Readiness 82") },
+            "Readiness stays off until the user opts in"
+        )
+        readiness.tap()
+        waitForShareCard(in: app, containing: "Readiness 82")
+        XCTAssertFalse(review.exists, "Changing the card should not surface the review prompt")
+        let share = shareControl("fitlog.share.send", in: app)
+        let shareByLabel = app.buttons["Share image"]
+        if !share.waitForExistence(timeout: 2), !shareByLabel.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(
+            share.waitForExistence(timeout: 4) || shareByLabel.waitForExistence(timeout: 4),
+            "Share image should stay on the preview without opening the system share sheet"
+        )
+
+        FitLogUITestSupport.attachScreenshot(app, name: "ShareCard-Preview", in: self)
+        FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.share.close")
+
+        XCTAssertTrue(
+            app.navigationBars["Workout complete"].waitForExistence(timeout: 8),
+            "Close should return to the completion sheet"
+        )
+        XCTAssertFalse(app.navigationBars["Share workout"].exists)
+        let reviewByLabel = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "In-app review prompt")
+        ).firstMatch
+        XCTAssertTrue(
+            review.waitForExistence(timeout: 8) || reviewByLabel.waitForExistence(timeout: 2),
+            "The review prompt should appear once the share preview closes"
+        )
+        let shownReview = review.exists ? review : reviewByLabel
+        let reason = shownReview.value as? String ?? ""
+        XCTAssertTrue(
+            reason == "first_personal_record" || shownReview.label.contains("first_personal_record"),
+            "Expected the first personal-record trigger, got value \(reason), label \(shownReview.label)"
+        )
+        FitLogUITestSupport.attachScreenshot(app, name: "ReviewPrompt-AfterShare", in: self)
+
+        let done = app.navigationBars["Workout complete"].buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 4))
+        done.tap()
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        assertElementGone(shownReview)
+    }
+
+    @MainActor
+    private func logSuggestedSet(in app: XCUIApplication) {
+        let logNow = app.buttons["Log suggested set now"]
+        if !logNow.waitForExistence(timeout: 4) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(logNow.waitForExistence(timeout: 8), "Push A should offer a one-tap progression set")
+        if !logNow.isHittable {
+            app.swipeUp()
+        }
+        logNow.tap()
+    }
+
+    @MainActor
+    private func dismissPersonalRecordBannerIfNeeded(in app: XCUIApplication) {
+        let dismissPR = app.buttons["Dismiss PR notification"]
+        guard dismissPR.waitForExistence(timeout: 3), dismissPR.isHittable else { return }
+        dismissPR.tap()
+    }
+
+    @MainActor
+    private func tapFinishWorkout(in app: XCUIApplication) {
+        let nav = app.navigationBars["Current Workout"]
+        let labeled = nav.buttons["Finish workout"]
+        if labeled.waitForExistence(timeout: 6) {
+            labeled.tap()
+            return
+        }
+        let titled = nav.buttons["Finish"]
+        XCTAssertTrue(titled.waitForExistence(timeout: 4), "Finish should be in the workout toolbar")
+        titled.tap()
+    }
+
+    @MainActor
+    private func shareControl(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        FitLogUITestSupport.identifiedElement(app, identifier: identifier)
+    }
+
+    @MainActor
+    private func tapShareControl(_ identifier: String, in app: XCUIApplication) {
+        let element = shareControl(identifier, in: app)
+        XCTAssertTrue(element.waitForExistence(timeout: 6), "Missing \(identifier)")
+        if !element.isHittable {
+            app.swipeUp()
+        }
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+    }
+
+    @MainActor
+    private func shareCardLabels(in app: XCUIApplication) -> [String] {
+        let query = app.descendants(matching: .any).matching(identifier: "fitlog.share.card")
+        return (0..<query.count).map { query.element(boundBy: $0).label }
+    }
+
+    @MainActor
+    private func waitForShareCard(
+        in app: XCUIApplication,
+        containing text: String,
+        timeout: TimeInterval = 4,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let predicate = NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@",
+            "fitlog.share.card",
+            text
+        )
+        let match = app.descendants(matching: .any).matching(predicate).firstMatch
+        XCTAssertTrue(
+            match.waitForExistence(timeout: timeout),
+            "Share card should include \(text)",
+            file: file,
+            line: line
+        )
+    }
+
+    @MainActor
+    private func assertElementGone(
+        _ element: XCUIElement,
+        timeout: TimeInterval = 4,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [expectation], timeout: timeout),
+            .completed,
+            "Element should leave the screen",
+            file: file,
+            line: line
+        )
     }
 }

@@ -44,6 +44,22 @@ struct FirstRunOnboardingTests {
         #expect(prefs.spotlightTourCompleted)
     }
 
+    @Test @MainActor func prepareForUITestReviewProbe_isEligibleAndClearsCooldown() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review-probe.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.recordAppStoreReviewPrompt(at: Date(timeIntervalSince1970: 1_700_000_000))
+        _ = prefs.registerFirstPersonalRecordIfNeeded(personalRecordCount: 1)
+        prefs.recordPurchaseFailure()
+
+        prefs.prepareForUITestReviewProbe()
+
+        #expect(prefs.lastAppStoreReviewPromptAt == nil)
+        #expect(!prefs.hasLoggedPersonalRecord)
+        #expect(!prefs.hasUnresolvedPurchaseFailure)
+        #expect(prefs.appLaunchCount >= 2)
+        #expect(!prefs.isFirstLaunch)
+    }
+
     @Test @MainActor func spotlightTour_startsQueuedExploreAndCompletes() {
         let tour = SpotlightTourController()
         tour.queue(.explore)

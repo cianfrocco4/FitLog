@@ -4,6 +4,7 @@
 //
 //  Applies review-prompt eligibility, asks StoreKit, then records the cooldown and analytics.
 //  UI-test suppression stays at the call site: FitLogUITestLaunch.isActive is true for every XCTest run.
+//  `-fitlog-ui-surface-review` is the exception: it uses UITestSurfaceReviewRequester and posts a marker.
 //
 
 import Foundation
@@ -125,14 +126,27 @@ final class AppStoreReviewPromptCoordinator {
         guard requester.requestReview() else { return false }
         preferences.recordAppStoreReviewPrompt(at: moment)
         analytics.track(.reviewPromptShown, properties: ["reason": trigger.rawValue])
+        if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+            FitLogUITestReviewProbe.lastReason = trigger.rawValue
+            NotificationCenter.default.post(
+                name: .fitlogUITestReviewPrompted,
+                object: nil,
+                userInfo: [FitLogUITestLaunch.reviewProbeReasonKey: trigger.rawValue]
+            )
+        }
         return true
     }
 }
 
 @MainActor
 enum AppStoreReviewPrompting {
-    static let live = AppStoreReviewPromptCoordinator(
-        requester: StoreKitAppStoreReviewRequester(),
-        analytics: AnalyticsService.shared
-    )
+    static let live: AppStoreReviewPromptCoordinator = {
+        let requester: any AppStoreReviewRequesting = FitLogUITestLaunch.shouldSurfaceReviewPrompt
+            ? UITestSurfaceReviewRequester()
+            : StoreKitAppStoreReviewRequester()
+        return AppStoreReviewPromptCoordinator(
+            requester: requester,
+            analytics: AnalyticsService.shared
+        )
+    }()
 }
