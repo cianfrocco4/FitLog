@@ -10,7 +10,7 @@ import SwiftUI
 
 enum AccountDeletionAlert {
     static let title = "Delete Account?"
-    static let message = "This permanently deletes your account and all Workout Log AI data on this device. It cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage them in iOS Settings. Workouts already saved to Apple Health stay in Health."
+    static let message = "This permanently deletes your account and all \(AppBrand.name) data on this device. It cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage them in iOS Settings. Workouts already saved to Apple Health stay in Health."
 }
 
 struct DeleteAccountButton: View {
@@ -28,7 +28,7 @@ struct DeleteAccountButton: View {
             }
         }
         .accessibilityLabel("Delete Account")
-        .accessibilityHint("Permanently deletes your account and all Workout Log AI data on this device")
+        .accessibilityHint("Permanently deletes your account and all \(AppBrand.name) data on this device")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -87,7 +87,7 @@ struct AccountSettingsView: View {
             Section {
                 DeleteAccountButton(isConfirmationPresented: $showDeleteConfirmation)
             } footer: {
-                Text("Delete Account permanently removes your Sign in with Apple details stored in Workout Log AI and all workouts, history, programs, Coach chats, readiness, body metrics, and progress photos on this device. This cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage or cancel in iOS Settings or Subscription before deleting if needed. Workouts already saved to Apple Health stay in Health.")
+                Text("Delete Account permanently removes your Sign in with Apple details stored in \(AppBrand.name) and all workouts, history, programs, Coach chats, readiness, body metrics, and progress photos on this device. This cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage or cancel in iOS Settings or Subscription before deleting if needed. Workouts already saved to Apple Health stay in Health.")
             }
         }
         .navigationTitle("Account")

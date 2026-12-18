@@ -41,6 +41,7 @@ struct OnboardingFlowView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .carbideScreen()
             .navigationTitle(page == Page.welcome.rawValue ? "" : "Get started")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -77,10 +78,7 @@ struct OnboardingFlowView: View {
     private var welcomePage: some View {
         VStack(spacing: 20) {
             Spacer(minLength: 24)
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 56))
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
+            CarbideWordmark(markSize: 64, titleSize: 22)
             Text("Welcome to \(AppBrand.name)")
                 .font(.largeTitle.weight(.bold))
                 .multilineTextAlignment(.center)

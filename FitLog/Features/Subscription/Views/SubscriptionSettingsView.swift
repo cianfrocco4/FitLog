@@ -178,9 +178,9 @@ struct SubscriptionSettingsView: View {
             return "Auto-renew is off. You keep Premium until the current period ends."
         }
         if let expirationDate = details.expirationDate {
-            return "Renews \(expirationDate.formatted(date: .abbreviated, time: .shortened)). Thank you for supporting Workout Log AI."
+            return "Renews \(expirationDate.formatted(date: .abbreviated, time: .shortened)). Thank you for supporting \(AppBrand.name)."
         }
-        return "Thank you for supporting Workout Log AI."
+        return "Thank you for supporting \(AppBrand.name)."
     }
 
     private var premiumRefreshMessage: String {

@@ -44,7 +44,7 @@ final class FoundationModelsClient: OnDeviceLanguageModel {
             try requireAvailable()
             let session = LanguageModelSession {
                 """
-                You are a strength coach inside Workout Log AI. Suggest a conservative adjustment \
+                You are a strength coach inside \(AppBrand.name). Suggest a conservative adjustment \
                 for today's training only. Prefer reducing volume or rest when readiness is low. \
                 Never claim medical diagnosis. Always set disclaimerAck to true. \
                 Use change kinds exactly: makeLighter, markRest, keepAsPlanned, swapFocusNote.
@@ -71,7 +71,7 @@ final class FoundationModelsClient: OnDeviceLanguageModel {
             try requireAvailable()
             let session = LanguageModelSession {
                 """
-                You are a strength coach summarizing one training week for Workout Log AI. \
+                You are a strength coach summarizing one training week for \(AppBrand.name). \
                 Be concise, encouraging, and practical. Not medical advice.
                 """
             }

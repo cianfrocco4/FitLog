@@ -41,6 +41,8 @@ struct ReadinessComponentRecord: Codable, Sendable {
     let weight: Double
     let detail: String
     let isAvailable: Bool
+    /// Absent on snapshots written before the Today tiles. Older rows still decode.
+    let compactValue: String?
 }
 
 extension SDReadinessSnapshotV6 {
@@ -54,7 +56,8 @@ extension SDReadinessSnapshotV6 {
                 score: record.score,
                 weight: record.weight,
                 detail: record.detail,
-                isAvailable: record.isAvailable
+                isAvailable: record.isAvailable,
+                compactValue: record.compactValue
             )
         }
         return ReadinessScore(
@@ -75,7 +78,8 @@ extension SDReadinessSnapshotV6 {
                 score: $0.score,
                 weight: $0.weight,
                 detail: $0.detail,
-                isAvailable: $0.isAvailable
+                isAvailable: $0.isAvailable,
+                compactValue: $0.compactValue
             )
         }
         let data = (try? JSONEncoder().encode(records)) ?? Data()

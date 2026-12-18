@@ -71,26 +71,43 @@ struct ReadinessDetailView: View {
 
             if let score = viewModel.todayScore {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("\(score.score)")
-                            .font(.system(size: 56, weight: .bold, design: .rounded))
-                            .accessibilityLabel("Readiness score \(score.score) out of 100")
-                        Text(score.band.displayTitle)
-                            .font(.title3.weight(.semibold))
-                        Text(score.summary)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    if score.isMeasured {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("\(score.score)")
+                                .font(.system(size: 56, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(FitlogPalette.success)
+                                .accessibilityLabel("Readiness score \(score.score) out of 100")
+                            Text(score.band.displayTitle)
+                                .font(.title3.weight(.semibold))
+                            Text(score.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Readiness unavailable")
+                                .font(.title3.weight(.semibold))
+                            Text(score.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Readiness score unavailable. \(score.summary)")
                     }
-                    .padding(.vertical, 4)
                 }
 
-                Section("How it's calculated") {
-                    ForEach(score.components) { component in
-                        ReadinessComponentRow(component: component)
+                if score.isMeasured {
+                    Section("How it's calculated") {
+                        ForEach(score.components) { component in
+                            ReadinessComponentRow(component: component)
+                        }
+                        Text("Readiness combines HRV vs your baseline, resting heart rate, sleep duration, and recent training load. It is not medical advice.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Text("Readiness combines HRV vs your baseline, resting heart rate, sleep duration, and recent training load. It is not medical advice.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section("Today's plan") {

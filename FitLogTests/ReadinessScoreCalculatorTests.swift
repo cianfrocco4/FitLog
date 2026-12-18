@@ -105,4 +105,46 @@ struct ReadinessScoreCalculatorTests {
         #expect(explanation.contains("28 days"))
         #expect(ReadinessComponentKind.sleep.methodologyExplanation == nil)
     }
+
+    @Test func placeholderScore_isNotMeasured() {
+        let placeholder = ReadinessScore.placeholder(dayKey: "2026-06-28")
+        #expect(placeholder.score == 0)
+        #expect(placeholder.band == .moderate)
+        #expect(!placeholder.isMeasured)
+    }
+
+    @Test func cachedDetail_suppliesTileMeasurementWithoutCompactValue() {
+        let hrv = ReadinessComponent(
+            kind: .hrv,
+            score: 80,
+            weight: 0.3,
+            detail: "HRV 74 ms is near your 28-day baseline.",
+            isAvailable: true
+        )
+        let sleep = ReadinessComponent(
+            kind: .sleep,
+            score: 80,
+            weight: 0.3,
+            detail: "You slept 7h 48m — solid recovery duration.",
+            isAvailable: true
+        )
+        let heart = ReadinessComponent(
+            kind: .restingHeartRate,
+            score: 70,
+            weight: 0.2,
+            detail: "Resting HR 51 bpm is near your baseline.",
+            isAvailable: true
+        )
+        let missing = ReadinessComponent(
+            kind: .hrv,
+            score: 0,
+            weight: 0.3,
+            detail: "No HRV data from Apple Health yet.",
+            isAvailable: false
+        )
+        #expect(hrv.tileMeasurement == "74 ms")
+        #expect(sleep.tileMeasurement == "7h 48m")
+        #expect(heart.tileMeasurement == "51 bpm")
+        #expect(missing.tileMeasurement == nil)
+    }
 }

@@ -104,10 +104,12 @@ struct PaywallView: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
 
-            Text("Train smarter. Recover better.")
+            CarbideWordmark(markSize: 28, titleSize: 16)
+            Text(AppBrand.tagline)
                 .font(.title.weight(.bold))
+                .foregroundStyle(FitlogPalette.primaryText)
 
-            Text("Unlock AI coaching, readiness trends, and advanced analytics — built for serious lifters.")
+            Text("Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -130,14 +132,14 @@ struct PaywallView: View {
             }
         }
         .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .carbideCardChrome()
     }
 
     private var staticPlanDisclosure: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Subscription options", systemImage: "info.circle")
                 .font(.subheadline.weight(.semibold))
-            Text("Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for Workout Log AI Premium:")
+            Text("Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach(SubscriptionCatalog.autoRenewablePlans) { plan in

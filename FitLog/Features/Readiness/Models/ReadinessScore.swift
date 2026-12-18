@@ -46,6 +46,11 @@ struct ReadinessScore: Identifiable, Equatable, Sendable {
     var availableComponentCount: Int {
         components.filter(\.isAvailable).count
     }
+
+    /// False for the unpublished placeholder (score 0, no measured components).
+    var isMeasured: Bool {
+        score > 0 || components.contains(where: \.isAvailable)
+    }
 }
 
 extension ReadinessScore {

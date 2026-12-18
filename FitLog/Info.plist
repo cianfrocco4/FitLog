@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Workout Log AI</string>
+	<string>Carbide</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.acianfrocco.FitLog</string>
 	<key>NSUserNotificationsUsageDescription</key>
-	<string>Workout Log AI uses notifications to remind you when rest time is over during workouts.</string>
+	<string>Carbide uses notifications to remind you when rest time is over during workouts.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Workout Log AI reads sleep, heart rate variability, resting heart rate, workouts, and related fitness data from Apple Health to calculate your readiness score and show recovery insights.</string>
+	<string>Carbide reads sleep, heart rate variability, resting heart rate, workouts, and related fitness data from Apple Health to calculate your readiness score and show recovery insights.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Workout Log AI writes completed workouts, distance, active energy, and heart rate samples to Apple Health when sync is enabled.</string>
+	<string>Carbide writes completed workouts, distance, active energy, and heart rate samples to Apple Health when sync is enabled.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Workout Log AI stores progress photos you choose locally on your device.</string>
+	<string>Carbide stores progress photos you choose locally on your device.</string>
 	<key>CFBundleIconName</key>
 	<string>AppIcon</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

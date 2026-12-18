@@ -56,6 +56,10 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
     let dayStreak: Int
     /// Workout-week consistency streak from the same counters, including this session.
     let weekStreak: Int
+    /// Today's readiness, when one was already stored. Never drawn unless the user opts in.
+    let readinessScore: Int?
+    /// First PR set for the celebration card. Nil when this workout has no usable highlight.
+    let prHero: ShareCardPRHero?
 
     init(
         id: UUID,
@@ -73,7 +77,9 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
         cardioSegmentCount: Int,
         completedAt: Date? = nil,
         dayStreak: Int = 0,
-        weekStreak: Int = 0
+        weekStreak: Int = 0,
+        readinessScore: Int? = nil,
+        prHero: ShareCardPRHero? = nil
     ) {
         self.id = id
         self.workoutName = workoutName
@@ -91,6 +97,12 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
         self.completedAt = completedAt
         self.dayStreak = dayStreak
         self.weekStreak = weekStreak
+        self.readinessScore = ShareCardReadiness.normalized(readinessScore)
+        self.prHero = prHero
+    }
+
+    var hasShareableReadiness: Bool {
+        ShareCardReadiness.displayedScore(optIn: true, score: readinessScore) != nil
     }
 
     var durationFormatted: String {
@@ -152,8 +164,20 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
     }
 
     /// Short caption passed with the share image. Cardio-only sessions skip a "0 sets" line.
-    func shareCaption(displayUnit: WeightDisplayUnit) -> String {
-        "\(workoutName) done: \(captionDetail(displayUnit: displayUnit))\n\(AppBrand.storeCreditLine)"
+    /// Readiness is appended only when `includeReadiness` is true and the score is valid.
+    func shareCaption(displayUnit: WeightDisplayUnit, includeReadiness: Bool = false) -> String {
+        var detail = captionDetail(displayUnit: displayUnit)
+        if let phrase = readinessSharePhrase(includeReadiness: includeReadiness) {
+            detail += " · \(phrase)"
+        }
+        return "\(workoutName) done: \(detail)\n\(AppBrand.storeCreditLine)"
+    }
+
+    func readinessSharePhrase(includeReadiness: Bool) -> String? {
+        guard let score = ShareCardReadiness.displayedScore(optIn: includeReadiness, score: readinessScore) else {
+            return nil
+        }
+        return "Readiness \(score)"
     }
 
     /// Workout name, time, and load (or cardio) for the PR card's secondary row.
@@ -250,10 +274,12 @@ extension DataManager {
     /// Per-exercise stats and PR highlights for the completion card (session not yet in `completedSessions`).
     func buildWorkoutCompletionBreakdown(session: WorkoutSession) -> (
         lines: [WorkoutCompletionExerciseLine],
-        highlights: [String]
+        highlights: [String],
+        prHero: ShareCardPRHero?
     ) {
         var lines: [WorkoutCompletionExerciseLine] = []
         var highlights: [String] = []
+        var prHero: ShareCardPRHero?
         var seenHighlightKeys = Set<String>()
 
         for log in session.exerciseLogs {
@@ -297,6 +323,7 @@ extension DataManager {
                                 highlights.append("\(ev.exerciseName) — \(ev.title)")
                             }
                         }
+                        prHero = capturedPRHero(existing: prHero, exerciseName: name, set: set, events: events)
                         priorAccumulated.append(set)
                     }
                 }
@@ -357,6 +384,7 @@ extension DataManager {
                         highlights.append("\(ev.exerciseName) — \(ev.title)")
                     }
                 }
+                prHero = capturedPRHero(existing: prHero, exerciseName: name, set: set, events: events)
                 priorAccumulated.append(set)
             }
 
@@ -370,7 +398,30 @@ extension DataManager {
             )
         }
 
-        return (lines, Array(highlights.prefix(12)))
+        return (lines, Array(highlights.prefix(12)), prHero)
+    }
+
+    private func capturedPRHero(
+        existing: ShareCardPRHero?,
+        exerciseName: String,
+        set: LoggedSet,
+        events: [PersonalRecordEvent]
+    ) -> ShareCardPRHero? {
+        guard existing == nil, let first = events.first else { return existing }
+        if set.countsTowardVolumeTotals, set.reps > 0, set.weight > 0 {
+            return ShareCardPRHero(
+                exerciseName: exerciseName,
+                weightPounds: set.weight,
+                reps: set.reps,
+                fallbackDetail: "\(exerciseName) — \(first.title)"
+            )
+        }
+        return ShareCardPRHero(
+            exerciseName: exerciseName,
+            weightPounds: nil,
+            reps: nil,
+            fallbackDetail: "\(first.exerciseName) — \(first.title)"
+        )
     }
 
     func buildWorkoutCompletionSummary(
@@ -396,6 +447,8 @@ extension DataManager {
 
         let prCount = countNewPersonalRecords(in: session)
         let breakdown = buildWorkoutCompletionBreakdown(session: session)
+        let dayKey = TrainingProgramState.dayKey(for: end)
+        let readiness = ShareCardReadiness.normalized(readinessStore.load(dayKey: dayKey)?.score)
 
         return WorkoutCompletionSummary(
             id: session.id,
@@ -413,7 +466,9 @@ extension DataManager {
             cardioSegmentCount: cardioSetsAll.count,
             completedAt: session.endTime,
             dayStreak: dayStreak,
-            weekStreak: weekStreak
+            weekStreak: weekStreak,
+            readinessScore: readiness,
+            prHero: breakdown.prHero
         )
     }
 }

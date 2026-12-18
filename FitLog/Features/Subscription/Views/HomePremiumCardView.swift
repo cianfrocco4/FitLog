@@ -16,7 +16,7 @@ struct HomePremiumCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Workout Log AI Premium", systemImage: "sparkles")
+                    Label("\(AppBrand.name) Premium", systemImage: "sparkles")
                         .font(.headline)
                     Text("AI coaching, readiness trends, and full history when you want to go deeper.")
                         .font(.subheadline)

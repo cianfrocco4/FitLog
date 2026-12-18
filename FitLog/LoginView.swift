@@ -15,12 +15,8 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 32) {
-                Image(systemName: "dumbbell.fill")
-                    .font(.system(size: 80))
-                    .foregroundStyle(.tint)
-
-                Text(AppBrand.name)
-                    .font(.largeTitle.bold())
+                CarbideWordmark(markSize: 72, titleSize: 28)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text(AppBrand.tagline)
                     .font(.subheadline)
@@ -71,6 +67,7 @@ struct LoginView: View {
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .carbideScreen()
         }
     }
 }

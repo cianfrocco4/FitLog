@@ -49,9 +49,9 @@ enum LegalURLs {
             case .termsOfUse:
                 return "Opens the Apple Standard Terms of Use (EULA) in Safari"
             case .privacyPolicy:
-                return "Opens the Workout Log AI privacy policy in Safari"
+                return "Opens the \(AppBrand.name) privacy policy in Safari"
             case .support:
-                return "Opens Workout Log AI support in Safari"
+                return "Opens \(AppBrand.name) support in Safari"
             }
         }
     }

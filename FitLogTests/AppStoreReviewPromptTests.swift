@@ -169,7 +169,7 @@ struct AppStoreReviewPromptPolicyTests {
     @Test func writeReviewURL_matchesAppStoreListing() {
         #expect(AppStoreLinks.writeReview.absoluteString == "https://apps.apple.com/app/id6759616774?action=write-review")
         #expect(AppStoreLinks.writeReview.scheme == "https")
-        #expect(AppStoreLinks.rateLinkTitle == "Rate Workout Log AI")
+        #expect(AppStoreLinks.rateLinkTitle == "Rate Carbide")
     }
 }
 

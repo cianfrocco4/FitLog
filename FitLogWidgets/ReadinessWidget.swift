@@ -93,7 +93,7 @@ struct ReadinessWidgetView: View {
                         .lineLimit(2)
                 }
             } else {
-                Text("Open Workout Log AI")
+                Text("Open Carbide")
                     .font(.caption.weight(.semibold))
                 Text(emptyStateGuidance)
                     .font(.caption2)
@@ -120,7 +120,7 @@ struct ReadinessWidgetView: View {
         .accessibilityLabel(readinessAccessibilityLabel)
         .accessibilityHint(
             hasReadinessSnapshot
-                ? "Opens Workout Log AI to readiness details"
+                ? "Opens Carbide to readiness details"
                 : emptyStateAccessibilityHint
         )
     }
@@ -135,15 +135,15 @@ struct ReadinessWidgetView: View {
 
     private var emptyStateAccessibilityHint: String {
         entry.planTitle == nil
-            ? "Opens Workout Log AI to update readiness and today’s plan"
-            : "Opens Workout Log AI to update readiness"
+            ? "Opens Carbide to update readiness and today’s plan"
+            : "Opens Carbide to update readiness"
     }
 
     private var readinessAccessibilityLabel: String {
         guard hasReadinessSnapshot else {
             let updatePart = entry.planTitle == nil
-                ? "Open Workout Log AI to update readiness and today’s plan"
-                : "Open Workout Log AI to update readiness"
+                ? "Open Carbide to update readiness and today’s plan"
+                : "Open Carbide to update readiness"
             var parts = ["Readiness unavailable", updatePart]
             if let plan = entry.planTitle {
                 parts.append("Today's plan: \(plan)")
