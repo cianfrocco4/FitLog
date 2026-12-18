@@ -11,7 +11,7 @@ struct HistoryPremiumUpsellAccessibilityTests {
     @Test func unlockLabels_areDistinctPerUpsell() {
         #expect(
             HistoryPremiumUpsellAccessibility.unlockLabel(for: .fullTrainingHistory)
-                == "Unlock Premium for full training history"
+                == "Unlock Premium for the 365-day training heatmap"
         )
         #expect(
             HistoryPremiumUpsellAccessibility.unlockLabel(for: .advancedAnalytics)

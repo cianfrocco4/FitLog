@@ -17,7 +17,7 @@ enum HistoryPremiumUpsellAccessibility {
     static func unlockLabel(for kind: HistoryPremiumUpsellKind) -> String {
         switch kind {
         case .fullTrainingHistory:
-            return "Unlock Premium for full training history"
+            return "Unlock Premium for the 365-day training heatmap"
         case .advancedAnalytics:
             return "Unlock Premium for advanced analytics"
         }

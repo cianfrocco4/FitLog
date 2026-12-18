@@ -34,7 +34,7 @@ enum FitLogSimulatedUserPersona: String, CaseIterable, Sendable {
         case .newFree:
             return "Empty Home → create Push A → Coach local tip and Premium upgrade card."
         case .returningFree:
-            return "Start a recent library workout; History stays on 14 days when 30-day range is locked."
+            return "Start a recent library workout; History sessions stay fully browsable while 30-day analytics ranges stay locked."
         case .premiumLifter:
             return "Home has training history; Subscription shows Active; Coach is entitled (AI may still be unconfigured)."
         case .cardioHobbyist:

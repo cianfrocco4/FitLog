@@ -261,7 +261,7 @@ struct PaywallCheckoutSession: Equatable, Sendable {
 
 enum PaywallUpgradeCopy {
     static let homeCardTitle = "\(AppBrand.name) Premium"
-    static let homeCardBody = "AI coaching, readiness trends, and full history when you want to go deeper. Logging stays free."
+    static let homeCardBody = "AI coaching, readiness trends, and advanced analytics when you want to go deeper. Logging stays free."
     static let upgradeButton = "Upgrade"
     static let remindLater = "Remind me later"
     static let dismissLabel = "Dismiss Premium card"
