@@ -81,8 +81,9 @@ final class FitLogUserJourneyUITests: XCTestCase {
             app.tabBars.firstMatch.waitForExistence(timeout: 10),
             "Done should dismiss the new-workout sheet back to Home"
         )
+        let savedPushA = FitLogUITestSupport.libraryWorkout("Push A", in: app)
         XCTAssertTrue(
-            app.staticTexts["Push A"].waitForExistence(timeout: 10),
+            savedPushA.waitForExistence(timeout: 2),
             "Home library should list the Push A workout that was just created"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "Home-AfterPushA", in: self)
