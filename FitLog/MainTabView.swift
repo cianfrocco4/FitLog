@@ -413,10 +413,11 @@ struct MainTabView: View {
     ) {
         guard !FitLogUITestLaunch.isActive || FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return }
         if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
-            // Erase-all can reset onboarding after the launch defaults. Re-apply the probe
-            // eligibility at the moment the completion flow asks for a review.
-            userPreferences.applyUITestDefaults()
-            userPreferences.prepareForUITestReviewProbe()
+            // Erase-all can reset onboarding after launch. Restore that flag only.
+            // Do not clear the cooldown the first prompt just recorded.
+            if !userPreferences.hasCompletedOnboarding {
+                userPreferences.markOnboardingComplete()
+            }
         }
         let upcomingPaywall = deferForUpcomingPaywall && AppStoreReviewPromptPolicy.blocksForPaywall(
             paywallPresented: false,
