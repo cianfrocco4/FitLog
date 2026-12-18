@@ -29,6 +29,10 @@ private enum OpenCurrentWorkoutSheetKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+private enum DismissCurrentWorkoutSheetKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 private enum OpenPullUpToExerciseLogIndexKey: EnvironmentKey {
     static let defaultValue: ((Int) -> Void)? = nil
 }
@@ -53,6 +57,12 @@ extension EnvironmentValues {
     var openCurrentWorkoutSheet: (() -> Void)? {
         get { self[OpenCurrentWorkoutSheetKey.self] }
         set { self[OpenCurrentWorkoutSheetKey.self] = newValue }
+    }
+
+    /// Closes the workout pull-up so a confirmation on the tab shell can be seen.
+    var dismissCurrentWorkoutSheet: (() -> Void)? {
+        get { self[DismissCurrentWorkoutSheetKey.self] }
+        set { self[DismissCurrentWorkoutSheetKey.self] = newValue }
     }
 
     /// Opens the pull-up sheet focused on the given `exerciseLogs` index and presents log set when appropriate.

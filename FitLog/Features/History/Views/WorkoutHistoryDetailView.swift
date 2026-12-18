@@ -10,6 +10,7 @@ struct WorkoutHistoryDetailView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
     let workoutId: UUID
@@ -120,6 +121,7 @@ struct WorkoutHistoryDetailView: View {
                                 session,
                                 currentVM: currentVM,
                                 openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                                dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
                                 setPendingReplace: { pendingStartAgainReplace = $0 }
                             )
                         } label: {

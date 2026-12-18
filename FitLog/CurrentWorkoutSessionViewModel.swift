@@ -853,6 +853,7 @@ final class CurrentWorkoutSessionViewModel {
             sessionId: session.id
         )
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
+        session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         let isAlreadyActive = session.activeExerciseIds.contains(exId)
 
         // If logging a set on a different, not-yet-active exercise, complete the previous primary
@@ -1431,6 +1432,7 @@ final class CurrentWorkoutSessionViewModel {
         )
 
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
+        session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         activateExerciseIfNeeded(exerciseId: exId, session: &session)
         let exerciseName = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
         let prEvents = dataManager.prStore.updateIfPR(

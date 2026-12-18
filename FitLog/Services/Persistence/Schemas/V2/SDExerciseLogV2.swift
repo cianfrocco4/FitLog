@@ -61,7 +61,8 @@ final class SDExerciseLogV2 {
             loggedSets: loggedSets,
             notes: notes,
             sessionRestOverrideSeconds: sessionRestOverrideSeconds,
-            prefilledSets: decoded?.prefilledSets ?? []
+            prefilledSets: decoded?.prefilledSets ?? [],
+            prefilledSetCursor: decoded?.prefilledSetCursor ?? 0
         )
     }
 
@@ -101,14 +102,32 @@ final class SDExerciseLogV2 {
     private struct WorkoutExercisePayload: Codable {
         var workoutExercise: WorkoutExercise
         var prefilledSets: [LoggedSet]
+        var prefilledSetCursor: Int
+
+        init(workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet], prefilledSetCursor: Int) {
+            self.workoutExercise = workoutExercise
+            self.prefilledSets = prefilledSets
+            self.prefilledSetCursor = prefilledSetCursor
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            workoutExercise = try container.decode(WorkoutExercise.self, forKey: .workoutExercise)
+            prefilledSets = try container.decode([LoggedSet].self, forKey: .prefilledSets)
+            prefilledSetCursor = try container.decodeIfPresent(Int.self, forKey: .prefilledSetCursor) ?? 0
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case workoutExercise, prefilledSets, prefilledSetCursor
+        }
     }
 
-    private static func decodeWorkoutExercisePayload(_ data: Data) -> (workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet])? {
+    private static func decodeWorkoutExercisePayload(_ data: Data) -> (workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet], prefilledSetCursor: Int)? {
         if let payload = versionedDecode(WorkoutExercisePayload.self, from: data) {
-            return (payload.workoutExercise, payload.prefilledSets)
+            return (payload.workoutExercise, payload.prefilledSets, payload.prefilledSetCursor)
         }
         if let exercise = versionedDecode(WorkoutExercise.self, from: data) {
-            return (exercise, [])
+            return (exercise, [], 0)
         }
         return nil
     }
@@ -120,7 +139,8 @@ final class SDExerciseLogV2 {
         return versionedEncode(
             WorkoutExercisePayload(
                 workoutExercise: log.workoutExercise,
-                prefilledSets: log.prefilledSets
+                prefilledSets: log.prefilledSets,
+                prefilledSetCursor: log.prefilledSetCursor
             )
         )
     }

@@ -11,6 +11,7 @@ struct SessionDetailView: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     let session: WorkoutSession
 
@@ -85,6 +86,7 @@ struct SessionDetailView: View {
                             session,
                             currentVM: currentVM,
                             openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                            dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
                             setPendingReplace: { pendingStartAgainReplace = $0 }
                         )
                     } label: {

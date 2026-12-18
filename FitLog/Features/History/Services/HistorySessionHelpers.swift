@@ -36,11 +36,19 @@ func repeatWorkoutFromCompletedSession(
     _ session: WorkoutSession,
     currentVM: CurrentWorkoutSessionViewModel,
     openCurrentWorkoutSheet: (() -> Void)?,
+    dismissCurrentWorkoutSheet: (() -> Void)? = nil,
     setPendingReplace: @escaping (PendingWorkoutReplace?) -> Void,
     now: Date = Date()
 ) {
+    var needsReplaceConfirmation = false
     currentVM.startWorkoutRepeatingFromCompleted(session, now: now) {
+        needsReplaceConfirmation = true
         setPendingReplace($0)
+    }
+    if needsReplaceConfirmation {
+        // The confirmation lives on the tab shell. An open workout sheet would cover it.
+        dismissCurrentWorkoutSheet?()
+        return
     }
     if currentVM.isInProgress {
         openCurrentWorkoutSheet?()

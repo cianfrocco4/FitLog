@@ -70,6 +70,9 @@ struct MainTabView: View {
                 currentVM.pendingPullUpFocus = nil
                 presentCurrentWorkoutPullUp()
             })
+            .environment(\.dismissCurrentWorkoutSheet, {
+                showCurrentWorkoutPullUp = false
+            })
             .environment(\.openPullUpToExerciseLogIndex, { logIndex in
                 currentVM.pendingPullUpFocus = PendingPullUpFocus(exerciseLogIndex: logIndex, presentLogSetSheet: true)
                 presentCurrentWorkoutPullUp()
@@ -254,6 +257,7 @@ struct MainTabView: View {
                             session,
                             currentVM: currentVM,
                             openCurrentWorkoutSheet: { presentCurrentWorkoutPullUp() },
+                            dismissCurrentWorkoutSheet: { showCurrentWorkoutPullUp = false },
                             setPendingReplace: { pendingQuickLogRepeatReplace = $0 }
                         )
                     }

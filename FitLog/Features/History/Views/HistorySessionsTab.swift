@@ -10,6 +10,7 @@ struct HistorySessionsTab: View {
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Bindable var viewModel: HistoryViewModel
@@ -109,6 +110,7 @@ struct HistorySessionsTab: View {
                         session,
                         currentVM: currentVM,
                         openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                        dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
                         setPendingReplace: { pendingStartAgainReplace = $0 }
                     )
                 } label: {

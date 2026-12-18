@@ -79,9 +79,19 @@ struct RepeatWorkoutTests {
 
         var progressed = copy
         progressed.loggedSets = [copy.prefilledSets[0]]
+        progressed.advancePrefillCursorAfterLogging()
         #expect(progressed.prefilledSetForUpcomingLog()?.weight == 185)
         progressed.loggedSets.append(copy.prefilledSets[1])
+        progressed.advancePrefillCursorAfterLogging()
         #expect(progressed.prefilledSetForUpcomingLog() == nil)
+
+        var afterDelete = copy
+        afterDelete.loggedSets = [copy.prefilledSets[0], copy.prefilledSets[1]]
+        afterDelete.advancePrefillCursorAfterLogging()
+        afterDelete.advancePrefillCursorAfterLogging()
+        afterDelete.loggedSets.removeFirst()
+        #expect(afterDelete.prefilledSetForUpcomingLog() == nil)
+        #expect(afterDelete.prefilledSetCursor == 2)
 
         let decoded = try JSONDecoder().decode(WorkoutSession.self, from: JSONEncoder().encode(repeated))
         #expect(decoded.exerciseLogs[0].loggedSets.isEmpty)
@@ -191,6 +201,13 @@ struct RepeatWorkoutTests {
         #expect(restored.exerciseLogs[0].prefilledSets.first?.weight == 100)
         #expect(restored.exerciseLogs[0].prefilledSets.first?.reps == 10)
         #expect(restored.exerciseLogs[0].prefilledSets.first?.id != storedSetID)
+        #expect(restored.exerciseLogs[0].prefilledSetCursor == 0)
+
+        #expect(vm.logSet(exerciseIndex: 0, weight: 100, reps: 10, restTime: 60))
+        let afterLog = try #require(dataVM.sessionStore.loadActiveSession())
+        #expect(afterLog.exerciseLogs[0].loggedSets.count == 1)
+        #expect(afterLog.exerciseLogs[0].prefilledSetCursor == 1)
+        #expect(afterLog.exerciseLogs[0].prefilledSetForUpcomingLog() == nil)
 
         let savedHistory = try #require(dataVM.completedSessions.first { $0.id == historical.id })
         #expect(savedHistory.endTime == ended)
