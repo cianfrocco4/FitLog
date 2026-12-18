@@ -589,12 +589,12 @@ private final class RecordingAnalyticsSink: AnalyticsSink {
 }
 
 private extension AnalyticsService {
-    @discardableResult
+    /// Extra parameter so this call is not ambiguous with the production `track` overload.
     func track(
         _ event: AnalyticsEvent,
         properties: [String: String],
         dedupeViaTrialWith unused: Void?
-    ) -> Bool {
+    ) {
         track(event, properties: properties)
     }
 }
