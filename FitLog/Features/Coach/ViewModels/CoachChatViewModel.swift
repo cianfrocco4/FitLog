@@ -28,6 +28,8 @@ final class CoachChatViewModel {
 
     var draft = ""
     var errorBanner: String?
+    /// Set when a send is blocked so the Coach screen can present `PaywallView`.
+    var premiumAccessRequired = false
     var showRetry = false
     var contextSummary = CoachContextSummary(
         todayPlan: "",
@@ -169,8 +171,14 @@ final class CoachChatViewModel {
         }
 
         guard entitlementStore.hasAccess(to: .aiCoach) else {
-            errorBanner = "Upgrade to Premium to chat with AI Coach."
-            AnalyticsService.shared.track(.aiBlockedByPaywall, properties: ["feature": PremiumFeature.aiCoach.rawValue])
+            premiumAccessRequired = true
+            AnalyticsService.shared.track(
+                .aiBlockedByPaywall,
+                properties: [
+                    "feature": PremiumFeature.aiCoach.rawValue,
+                    "source": PaywallSource.aiChat.rawValue
+                ]
+            )
             return
         }
 

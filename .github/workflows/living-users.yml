@@ -4,8 +4,13 @@ name: Living users
 
 on:
   schedule:
-    # 11:00 UTC ≈ 07:00 Eastern during EDT
-    - cron: "0 11 * * *"
+    # 07:23 UTC ≈ 02:23 Eastern during EST / 03:23 during EDT.
+    # Non-zero minute avoids GitHub Actions' :00 cron backlog (run #129
+    # scheduled for 11:00 UTC started ~9h late). 07:23 UTC is also off-peak
+    # for macos-15: runs #130 and #131 were delayed into 16:30–17:00 UTC
+    # daytime contention, never received a runner, and were cancelled after
+    # 15–26 minutes in queue. Companion retry: living-users-retry.yml.
+    - cron: "23 7 * * *"
   workflow_dispatch:
     inputs:
       n:

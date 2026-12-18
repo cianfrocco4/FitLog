@@ -3,7 +3,7 @@
 //  FitLog
 //
 //  Auto-renewable SKUs shown on the paywall. Static copy is the 3.1.2(c) fallback
-//  when StoreKit products fail to load; live prices come from SubscriptionStoreView.
+//  when StoreKit and RevenueCat prices fail to load.
 //
 
 import Foundation

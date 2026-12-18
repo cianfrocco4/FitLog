@@ -25,7 +25,7 @@ struct AIChatView: View {
     @State private var showHistory = false
     @State private var showContextSheet = false
     @State private var showPaywall = false
-    @State private var paywallAnalyticsSource = "ai_chat"
+    @State private var paywallAnalyticsSource = PaywallSource.aiChat.rawValue
     @State private var localTip: CoachLocalTip?
     /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
     @State private var premiumScrollToken = 0
@@ -131,6 +131,12 @@ struct AIChatView: View {
             .onAppear {
                 viewModel.bootstrap(dataVM: dataVM)
                 refreshLocalTip()
+            }
+            .onChange(of: viewModel.premiumAccessRequired) { _, required in
+                guard required else { return }
+                viewModel.premiumAccessRequired = false
+                paywallAnalyticsSource = PaywallSource.aiChat.rawValue
+                showPaywall = true
             }
             .onChange(of: rootTabSelection?.wrappedValue) { _, tab in
                 if tab == .coach {
@@ -277,7 +283,7 @@ struct AIChatView: View {
             if shouldShowCoachUpgradeCard {
                 CoachPremiumUpgradeCard(
                     onSeePremium: {
-                        paywallAnalyticsSource = "coach_free_upgrade_card"
+                        paywallAnalyticsSource = PaywallSource.coachUpgradeCard.rawValue
                         showPaywall = true
                     },
                     onRemindLater: {
@@ -404,7 +410,7 @@ struct AIChatView: View {
             HStack(spacing: 8) {
                 ForEach(viewModel.starterPrompts, id: \.self) { title in
                     Button(title) {
-                        paywallAnalyticsSource = "ai_chat"
+                        paywallAnalyticsSource = PaywallSource.aiChat.rawValue
                         guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
                         viewModel.sendStarter(title, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
                     }
@@ -448,7 +454,7 @@ struct AIChatView: View {
                 .accessibilityHint("Stop the current response")
             } else {
                 Button {
-                    paywallAnalyticsSource = "ai_chat"
+                    paywallAnalyticsSource = PaywallSource.aiChat.rawValue
                     guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
                     viewModel.send(dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
                 } label: {

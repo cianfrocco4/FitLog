@@ -30,4 +30,7 @@ enum FitLogA11yID {
     static let shareReadiness = "fitlog.share.readiness"
     static let shareTransparentBackground = "fitlog.share.transparent"
     static let reviewPrompt = "fitlog.review.prompt"
+    static let homePremiumCard = "fitlog.home.premiumCard"
+    static let homePremiumUpgrade = "fitlog.home.premiumUpgrade"
+    static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
 }

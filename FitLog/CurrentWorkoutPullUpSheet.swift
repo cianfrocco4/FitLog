@@ -1639,7 +1639,20 @@ struct CurrentWorkoutPullUpSheet: View {
         let (w, r) = prefillInlineWeightReps(for: log)
         draftStore.repsByLogId[lid] = r
         let unit = userPreferences.weightDisplayUnit
-        if let last = log.loggedSets.last {
+        let template = log.prefilledSetForUpcomingLog()
+        if let template {
+            let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
+            if draftType != .working {
+                draftStore.setTypeByLogId[lid] = draftType
+            }
+            if !template.configuration.isEmpty {
+                draftStore.configurationByLogId[lid] = template.configuration
+            }
+            if let rpe = template.rpe {
+                draftStore.rpeByLogId[lid] = rpe
+            }
+        }
+        if let last = template ?? log.loggedSets.last {
             let net = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
             let netClamped = clampSignedNetDisplayForUser(net)
             if netClamped <= 0 && shouldSuggestBodyweightMode(for: log) {
@@ -1786,6 +1799,10 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func prefillInlineWeightReps(for exerciseLog: ExerciseLog) -> (weight: Double, reps: Int) {
         let unit = userPreferences.weightDisplayUnit
+        if let template = exerciseLog.prefilledSetForUpcomingLog() {
+            let w = WeightStoreConversion.displayValue(storedPounds: template.weight, unit: unit)
+            return (clampDisplayWeightForUser(w), template.reps)
+        }
         if let last = exerciseLog.loggedSets.last {
             let w = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
             return (clampDisplayWeightForUser(w), last.reps)
@@ -1814,6 +1831,9 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func suggestedRestSecondsForNextSet(exerciseLog: ExerciseLog, exerciseIndex: Int) -> Int {
+        if let template = exerciseLog.prefilledSetForUpcomingLog() {
+            return template.restTime
+        }
         if let last = exerciseLog.loggedSets.last {
             return last.restTime
         }
@@ -1856,7 +1876,8 @@ struct CurrentWorkoutPullUpSheet: View {
         ExerciseSetupResolver.values(
             setIndex: exerciseLog.loggedSets.count,
             recommendedConfigBySet: exerciseLog.workoutExercise.recommendedConfigBySet,
-            lastLoggedConfiguration: exerciseLog.loggedSets.last?.configuration,
+            lastLoggedConfiguration: exerciseLog.prefilledSetForUpcomingLog()?.configuration
+            ?? exerciseLog.loggedSets.last?.configuration,
             draft: draftStore.configurationByLogId[exerciseLog.id] ?? [:]
         )
     }
@@ -1909,6 +1930,12 @@ struct CurrentWorkoutPullUpSheet: View {
         }
 
         let resolvedSetType: ExerciseSetType = chosenType == .dropSet ? .working : chosenType
+        let templateDrops = repeatTemplateDropSegments(
+            for: exerciseLog,
+            loggedWeight: stored,
+            loggedReps: r,
+            chosenType: chosenType
+        )
 
         let didLog = currentVM.logSet(
             exerciseIndex: exerciseIndex,
@@ -1917,7 +1944,7 @@ struct CurrentWorkoutPullUpSheet: View {
             restTime: effectiveRest,
             setType: resolvedSetType,
             configuration: inlineConfiguration(for: exerciseLog),
-            dropSegments: [],
+            dropSegments: templateDrops,
             rpe: rpeVal
         )
         guard didLog else { return }
@@ -1965,10 +1992,69 @@ struct CurrentWorkoutPullUpSheet: View {
     private func syncInlineDraftAfterLog(for logId: UUID, exerciseIndex: Int) {
         guard let logs = currentVM.currentSession?.exerciseLogs,
               exerciseIndex < logs.count,
-              logs[exerciseIndex].id == logId,
-              let last = logs[exerciseIndex].loggedSets.last
+              logs[exerciseIndex].id == logId
         else { return }
-        applyLoggedSetToInlineDraft(last, logId: logId)
+        let log = logs[exerciseIndex]
+        if let template = log.prefilledSetForUpcomingLog() {
+            applyRepeatTemplateToInlineDraft(template, log: log)
+        } else if let last = log.loggedSets.last {
+            applyLoggedSetToInlineDraft(last, logId: logId)
+        }
+    }
+
+    /// Applies the next repeat template, including bodyweight mode, RPE, and setup.
+    private func applyRepeatTemplateToInlineDraft(_ template: LoggedSet, log: ExerciseLog) {
+        let logId = log.id
+        let unit = userPreferences.weightDisplayUnit
+        let net = WeightStoreConversion.displayValue(storedPounds: template.weight, unit: unit)
+        let netClamped = clampSignedNetDisplayForUser(net)
+        let wantsBodyweight = netClamped <= 0 && (shouldSuggestBodyweightMode(for: log) || netClamped < 0)
+        if wantsBodyweight {
+            draftStore.bodyweightModeLogIds.insert(logId)
+            draftStore.bodyweightAddedByLogId[logId] = 0
+            draftStore.bodyweightAssistedByLogId[logId] = netClamped < 0
+                ? WeightStoreConversion.clampNonNegativeDisplay(-netClamped, unit: unit)
+                : 0
+            draftStore.weightByLogId[logId] = 0
+        } else {
+            draftStore.bodyweightModeLogIds.remove(logId)
+            draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
+            draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
+            draftStore.weightByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(netClamped, unit: unit)
+        }
+        draftStore.repsByLogId[logId] = template.reps
+        let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
+        draftStore.setTypeByLogId[logId] = draftType
+        if template.configuration.isEmpty {
+            draftStore.configurationByLogId.removeValue(forKey: logId)
+        } else {
+            draftStore.configurationByLogId[logId] = template.configuration
+        }
+        if let rpe = template.rpe {
+            draftStore.rpeByLogId[logId] = rpe
+            draftStore.rpeExpandedLogIds.insert(logId)
+        } else {
+            draftStore.rpeByLogId.removeValue(forKey: logId)
+            draftStore.rpeExpandedLogIds.remove(logId)
+        }
+        seedInlineText(for: logId)
+    }
+
+    /// Keeps copied drop segments when the user logs the prefilled top set unchanged.
+    /// An explicit warmup, AMRAP, failure, or timed choice is kept, and those sets do not take the copied drops.
+    private func repeatTemplateDropSegments(
+        for log: ExerciseLog,
+        loggedWeight: Double,
+        loggedReps: Int,
+        chosenType: ExerciseSetType
+    ) -> [DropSetSegment] {
+        guard chosenType == .working || chosenType == .dropSet,
+              let template = log.prefilledSetForUpcomingLog(),
+              !template.dropSegments.isEmpty,
+              loggedReps == template.reps,
+              abs(loggedWeight - template.weight) < 0.05
+        else { return [] }
+        return template.dropSegments
     }
 
     /// Prefills the inline draft from a previous-session set (tap on PreviousSessionStrip).
@@ -2628,6 +2714,22 @@ struct CurrentWorkoutPullUpSheet: View {
                 Text("Next set")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                if log.prefilledSetForUpcomingLog() != nil {
+                    Text("From last time")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(FitlogPalette.accent)
+                        .accessibilityLabel("Weight and reps filled in from the workout you repeated")
+                }
+                if let drops = log.prefilledSetForUpcomingLog()?.dropSegments, !drops.isEmpty {
+                    Text(drops.count == 1 ? "1 drop from last time" : "\(drops.count) drops from last time")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityLabel(
+                            drops.count == 1
+                                ? "This set includes 1 drop from the workout you repeated"
+                                : "This set includes \(drops.count) drops from the workout you repeated"
+                        )
+                }
                 if let repGoal = repGoalText(for: log) {
                     Text("Goal \(repGoal)")
                         .font(.caption2.weight(.medium))
@@ -2900,9 +3002,24 @@ struct CurrentWorkoutPullUpSheet: View {
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             if log.loggedSets.isEmpty {
-                Text("No segments logged yet")
-                    .foregroundStyle(.secondary)
-                    .italic()
+                if log.prefilledSets.isEmpty {
+                    Text("No segments logged yet")
+                        .foregroundStyle(.secondary)
+                        .italic()
+                } else {
+                    Text("Last time — log a new segment when you’re ready")
+                        .font(.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                    VStack(spacing: 6) {
+                        ForEach(Array(log.prefilledSets.enumerated()), id: \.element.id) { index, set in
+                            Text("Segment \(index + 1) · \(set.cardioDisplaySummary)")
+                                .font(.subheadline)
+                                .foregroundStyle(FitlogPalette.primaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityLabel("Last time segment \(index + 1), \(set.cardioDisplaySummary). Not logged yet.")
+                        }
+                    }
+                }
             } else {
                 VStack(spacing: 6) {
                     ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in

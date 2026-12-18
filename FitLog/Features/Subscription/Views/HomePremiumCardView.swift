@@ -2,7 +2,8 @@
 //  HomePremiumCardView.swift
 //  FitLog
 //
-//  Dismissible Home teaser for Premium discoverability.
+//  Dismissible Home teaser plus the compact header upgrade entry.
+//  Neither blocks workout logging. Subscribers do not see either control.
 //
 
 import SwiftUI
@@ -12,47 +13,119 @@ struct HomePremiumCardView: View {
     var onRemindLater: () -> Void
     var onDismiss: () -> Void
 
+    @State private var hapticTick = 0
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("\(AppBrand.name) Premium", systemImage: "sparkles")
+                    Label(PaywallUpgradeCopy.homeCardTitle, systemImage: "sparkles")
                         .font(.headline)
-                    Text("AI coaching, readiness trends, and full history when you want to go deeper.")
+                        .foregroundStyle(FitlogPalette.primaryText)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(PaywallUpgradeCopy.homeCardBody)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(FitlogPalette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                Button(action: onDismiss) {
+                Button(action: {
+                    hapticTick += 1
+                    onDismiss()
+                }) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(FitlogPalette.secondaryText)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss Premium card")
-                .accessibilityHint("Hides this card permanently")
+                .accessibilityLabel(PaywallUpgradeCopy.dismissLabel)
+                .accessibilityHint(PaywallUpgradeCopy.dismissHint)
             }
 
             HStack(spacing: 12) {
-                Button("See Premium", action: onSeePremium)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityHint("Shows subscription options")
+                Button {
+                    hapticTick += 1
+                    onSeePremium()
+                } label: {
+                    Text(PaywallUpgradeCopy.upgradeButton)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.carbideProminent)
+                .accessibilityHint("Shows subscription options")
 
-                Button("Remind me later", action: onRemindLater)
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Hides this card for two weeks")
+                Button(PaywallUpgradeCopy.remindLater) {
+                    hapticTick += 1
+                    onRemindLater()
+                }
+                .buttonStyle(.bordered)
+                .tint(FitlogPalette.accent)
+                .accessibilityHint("Hides this card for two weeks")
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .carbideCardChrome()
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(FitLogA11yID.homePremiumCard)
+        .sensoryFeedback(.selection, trigger: hapticTick)
     }
 }
 
-#Preview {
+/// Compact Premium control for the Home and Plan bars. Hidden by the caller when subscribed.
+struct PremiumUpgradeHeaderButton: View {
+    var title: String? = PaywallUpgradeCopy.headerTitle
+    var accessibilityIdentifier: String = FitLogA11yID.homePremiumUpgrade
+    var action: () -> Void
+
+    @State private var hapticTick = 0
+
+    var body: some View {
+        Button {
+            hapticTick += 1
+            action()
+        } label: {
+            if let title {
+                Label(title, systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.body.weight(.semibold))
+                    .padding(8)
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(FitlogPalette.obsidian)
+        .background(FitlogPalette.ice, in: Capsule())
+        .accessibilityLabel(PaywallUpgradeCopy.headerAccessibilityLabel)
+        .accessibilityHint(PaywallUpgradeCopy.headerHint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(accessibilityIdentifier)
+        .sensoryFeedback(.selection, trigger: hapticTick)
+    }
+}
+
+#Preview("Home card") {
     HomePremiumCardView(onSeePremium: {}, onRemindLater: {}, onDismiss: {})
         .padding()
+        .carbideScreen()
+}
+
+#Preview("Home card dark") {
+    HomePremiumCardView(onSeePremium: {}, onRemindLater: {}, onDismiss: {})
+        .padding()
+        .carbideScreen()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Header button") {
+    PremiumUpgradeHeaderButton(action: {})
+        .padding()
+        .carbideScreen()
+        .preferredColorScheme(.dark)
 }

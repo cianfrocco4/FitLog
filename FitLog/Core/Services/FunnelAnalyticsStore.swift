@@ -29,6 +29,7 @@ enum FunnelStep: String, Codable, CaseIterable, Sendable {
         case .reviewPromptShown:
             self = .reviewPromptShown
         case .paywallShown, .paywallDismissed, .purchaseStarted, .purchaseCompleted,
+             .subscriptionPurchased,
              .purchaseCancelled, .purchaseFailed, .aiBlockedByPaywall, .readinessViewed,
              .readinessAuthorized, .firstWorkoutLogged, .premiumCompAccessRefreshed,
              .restoreCompleted, .restoreFailed, .manageSubscriptionOpened, .onDeviceAIUsed,
