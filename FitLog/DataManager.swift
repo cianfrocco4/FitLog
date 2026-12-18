@@ -2531,6 +2531,7 @@ final class DataManager {
         defaults.removeObject(forKey: ExercisePickerPersistence.favoritesKey)
         defaults.removeObject(forKey: ExercisePickerPersistence.recentKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
+        FunnelAnalyticsStore.resetAll(defaults: defaults)
     }
 
     private func postDynamicProgramBlockTransitionIfNeeded(
