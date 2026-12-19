@@ -88,18 +88,19 @@ final class AIServiceStubURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
-    private static let exclusiveLock = NSLock()
+    /// Semaphore so async tests can acquire on one thread and release on another after `await`.
+    private static let exclusiveSemaphore = DispatchSemaphore(value: 1)
     private static var storedHandler: ((URLRequest) -> StubResponse)?
     private static var storedRequests: [URLRequest] = []
 
     static func beginExclusiveTest() {
-        exclusiveLock.lock()
+        exclusiveSemaphore.wait()
         reset()
     }
 
     static func endExclusiveTest() {
         reset()
-        exclusiveLock.unlock()
+        exclusiveSemaphore.signal()
     }
 
     static var handler: ((URLRequest) -> StubResponse)? {
