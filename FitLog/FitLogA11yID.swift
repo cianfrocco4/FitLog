@@ -10,6 +10,7 @@ enum FitLogA11yID {
     static let startWorkout = "fitlog.startWorkout"
     static let newWorkout = "fitlog.newWorkout"
     static let fromTemplate = "fitlog.fromTemplate"
+    static let addSecondTemplate = "fitlog.addSecondTemplate"
     static let createWorkout = "fitlog.createWorkout"
     static let quickStartPushA = "fitlog.quickStart.pushA"
     static let coachLocalTip = "fitlog.coach.localTip"

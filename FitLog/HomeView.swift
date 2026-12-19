@@ -44,6 +44,7 @@ struct HomeView: View {
     @State private var cachedWeekGlance: DataManager.WeekAtAGlance?
     @State private var cachedOutstandingMakeups: [DataManager.OutstandingMissedMakeup] = []
     @State private var cachedTodayCompletedRefs: Set<String> = []
+    @State private var cachedTodayCompletedWorkoutName: String?
     @State private var cachedProgressSummary: HomeProgressSummary?
     @State private var cachedWeeklyRecap: DataManager.WeeklyRecapSummary?
     @State private var workoutSearchText = ""
@@ -113,6 +114,28 @@ struct HomeView: View {
             unit: userPreferences.weightDisplayUnit,
             localNames: dataVM.exerciseLocalDisplayNames
         )
+    }
+
+    /// One last-cardio-duration line per cardio/hybrid library workout.
+    private var lastCardioDurationLines: [UUID: String] {
+        LastCardioDurationSummary.summaryLinesByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises
+        )
+    }
+
+    private var lastCardioDurationA11yLabels: [UUID: String] {
+        LastCardioDurationSummary.accessibilityLabelsByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises
+        )
+    }
+
+    /// After the first saved workout, nudge toward a second template (Pull/Legs).
+    private var shouldShowSecondWorkoutCallout: Bool {
+        dataVM.userWorkouts.count == 1 && !isFirstRunHome
     }
 
     private var shouldShowCardioGetStartedCard: Bool {
@@ -234,8 +257,38 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
-        .padding(.horizontal, 8)
+            .padding(.vertical, 20)
+            .padding(.horizontal, 8)
+    }
+
+    private var homeSecondWorkoutCallout: some View {
+        let named: String = {
+            guard let name = dataVM.userWorkouts.first?.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else {
+                return "this workout"
+            }
+            return name
+        }()
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Add a second training day")
+                .font(.headline)
+            Text("A Pull or Legs template next to \(named) keeps you from stalling on one session.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("From template") {
+                newWorkoutLaunchHint = .templatesFirst
+                showNewWorkout = true
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier(FitLogA11yID.addSecondTemplate)
+            .accessibilityLabel("Add a workout from a template")
+            .accessibilityHint("Opens workout templates so you can add Pull or Legs next to your first saved workout")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Add a second training day")
     }
 
     private func emptyStepRow(number: Int, text: String) -> some View {
@@ -280,6 +333,12 @@ struct HomeView: View {
             }
         }
         cachedTodayCompletedRefs = completedRefs
+        if let session = dataVM.primaryCompletedSession(on: today, calendar: cal) {
+            let name = session.workout.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            cachedTodayCompletedWorkoutName = name.isEmpty ? nil : name
+        } else {
+            cachedTodayCompletedWorkoutName = nil
+        }
     }
 
     private func handleHomeFinishTap() {
@@ -572,6 +631,8 @@ struct HomeView: View {
     private var homeWorkoutsLibrarySection: some View {
         if !isFirstRunHome {
             let weightLines = lastWorkingWeightLines
+            let cardioLines = lastCardioDurationLines
+            let cardioA11y = lastCardioDurationA11yLabels
             Section {
                 if dataVM.userWorkouts.isEmpty {
                     homeEmptyWorkoutsCallout
@@ -583,6 +644,8 @@ struct HomeView: View {
                         HomeWorkoutListRow(
                             workout: workout,
                             lastWorkingWeightLine: weightLines[workout.id],
+                            lastCardioDurationLine: cardioLines[workout.id],
+                            lastCardioDurationA11yLabel: cardioA11y[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
@@ -618,17 +681,27 @@ struct HomeView: View {
                         HomeWorkoutListRow(
                             workout: workout,
                             lastWorkingWeightLine: weightLines[workout.id],
+                            lastCardioDurationLine: cardioLines[workout.id],
+                            lastCardioDurationA11yLabel: cardioA11y[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
                         )
                     }
                     .onMove(perform: dataVM.moveWorkout)
+                    if shouldShowSecondWorkoutCallout {
+                        homeSecondWorkoutCallout
+                            .listRowInsets(homeDashboardListInsets)
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
                 } else {
                     ForEach(filteredWorkouts) { workout in
                         HomeWorkoutListRow(
                             workout: workout,
                             lastWorkingWeightLine: weightLines[workout.id],
+                            lastCardioDurationLine: cardioLines[workout.id],
+                            lastCardioDurationA11yLabel: cardioA11y[workout.id],
                             workoutToRename: $workoutToRename,
                             renameText: $renameText,
                             onStartLibrary: startWorkoutFromLibrary
@@ -1314,7 +1387,8 @@ struct HomeView: View {
                 Text(HomeGreeting.contextualSubtitle(
                     plan: plan,
                     weekGlance: cachedWeekGlance,
-                    scheduledWorkoutName: scheduledName
+                    scheduledWorkoutName: scheduledName,
+                    trainedTodayWorkoutName: cachedTodayCompletedWorkoutName
                 ))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1325,15 +1399,31 @@ struct HomeView: View {
             case .rest:
                 Text("Rest day")
                     .font(.title3.weight(.semibold))
-                Text("Recovery is part of the program. Adjust today in the Plan tab if needed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let trained = cachedTodayCompletedWorkoutName {
+                    Text("You still logged \(trained) today. Recovery can stay on the calendar.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Recovery is part of the program. Adjust today in the Plan tab if needed.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             case .unscheduled:
-                Text("Nothing scheduled")
-                    .font(.title3.weight(.semibold))
-                Text("Set your split in the Plan tab, or start a workout below.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let trained = cachedTodayCompletedWorkoutName {
+                    Text("Already trained today")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("fitlog.home.alreadyTrained")
+                    Text("You logged \(trained). Start another workout below if you want a second session.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Nothing scheduled")
+                        .font(.title3.weight(.semibold))
+                    Text("Set your split in the Plan tab, or start a workout below.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             case .workout(let ref):
                 let id = ref.libraryWorkoutId
                 if let workout = dataVM.userWorkouts.first(where: { $0.id == id }) {
@@ -1485,6 +1575,10 @@ private struct HomeWorkoutListRow: View {
     let workout: Workout
     /// Precomputed `Last: 185 lb × 8 · Bench Press` line. Nil when this workout has no working-set history.
     var lastWorkingWeightLine: String?
+    /// Precomputed `Last: 45 min` line for cardio/hybrid rows.
+    var lastCardioDurationLine: String?
+    /// VoiceOver copy for `lastCardioDurationLine` (`Last duration 45 minutes`).
+    var lastCardioDurationA11yLabel: String?
     @Binding var workoutToRename: Workout?
     @Binding var renameText: String
     let onStartLibrary: (Workout) -> Void
@@ -1548,6 +1642,14 @@ private struct HomeWorkoutListRow: View {
                                         .replacingOccurrences(of: "×", with: " by ")
                                         .replacingOccurrences(of: "·", with: ",")
                                 )
+                        }
+                        if let lastCardioDurationLine {
+                            Text(lastCardioDurationLine)
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .foregroundStyle(FitlogPalette.secondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .accessibilityLabel(lastCardioDurationA11yLabel ?? lastCardioDurationLine)
                         }
                         Text(lastDoneText)
                             .font(.caption2)
@@ -1623,6 +1725,22 @@ private struct HomeWorkoutLibraryView: View {
         )
     }
 
+    private var lastCardioDurationLines: [UUID: String] {
+        LastCardioDurationSummary.summaryLinesByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises
+        )
+    }
+
+    private var lastCardioDurationA11yLabels: [UUID: String] {
+        LastCardioDurationSummary.accessibilityLabelsByWorkoutID(
+            workouts: dataVM.userWorkouts,
+            sessions: dataVM.completedSessions,
+            library: dataVM.globalExercises
+        )
+    }
+
     private func startWorkoutFromLibrary(_ library: Workout) {
         let toStart = library.hasFlexibleSlots ? dataVM.sessionInstance(from: library) : library
         currentVM.startWorkoutResolvingConflict(toStart, sessionPlanOrigin: .workout(library.id)) {
@@ -1632,11 +1750,15 @@ private struct HomeWorkoutLibraryView: View {
 
     var body: some View {
         let weightLines = lastWorkingWeightLines
+        let cardioLines = lastCardioDurationLines
+        let cardioA11y = lastCardioDurationA11yLabels
         List {
             ForEach(displayedWorkouts) { workout in
                 HomeWorkoutListRow(
                     workout: workout,
                     lastWorkingWeightLine: weightLines[workout.id],
+                    lastCardioDurationLine: cardioLines[workout.id],
+                    lastCardioDurationA11yLabel: cardioA11y[workout.id],
                     workoutToRename: $workoutToRename,
                     renameText: $renameText,
                     onStartLibrary: startWorkoutFromLibrary
