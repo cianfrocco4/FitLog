@@ -17,7 +17,9 @@ const {
   getModel,
   DEFAULT_MODEL,
   DEFAULT_MAX_CHAT_MESSAGES,
+  quotaStore,
 } = require('./server');
+const { signSessionJwt } = require('./session');
 
 const realFetch = global.fetch;
 const SECRET = 'test-proxy-secret';
@@ -82,6 +84,7 @@ describe('default model', () => {
         temperature: 0.28,
         response_format: { type: 'json_object' },
         stream: true,
+        stream_options: { include_usage: true },
       });
     });
   });
@@ -165,6 +168,7 @@ describe('chat field sanitizing', () => {
         max_tokens: 1400,
       }).payload;
       assert.equal(kept.stream, true);
+      assert.deepEqual(kept.stream_options, { include_usage: true });
       assert.deepEqual(kept.response_format, { type: 'json_object' });
     });
   });
@@ -181,13 +185,13 @@ describe('chat field sanitizing', () => {
 });
 
 describe('message count', () => {
-  it('accepts 25 messages (24 turns + system) and rejects 26', () => {
-    assert.equal(DEFAULT_MAX_CHAT_MESSAGES, 25);
-    const allowed = validateChatBody({ messages: chatMessages(25) });
+  it('accepts 28 messages and rejects 29', () => {
+    assert.equal(DEFAULT_MAX_CHAT_MESSAGES, 28);
+    const allowed = validateChatBody({ messages: chatMessages(28) });
     assert.equal(allowed.ok, true);
-    const rejected = validateChatBody({ messages: chatMessages(26) });
+    const rejected = validateChatBody({ messages: chatMessages(29) });
     assert.equal(rejected.ok, false);
-    assert.match(rejected.error, /1–25/);
+    assert.match(rejected.error, /1–28/);
     assert.equal(validateChatBody({ messages: [] }).ok, false);
   });
 });
@@ -300,6 +304,7 @@ describe('HTTP chat contract', () => {
       max_completion_tokens: 1400,
       reasoning_effort: 'none',
       stream: true,
+      stream_options: { include_usage: true },
     });
   });
 
@@ -325,10 +330,11 @@ describe('HTTP chat contract', () => {
       temperature: 0.28,
       response_format: { type: 'json_object' },
       stream: true,
+      stream_options: { include_usage: true },
     });
   });
 
-  it('accepts 25 messages and rejects 26 before calling OpenAI', async () => {
+  it('accepts 28 messages and rejects 29 before calling OpenAI', async () => {
     delete process.env.OPENAI_MODEL;
     upstreamHandler = async () => new Response('{"ok":true}', {
       status: 200,
@@ -336,19 +342,19 @@ describe('HTTP chat contract', () => {
     });
     const before = openaiCalls.length;
     const ok = await postChat({
-      messages: chatMessages(25),
+      messages: chatMessages(28),
       max_tokens: 16,
     });
     assert.equal(ok.status, 200);
     assert.equal(openaiCalls.length, before + 1);
-    assert.equal(openaiCalls.at(-1).messages.length, 25);
+    assert.equal(openaiCalls.at(-1).messages.length, 28);
 
     const bad = await postChat({
-      messages: chatMessages(26),
+      messages: chatMessages(29),
       max_tokens: 16,
     });
     assert.equal(bad.status, 400);
-    assert.match(bad.text, /1–25/);
+    assert.match(bad.text, /1–28/);
     assert.equal(openaiCalls.length, before + 1);
   });
 
@@ -434,3 +440,408 @@ describe('HTTP chat contract', () => {
     }
   });
 });
+
+describe('D1 telemetry, roles, and CORS', () => {
+  /** @type {import('http').Server} */
+  let server;
+  let port;
+  const logs = [];
+  let origLog;
+  let upstreamHandler = async () => new Response('{}', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  before(async () => {
+    origLog = console.log;
+    console.log = (...args) => {
+      logs.push(args.map(String).join(' '));
+    };
+    global.fetch = async (url, opts) => {
+      const href = typeof url === 'string' ? url : String(url);
+      if (href.startsWith('https://api.openai.com/')) {
+        return upstreamHandler(JSON.parse(opts.body), opts);
+      }
+      return realFetch(url, opts);
+    };
+    server = createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  after(async () => {
+    console.log = origLog;
+    global.fetch = realFetch;
+    await new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
+  function usageLogs() {
+    return logs
+      .map((line) => {
+        try { return JSON.parse(line); } catch { return null; }
+      })
+      .filter((row) => row && (row.evt === 'ai_usage' || row.evt === 'ai_reject'));
+  }
+
+  async function postChat(body, extraHeaders = {}) {
+    const res = await realFetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-FitLog-Proxy-Secret': SECRET,
+        ...extraHeaders,
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, text: await res.text(), headers: res.headers };
+  }
+
+  it('parses non-stream usage and never logs prompt or response text', async () => {
+    logs.length = 0;
+    const prompt = 'SECRET_PROMPT_TEXT_SHOULD_NOT_APPEAR';
+    const completion = 'SECRET_RESPONSE_TEXT_SHOULD_NOT_APPEAR';
+    upstreamHandler = async () => new Response(JSON.stringify({
+      choices: [{ message: { content: completion } }],
+      usage: {
+        prompt_tokens: 11,
+        completion_tokens: 7,
+        prompt_tokens_details: { cached_tokens: 3, cache_write_tokens: 1 },
+        completion_tokens_details: { reasoning_tokens: 2 },
+      },
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const res = await postChat({
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 16,
+    }, {
+      'X-FitLog-AI-Kind': 'programGeneration',
+      'X-FitLog-Client-Version': '1.1.0',
+    });
+    assert.equal(res.status, 200);
+    const usage = usageLogs().find((row) => row.evt === 'ai_usage');
+    assert.ok(usage);
+    assert.equal(usage.kind, 'programGeneration');
+    assert.equal(usage.stream, false);
+    assert.equal(usage.prompt_tokens, 11);
+    assert.equal(usage.cached_tokens, 3);
+    assert.equal(usage.cache_write_tokens, 1);
+    assert.equal(usage.completion_tokens, 7);
+    assert.equal(usage.reasoning_tokens, 2);
+    assert.equal(usage.quota_store, 'memory');
+    assert.equal(usage.client_ver, '1.1.0');
+    assert.equal(usage.auth, 'legacy');
+    const joined = logs.join('\n');
+    assert.equal(joined.includes(prompt), false);
+    assert.equal(joined.includes(completion), false);
+    assert.equal(joined.includes('approxTokens'), false);
+    assert.equal(joined.includes('tokens≈'), false);
+  });
+
+  it('tees SSE usage from the final chunk without changing the client stream', async () => {
+    logs.length = 0;
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"Hello"}}]}',
+      '',
+      'data: {"choices":[],"usage":{"prompt_tokens":21,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":8},"completion_tokens_details":{"reasoning_tokens":0}}}',
+      '',
+      'data: [DONE]',
+      '',
+      '',
+    ].join('\n');
+    upstreamHandler = async () => new Response(sse, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+    const res = await postChat({
+      messages: [{ role: 'user', content: 'stream please' }],
+      max_tokens: 16,
+      stream: true,
+    }, { 'X-FitLog-AI-Kind': 'coachChat' });
+    assert.equal(res.status, 200);
+    assert.equal(res.text, sse);
+    const usage = usageLogs().find((row) => row.evt === 'ai_usage');
+    assert.ok(usage);
+    assert.equal(usage.stream, true);
+    assert.equal(usage.kind, 'coachChat');
+    assert.equal(usage.prompt_tokens, 21);
+    assert.equal(usage.cached_tokens, 8);
+    assert.equal(usage.completion_tokens, 4);
+    assert.equal(logs.join('\n').includes('Hello'), false);
+    assert.equal(logs.join('\n').includes('stream please'), false);
+  });
+
+  it('accepts 27 messages, rejects 29, and rejects an invalid role', async () => {
+    upstreamHandler = async () => new Response('{"ok":true}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const ok = await postChat({ messages: chatMessages(27), max_tokens: 8 });
+    assert.equal(ok.status, 200);
+    const tooMany = await postChat({ messages: chatMessages(29), max_tokens: 8 });
+    assert.equal(tooMany.status, 400);
+    const badRole = await postChat({
+      messages: [{ role: 'tool', content: 'nope' }],
+      max_tokens: 8,
+    });
+    assert.equal(badRole.status, 400);
+    assert.match(badRole.text, /role/i);
+  });
+
+  it('lists the new CORS allow-headers', async () => {
+    const res = await realFetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'OPTIONS',
+    });
+    assert.equal(res.status, 204);
+    const allow = res.headers.get('access-control-allow-headers') || '';
+    for (const name of [
+      'Authorization',
+      'X-FitLog-AI-Kind',
+      'X-FitLog-Client-Version',
+      'X-FitLog-RC-User',
+      'X-FitLog-Debug-Attest',
+    ]) {
+      assert.match(allow, new RegExp(name, 'i'));
+    }
+  });
+});
+
+describe('D2 attest modes, bypass, and quotas', () => {
+  /** @type {import('http').Server} */
+  let server;
+  let port;
+  let upstreamStatus = 200;
+
+  before(async () => {
+    process.env.ATTEST_SESSION_SECRET = 'test-attest-session-secret';
+    process.env.INSTALL_HASH_SALT = 'test-install-hash-salt';
+    process.env.QUOTA_COACH_PER_DAY = '2';
+    process.env.QUOTA_PROGRAM_PER_DAY = '2';
+    process.env.QUOTA_OTHER_PER_DAY = '2';
+    process.env.QUOTA_INSTALL_CHAT_PER_DAY = '3';
+    global.fetch = async (url, opts) => {
+      const href = typeof url === 'string' ? url : String(url);
+      if (href.startsWith('https://api.openai.com/')) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: 'ok' } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }), {
+          status: upstreamStatus,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return realFetch(url, opts);
+    };
+    server = createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  after(async () => {
+    delete process.env.ATTEST_MODE;
+    delete process.env.LEGACY_CHAT_UNTIL;
+    delete process.env.ALLOW_DEV_ATTEST_BYPASS;
+    delete process.env.DEV_ATTEST_BYPASS_TOKEN;
+    delete process.env.QUOTA_COACH_PER_DAY;
+    delete process.env.QUOTA_PROGRAM_PER_DAY;
+    delete process.env.QUOTA_OTHER_PER_DAY;
+    delete process.env.QUOTA_INSTALL_CHAT_PER_DAY;
+    global.fetch = realFetch;
+    await quotaStore.clear();
+    await new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
+  async function postChat(extraHeaders = {}) {
+    const res = await realFetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-FitLog-Proxy-Secret': SECRET,
+        'X-FitLog-AI-Kind': 'coachChat',
+        ...extraHeaders,
+      },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: 'quota ping' }],
+        max_tokens: 8,
+      }),
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    return { status: res.status, text, json, headers: res.headers };
+  }
+
+  it('allows unattested chat when ATTEST_MODE is off or report', async () => {
+    process.env.ATTEST_MODE = 'off';
+    const off = await postChat();
+    assert.equal(off.status, 200);
+    process.env.ATTEST_MODE = 'report';
+    const report = await postChat();
+    assert.equal(report.status, 200);
+  });
+
+  it('rejects unattested chat in enforce unless LEGACY_CHAT_UNTIL is in the future', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    delete process.env.LEGACY_CHAT_UNTIL;
+    const denied = await postChat();
+    assert.equal(denied.status, 401);
+    assert.equal(denied.json.error.code, 'attest_required');
+
+    process.env.LEGACY_CHAT_UNTIL = new Date(Date.now() + 60_000).toISOString();
+    const grace = await postChat();
+    assert.equal(grace.status, 200);
+
+    process.env.LEGACY_CHAT_UNTIL = new Date(Date.now() - 60_000).toISOString();
+    const expired = await postChat();
+    assert.equal(expired.status, 401);
+  });
+
+  it('accepts a valid session JWT as attested and enforces per-install quotas', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    delete process.env.LEGACY_CHAT_UNTIL;
+    await quotaStore.clear();
+    const token = signSessionJwt('installhash00001');
+    const headers = { Authorization: `Bearer ${token}` };
+    assert.equal((await postChat(headers)).status, 200);
+    assert.equal((await postChat(headers)).status, 200);
+    const limited = await postChat(headers);
+    assert.equal(limited.status, 429);
+    assert.equal(limited.json.error.code, 'quota_exceeded');
+    assert.equal(limited.json.error.kind, 'coachChat');
+    assert.equal(typeof limited.json.error.resetAt, 'string');
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  });
+
+  it('enforces the stricter per-subscriber bucket when X-FitLog-RC-User is present', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    await quotaStore.clear();
+    const tokenA = signSessionJwt('installhash0000a');
+    const tokenB = signSessionJwt('installhash0000b');
+    const rc = { 'X-FitLog-RC-User': 'rc-user-shared' };
+    assert.equal((await postChat({ Authorization: `Bearer ${tokenA}`, ...rc })).status, 200);
+    assert.equal((await postChat({ Authorization: `Bearer ${tokenB}`, ...rc })).status, 200);
+    const limited = await postChat({ Authorization: `Bearer ${tokenA}`, ...rc });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.json.error.code, 'quota_exceeded');
+  });
+
+  it('does not refund attested quota when the client aborts the request', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    process.env.QUOTA_COACH_PER_DAY = '1';
+    await quotaStore.clear();
+    const token = signSessionJwt('installhashabort1');
+    const previousFetch = global.fetch;
+    global.fetch = async (url, opts) => {
+      const href = typeof url === 'string' ? url : String(url);
+      if (href.startsWith('https://api.openai.com/')) {
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n'));
+          },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+      return realFetch(url, opts);
+    };
+    try {
+      await new Promise((resolve, reject) => {
+        const req = http.request({
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: '/v1/chat/completions',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-FitLog-Proxy-Secret': SECRET,
+            'X-FitLog-AI-Kind': 'coachChat',
+            Authorization: `Bearer ${token}`,
+          },
+        }, (res) => {
+          res.pause();
+          setTimeout(() => {
+            req.destroy();
+            resolve();
+          }, 40);
+        });
+        req.on('error', () => {});
+        req.end(JSON.stringify({
+          messages: [{ role: 'user', content: 'abort me' }],
+          max_tokens: 8,
+          stream: true,
+        }));
+        req.setTimeout(3000, () => {
+          req.destroy();
+          reject(new Error('abort test timed out'));
+        });
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      global.fetch = async (url, opts) => {
+        const href = typeof url === 'string' ? url : String(url);
+        if (href.startsWith('https://api.openai.com/')) {
+          return new Response(JSON.stringify({
+            choices: [{ message: { content: 'ok' } }],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return realFetch(url, opts);
+      };
+      const retry = await postChat({ Authorization: `Bearer ${token}` });
+      assert.equal(retry.status, 429);
+      assert.equal(retry.json.error.code, 'quota_exceeded');
+    } finally {
+      global.fetch = previousFetch;
+      process.env.QUOTA_COACH_PER_DAY = '2';
+    }
+  });
+
+  it('refunds attested quota after an upstream 5xx', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    process.env.QUOTA_COACH_PER_DAY = '1';
+    await quotaStore.clear();
+    const token = signSessionJwt('installhash00005');
+    const headers = { Authorization: `Bearer ${token}` };
+    upstreamStatus = 500;
+    const failed = await postChat(headers);
+    assert.equal(failed.status, 500);
+    upstreamStatus = 200;
+    const retry = await postChat(headers);
+    assert.equal(retry.status, 200);
+    process.env.QUOTA_COACH_PER_DAY = '2';
+  });
+
+  it('rejects the debug attest bypass in NODE_ENV=production', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    process.env.ALLOW_DEV_ATTEST_BYPASS = '1';
+    process.env.DEV_ATTEST_BYPASS_TOKEN = 'dev-bypass-token';
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const denied = await postChat({ 'X-FitLog-Debug-Attest': 'dev-bypass-token' });
+      assert.equal(denied.status, 401);
+    } finally {
+      if (previous == null) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
+  });
+
+  it('accepts the debug attest bypass outside production', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    process.env.ALLOW_DEV_ATTEST_BYPASS = '1';
+    process.env.DEV_ATTEST_BYPASS_TOKEN = 'dev-bypass-token';
+    delete process.env.NODE_ENV;
+    await quotaStore.clear();
+    const ok = await postChat({ 'X-FitLog-Debug-Attest': 'dev-bypass-token' });
+    assert.equal(ok.status, 200);
+  });
+});
+
