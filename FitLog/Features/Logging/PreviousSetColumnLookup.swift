@@ -93,6 +93,25 @@ enum PreviousSetColumnLookup {
         return FillValues(storedPounds: set.weight, reps: set.reps, setType: type)
     }
 
+    /// Keep Drop selected, keep warmup/working class on chronological fallback,
+    /// and copy timed only onto a non-warmup, non-drop draft or logged set.
+    static func resolvedFillSetType(
+        current: ExerciseSetType,
+        previous: ExerciseSetType
+    ) -> ExerciseSetType {
+        if current == .dropSet { return .dropSet }
+        if previous == .timed {
+            return current == .warmup ? .warmup : .timed
+        }
+        if current == .warmup {
+            return .warmup
+        }
+        if previous == .warmup {
+            return current
+        }
+        return previous == .dropSet ? .working : previous
+    }
+
     /// Reps column text: hold duration for timed sets, otherwise the rep count.
     static func repsColumnLabel(for set: LoggedSet) -> String {
         if set.setType == .timed {

@@ -3922,7 +3922,9 @@ struct CurrentWorkoutPullUpSheet: View {
         let netDisplay = clampSignedNetDisplayForUser(
             WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
         )
-        if netDisplay <= 0 {
+        let wantsBodyweight = netDisplay < 0
+            || (netDisplay <= 0 && shouldSuggestBodyweightMode(for: log))
+        if wantsBodyweight {
             draftStore.bodyweightModeLogIds.insert(logId)
             draftStore.bodyweightAddedByLogId[logId] = 0
             draftStore.bodyweightAssistedByLogId[logId] = netDisplay < 0
@@ -3930,15 +3932,17 @@ struct CurrentWorkoutPullUpSheet: View {
                 : 0
             draftStore.weightByLogId[logId] = 0
         } else {
-            if !draftStore.bodyweightModeLogIds.contains(logId) {
-                draftStore.bodyweightModeLogIds.remove(logId)
-                draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
-                draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
-            }
-            applyLoggedSetToInlineDraft(previous, logId: logId)
+            draftStore.bodyweightModeLogIds.remove(logId)
+            draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
+            draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
+            draftStore.weightByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(netDisplay, unit: unit)
         }
         draftStore.repsByLogId[logId] = fill.reps
-        draftStore.setTypeByLogId[logId] = fill.setType
+        let currentType = draftStore.setTypeByLogId[logId] ?? .working
+        draftStore.setTypeByLogId[logId] = PreviousSetColumnLookup.resolvedFillSetType(
+            current: currentType,
+            previous: fill.setType
+        )
         seedInlineText(for: logId)
         draftStore.initializedLogIds.insert(logId)
     }
@@ -3949,12 +3953,23 @@ struct CurrentWorkoutPullUpSheet: View {
         setIndex: Int
     ) {
         guard let fill = PreviousSetColumnLookup.fillValues(from: previous) else { return }
+        let currentType: ExerciseSetType = {
+            guard let session = currentVM.currentSession,
+                  exerciseIndex < session.exerciseLogs.count,
+                  setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count
+            else { return .working }
+            return session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType
+        }()
+        let resolvedType = PreviousSetColumnLookup.resolvedFillSetType(
+            current: currentType,
+            previous: fill.setType
+        )
         currentVM.updateSet(
             exerciseIndex: exerciseIndex,
             setIndex: setIndex,
             weight: fill.storedPounds,
             reps: fill.reps,
-            setType: fill.setType
+            setType: resolvedType
         )
         if editingSetExerciseIndex == exerciseIndex, editingSetIndex == setIndex {
             let unit = userPreferences.weightDisplayUnit
@@ -3962,7 +3977,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
             )
             editReps = fill.reps
-            editSetType = fill.setType
+            editSetType = resolvedType == .dropSet ? .working : resolvedType
         }
     }
 

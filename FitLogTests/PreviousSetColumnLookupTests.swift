@@ -120,6 +120,24 @@ struct PreviousSetColumnLookupTests {
         #expect(PreviousSetColumnLookup.compactLabel(for: timed, unit: .pounds) == "45s")
     }
 
+    @Test func resolvedFillSetType_preservesDropAndSetClass() {
+        #expect(
+            PreviousSetColumnLookup.resolvedFillSetType(current: .dropSet, previous: .working) == .dropSet
+        )
+        #expect(
+            PreviousSetColumnLookup.resolvedFillSetType(current: .warmup, previous: .working) == .warmup
+        )
+        #expect(
+            PreviousSetColumnLookup.resolvedFillSetType(current: .working, previous: .warmup) == .working
+        )
+        #expect(
+            PreviousSetColumnLookup.resolvedFillSetType(current: .working, previous: .timed) == .timed
+        )
+        #expect(
+            PreviousSetColumnLookup.resolvedFillSetType(current: .timed, previous: .working) == .working
+        )
+    }
+
     @Test func fillValues_keepsAssistedNegativeLoad() {
         let assisted = makeSet(weight: -20, reps: 8)
         let fill = PreviousSetColumnLookup.fillValues(from: assisted)
