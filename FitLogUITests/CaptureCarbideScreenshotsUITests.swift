@@ -661,10 +661,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func dismissPRBannerIfNeeded(in app: XCUIApplication) {
-        let dismissPR = app.buttons["Dismiss PR notification"].firstMatch
-        if dismissPR.exists, dismissPR.isHittable {
-            dismissPR.tap()
-        }
+        FitLogUITestSupport.dismissPersonalRecordBannerIfNeeded(in: app, appearanceTimeout: 1)
     }
 
     @MainActor
