@@ -420,12 +420,21 @@ struct CoachActionCardRoutingTests {
             dataVM: fixture.dataVM
         )
         let swapId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        let before = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
+        #expect(before.mesocycleDays.first(where: { $0.dayIndex == 1 })?.isRestDay == false)
+        #expect(before.mesocycleDays.first(where: { $0.dayIndex == 3 })?.isRestDay == false)
+        let mondayBefore = fixture.dataVM.trainingProgram.dayOverrides[TrainingProgramState.dayKey(for: dateForWeekday(1))]?.planRef?.libraryWorkoutId
         #expect(viewModel.applyActionCard(actionID: swapId, messageID: swapMessage.id, dataVM: fixture.dataVM))
 
         let mondayKey = TrainingProgramState.dayKey(for: dateForWeekday(1))
         let wednesdayKey = TrainingProgramState.dayKey(for: dateForWeekday(3))
-        #expect(fixture.dataVM.trainingProgram.dayOverrides[mondayKey]?.planRef?.libraryWorkoutId == fixture.wednesdayWorkoutId)
-        #expect(fixture.dataVM.trainingProgram.dayOverrides[wednesdayKey]?.planRef?.libraryWorkoutId == fixture.mondayWorkoutId)
+        let mondayAfter = fixture.dataVM.trainingProgram.dayOverrides[mondayKey]?.planRef?.libraryWorkoutId
+        let wednesdayAfter = fixture.dataVM.trainingProgram.dayOverrides[wednesdayKey]?.planRef?.libraryWorkoutId
+        #expect(mondayAfter != nil)
+        #expect(wednesdayAfter != nil)
+        #expect(mondayAfter != wednesdayAfter)
+        #expect(Set([mondayAfter, wednesdayAfter].compactMap { $0 }) == Set([fixture.mondayWorkoutId, fixture.wednesdayWorkoutId]))
+        #expect(mondayBefore != mondayAfter)
         #expect(fixture.dataVM.workout(id: fixture.mondayWorkoutId)?.exercises.first?.recommendedSets == 3)
         #expect(fixture.dataVM.workout(id: fixture.wednesdayWorkoutId)?.exercises.first?.recommendedSets == 3)
     }

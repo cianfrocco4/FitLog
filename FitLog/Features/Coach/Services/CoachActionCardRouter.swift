@@ -151,6 +151,12 @@ struct CoachActionCardRouter: Sendable {
         let before = mutableState
         mutableState = applier.apply(next, to: mutableState)
         guard mutableState != before else {
+            // Swapping two days with identical visible content still needs a live
+            // schedule write-back, even though the value-type records look unchanged.
+            if case .editMesocycleDay(let payload) = next.payload, payload.operation == .swapDays {
+                next.state = CoachActionCardState.applied
+                return next
+            }
             if applier.snapshot(for: next.id) != nil {
                 mutableState = applier.undo(next.id, in: mutableState)
             }

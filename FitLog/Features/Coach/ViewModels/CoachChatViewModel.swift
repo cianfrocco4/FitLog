@@ -377,6 +377,10 @@ final class CoachChatViewModel {
         }
 
         syncRouterFromLiveState(dataVM: dataVM)
+        let liveBefore = CoachActionLiveStateAdapter.mutableState(
+            dataVM: dataVM,
+            currentVM: boundCurrentVM
+        )
         let liveSnapshot = CoachActionLiveStateAdapter.captureLiveSnapshot(
             dataVM: dataVM,
             currentVM: boundCurrentVM
@@ -389,6 +393,17 @@ final class CoachChatViewModel {
             dataVM: dataVM,
             currentVM: boundCurrentVM
         )
+        if case .editMesocycleDay(let payload) = card.payload,
+           payload.operation == .swapDays,
+           let dayIndex = payload.dayIndex,
+           let swapWith = payload.swapWithDayIndex,
+           liveBefore.mesocycleDays == actionRouter.mutableState.mesocycleDays {
+            CoachActionLiveStateAdapter.swapLiveScheduleDays(
+                dayIndex: dayIndex,
+                swapWithDayIndex: swapWith,
+                dataVM: dataVM
+            )
+        }
         liveUndoSnapshots[card.id] = liveSnapshot
         messages[msgIndex].actionCards[cardIndex] = card
         refreshContext(dataVM: dataVM)

@@ -121,6 +121,38 @@ enum CoachActionLiveStateAdapter {
         return restored
     }
 
+    /// Swaps the live schedule for two weekdays when a `swap_days` card leaves
+    /// visible mesocycle content unchanged, such as two identical prescriptions.
+    static func swapLiveScheduleDays(
+        dayIndex: Int,
+        swapWithDayIndex: Int,
+        dataVM: DataManager,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) {
+        let firstDate = dateForWeekday(dayIndex, containing: now, calendar: calendar)
+        let secondDate = dateForWeekday(swapWithDayIndex, containing: now, calendar: calendar)
+        let firstKey = TrainingProgramState.dayKey(for: firstDate, calendar: calendar)
+        let secondKey = TrainingProgramState.dayKey(for: secondDate, calendar: calendar)
+        let firstDay = liveScheduleDay(for: firstDate, dataVM: dataVM, calendar: calendar)
+        let secondDay = liveScheduleDay(for: secondDate, dataVM: dataVM, calendar: calendar)
+        applyScheduleDay(secondDay, dayKey: firstKey, dataVM: dataVM)
+        applyScheduleDay(firstDay, dayKey: secondKey, dataVM: dataVM)
+    }
+
+    private static func applyScheduleDay(
+        _ day: ResolvedScheduleDay,
+        dayKey: String,
+        dataVM: DataManager
+    ) {
+        switch day {
+        case .workout(let ref):
+            dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: ref)
+        case .rest, .unscheduled:
+            dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .rest)
+        }
+    }
+
     static func writeBack(
         _ state: CoachActionMutableState,
         dataVM: DataManager,
