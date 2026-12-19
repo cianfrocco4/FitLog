@@ -82,8 +82,31 @@ struct CoachActionCardRouter: Sendable {
     ) -> [ValidatedCoachActionCard] {
         cards.map { card in
             switch card.state {
-            case .applied, .undone:
+            case .applied:
                 return card
+            case .undone:
+                let proposal = CoachActionProposal(
+                    id: card.id,
+                    schemaVersion: card.schemaVersion,
+                    title: card.title,
+                    detail: card.detail,
+                    payload: card.payload,
+                    applyToTemplate: false,
+                    prefill: card.prefill
+                )
+                switch CoachActionValidator.validate(proposal, context: context) {
+                case .accepted(let next):
+                    if case .ready = next.state {
+                        return card
+                    }
+                    var disabled = sanitizedNonDestructive(next)
+                    disabled.state = next.state
+                    return disabled
+                case .rejected(let rejection):
+                    var disabled = card
+                    disabled.state = .disabled(reason: rejection.message)
+                    return disabled
+                }
             case .ready, .disabled:
                 let proposal = CoachActionProposal(
                     id: card.id,
@@ -99,8 +122,10 @@ struct CoachActionCardRouter: Sendable {
                     var refreshed = sanitizedNonDestructive(next)
                     refreshed.state = next.state
                     return refreshed
-                case .rejected:
-                    return card
+                case .rejected(let rejection):
+                    var disabled = card
+                    disabled.state = .disabled(reason: rejection.message)
+                    return disabled
                 }
             }
         }
@@ -125,9 +150,13 @@ struct CoachActionCardRouter: Sendable {
 
         let before = mutableState
         mutableState = applier.apply(next, to: mutableState)
-        if mutableState != before || applier.snapshot(for: next.id) != nil {
-            next.state = .applied
+        guard mutableState != before else {
+            if applier.snapshot(for: next.id) != nil {
+                mutableState = applier.undo(next.id, in: mutableState)
+            }
+            return next
         }
+        next.state = .applied
         return next
     }
 

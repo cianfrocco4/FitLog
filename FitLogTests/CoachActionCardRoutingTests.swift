@@ -134,6 +134,35 @@ struct CoachActionCardRoutingTests {
         #expect(fallback.navigationActions.first?.kind == .openPlanTab)
     }
 
+    @Test func revalidationRejectDisablesReadyCardAndNoOpApplyStaysReady() {
+        let ingested = CoachActionCardRouter.ingest(raw: adjustmentReply(applyToTemplate: false), context: readyContext())
+        var stale = ingested.actionCards[0]
+        #expect(stale.state == .ready)
+
+        var unsafe = readyContext()
+        unsafe.activeSessionExercises = [
+            CoachActionExerciseSnapshot(
+                exerciseId: benchId,
+                name: "Bench Press",
+                workingWeightLb: 400,
+                reps: 5,
+                sets: 3,
+                recommendedReps: "5"
+            )
+        ]
+        let refreshed = CoachActionCardRouter.refreshedReadiness([stale], context: unsafe)
+        guard case .disabled = refreshed[0].state else {
+            Issue.record("Unsafe revalidation should disable the card")
+            return
+        }
+
+        var router = CoachActionCardRouter(mutableState: CoachActionMutableState())
+        stale.state = .ready
+        let ignored = router.apply(stale)
+        #expect(ignored.state == .ready)
+        #expect(router.applier.appliedActionIds.isEmpty)
+    }
+
     @Test func viewModelIngestDoesNotMutateSessionUntilApplyThenUndoRestores() throws {
         let fixture = try makeLiveFixture()
         let viewModel = CoachChatViewModel()
@@ -185,6 +214,54 @@ struct CoachActionCardRoutingTests {
         let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
         #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM) == false)
         #expect(fixture.currentVM.currentSession == nil)
+    }
+
+    @Test func coachSwapClearsLoggedSetsAndUndoRestoresThem() throws {
+        let fixture = try makeLiveFixture()
+        guard fixture.dataVM.globalExercises.count >= 2 else {
+            Issue.record("Need two catalog exercises for a swap")
+            return
+        }
+        let replacement = fixture.dataVM.globalExercises[1]
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+        let message = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(message)
+
+        let raw = """
+        Swap the lift.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Swap the lift.",
+          "actions": [
+            {
+              "kind": "swap_exercise",
+              "title": "Swap exercise",
+              "detail": "Use a nearby variation.",
+              "payload": {
+                "targetScope": "active_session",
+                "fromExerciseId": "\(fixture.exerciseId.uuidString)",
+                "toExerciseId": "\(replacement.id.uuidString)",
+                "preservePrescription": true
+              }
+            }
+          ]
+        }
+        ```
+        """
+        viewModel.ingestAssistantReplyForTesting(raw, messageID: message.id, dataVM: fixture.dataVM)
+        let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.loggedSets.isEmpty == false)
+
+        #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.exerciseId == replacement.id)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.loggedSets.isEmpty == true)
+
+        #expect(viewModel.undoActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.exerciseId == fixture.exerciseId)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.loggedSets.isEmpty == false)
     }
 
     // MARK: - Fixtures

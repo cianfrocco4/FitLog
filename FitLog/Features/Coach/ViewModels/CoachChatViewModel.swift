@@ -63,6 +63,7 @@ final class CoachChatViewModel {
     private var lastStreamPersistTask: Task<Void, Never>?
     private var streamingAssistantPersisted = false
     private var actionRouter = CoachActionCardRouter()
+    private var liveUndoSnapshots: [UUID: CoachActionLiveSnapshot] = [:]
     private var boundCurrentVM: CurrentWorkoutSessionViewModel?
     private var boundDisplayUnit: WeightDisplayUnit = .pounds
 
@@ -135,6 +136,7 @@ final class CoachChatViewModel {
         errorBanner = nil
         showRetry = false
         actionRouter.reset()
+        liveUndoSnapshots = [:]
     }
 
     func loadConversation(id: UUID, dataVM: DataManager) {
@@ -145,6 +147,7 @@ final class CoachChatViewModel {
         errorBanner = nil
         showRetry = false
         actionRouter.reset()
+        liveUndoSnapshots = [:]
     }
 
     func deleteConversation(id: UUID, dataVM: DataManager) {
@@ -176,6 +179,7 @@ final class CoachChatViewModel {
         errorBanner = nil
         showRetry = false
         actionRouter.reset()
+        liveUndoSnapshots = [:]
         refreshConversations(dataVM: dataVM)
     }
 
@@ -196,6 +200,7 @@ final class CoachChatViewModel {
             trimmed = messages[userIndex].text
             skipNewUserMessage = true
             let toRemove = Array(messages[assistantIndex...])
+            undoAppliedCards(in: toRemove, dataVM: dataVM)
             messages.removeSubrange(assistantIndex...)
             if let conversationID = currentConversationID {
                 for msg in toRemove {
@@ -372,6 +377,10 @@ final class CoachChatViewModel {
         }
 
         syncRouterFromLiveState(dataVM: dataVM)
+        let liveSnapshot = CoachActionLiveStateAdapter.captureLiveSnapshot(
+            dataVM: dataVM,
+            currentVM: boundCurrentVM
+        )
         card = actionRouter.apply(card)
         guard case .applied = card.state else { return false }
 
@@ -380,6 +389,7 @@ final class CoachChatViewModel {
             dataVM: dataVM,
             currentVM: boundCurrentVM
         )
+        liveUndoSnapshots[card.id] = liveSnapshot
         messages[msgIndex].actionCards[cardIndex] = card
         refreshContext(dataVM: dataVM)
         return true
@@ -392,18 +402,42 @@ final class CoachChatViewModel {
               let cardIndex = messages[msgIndex].actionCards.firstIndex(where: { $0.id == actionID })
         else { return false }
 
+        if let snapshot = liveUndoSnapshots[actionID] {
+            guard CoachActionLiveStateAdapter.restoreLiveSnapshot(
+                snapshot,
+                dataVM: dataVM,
+                currentVM: boundCurrentVM
+            ) else { return false }
+        } else {
+            return false
+        }
+
         let card = actionRouter.undo(actionID, card: messages[msgIndex].actionCards[cardIndex])
         guard case .undone = card.state else { return false }
 
-        CoachActionLiveStateAdapter.writeBack(
-            actionRouter.mutableState,
-            dataVM: dataVM,
-            currentVM: boundCurrentVM
-        )
+        liveUndoSnapshots.removeValue(forKey: actionID)
         messages[msgIndex].actionCards[cardIndex] = card
         refreshActionCardReadiness(dataVM: dataVM)
         refreshContext(dataVM: dataVM)
         return true
+    }
+
+    private func undoAppliedCards(in messagesToRemove: [CoachChatMessage], dataVM: DataManager) {
+        let removedIds = Set(messagesToRemove.flatMap { $0.actionCards.map(\.id) })
+        while let latest = actionRouter.latestAppliedActionId, removedIds.contains(latest) {
+            guard let message = messagesToRemove.first(where: { $0.actionCards.contains(where: { $0.id == latest }) }),
+                  let card = message.actionCards.first(where: { $0.id == latest })
+            else { break }
+            if let snapshot = liveUndoSnapshots[latest] {
+                _ = CoachActionLiveStateAdapter.restoreLiveSnapshot(
+                    snapshot,
+                    dataVM: dataVM,
+                    currentVM: boundCurrentVM
+                )
+            }
+            _ = actionRouter.undo(latest, card: card)
+            liveUndoSnapshots.removeValue(forKey: latest)
+        }
     }
 
     /// Test seam: ingest a structured assistant reply without sending or mutating live state.
