@@ -358,6 +358,21 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
         lock.unlock()
     }
 
+    func removeQueuedCommand(id: UUID) {
+        lock.lock()
+        var queue = loadQueueLocked().filter { $0.id != id }
+        if queue.isEmpty {
+            defaults.removeObject(forKey: Self.commandQueueDefaultsKey)
+            defaults.removeObject(forKey: Self.commandDefaultsKey)
+        } else {
+            saveQueueLocked(queue)
+            if let data = try? JSONEncoder().encode(queue.last) {
+                defaults.set(data, forKey: Self.commandDefaultsKey)
+            }
+        }
+        lock.unlock()
+    }
+
     /// Returns `true` the first time `id` is seen, then records it so later reconciles are no-ops.
     @discardableResult
     func markProcessedIfNeeded(_ id: UUID) -> Bool {

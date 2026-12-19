@@ -48,6 +48,7 @@ final class RestTimerLiveActivityCoordinator {
     private var activity: Activity<RestTimerActivityAttributes>?
     /// Activity IDs that have been asked to end but may still appear in `Activity.activities`.
     private var endingActivityIDs: Set<String> = []
+    private var completedDismissalTask: Task<Void, Never>?
     #endif
 
     func startOrUpdate(_ snapshot: RestTimerLiveActivitySnapshot) {
@@ -59,6 +60,7 @@ final class RestTimerLiveActivityCoordinator {
             return
         }
 
+        cancelCompletedDismissal()
         cleanupOrphanedActivities()
 
         let state = RestTimerActivityAttributes.ContentState(
@@ -111,14 +113,22 @@ final class RestTimerLiveActivityCoordinator {
             isCompleted: true
         )
         let content = ActivityContent(state: state, staleDate: nil)
-        activity = nil
-        endingActivityIDs.insert(existing.id)
+        activity = existing
+        cancelCompletedDismissal()
         Task { @MainActor in
-            await existing.end(
-                content,
-                dismissalPolicy: .after(RestTimerLiveActivityClock.completedDismissalDate(for: endDate))
-            )
-            endingActivityIDs.remove(existing.id)
+            await existing.update(content)
+        }
+        let activityID = existing.id
+        let dismissalDate = RestTimerLiveActivityClock.completedDismissalDate(for: endDate)
+        completedDismissalTask = Task { @MainActor in
+            let delay = max(0, dismissalDate.timeIntervalSinceNow)
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            guard self.activity?.id == activityID else { return }
+            self.activity = nil
+            self.endingActivityIDs.insert(activityID)
+            await existing.end(content, dismissalPolicy: .immediate)
+            self.endingActivityIDs.remove(activityID)
         }
         #endif
     }
@@ -126,7 +136,8 @@ final class RestTimerLiveActivityCoordinator {
     func endRestActivity() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
-        let running = liveActivities()
+        cancelCompletedDismissal()
+        let running = Activity<RestTimerActivityAttributes>.activities
         activity = nil
         guard !running.isEmpty else { return }
         let ids = Set(running.map(\.id))
@@ -137,6 +148,13 @@ final class RestTimerLiveActivityCoordinator {
                 endingActivityIDs.remove(act.id)
             }
         }
+        #endif
+    }
+
+    private func cancelCompletedDismissal() {
+        #if canImport(ActivityKit)
+        completedDismissalTask?.cancel()
+        completedDismissalTask = nil
         #endif
     }
 

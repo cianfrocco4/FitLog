@@ -102,6 +102,17 @@ struct RestTimerLiveActivityStateTests {
         #expect(bridge.reconcilePendingCommand() == nil)
         #expect(bridge.loadPendingCommand() == nil)
 
+        let replay = RestTimerControlCommand(
+            id: command.id,
+            action: .skip,
+            issuedAt: Date(timeIntervalSince1970: 1_700_000_200),
+            newEndDate: nil
+        )
+        bridge.persist(replay)
+        bridge.removeQueuedCommand(id: replay.id)
+        #expect(bridge.loadPendingCommand() == nil)
+        #expect(bridge.reconcilePendingCommand() == nil)
+
         defaults.removePersistentDomain(forName: suiteName)
     }
 

@@ -1168,7 +1168,11 @@ final class CurrentWorkoutSessionViewModel {
     }
 
     func applyLiveActivityRestCommand(_ command: RestTimerControlCommand) {
-        guard RestTimerLiveActivityCommandBridge.shared.markProcessedIfNeeded(command.id) else { return }
+        guard RestTimerLiveActivityCommandBridge.shared.markProcessedIfNeeded(command.id) else {
+            RestTimerLiveActivityCommandBridge.shared.removeQueuedCommand(id: command.id)
+            return
+        }
+        RestTimerLiveActivityCommandBridge.shared.removeQueuedCommand(id: command.id)
         switch command.action {
         case .addSeconds:
             applyLiveActivityAddedTime(command)
