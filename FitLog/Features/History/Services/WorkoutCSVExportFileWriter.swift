@@ -62,9 +62,12 @@ enum WorkoutCSVExportFileWriter {
             displayUnit: displayUnit,
             format: format
         )
-        let url = fileManager.temporaryDirectory.appendingPathComponent(
-            filename(on: now, calendar: calendar)
-        )
+        // Unique folder keeps the share-sheet name Carbide-Workouts-YYYY-MM-DD.csv
+        // while Hevy and Strong exports cannot overwrite each other.
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("CarbideCSVExport-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(filename(on: now, calendar: calendar))
         try csv.write(to: url, atomically: true, encoding: .utf8)
         return .ready(url)
     }

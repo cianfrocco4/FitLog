@@ -102,7 +102,7 @@ struct AdaptiveOverloadChipPresentationTests {
         )
     }
 
-    @Test func sessionLookupPrefersNewestCompletedSessionsAndCurrentWorkingSets() {
+    @Test func sessionLookupPrefersNewestCompletedSessionsAndIgnoresLiveSession() {
         let exercise = Exercise(
             id: UUID(),
             name: "Barbell Bench Press",
@@ -118,7 +118,7 @@ struct AdaptiveOverloadChipPresentationTests {
             weight: 30,
             reps: 12
         )
-        var current = session(exercise: exercise, daysAgo: 0, weight: 135, reps: 8)
+        var current = session(exercise: exercise, daysAgo: 0, weight: 185, reps: 5)
         current.endTime = nil
 
         let snapshots = AdaptiveOverloadSessionLookup.recentSnapshots(
@@ -126,11 +126,59 @@ struct AdaptiveOverloadChipPresentationTests {
             completedSessions: [older, newer, other],
             currentSession: current
         )
-        #expect(snapshots.count == 3)
+        #expect(snapshots.count == 2)
+        #expect(snapshots[0].lastReps == 10)
         #expect(snapshots[0].topWeightLb == 135)
-        #expect(snapshots[0].lastReps == 8)
-        #expect(snapshots[1].lastReps == 10)
-        #expect(snapshots[2].topWeightLb == 125)
+        #expect(snapshots[1].topWeightLb == 125)
+    }
+
+    @Test func liveSessionDoesNotClearComebackHold() {
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.chest, .frontDelts, .triceps],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+        let lastCompleted = session(exercise: exercise, daysAgo: 20, weight: 135, reps: 8)
+        var current = session(exercise: exercise, daysAgo: 0, weight: 135, reps: 8)
+        current.endTime = nil
+
+        let input = AdaptiveOverloadSessionLookup.makeInput(
+            exercise: exercise,
+            recommendedReps: "8-12",
+            completedSessions: [lastCompleted],
+            currentSession: current,
+            readiness: nil,
+            readinessAdjustment: nil,
+            blockContext: nil,
+            displayUnit: .pounds,
+            now: now
+        )
+        let recommendation = AdaptiveOverloadEngine.recommend(input)
+        #expect(recommendation.kind == .holdOrReduce)
+        #expect(recommendation.headline.localizedCaseInsensitiveContains("Welcome back"))
+        #expect(AdaptiveOverloadChipPresentation.chip(from: recommendation, displayUnit: .pounds) != nil)
+    }
+
+    @Test func bodyweightZeroLoadStillProducesChip() {
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .increaseReps,
+            targetWeightLb: 0,
+            targetReps: 9,
+            targetSets: 3,
+            targetRPE: 8,
+            headline: "Add a rep before jumping load.",
+            factors: [AdaptiveFactor(source: .performance, summary: "Progressing — chase reps")],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        let chip = AdaptiveOverloadChipPresentation.chip(from: recommendation, displayUnit: .pounds)
+        #expect(chip != nil)
+        #expect(chip?.targetWeightLb == 0)
+        #expect(chip?.title == "Add a rep · BW × 9")
+        #expect(chip?.accessibilityLabel.contains("BW") == true)
     }
 
     @Test func engineBackedChipAppearsForTopOfRangeProgression() {

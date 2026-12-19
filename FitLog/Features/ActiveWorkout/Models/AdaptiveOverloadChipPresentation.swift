@@ -38,7 +38,11 @@ enum AdaptiveOverloadChipPresentation {
         displayUnit: WeightDisplayUnit
     ) -> AdaptiveOverloadChipModel? {
         guard isActionable(recommendation.kind) else { return nil }
-        guard recommendation.targetWeightLb > 0, recommendation.targetReps > 0 else { return nil }
+        // Bodyweight sets store net load, so 0 lb is a valid unweighted target.
+        guard recommendation.targetWeightLb.isFinite,
+              recommendation.targetWeightLb >= 0,
+              recommendation.targetReps > 0
+        else { return nil }
 
         let displayWeight = WeightStoreConversion.displayValue(
             storedPounds: recommendation.targetWeightLb,
@@ -50,13 +54,19 @@ enum AdaptiveOverloadChipPresentation {
             kind: recommendation.kind,
             weightText: weightText,
             unitLabel: unitLabel,
-            reps: recommendation.targetReps
+            reps: recommendation.targetReps,
+            displayWeight: displayWeight
+        )
+        let loadPhrase = loadPhrase(
+            weightText: weightText,
+            unitLabel: unitLabel,
+            displayWeight: displayWeight
         )
         let rationale = recommendation.factors.map(\.summary)
         let accessibility = [
             title,
             recommendation.headline,
-            "Applies \(weightText) \(unitLabel) for \(recommendation.targetReps) reps",
+            "Applies \(loadPhrase) for \(recommendation.targetReps) reps",
         ].joined(separator: ". ")
 
         return AdaptiveOverloadChipModel(
@@ -78,9 +88,10 @@ enum AdaptiveOverloadChipPresentation {
         kind: AdaptiveOverloadKind,
         weightText: String,
         unitLabel: String,
-        reps: Int
+        reps: Int,
+        displayWeight: Double = 1
     ) -> String {
-        let load = "\(weightText) \(unitLabel) × \(reps)"
+        let load = "\(loadPhrase(weightText: weightText, unitLabel: unitLabel, displayWeight: displayWeight)) × \(reps)"
         switch kind {
         case .increaseLoad:
             return "Add load · \(load)"
@@ -95,5 +106,16 @@ enum AdaptiveOverloadChipPresentation {
         case .maintain:
             return load
         }
+    }
+
+    static func loadPhrase(
+        weightText: String,
+        unitLabel: String,
+        displayWeight: Double
+    ) -> String {
+        if abs(displayWeight) < 0.000_1 {
+            return "BW"
+        }
+        return "\(weightText) \(unitLabel)"
     }
 }

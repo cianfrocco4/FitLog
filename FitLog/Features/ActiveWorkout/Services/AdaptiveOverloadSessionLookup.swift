@@ -2,7 +2,9 @@
 //  AdaptiveOverloadSessionLookup.swift
 //  FitLog
 //
-//  Builds AdaptiveOverloadEngine input from completed history and the live session.
+//  Builds AdaptiveOverloadEngine input from completed history.
+//  The live session is omitted so a first set logged today cannot
+//  erase a 14- or 28-day comeback recommendation.
 //
 
 import Foundation
@@ -11,16 +13,10 @@ enum AdaptiveOverloadSessionLookup {
     static func recentSnapshots(
         exerciseId: UUID,
         completedSessions: [WorkoutSession],
-        currentSession: WorkoutSession?,
+        currentSession: WorkoutSession? = nil,
         limit: Int = 4
     ) -> [ExerciseSessionSnapshot] {
         var snapshots: [ExerciseSessionSnapshot] = []
-
-        if let currentSession,
-           let current = snapshot(for: exerciseId, in: currentSession),
-           !current.workingSets.isEmpty {
-            snapshots.append(current)
-        }
 
         let completed = completedSessions
             .filter(\.isCompleted)
@@ -38,7 +34,7 @@ enum AdaptiveOverloadSessionLookup {
             if snapshots.count >= limit { break }
         }
 
-        return Array(snapshots.prefix(limit))
+        return snapshots
     }
 
     static func snapshot(for exerciseId: UUID, in session: WorkoutSession) -> ExerciseSessionSnapshot? {

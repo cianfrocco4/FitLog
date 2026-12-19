@@ -67,7 +67,7 @@ struct WorkoutCSVExportFileWriterTests {
         #expect(csv.contains("weight_kg"))
         #expect(csv.contains("Barbell Bench Press"))
         #expect(csv.contains("60"))
-        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
     @Test func freeExportWriterHasNoEntitlementGate() throws {
@@ -90,7 +90,54 @@ struct WorkoutCSVExportFileWriterTests {
         }
         let csv = try String(contentsOf: url, encoding: .utf8)
         #expect(csv.contains("Weight (lbs)"))
-        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+
+    @Test func hevyAndStrongExportsDoNotShareATemporaryPath() throws {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.chest]
+        )
+        let session = sampleSession(exercise: bench, weight: 135)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        var components = DateComponents()
+        components.year = 2026
+        components.month = 12
+        components.day = 19
+        let now = calendar.date(from: components) ?? Date()
+
+        let hevy = try WorkoutCSVExportFileWriter.write(
+            sessions: [session],
+            exercises: [bench],
+            displayUnit: .pounds,
+            format: .hevy,
+            now: now,
+            calendar: calendar
+        )
+        let strong = try WorkoutCSVExportFileWriter.write(
+            sessions: [session],
+            exercises: [bench],
+            displayUnit: .pounds,
+            format: .strong,
+            now: now,
+            calendar: calendar
+        )
+        guard case .ready(let hevyURL) = hevy, case .ready(let strongURL) = strong else {
+            Issue.record("Expected both exports to write files")
+            return
+        }
+        #expect(hevyURL != strongURL)
+        #expect(hevyURL.lastPathComponent == "Carbide-Workouts-2026-12-19.csv")
+        #expect(strongURL.lastPathComponent == "Carbide-Workouts-2026-12-19.csv")
+        let hevyCSV = try String(contentsOf: hevyURL, encoding: .utf8)
+        let strongCSV = try String(contentsOf: strongURL, encoding: .utf8)
+        #expect(hevyCSV.contains("weight_lbs"))
+        #expect(strongCSV.contains("Weight (lbs)"))
+        try? FileManager.default.removeItem(at: hevyURL.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: strongURL.deletingLastPathComponent())
     }
 
     private func sampleSession(exercise: Exercise, weight: Double) -> WorkoutSession {

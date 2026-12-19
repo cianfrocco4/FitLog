@@ -13,26 +13,39 @@ struct WorkoutCSVExportSettingsRow: View {
 
     @State private var shareURL: URL?
     @State private var showFormatPicker = false
+    @State private var showShare = false
     @State private var alertMessage: String?
 
     var body: some View {
-        Group {
+        Button {
+            showFormatPicker = true
+        } label: {
+            Label("Export Workouts (CSV)", systemImage: "tablecells")
+        }
+        .accessibilityLabel("Export Workouts (CSV)")
+        .accessibilityHint("Exports logged workouts as a free CSV file")
+        .accessibilityAddTraits(.isButton)
+        .sheet(isPresented: $showShare) {
             if let shareURL {
-                ShareLink(item: shareURL) {
-                    Label("Share Workouts CSV", systemImage: "square.and.arrow.up")
+                NavigationStack {
+                    VStack(spacing: 16) {
+                        ShareLink(item: shareURL) {
+                            Label("Share Workouts CSV", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel("Share Workouts CSV")
+                        .accessibilityHint("Opens the share sheet for the exported workout CSV")
+                    }
+                    .padding()
+                    .navigationTitle("Export Workouts")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showShare = false }
+                        }
+                    }
                 }
-                .accessibilityLabel("Share Workouts CSV")
-                .accessibilityHint("Opens the share sheet for the exported workout CSV")
-                .accessibilityAddTraits(.isButton)
-            } else {
-                Button {
-                    showFormatPicker = true
-                } label: {
-                    Label("Export Workouts (CSV)", systemImage: "tablecells")
-                }
-                .accessibilityLabel("Export Workouts (CSV)")
-                .accessibilityHint("Exports logged workouts as a free CSV file")
-                .accessibilityAddTraits(.isButton)
+                .presentationDetents([.medium])
             }
         }
         .confirmationDialog(
@@ -70,12 +83,15 @@ struct WorkoutCSVExportSettingsRow: View {
             ) {
             case .empty:
                 shareURL = nil
+                showShare = false
                 alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
             case .ready(let url):
                 shareURL = url
+                showShare = true
             }
         } catch {
             shareURL = nil
+            showShare = false
             alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
         }
     }
