@@ -19,11 +19,8 @@ enum CoachActionLiveStateAdapter {
     ) -> CoachActionValidationContext {
         let catalog = Dictionary(dataVM.globalExercises.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         let sessionSnapshots = currentVM.flatMap { Self.sessionExerciseSnapshots(session: $0.currentSession, dataVM: dataVM) }
-        let todaySnapshots = sessionSnapshots ?? todayWorkoutSnapshots(
-            dataVM: dataVM,
-            now: now,
-            calendar: calendar
-        )
+        // today_workout mutations stay session-scoped so library templates remain untouched.
+        let todaySnapshots = sessionSnapshots
         let mesocycle = mesocycleDaySnapshots(dataVM: dataVM, now: now, calendar: calendar)
         var programExercises: [String: [CoachActionExerciseSnapshot]] = [:]
         if let mesocycle {
@@ -52,11 +49,7 @@ enum CoachActionLiveStateAdapter {
     ) -> CoachActionMutableState {
         let names = Dictionary(dataVM.globalExercises.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
         let sessionRows = currentVM.flatMap { Self.sessionPrescriptions(session: $0.currentSession, dataVM: dataVM) }
-        let todayPrescriptions = sessionRows ?? todayWorkoutPrescriptions(
-            dataVM: dataVM,
-            now: now,
-            calendar: calendar
-        )
+        let todayPrescriptions = sessionRows
         let template = templatePrescriptions(dataVM: dataVM, currentVM: currentVM)
         let days = mesocycleDayRecords(dataVM: dataVM, now: now, calendar: calendar) ?? []
 
@@ -86,9 +79,17 @@ enum CoachActionLiveStateAdapter {
         dataVM: DataManager,
         currentVM: CurrentWorkoutSessionViewModel?
     ) -> Bool {
+        let workoutsChanged = snapshot.workouts.contains { dataVM.workout(id: $0.id) != $0 }
+        let programChanged = dataVM.dynamicProgramState != snapshot.dynamicProgramState
+            || dataVM.trainingProgram != snapshot.trainingProgram
         if let session = snapshot.session {
-            guard currentVM?.isInProgress == true else { return false }
-            currentVM?.replaceCurrentSessionForCoachAction(session)
+            if currentVM?.isInProgress == true {
+                currentVM?.replaceCurrentSessionForCoachAction(
+                    mergingLaterLoggedSets(from: currentVM?.currentSession, onto: session)
+                )
+            } else if !workoutsChanged && !programChanged {
+                return false
+            }
         }
         for workout in snapshot.workouts {
             if dataVM.workout(id: workout.id) != workout {
@@ -103,6 +104,23 @@ enum CoachActionLiveStateAdapter {
             dataVM.saveTrainingProgram()
         }
         return true
+    }
+
+    private static func mergingLaterLoggedSets(
+        from current: WorkoutSession?,
+        onto snapshot: WorkoutSession
+    ) -> WorkoutSession {
+        guard let current else { return snapshot }
+        var restored = snapshot
+        for index in restored.exerciseLogs.indices {
+            guard let exerciseId = restored.exerciseLogs[index].workoutExercise.exerciseId,
+                  let live = current.exerciseLogs.first(where: { $0.workoutExercise.exerciseId == exerciseId })
+            else { continue }
+            let known = Set(restored.exerciseLogs[index].loggedSets.map(\.id))
+            let later = live.loggedSets.filter { !known.contains($0.id) }
+            restored.exerciseLogs[index].loggedSets.append(contentsOf: later)
+        }
+        return restored
     }
 
     static func writeBack(
@@ -126,10 +144,6 @@ enum CoachActionLiveStateAdapter {
             if var session = currentVM?.currentSession, session.endTime == nil {
                 applyPrescriptions(todayState.exercises, to: &session, dataVM: dataVM)
                 currentVM?.replaceCurrentSessionForCoachAction(session)
-            } else if let workoutId = todayLibraryWorkoutId(dataVM: dataVM, now: now, calendar: calendar),
-                      var workout = dataVM.workout(id: workoutId) {
-                applyPrescriptions(todayState.exercises, to: &workout, dataVM: dataVM)
-                dataVM.updateWorkout(workout)
             }
         }
 
@@ -290,7 +304,7 @@ enum CoachActionLiveStateAdapter {
         (0..<7).map { dayIndex in
             let date = dateForWeekday(dayIndex, containing: now, calendar: calendar)
             let dayKey = TrainingProgramState.dayKey(for: date, calendar: calendar)
-            switch dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
+            switch liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar) {
             case .workout(let ref):
                 let workout = dataVM.workout(id: ref.libraryWorkoutId)
                 return CoachActionMesocycleDayRecord(
@@ -416,10 +430,12 @@ enum CoachActionLiveStateAdapter {
                 let dayKey = day.dayKey ?? TrainingProgramState.dayKey(for: date, calendar: calendar)
 
                 if day.isRestDay {
-                    state.busyDayKeys.insert(dayKey)
+                    dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .rest)
                     continue
                 }
-                state.busyDayKeys.remove(dayKey)
+                if prior?.isRestDay == true {
+                    dataVM.clearTrainingDayOverride(dayKey: dayKey)
+                }
 
                 switch engine.baseResolvedDay(on: date, state: state) {
                 case .training(let template), .flex(let template):
@@ -429,15 +445,18 @@ enum CoachActionLiveStateAdapter {
                     if let workoutId = state.materializedTemplateWorkoutIds[template.id],
                        var workout = dataVM.workout(id: workoutId) {
                         applyPrescriptions(day.exercises, to: &workout, dataVM: dataVM)
-                        if !day.focusLabel.isEmpty, workout.name != day.focusLabel {
-                            workout.name = day.focusLabel
-                        }
                         dataVM.updateWorkout(workout)
+                        if prior?.isRestDay == true {
+                            dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(workoutId))
+                        }
                     }
                 case .rest, .unscheduled:
-                    if let match = templates.firstIndex(where: { $0.dayName == day.dayName || $0.focus == day.focusLabel }) {
-                        templates[match].focus = day.focusLabel
-                        templates[match].slots = updatedSlots(templates[match].slots, from: day.exercises)
+                    if let workoutId = matchingWorkoutId(for: day, previous: previous, dataVM: dataVM, state: state, now: now, calendar: calendar) {
+                        dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(workoutId))
+                        if var workout = dataVM.workout(id: workoutId) {
+                            applyPrescriptions(day.exercises, to: &workout, dataVM: dataVM)
+                            dataVM.updateWorkout(workout)
+                        }
                     }
                 }
             }
@@ -456,14 +475,21 @@ enum CoachActionLiveStateAdapter {
                 dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .rest)
                 continue
             }
-            dataVM.clearTrainingDayOverride(dayKey: dayKey)
-            guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: date, calendar: calendar),
-                  var workout = dataVM.workout(id: ref.libraryWorkoutId)
-            else { continue }
-            applyPrescriptions(day.exercises, to: &workout, dataVM: dataVM)
-            if !day.focusLabel.isEmpty, day.focusLabel != workout.name {
-                workout.name = day.focusLabel
+            if prior?.isRestDay == true {
+                dataVM.clearTrainingDayOverride(dayKey: dayKey)
             }
+            let scheduled = liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar)
+            let workoutId: UUID?
+            if case .workout(let ref) = scheduled {
+                workoutId = ref.libraryWorkoutId
+            } else {
+                workoutId = matchingWorkoutId(for: day, previous: previous, dataVM: dataVM, state: nil, now: now, calendar: calendar)
+                if let workoutId {
+                    dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(workoutId))
+                }
+            }
+            guard let workoutId, var workout = dataVM.workout(id: workoutId) else { continue }
+            applyPrescriptions(day.exercises, to: &workout, dataVM: dataVM)
             dataVM.updateWorkout(workout)
         }
     }
@@ -593,10 +619,67 @@ enum CoachActionLiveStateAdapter {
     }
 
     private static func dateForWeekday(_ dayIndex: Int, containing date: Date, calendar: Calendar) -> Date {
-        let start = calendar.startOfDay(for: date)
-        let weekday = calendar.component(.weekday, from: start) - 1
-        let delta = dayIndex - weekday
-        return calendar.date(byAdding: .day, value: delta, to: start) ?? start
+        let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+        for offset in 0..<7 {
+            let candidate = calendar.date(byAdding: .day, value: offset, to: start) ?? start
+            if calendar.component(.weekday, from: candidate) - 1 == dayIndex {
+                return candidate
+            }
+        }
+        return calendar.startOfDay(for: date)
+    }
+
+    private static func liveScheduleDay(
+        for date: Date,
+        dataVM: DataManager,
+        calendar: Calendar
+    ) -> ResolvedScheduleDay {
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        if let overridden = engine.resolveOverriddenDay(date: date, program: dataVM.trainingProgram) {
+            return overridden
+        }
+        if let dyn = dataVM.dynamicProgramState {
+            switch PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dyn) {
+            case .rest:
+                return .rest
+            case .unscheduled:
+                return .unscheduled
+            case .training(let template), .flex(let template):
+                if let wid = dyn.materializedTemplateWorkoutIds[template.id] {
+                    return .workout(.workout(wid))
+                }
+                return .unscheduled
+            }
+        }
+        return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
+    }
+
+    private static func matchingWorkoutId(
+        for day: CoachActionMesocycleDayRecord,
+        previous: [CoachActionMesocycleDayRecord],
+        dataVM: DataManager,
+        state: DynamicProgramState?,
+        now: Date,
+        calendar: Calendar
+    ) -> UUID? {
+        if let donor = previous.first(where: { $0.dayIndex != day.dayIndex && $0.exercises == day.exercises && !$0.isRestDay }) {
+            let donorDate = dateForWeekday(donor.dayIndex, containing: now, calendar: calendar)
+            if case .workout(let ref) = liveScheduleDay(for: donorDate, dataVM: dataVM, calendar: calendar) {
+                return ref.libraryWorkoutId
+            }
+        }
+        if let state {
+            for (templateId, workoutId) in state.materializedTemplateWorkoutIds {
+                if let workout = dataVM.workout(id: workoutId),
+                   prescriptions(from: workout, dataVM: dataVM).map(\.exerciseId) == day.exercises.map(\.exerciseId) {
+                    return workoutId
+                }
+                _ = templateId
+            }
+        }
+        return dataVM.userWorkouts.first(where: { workout in
+            prescriptions(from: workout, dataVM: dataVM).map(\.exerciseId) == day.exercises.map(\.exerciseId)
+        })?.id
     }
 
     private static func targetsChanged(from previous: CoachActionPrescription?, to row: CoachActionPrescription) -> Bool {

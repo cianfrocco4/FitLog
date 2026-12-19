@@ -429,11 +429,11 @@ final class CoachChatViewModel {
                   let card = message.actionCards.first(where: { $0.id == latest })
             else { break }
             if let snapshot = liveUndoSnapshots[latest] {
-                _ = CoachActionLiveStateAdapter.restoreLiveSnapshot(
+                guard CoachActionLiveStateAdapter.restoreLiveSnapshot(
                     snapshot,
                     dataVM: dataVM,
                     currentVM: boundCurrentVM
-                )
+                ) else { break }
             }
             _ = actionRouter.undo(latest, card: card)
             liveUndoSnapshots.removeValue(forKey: latest)
