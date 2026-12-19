@@ -40,6 +40,7 @@ private struct ResolveSlotExerciseSheet: View {
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
 
     private var swappedWorkoutExercise: WorkoutExercise? {
         currentVM.currentSession?.exerciseLogs.first { $0.workoutExercise.id == workoutExerciseId }?.workoutExercise
@@ -72,6 +73,11 @@ private struct ResolveSlotExerciseSheet: View {
         return dataVM.globalExercises.first { $0.id == id }
     }
 
+    private var priorSubstitutionMatchesEquipmentFilter: Bool {
+        guard let exercise = priorSubstitutionExercise else { return equipmentChip == .all }
+        return ExerciseEquipmentFilter.matches(exercise, chip: equipmentChip)
+    }
+
     private var templateSlot: TemplateSlot? {
         guard let slotId = templateSlotId,
               let origin = currentVM.currentSession?.sessionPlanOrigin,
@@ -88,9 +94,10 @@ private struct ResolveSlotExerciseSheet: View {
 
     private func matchesSearch(_ ex: Exercise) -> Bool {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return true }
-        return dataVM.resolvedDisplayName(for: ex).localizedCaseInsensitiveContains(q)
+        let matchesText = q.isEmpty
+            || dataVM.resolvedDisplayName(for: ex).localizedCaseInsensitiveContains(q)
             || ex.name.localizedCaseInsensitiveContains(q)
+        return matchesText && ExerciseEquipmentFilter.matches(ex, chip: equipmentChip)
     }
 
     private func matchesSlot(_ ex: Exercise) -> Bool {
@@ -165,7 +172,8 @@ private struct ResolveSlotExerciseSheet: View {
             if isSwapExercise {
                 swapContextSection
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let prior = priorSubstitution {
+                   let prior = priorSubstitution,
+                   priorSubstitutionMatchesEquipmentFilter {
                     priorSubstitutionSection(prior)
                 }
 
@@ -219,6 +227,7 @@ private struct ResolveSlotExerciseSheet: View {
             }
         }
         .searchable(text: $searchText, prompt: "Search exercises")
+        .exerciseEquipmentFilterInset(selection: $equipmentChip)
         .navigationTitle(isSwapExercise ? "Swap exercise" : "Choose exercise")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -2782,8 +2791,16 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                 }
             )
+            ActiveWorkoutSetTableHeader()
             if bwMode {
                 HStack(alignment: .center, spacing: 6) {
+                    upcomingSetIndexLabel(for: log)
+                    upcomingPreviousSetCell(
+                        exerciseIndex: exerciseIndex,
+                        log: log,
+                        logId: logId,
+                        unit: unit
+                    )
                     TextField("Reps", text: repsTextBinding)
                         .keyboardType(.numberPad)
                         .focused($numericFieldFocus, equals: .inlineReps(logId))
@@ -2856,26 +2873,27 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             } else {
                 HStack(alignment: .center, spacing: 6) {
+                    upcomingSetIndexLabel(for: log)
+                    upcomingPreviousSetCell(
+                        exerciseIndex: exerciseIndex,
+                        log: log,
+                        logId: logId,
+                        unit: unit
+                    )
                     TextField("Wt", text: weightTextBinding)
                         .keyboardType(.decimalPad)
                         .focused($numericFieldFocus, equals: .inlineWeight(logId))
                         .multilineTextAlignment(.trailing)
-                        .frame(minWidth: 52, minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 36)
                         .padding(fieldPadding)
                         .background(Color(.systemGray6))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
-                    Text(unitLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                    Text("×")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .accessibilityLabel("Weight, \(unitLabel)")
                     TextField("Reps", text: repsTextBinding)
                         .keyboardType(.numberPad)
                         .focused($numericFieldFocus, equals: .inlineReps(logId))
                         .multilineTextAlignment(.center)
-                        .frame(minWidth: 44, minHeight: 36)
+                        .frame(minWidth: 36, minHeight: 36)
                         .padding(fieldPadding)
                         .background(Color(.systemGray6))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -2885,7 +2903,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         inlineQuickLog(exerciseIndex: exerciseIndex, logId: logId)
                     } label: {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 34))
+                            .font(.system(size: 28))
                             .foregroundStyle(FitlogPalette.emerald)
                     }
                     .buttonStyle(.plain)
@@ -3192,6 +3210,8 @@ struct CurrentWorkoutPullUpSheet: View {
         chronologicalSetNumber: Int,
         set: LoggedSet,
         workoutExercise: WorkoutExercise,
+        previousSets: [LoggedSet],
+        currentSets: [LoggedSet],
         isHighlighted: Bool,
         onDelete: @escaping () -> Void
     ) -> some View {
@@ -3318,26 +3338,15 @@ struct CurrentWorkoutPullUpSheet: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .top, spacing: 6) {
-                    Button {
-                        beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(FitlogPalette.emerald)
-                                    .accessibilityHidden(true)
-                                Text("Set \(chronologicalSetNumber)")
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(FitlogPalette.secondaryText)
-                            }
-                            setRow(set: set, workoutExercise: workoutExercise)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
+                HStack(alignment: .center, spacing: 6) {
+                    strengthLoggedSetTableRow(
+                        exerciseIndex: exerciseIndex,
+                        setIndex: setIndex,
+                        chronologicalSetNumber: chronologicalSetNumber,
+                        set: set,
+                        previousSets: previousSets,
+                        currentSets: currentSets
+                    )
                     Button(role: .destructive, action: onDelete) {
                         Image(systemName: "trash")
                             .font(.body)
@@ -3347,6 +3356,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .accessibilityLabel("Delete set \(chronologicalSetNumber)")
                     .accessibilityHint("Removes this set. Undo is available briefly afterward.")
                 }
+                loggedSetMetadataRow(set: set, workoutExercise: workoutExercise)
                 ForEach(Array(set.dropSegments.enumerated()), id: \.offset) { dropIndex, segment in
                     dropSegmentSubRow(
                         segment: segment,
@@ -3631,7 +3641,20 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             }
 
-            currentLoggedSetsList(exerciseIndex: exerciseIndex, log: log)
+            if !log.loggedSets.isEmpty,
+               !CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+                log.workoutExercise,
+                exercises: dataVM.globalExercises
+               ) {
+                ActiveWorkoutSetTableHeader()
+                    .padding(.horizontal, 4)
+            }
+
+            currentLoggedSetsList(
+                exerciseIndex: exerciseIndex,
+                log: log,
+                previousSets: previousSets ?? []
+            )
 
             let chartSuggestion = inlineProgressionSuggestion(for: log)
             ExercisePerformanceChart(
@@ -3643,7 +3666,11 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     @ViewBuilder
-    private func currentLoggedSetsList(exerciseIndex: Int, log: ExerciseLog) -> some View {
+    private func currentLoggedSetsList(
+        exerciseIndex: Int,
+        log: ExerciseLog,
+        previousSets: [LoggedSet]
+    ) -> some View {
         if log.loggedSets.isEmpty {
             Text("No sets logged yet")
                 .foregroundStyle(.secondary)
@@ -3657,6 +3684,8 @@ struct CurrentWorkoutPullUpSheet: View {
                         chronologicalSetNumber: setIndex + 1,
                         set: set,
                         workoutExercise: log.workoutExercise,
+                        previousSets: previousSets,
+                        currentSets: log.loggedSets,
                         isHighlighted: set.id == highlightedLoggedSetId,
                         onDelete: {
                             deleteLoggedSet(
@@ -3785,6 +3814,171 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private func previousSessionSets(for log: ExerciseLog, exerciseIndex: Int) -> [LoggedSet] {
+        priorPerformance(for: log, exerciseIndex: exerciseIndex)?.sets
+            ?? lastCompletedLog(for: log)?.loggedSets
+            ?? []
+    }
+
+    private func upcomingSetIndexLabel(for log: ExerciseLog) -> some View {
+        Text("\(log.loggedSets.count + 1)")
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .frame(width: 28, alignment: .leading)
+            .accessibilityLabel("Set \(log.loggedSets.count + 1)")
+    }
+
+    private func upcomingPreviousSetCell(
+        exerciseIndex: Int,
+        log: ExerciseLog,
+        logId: UUID,
+        unit: WeightDisplayUnit
+    ) -> some View {
+        let previous = PreviousSetColumnLookup.matchingPreviousSet(
+            setIndex: log.loggedSets.count,
+            currentSets: log.loggedSets,
+            previousSets: previousSessionSets(for: log, exerciseIndex: exerciseIndex),
+            upcomingSetType: draftStore.setTypeByLogId[logId] ?? .working
+        )
+        return PreviousSetColumnCell(
+            setNumber: log.loggedSets.count + 1,
+            previousSet: previous,
+            unit: unit,
+            onFill: { set in
+                applyPreviousSetFillToUpcomingDraft(set, log: log)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func strengthLoggedSetTableRow(
+        exerciseIndex: Int,
+        setIndex: Int,
+        chronologicalSetNumber: Int,
+        set: LoggedSet,
+        previousSets: [LoggedSet],
+        currentSets: [LoggedSet]
+    ) -> some View {
+        let unit = userPreferences.weightDisplayUnit
+        let previous = PreviousSetColumnLookup.matchingPreviousSet(
+            setIndex: setIndex,
+            currentSets: currentSets,
+            previousSets: previousSets
+        )
+        let displayWeight = WeightStoreConversion.displayValue(storedPounds: set.weight, unit: unit)
+
+        HStack(alignment: .center, spacing: 6) {
+            Text("\(chronologicalSetNumber)")
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .frame(width: 28, alignment: .leading)
+            PreviousSetColumnCell(
+                setNumber: chronologicalSetNumber,
+                previousSet: previous,
+                unit: unit,
+                onFill: { previousSet in
+                    applyPreviousSetFillToLoggedSet(
+                        previousSet,
+                        exerciseIndex: exerciseIndex,
+                        setIndex: setIndex
+                    )
+                }
+            )
+            Button {
+                beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(WeightStoreConversion.formatDisplay(displayWeight))
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
+                    Text(PreviousSetColumnLookup.repsColumnLabel(for: set))
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: set.setType == .timed ? 44 : 36, alignment: .center)
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(FitlogPalette.emerald)
+                        .frame(width: 28)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                "Set \(chronologicalSetNumber), \(set.weightRepsDisplaySummary(displayUnit: unit))"
+            )
+            .accessibilityHint("Edits this logged set")
+        }
+    }
+
+    private func applyPreviousSetFillToUpcomingDraft(_ previous: LoggedSet, log: ExerciseLog) {
+        guard let fill = PreviousSetColumnLookup.fillValues(from: previous) else { return }
+        let logId = log.id
+        let unit = userPreferences.weightDisplayUnit
+        let netDisplay = clampSignedNetDisplayForUser(
+            WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
+        )
+        let alreadyBodyweight = draftStore.bodyweightModeLogIds.contains(logId)
+        let wantsBodyweight = alreadyBodyweight
+            || netDisplay < 0
+            || (netDisplay <= 0 && shouldSuggestBodyweightMode(for: log))
+        if wantsBodyweight {
+            draftStore.bodyweightModeLogIds.insert(logId)
+            applyLoggedSetToInlineDraft(previous, logId: logId)
+        } else {
+            draftStore.bodyweightModeLogIds.remove(logId)
+            draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
+            draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
+            draftStore.weightByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(netDisplay, unit: unit)
+        }
+        draftStore.repsByLogId[logId] = fill.reps
+        let currentType = draftStore.setTypeByLogId[logId] ?? .working
+        draftStore.setTypeByLogId[logId] = PreviousSetColumnLookup.resolvedFillSetType(
+            current: currentType,
+            previous: fill.setType
+        )
+        seedInlineText(for: logId)
+        draftStore.initializedLogIds.insert(logId)
+    }
+
+    private func applyPreviousSetFillToLoggedSet(
+        _ previous: LoggedSet,
+        exerciseIndex: Int,
+        setIndex: Int
+    ) {
+        guard let fill = PreviousSetColumnLookup.fillValues(from: previous) else { return }
+        let currentType: ExerciseSetType = {
+            guard let session = currentVM.currentSession,
+                  exerciseIndex < session.exerciseLogs.count,
+                  setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count
+            else { return .working }
+            return session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType
+        }()
+        let resolvedType = PreviousSetColumnLookup.resolvedFillSetType(
+            current: currentType,
+            previous: fill.setType
+        )
+        currentVM.updateSet(
+            exerciseIndex: exerciseIndex,
+            setIndex: setIndex,
+            weight: fill.storedPounds,
+            reps: fill.reps,
+            setType: resolvedType
+        )
+        if editingSetExerciseIndex == exerciseIndex, editingSetIndex == setIndex {
+            let unit = userPreferences.weightDisplayUnit
+            editWeightDisplay = clampSignedNetDisplayForUser(
+                WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
+            )
+            editReps = fill.reps
+            editSetType = resolvedType == .dropSet ? .working : resolvedType
+        }
+    }
+
     /// Returns the most recent completed `ExerciseLog` for this exercise:
     /// - Prefer sessions from the same workout as the current session.
     /// - If none exist, fall back to any workout that includes the exercise.
@@ -3841,45 +4035,35 @@ struct CurrentWorkoutPullUpSheet: View {
         return latestLog(in: allSessions)
     }
 
-    private func setRow(set: LoggedSet, workoutExercise: WorkoutExercise) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
-                Text(
-                    set.isCardioEntry
-                        ? set.cardioDisplaySummary
-                        : set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit)
-                )
-                    .font(.body.monospacedDigit())
-                    .fixedSize(horizontal: false, vertical: true)
-                if let badge = set.setTypeBadgeLabel {
-                    Text(badge)
-                        .font(.caption2)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(chipColor(for: set.setType).opacity(0.18))
-                        .foregroundStyle(chipColor(for: set.setType))
-                        .clipShape(Capsule())
-                }
-                Spacer()
-                if let rpeLabel = loggedSetRpeLabel(set) {
-                    Text(rpeLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text("Rest: \(set.restTime)s")
+    private func loggedSetMetadataRow(set: LoggedSet, workoutExercise: WorkoutExercise) -> some View {
+        let config = set.configurationSummary(fieldNames: workoutExercise.configurationFields)
+        return HStack(spacing: 8) {
+            if let badge = set.setTypeBadgeLabel {
+                Text(badge)
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(chipColor(for: set.setType).opacity(0.18))
+                    .foregroundStyle(chipColor(for: set.setType))
+                    .clipShape(Capsule())
+            }
+            if let rpeLabel = loggedSetRpeLabel(set) {
+                Text(rpeLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if !set.configurationSummary(fieldNames: workoutExercise.configurationFields).isEmpty {
-                Text(set.configurationSummary(fieldNames: workoutExercise.configurationFields))
+            Text("Rest: \(set.restTime)s")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !config.isEmpty {
+                Text(config)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(Color.gray.opacity(0.1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 4)
     }
 
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {

@@ -986,12 +986,17 @@ private struct ExercisePickerView: View {
     @State private var searchText = ""
     @State private var favoriteIds: Set<UUID> = []
     @State private var recentIds: [UUID] = []
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
 
     private var filtered: [Exercise] {
         let q = searchText.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return exercises }
         return exercises.filter { ex in
-            ex.matchesExerciseSearch(query: q, resolvedDisplayName: dataVM.resolvedDisplayName(for: ex))
+            ExerciseEquipmentFilter.matches(
+                ex,
+                chip: equipmentChip,
+                searchQuery: q,
+                resolvedDisplayName: dataVM.resolvedDisplayName(for: ex)
+            )
         }
     }
 
@@ -1056,6 +1061,7 @@ private struct ExercisePickerView: View {
             .searchable(text: $searchText, prompt: "Search by name or muscle")
             .navigationTitle(navigationTitleText)
             .navigationBarTitleDisplayMode(.inline)
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 if sectionIds.count > 1 {
                     ExerciseSectionIndexStrip(proxy: proxy, ids: sectionIds)

@@ -23,6 +23,7 @@ struct InlineSwapSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DataManager.self) private var dataVM
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var pendingSwapExercise: Exercise?
     @State private var showSwapClearsSetsConfirm = false
     @State private var showCreateCustom = false
@@ -36,6 +37,7 @@ struct InlineSwapSheet: View {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         return allExercises.filter { ex in
             guard ex.id != currentExerciseId else { return false }
+            guard ExerciseEquipmentFilter.matches(ex, chip: equipmentChip) else { return false }
             if query.isEmpty { return true }
             let name = (displayNames[ex.id] ?? ex.name).lowercased()
             return name.contains(query) || ex.targetedMuscles.contains { $0.rawValue.lowercased().contains(query) }
@@ -54,6 +56,11 @@ struct InlineSwapSheet: View {
     private var priorSubstitutionExercise: Exercise? {
         guard let priorSubstitution else { return nil }
         return allExercises.first { $0.id == priorSubstitution.exerciseId }
+    }
+
+    private var priorSubstitutionMatchesEquipmentFilter: Bool {
+        guard let exercise = priorSubstitutionExercise else { return equipmentChip == .all }
+        return ExerciseEquipmentFilter.matches(exercise, chip: equipmentChip)
     }
 
     private var rankedSections: [(tier: String, exercises: [Exercise])] {
@@ -135,7 +142,8 @@ struct InlineSwapSheet: View {
                 }
 
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let prior = priorSubstitution {
+                   let prior = priorSubstitution,
+                   priorSubstitutionMatchesEquipmentFilter {
                     priorSubstitutionSection(prior)
                 }
 
@@ -156,6 +164,7 @@ struct InlineSwapSheet: View {
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search exercises")
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
             .onAppear {
                 if setupSelection.isEmpty { setupSelection = setupValues }
             }
