@@ -84,7 +84,7 @@ final class SDWorkoutSessionV2 {
             completedExerciseIdsData: completedData,
             planOriginData: originData
         )
-        // Completed sessions must persist a bare WorkoutExercise so older builds can decode history.
+        // Completed sessions drop unused prefill. Bare WorkoutExercise is stored unless a superset tag needs the payload wrapper.
         let logsToPersist: [ExerciseLog]
         if s.endTime != nil {
             logsToPersist = s.exerciseLogs.map { log in

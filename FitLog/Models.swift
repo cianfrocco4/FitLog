@@ -1043,6 +1043,38 @@ struct LoggedSet: Identifiable, Codable {
     }
 }
 
+/// Session-level grouping for supersets / circuits. Stored on `ExerciseLog` (and the existing
+/// exercise JSON blob) so SwiftData schema versions stay unchanged.
+struct ExerciseSupersetTag: Codable, Equatable, Hashable, Sendable {
+    var groupId: UUID
+    var orderInGroup: Int
+    var kind: String = "superset" // "superset" | "circuit"
+
+    init(groupId: UUID, orderInGroup: Int, kind: String = "superset") {
+        self.groupId = groupId
+        self.orderInGroup = orderInGroup
+        self.kind = kind
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        groupId = try c.decode(UUID.self, forKey: .groupId)
+        orderInGroup = try c.decode(Int.self, forKey: .orderInGroup)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "superset"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(groupId, forKey: .groupId)
+        try c.encode(orderInGroup, forKey: .orderInGroup)
+        try c.encode(kind, forKey: .kind)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case groupId, orderInGroup, kind
+    }
+}
+
 struct ExerciseLog: Identifiable, Codable {
     let id: UUID
     var workoutExercise: WorkoutExercise
@@ -1055,6 +1087,8 @@ struct ExerciseLog: Identifiable, Codable {
     var prefilledSets: [LoggedSet]
     /// Next `prefilledSets` index to offer. Advances when a set is logged and stays put if a set is deleted.
     var prefilledSetCursor: Int
+    /// Optional superset / circuit membership. Nil for standalone exercises and legacy sessions.
+    var supersetTag: ExerciseSupersetTag? = nil
 
     init(
         id: UUID,
@@ -1063,7 +1097,8 @@ struct ExerciseLog: Identifiable, Codable {
         notes: String = "",
         sessionRestOverrideSeconds: Int? = nil,
         prefilledSets: [LoggedSet] = [],
-        prefilledSetCursor: Int = 0
+        prefilledSetCursor: Int = 0,
+        supersetTag: ExerciseSupersetTag? = nil
     ) {
         self.id = id
         self.workoutExercise = workoutExercise
@@ -1072,6 +1107,7 @@ struct ExerciseLog: Identifiable, Codable {
         self.sessionRestOverrideSeconds = sessionRestOverrideSeconds
         self.prefilledSets = prefilledSets
         self.prefilledSetCursor = prefilledSetCursor
+        self.supersetTag = supersetTag
     }
 
     init(from decoder: Decoder) throws {
@@ -1083,6 +1119,7 @@ struct ExerciseLog: Identifiable, Codable {
         sessionRestOverrideSeconds = try c.decodeIfPresent(Int.self, forKey: .sessionRestOverrideSeconds)
         prefilledSets = try c.decodeIfPresent([LoggedSet].self, forKey: .prefilledSets) ?? []
         prefilledSetCursor = try c.decodeIfPresent(Int.self, forKey: .prefilledSetCursor) ?? 0
+        supersetTag = try c.decodeIfPresent(ExerciseSupersetTag.self, forKey: .supersetTag)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1094,10 +1131,11 @@ struct ExerciseLog: Identifiable, Codable {
         if let sessionRestOverrideSeconds { try c.encode(sessionRestOverrideSeconds, forKey: .sessionRestOverrideSeconds) }
         if !prefilledSets.isEmpty { try c.encode(prefilledSets, forKey: .prefilledSets) }
         if prefilledSetCursor > 0 { try c.encode(prefilledSetCursor, forKey: .prefilledSetCursor) }
+        try c.encodeIfPresent(supersetTag, forKey: .supersetTag)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds, prefilledSets, prefilledSetCursor
+        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds, prefilledSets, prefilledSetCursor, supersetTag
     }
 }
 
@@ -1211,6 +1249,13 @@ struct WorkoutSession: Identifiable, Codable {
         case id, workout, startTime, endTime, exerciseLogs, activeExerciseIds, completedExerciseIds, sessionPlanOrigin, sessionNotes
     }
 
+    /// Exercise logs that share `groupId`, ordered by `orderInGroup`.
+    func supersetMembers(for groupId: UUID) -> [ExerciseLog] {
+        exerciseLogs
+            .filter { $0.supersetTag?.groupId == groupId }
+            .sorted { ($0.supersetTag?.orderInGroup ?? 0) < ($1.supersetTag?.orderInGroup ?? 0) }
+    }
+
     /// New in-progress session with the same workout snapshot, exercise rows, logged sets, and active/completed exercise state as `completed`.
     static func resumingFromCompletedSession(_ completed: WorkoutSession) -> WorkoutSession {
         let copiedLogs: [ExerciseLog] = completed.exerciseLogs.map { log in
@@ -1233,7 +1278,8 @@ struct WorkoutSession: Identifiable, Codable {
                 workoutExercise: log.workoutExercise,
                 loggedSets: newSets,
                 notes: log.notes,
-                sessionRestOverrideSeconds: log.sessionRestOverrideSeconds
+                sessionRestOverrideSeconds: log.sessionRestOverrideSeconds,
+                supersetTag: log.supersetTag
             )
         }
         var active = completed.activeExerciseIds
@@ -1283,7 +1329,8 @@ struct WorkoutSession: Identifiable, Codable {
                 loggedSets: [],
                 notes: "",
                 sessionRestOverrideSeconds: log.sessionRestOverrideSeconds,
-                prefilledSets: templates
+                prefilledSets: templates,
+                supersetTag: log.supersetTag
             )
         }
         var active: [UUID] = []
@@ -1344,9 +1391,10 @@ extension LoggedSet {
         return parts.joined(separator: ", ")
     }
 
-    /// Volume for analytics (top set + all drops).
+    /// Volume for analytics (top set + all drops). Warm-up, timed, and cardio rows contribute 0.
     var totalVolumeLoad: Double {
-        weight * Double(reps) + dropSegments.reduce(0) { $0 + $1.weight * Double($1.reps) }
+        guard countsTowardVolumeTotals else { return 0 }
+        return weight * Double(reps) + dropSegments.reduce(0) { $0 + $1.weight * Double($1.reps) }
     }
 
     /// Non-working set badge for session/history rows (nil when `.working`).
