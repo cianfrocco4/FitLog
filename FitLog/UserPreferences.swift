@@ -40,6 +40,17 @@ enum WeightStoreConversion {
         }
     }
 
+    /// Snaps a stored-pound load to the plate step for `displayUnit` (2.5 lb / 1.25 kg).
+    static func roundedStoredPounds(
+        _ storedPounds: Double,
+        displayUnit: WeightDisplayUnit
+    ) -> Double {
+        let step = displayUnit == .pounds ? 2.5 : 1.25
+        let display = displayValue(storedPounds: storedPounds, unit: displayUnit)
+        let snapped = (display / step).rounded() * step
+        return Self.storedPounds(displayValue: max(0, snapped), unit: displayUnit)
+    }
+
     static func displayRange(unit: WeightDisplayUnit) -> ClosedRange<Double> {
         switch unit {
         case .pounds: return 0...1100

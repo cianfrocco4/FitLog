@@ -62,7 +62,8 @@ final class SDExerciseLogV2 {
             notes: notes,
             sessionRestOverrideSeconds: sessionRestOverrideSeconds,
             prefilledSets: decoded?.prefilledSets ?? [],
-            prefilledSetCursor: decoded?.prefilledSetCursor ?? 0
+            prefilledSetCursor: decoded?.prefilledSetCursor ?? 0,
+            supersetTag: decoded?.supersetTag
         )
     }
 
@@ -97,50 +98,72 @@ final class SDExerciseLogV2 {
         return sd
     }
 
-    /// Repeat-workout templates live in the existing exercise JSON blob so the SwiftData schema stays put.
-    /// Older rows are a bare `WorkoutExercise`. Rows with a prefill wrap that exercise plus the template sets.
-    private struct WorkoutExercisePayload: Codable {
+    /// Repeat-workout templates and superset tags live in the existing exercise JSON blob so the SwiftData schema stays put.
+    /// Older rows are a bare `WorkoutExercise`. Rows with a prefill or superset tag wrap that exercise plus the extra fields.
+    struct WorkoutExercisePayload: Codable {
         var workoutExercise: WorkoutExercise
         var prefilledSets: [LoggedSet]
         var prefilledSetCursor: Int
+        var supersetTag: ExerciseSupersetTag?
 
-        init(workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet], prefilledSetCursor: Int) {
+        init(
+            workoutExercise: WorkoutExercise,
+            prefilledSets: [LoggedSet],
+            prefilledSetCursor: Int,
+            supersetTag: ExerciseSupersetTag? = nil
+        ) {
             self.workoutExercise = workoutExercise
             self.prefilledSets = prefilledSets
             self.prefilledSetCursor = prefilledSetCursor
+            self.supersetTag = supersetTag
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             workoutExercise = try container.decode(WorkoutExercise.self, forKey: .workoutExercise)
-            prefilledSets = try container.decode([LoggedSet].self, forKey: .prefilledSets)
+            prefilledSets = try container.decodeIfPresent([LoggedSet].self, forKey: .prefilledSets) ?? []
             prefilledSetCursor = try container.decodeIfPresent(Int.self, forKey: .prefilledSetCursor) ?? 0
+            supersetTag = try container.decodeIfPresent(ExerciseSupersetTag.self, forKey: .supersetTag)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(workoutExercise, forKey: .workoutExercise)
+            try container.encode(prefilledSets, forKey: .prefilledSets)
+            try container.encode(prefilledSetCursor, forKey: .prefilledSetCursor)
+            try container.encodeIfPresent(supersetTag, forKey: .supersetTag)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case workoutExercise, prefilledSets, prefilledSetCursor
+            case workoutExercise, prefilledSets, prefilledSetCursor, supersetTag
         }
     }
 
-    private static func decodeWorkoutExercisePayload(_ data: Data) -> (workoutExercise: WorkoutExercise, prefilledSets: [LoggedSet], prefilledSetCursor: Int)? {
+    static func decodeWorkoutExercisePayload(_ data: Data) -> (
+        workoutExercise: WorkoutExercise,
+        prefilledSets: [LoggedSet],
+        prefilledSetCursor: Int,
+        supersetTag: ExerciseSupersetTag?
+    )? {
         if let payload = versionedDecode(WorkoutExercisePayload.self, from: data) {
-            return (payload.workoutExercise, payload.prefilledSets, payload.prefilledSetCursor)
+            return (payload.workoutExercise, payload.prefilledSets, payload.prefilledSetCursor, payload.supersetTag)
         }
         if let exercise = versionedDecode(WorkoutExercise.self, from: data) {
-            return (exercise, [], 0)
+            return (exercise, [], 0, nil)
         }
         return nil
     }
 
     private static func encodeWorkoutExercisePayload(_ log: ExerciseLog) -> Data {
-        if log.prefilledSets.isEmpty {
+        if log.prefilledSets.isEmpty && log.supersetTag == nil {
             return versionedEncode(log.workoutExercise)
         }
         return versionedEncode(
             WorkoutExercisePayload(
                 workoutExercise: log.workoutExercise,
                 prefilledSets: log.prefilledSets,
-                prefilledSetCursor: log.prefilledSetCursor
+                prefilledSetCursor: log.prefilledSetCursor,
+                supersetTag: log.supersetTag
             )
         )
     }
