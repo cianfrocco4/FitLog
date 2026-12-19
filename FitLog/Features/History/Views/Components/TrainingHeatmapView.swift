@@ -10,6 +10,7 @@ struct TrainingHeatmapView: View {
 
     private let latestWeekAnchorID = "training-heatmap-latest-week"
     @State private var hasAppliedInitialScroll = false
+    @State private var initialScrollGeneration = 0
 
     private var weekColumns: [[YearHeatmapDay]] {
         HistoryAggregator.yearHeatmapWeekColumns(from: days)
@@ -105,8 +106,17 @@ struct TrainingHeatmapView: View {
 
     private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy) {
         guard !hasAppliedInitialScroll, !weekColumns.isEmpty else { return }
-        hasAppliedInitialScroll = true
-        proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
+        initialScrollGeneration += 1
+        let generation = initialScrollGeneration
+        Task { @MainActor in
+            await Task.yield()
+            guard generation == initialScrollGeneration, !hasAppliedInitialScroll else { return }
+            proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
+            await Task.yield()
+            guard generation == initialScrollGeneration, !hasAppliedInitialScroll else { return }
+            proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
+            hasAppliedInitialScroll = true
+        }
     }
 
     private func cellColor(count: Int) -> Color {
