@@ -63,6 +63,7 @@ enum SupersetPairing {
     static func isLastMember(_ log: ExerciseLog, in session: WorkoutSession) -> Bool {
         let group = members(containing: log, in: session)
         guard group.count >= 2 else { return true }
+        guard group.contains(where: { $0.id == log.id }) else { return true }
         return group.last?.id == log.id
     }
 
@@ -82,7 +83,10 @@ enum SupersetPairing {
             return true
         }
         guard indices.count >= 2 else { return }
-        let alreadyTagged = indices.contains { session.exerciseLogs[$0].supersetTag != nil }
+        let alreadyTagged = session.exerciseLogs.contains { log in
+            guard let id = log.workoutExercise.exerciseId else { return false }
+            return session.activeExerciseIds.contains(id) && log.supersetTag != nil
+        }
         guard !alreadyTagged else { return }
         stamp(memberIndices: Array(indices), in: &session)
     }
@@ -267,7 +271,7 @@ enum SupersetPairing {
         guard let position = members.firstIndex(where: { $0.id == log.id })
         else { return nil }
 
-        let isEndOfRound = position == orderedIds.count - 1
+        let isEndOfRound = position == members.count - 1
         let nextMember: ExerciseLog
         if isEndOfRound {
             nextMember = members.first(where: { member in

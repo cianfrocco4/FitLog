@@ -357,6 +357,35 @@ struct WarmupSupersetDropSetSessionTests {
         )
         let members = SupersetPairing.legacyMembers(containing: logs[0], in: session)
         #expect(members.map(\.id) == [logs[0].id, logs[2].id])
+        #expect(SupersetPairing.isLastMember(logs[1], in: session))
+        #expect(SupersetPairing.members(containing: logs[1], in: session).contains(where: { $0.id == logs[1].id }) == false)
+    }
+
+    @Test func stampLegacy_skipsWhenDuplicateRowAlreadyTagged() {
+        let sharedId = UUID()
+        let otherId = UUID()
+        let we1 = concreteExercise(name: "Bench Press", exerciseId: sharedId)
+        let we2 = concreteExercise(name: "Bench Press copy", exerciseId: sharedId)
+        let we3 = concreteExercise(name: "Barbell Row", exerciseId: otherId)
+        var logs = [
+            ExerciseLog(id: UUID(), workoutExercise: we1, loggedSets: []),
+            ExerciseLog(id: UUID(), workoutExercise: we2, loggedSets: []),
+            ExerciseLog(id: UUID(), workoutExercise: we3, loggedSets: [])
+        ]
+        let group = UUID()
+        logs[1].supersetTag = ExerciseSupersetTag(groupId: group, orderInGroup: 0)
+        logs[2].supersetTag = ExerciseSupersetTag(groupId: group, orderInGroup: 1)
+        var session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [we1, we2, we3]),
+            startTime: Date(),
+            exerciseLogs: logs,
+            activeExerciseIds: [sharedId, otherId]
+        )
+        SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session, loggedExerciseId: sharedId)
+        #expect(session.exerciseLogs[0].supersetTag == nil)
+        #expect(session.exerciseLogs[1].supersetTag?.groupId == group)
+        #expect(session.exerciseLogs[2].supersetTag?.groupId == group)
     }
 
     @Test func formatPlateDisplay_keepsQuarterKiloPrecision() {
