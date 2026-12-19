@@ -105,7 +105,8 @@ struct ActiveWorkoutSetTableHeader: View {
                     weight: 135,
                     reps: 8,
                     restTime: 90,
-                    timestamp: Date()
+                    timestamp: Date(),
+                    setType: .working
                 ),
                 unit: .pounds,
                 onFill: { _ in }
