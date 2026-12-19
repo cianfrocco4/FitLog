@@ -32,6 +32,7 @@ struct HistoryOverviewTab: View {
     var body: some View {
         Group {
             kpiSection
+            muscleVolumeRecoverySection
             if entitlementStore.hasAccess(to: .unlimitedHistory) {
                 heatmapSection
             } else {
@@ -149,6 +150,34 @@ struct HistoryOverviewTab: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    private var muscleVolumeRecoverySection: some View {
+        Section {
+            MuscleVolumeRecoveryCardView(presentation: muscleVolumeRecoveryPresentation)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
+        } header: {
+            Text("Volume & recovery")
+        }
+    }
+
+    private var muscleVolumeRecoveryPresentation: MuscleVolumeRecoveryCardPresentation {
+        let library = Dictionary(dataVM.globalExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let dayKey = TrainingProgramState.dayKey(for: Date())
+        let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+        let report = MuscleVolumeRecoveryEngine.report(
+            sessions: dataVM.completedSessions,
+            exercisesById: library,
+            window: .rollingSevenDays,
+            readiness: readiness,
+            now: Date(),
+            calendar: .current
+        )
+        return MuscleVolumeRecoveryCardPresentation.make(
+            report: report,
+            completedSessions: dataVM.completedSessions
+        )
     }
 
     @ViewBuilder
