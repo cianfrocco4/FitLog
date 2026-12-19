@@ -20,7 +20,7 @@ struct AdaptiveOverloadChipView: View {
             Button {
                 applyTick += 1
                 onApply()
-            } {
+            } label: {
                 HStack(spacing: 6) {
                     Image(systemName: iconName)
                         .imageScale(.small)
