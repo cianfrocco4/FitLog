@@ -7,7 +7,28 @@ export const APP_BUNDLE_IDENTIFIER = "com.acianfrocco.FitLog";
 export const LIVE_ACTIVITY_IDENTIFIER = "com.acianfrocco.FitLog.LiveActivity";
 export const WIDGETS_IDENTIFIER = "com.acianfrocco.FitLog.Widgets";
 export const SHARED_APP_GROUP = "group.com.acianfrocco.FitLog.shared";
-export const DEFAULT_CI_BUILD_ACTION_ID = "44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48";
+export const DEFAULT_CI_BUILD_ACTION_ID = "9b6fef3d-ae89-4220-a94f-6273915087ae";
+
+export const LOG_BUNDLE_MAX_BYTES = 50 * 1024 * 1024;
+export const LOG_BUNDLE_DOWNLOAD_TIMEOUT_MS = 60_000;
+export const LOG_BUNDLE_CONTEXT_LINES = 4;
+export const LOG_BUNDLE_MAX_OUTPUT_LINES = 200;
+export const LOG_BUNDLE_MAX_SCAN_FILE_BYTES = 8 * 1024 * 1024;
+
+export const EXPORT_ERROR_PATTERNS = [
+  "IDEDistribution",
+  "exportArchive",
+  "Exporting for App Store Distribution",
+  "Provisioning profile",
+  "doesn't include",
+  "entitlement",
+  "com.apple.security.application-groups",
+  "group.com.acianfrocco.FitLog.shared",
+  "Code Signing Error",
+  "error:",
+  "NSLocalizedDescription",
+  "NSLocalizedRecoverySuggestion",
+];
 
 export const EXTENSION_TARGETS = [
   {
@@ -39,11 +60,20 @@ export const ADMIN_CAPABILITY_HINT =
 
 /** Default true so a local run without the flag cannot mutate App Store Connect. */
 export function parseDryRun(value, { defaultValue = true } = {}) {
+  return parseBooleanFlag(value, { name: "dry_run", defaultValue });
+}
+
+/** Default true: LOG_BUNDLE download is a read-only GET and runs in dry-run too. */
+export function parseDownloadLogBundle(value, { defaultValue = true } = {}) {
+  return parseBooleanFlag(value, { name: "download_log_bundle", defaultValue });
+}
+
+export function parseBooleanFlag(value, { name, defaultValue = true } = {}) {
   if (value == null || String(value).trim() === "") return defaultValue;
   const text = String(value).trim().toLowerCase();
   if (text === "1" || text === "true" || text === "yes") return true;
   if (text === "0" || text === "false" || text === "no") return false;
-  throw new Error(`dry_run must be true or false (got ${JSON.stringify(String(value))}).`);
+  throw new Error(`${name} must be true or false (got ${JSON.stringify(String(value))}).`);
 }
 
 export function readOptions(env = {}) {
@@ -51,9 +81,13 @@ export function readOptions(env = {}) {
     env.ASC_PROVISION_DRY_RUN ?? env.DRY_RUN,
     { defaultValue: true }
   );
+  const downloadLogBundle = parseDownloadLogBundle(
+    env.ASC_PROVISION_DOWNLOAD_LOG_BUNDLE ?? env.DOWNLOAD_LOG_BUNDLE,
+    { defaultValue: true }
+  );
   const rawId = env.CI_BUILD_ACTION_ID;
   const ciBuildActionId = rawId == null ? DEFAULT_CI_BUILD_ACTION_ID : String(rawId).trim();
-  return { dryRun, ciBuildActionId };
+  return { dryRun, ciBuildActionId, downloadLogBundle };
 }
 
 function firstNonEmpty(env, names) {
@@ -277,6 +311,196 @@ export function formatIssues(issues = []) {
     lines.push(
       `  issueType=${attributes.issueType || "?"} category=${attributes.category ?? "null"} message=${attributes.message || ""} fileSource=${formatFileSource(attributes.fileSource)}`
     );
+  }
+  return lines.join("\n");
+}
+
+export function artifactAttributes(artifact) {
+  return artifact?.attributes || artifact || {};
+}
+
+export function artifactDownloadUrl(artifact) {
+  const url = artifactAttributes(artifact).downloadUrl;
+  return typeof url === "string" && url.trim() ? url.trim() : "";
+}
+
+export function artifactFileName(artifact) {
+  const attributes = artifactAttributes(artifact);
+  return attributes.fileName || attributes.name || artifact?.id || "";
+}
+
+export function artifactFileType(artifact) {
+  return artifactAttributes(artifact).fileType || "";
+}
+
+export function artifactFileSize(artifact) {
+  const size = artifactAttributes(artifact).fileSize;
+  return size == null || size === "" ? null : size;
+}
+
+/**
+ * True when a filename looks like a log artifact. Token matching avoids
+ * treating product names such as FitLog.ipa as logs.
+ */
+export function fileNameLooksLikeLog(fileName) {
+  const lower = String(fileName || "").toLowerCase();
+  if (!lower) return false;
+  if (lower.includes("log-bundle") || lower.includes("log_bundle") || lower.includes("logbundle")) {
+    return true;
+  }
+  if (lower.endsWith(".log") || lower.includes(".log.")) return true;
+  return /(^|[^a-z0-9])logs?([^a-z0-9]|$)/.test(lower);
+}
+
+/**
+ * Prefer an exact LOG_BUNDLE with a download URL. Fall back to a filename
+ * containing "log" only when no usable LOG_BUNDLE is present.
+ */
+export function selectLogBundleArtifact(artifacts = []) {
+  const list = Array.isArray(artifacts) ? artifacts : [];
+  const withUrl = list.filter((item) => artifactDownloadUrl(item));
+  const exact = withUrl.find((item) => artifactFileType(item) === "LOG_BUNDLE");
+  if (exact) return exact;
+  return withUrl.find((item) => fileNameLooksLikeLog(artifactFileName(item))) || null;
+}
+
+export function lineMatchesExportError(line) {
+  const text = String(line ?? "");
+  const lower = text.toLowerCase();
+  return EXPORT_ERROR_PATTERNS.some((pattern) => lower.includes(pattern.toLowerCase()));
+}
+
+export function logFileScanRank(relativePath) {
+  const base = String(relativePath || "").split(/[/\\]/).pop() || "";
+  const lower = base.toLowerCase();
+  if (/^idedistribution/i.test(base)) return 0;
+  if (lower.includes("export")) return 1;
+  if (lower.includes("xcodebuild")) return 2;
+  if (lower.endsWith(".log") || lower.endsWith(".txt")) return 3;
+  return 99;
+}
+
+export function shouldScanLogFile(relativePath) {
+  return logFileScanRank(relativePath) < 99;
+}
+
+function mergeRanges(ranges) {
+  if (ranges.length === 0) return [];
+  const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [{ ...sorted[0] }];
+  for (let i = 1; i < sorted.length; i += 1) {
+    const current = sorted[i];
+    const last = merged[merged.length - 1];
+    if (current.start <= last.end + 1) {
+      last.end = Math.max(last.end, current.end);
+    } else {
+      merged.push({ ...current });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Collect export-error blocks from one log file, with surrounding context.
+ * Overlapping windows are merged so the same lines are not printed twice.
+ */
+export function collectExportErrorBlocks(text, {
+  relativePath = "",
+  contextLines = LOG_BUNDLE_CONTEXT_LINES,
+} = {}) {
+  const lines = String(text ?? "").split(/\r?\n/);
+  const ranges = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lineMatchesExportError(lines[i])) continue;
+    ranges.push({
+      start: Math.max(0, i - contextLines),
+      end: Math.min(lines.length - 1, i + contextLines),
+    });
+  }
+  return mergeRanges(ranges).map((range) => {
+    const blockLines = [];
+    for (let i = range.start; i <= range.end; i += 1) {
+      blockLines.push({ lineNumber: i + 1, text: lines[i] });
+    }
+    return {
+      relativePath,
+      startLine: range.start + 1,
+      endLine: range.end + 1,
+      lines: blockLines,
+      fingerprint: `${relativePath}:${range.start + 1}-${range.end + 1}:${blockLines.map((item) => item.text).join("\n")}`,
+    };
+  });
+}
+
+export function formatLogBundleInspection({
+  artifact = null,
+  downloadedBytes = null,
+  matchingFiles = [],
+  blocks = [],
+  error = null,
+  skippedReason = null,
+  maxOutputLines = LOG_BUNDLE_MAX_OUTPUT_LINES,
+} = {}) {
+  const lines = ["=== LOG_BUNDLE inspection ==="];
+  if (skippedReason) {
+    lines.push(skippedReason);
+    return lines.join("\n");
+  }
+  if (error) {
+    lines.push(`LOG_BUNDLE inspection failed: ${error}`);
+    return lines.join("\n");
+  }
+  if (!artifact) {
+    lines.push("LOG_BUNDLE inspection failed: no LOG_BUNDLE artifact with a downloadUrl was found.");
+    return lines.join("\n");
+  }
+
+  const fileName = artifactFileName(artifact) || "(unnamed)";
+  const fileType = artifactFileType(artifact) || "?";
+  const listedSize = artifactFileSize(artifact);
+  const sizeText = downloadedBytes == null
+    ? (listedSize == null ? "?" : String(listedSize))
+    : String(downloadedBytes);
+  lines.push(`Downloaded: ${fileName} fileType=${fileType} size=${sizeText} bytes`);
+
+  lines.push("Matching log files:");
+  if (!matchingFiles.length) {
+    lines.push("  (none)");
+  } else {
+    for (const file of matchingFiles) lines.push(`  - ${file}`);
+  }
+
+  lines.push("Matched export error blocks:");
+  if (!blocks.length) {
+    lines.push("  (none)");
+    return lines.join("\n");
+  }
+
+  let printed = 0;
+  let truncated = false;
+  const seen = new Set();
+  for (const block of blocks) {
+    if (seen.has(block.fingerprint)) continue;
+    seen.add(block.fingerprint);
+    const header = `  --- ${block.relativePath || "(log)"}:${block.startLine}-${block.endLine} ---`;
+    if (printed + 1 > maxOutputLines) {
+      truncated = true;
+      break;
+    }
+    lines.push(header);
+    printed += 1;
+    for (const item of block.lines) {
+      if (printed >= maxOutputLines) {
+        truncated = true;
+        break;
+      }
+      lines.push(`  ${item.lineNumber}| ${item.text}`);
+      printed += 1;
+    }
+    if (truncated) break;
+  }
+  if (truncated) {
+    lines.push(`  (truncated at ${maxOutputLines} lines)`);
   }
   return lines.join("\n");
 }
