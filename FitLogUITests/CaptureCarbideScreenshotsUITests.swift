@@ -128,6 +128,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
         finishWorkoutAndOpenShareCard(in: app)
         enableShareCardReadinessIfAvailable(in: app)
+        ensureShareCardVisible(in: app)
         waitForShareCardPreview(in: app)
         settle()
         capture("05-pr-share-card.png", in: app)
@@ -1058,7 +1059,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         )
         XCTAssertTrue(openedShare, "Completion summary should offer Image share")
         waitForShareCardPreview(in: app)
+        expandShareSheetForControls(in: app)
         selectShareCardPRIfAvailable(in: app)
+        ensureShareCardVisible(in: app)
         waitForShareCardPreview(in: app)
     }
 
@@ -1157,40 +1160,137 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         )
     }
 
+    /// Medium-detent share sheets can expose `fitlog.share.readiness` in the
+    /// accessibility tree while the switch is still clipped. Expanding first
+    /// keeps the later tap on the switch instead of the sheet chrome.
     @MainActor
-    private func enableShareCardReadinessIfAvailable(in app: XCUIApplication) {
-        let toggle = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.readiness")
-        if !toggle.waitForExistence(timeout: 3) {
-            // Expand the share sheet rather than dismissing it. Swipe on the
-            // preview itself so Workout Complete behind the sheet is untouched.
+    private func expandShareSheetForControls(in app: XCUIApplication) {
+        let nav = app.navigationBars["Share workout"]
+        if nav.exists {
+            nav.swipeUp()
+            settle(0.4)
+            return
+        }
+        let preview = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.preview")
+        if preview.exists {
+            preview.swipeUp()
+            settle(0.4)
+        }
+    }
+
+    /// Bring the PR card back on screen after scrolling the share sheet to the
+    /// readiness switch. Swipe the preview, not the dimmed Workout Complete sheet.
+    @MainActor
+    private func ensureShareCardVisible(in app: XCUIApplication) {
+        let card = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.card")
+        if FitLogUITestSupport.hasOnScreenFrame(card, in: app) {
+            return
+        }
+        let preview = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.preview")
+        if preview.exists {
+            preview.swipeDown()
+            settle(0.4)
+        }
+    }
+
+    @MainActor
+    private func shareReadinessSwitch(in app: XCUIApplication) -> XCUIElement {
+        let identified = app.switches["fitlog.share.readiness"].firstMatch
+        if identified.exists {
+            return identified
+        }
+        return app.switches.matching(
+            NSPredicate(format: "label CONTAINS 'Show Readiness'")
+        ).firstMatch
+    }
+
+    @MainActor
+    private func revealShareReadinessSwitch(in app: XCUIApplication) -> XCUIElement {
+        var toggle = shareReadinessSwitch(in: app)
+        for _ in 0..<3 {
+            if toggle.exists, FitLogUITestSupport.isSafelyHittable(toggle, in: app) {
+                return toggle
+            }
             let preview = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.preview")
             if preview.exists {
                 preview.swipeUp()
+                settle(0.3)
             } else {
-                app.swipeUp()
+                expandShareSheetForControls(in: app)
+            }
+            toggle = shareReadinessSwitch(in: app)
+        }
+        return toggle
+    }
+
+    @MainActor
+    private func enableShareCardReadinessIfAvailable(in app: XCUIApplication) {
+        expandShareSheetForControls(in: app)
+        let toggle = revealShareReadinessSwitch(in: app)
+        if toggle.waitForExistence(timeout: 4), toggle.isEnabled {
+            let value = toggle.value as? String
+            if value == "0" || value == "Off",
+               FitLogUITestSupport.isSafelyHittable(toggle, in: app) {
+                // Never coordinate-tap this switch. A miss on a clipped medium
+                // sheet dismisses Share workout and leaves Workout Complete.
+                toggle.tap()
+                settle(0.4)
             }
         }
-        let fallback = app.switches.matching(
-            NSPredicate(format: "label CONTAINS 'Show Readiness'")
-        ).firstMatch
-        let control = toggle.exists ? toggle : fallback
-        if control.waitForExistence(timeout: 4), control.isEnabled {
-            let value = control.value as? String
-            if value == "0" || value == "Off" {
-                tapElement(control)
-            }
+        reopenShareCardIfNeeded(in: app)
+        expandShareSheetForControls(in: app)
+        ensureShareCardVisible(in: app)
+    }
+
+    /// If a share-sheet tap dismissed the preview, Image on Workout Complete
+    /// brings the PR card back before the 05 capture.
+    @MainActor
+    private func reopenShareCardIfNeeded(in app: XCUIApplication) {
+        dismissSystemShareSheetIfPresent(in: app)
+        if app.navigationBars["Share workout"].exists {
+            return
+        }
+        guard app.navigationBars["Workout complete"].waitForExistence(timeout: 4) else {
+            return
+        }
+        let opened = tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "identifier == %@", "fitlog.completion.imageShare"),
+            timeout: 6
+        ) || tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label == %@", "Image"),
+            timeout: 4
+        )
+        guard opened else { return }
+        waitForShareCardPreview(in: app)
+        expandShareSheetForControls(in: app)
+        selectShareCardPRIfAvailable(in: app)
+        waitForShareCardPreview(in: app)
+    }
+
+    @MainActor
+    private func dismissSystemShareSheetIfPresent(in app: XCUIApplication) {
+        let activity = app.otherElements["ActivityListView"].firstMatch
+        guard activity.exists else { return }
+        let close = app.buttons["Close"].firstMatch
+        if close.waitForExistence(timeout: 2) {
+            tapElement(close)
         }
     }
 
     @MainActor
     private func dismissShareAndCompletion(in app: XCUIApplication) {
-        let close = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.close")
-        if close.waitForExistence(timeout: 4) {
-            tapElement(close)
-        } else {
-            let navClose = app.navigationBars["Share workout"].buttons["Close"].firstMatch
-            if navClose.waitForExistence(timeout: 2) {
-                tapElement(navClose)
+        dismissSystemShareSheetIfPresent(in: app)
+        if app.navigationBars["Share workout"].exists {
+            let close = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.close")
+            if close.waitForExistence(timeout: 4) {
+                tapElement(close)
+            } else {
+                let navClose = app.navigationBars["Share workout"].buttons["Close"].firstMatch
+                if navClose.waitForExistence(timeout: 2) {
+                    tapElement(navClose)
+                }
             }
         }
         let done = app.navigationBars["Workout complete"].buttons["Done"].firstMatch
