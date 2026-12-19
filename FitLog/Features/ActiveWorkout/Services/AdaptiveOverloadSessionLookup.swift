@@ -37,6 +37,21 @@ enum AdaptiveOverloadSessionLookup {
         return snapshots
     }
 
+    /// Matches `AdaptiveOverloadEngine`: newest snapshot that still has working sets, using `topWeightLb`.
+    static func latestUsableTopWeightLb(
+        exerciseId: UUID,
+        completedSessions: [WorkoutSession],
+        currentSession: WorkoutSession? = nil
+    ) -> Double? {
+        recentSnapshots(
+            exerciseId: exerciseId,
+            completedSessions: completedSessions,
+            currentSession: currentSession
+        )
+        .first(where: { !$0.workingSets.isEmpty })?
+        .topWeightLb
+    }
+
     static func snapshot(for exerciseId: UUID, in session: WorkoutSession) -> ExerciseSessionSnapshot? {
         let matchingLogs = session.exerciseLogs.filter { logMatches($0, exerciseId: exerciseId) }
         guard !matchingLogs.isEmpty else { return nil }

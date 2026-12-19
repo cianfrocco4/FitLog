@@ -209,6 +209,70 @@ struct AdaptiveOverloadChipPresentationTests {
         )
     }
 
+    @Test func latestUsableTopWeightIgnoresWarmupOnlySessionAndUsesTopLoad() {
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Pull-Up",
+            description: "",
+            targetedMuscles: [.lats],
+            exerciseRole: .compound
+        )
+        let assisted = session(exercise: exercise, daysAgo: 3, weight: -40, reps: 8)
+        var warmupOnly = session(exercise: exercise, daysAgo: 1, weight: 45, reps: 8)
+        warmupOnly.exerciseLogs[0].loggedSets = [
+            LoggedSet(
+                id: UUID(),
+                weight: 45,
+                reps: 8,
+                restTime: 60,
+                timestamp: warmupOnly.startTime,
+                setType: .warmup
+            )
+        ]
+        #expect(
+            AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+                exerciseId: exercise.id,
+                completedSessions: [assisted, warmupOnly]
+            ) == -40
+        )
+
+        var mixed = session(exercise: exercise, daysAgo: 2, weight: 25, reps: 6)
+        mixed.exerciseLogs[0].loggedSets.append(
+            LoggedSet(
+                id: UUID(),
+                weight: -20,
+                reps: 8,
+                restTime: 90,
+                timestamp: mixed.startTime,
+                setType: .working
+            )
+        )
+        #expect(
+            AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+                exerciseId: exercise.id,
+                completedSessions: [mixed]
+            ) == 25
+        )
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .increaseReps,
+            targetWeightLb: 25,
+            targetReps: 7,
+            targetSets: 3,
+            targetRPE: 8,
+            headline: "Add a rep before jumping load.",
+            factors: [AdaptiveFactor(source: .performance, summary: "Progressing — chase reps")],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        #expect(
+            AdaptiveOverloadChipPresentation.chip(
+                from: recommendation,
+                displayUnit: .pounds,
+                lastWorkingWeightLb: 25
+            ) != nil
+        )
+    }
+
     @Test func engineBackedChipAppearsForTopOfRangeProgression() {
         let exercise = Exercise(
             id: UUID(),

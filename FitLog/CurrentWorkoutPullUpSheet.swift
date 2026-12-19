@@ -2482,15 +2482,15 @@ struct CurrentWorkoutPullUpSheet: View {
             now: Date()
         )
         let recommendation = AdaptiveOverloadEngine.recommend(input)
-        let lastWorkingWeightLb = AdaptiveOverloadSessionLookup.recentSnapshots(
+        let latestUsableTopWeightLb = AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
             exerciseId: exercise.id,
             completedSessions: dataVM.completedSessions,
             currentSession: currentVM.currentSession
-        ).first?.workingSets.last?.weight
+        )
         return AdaptiveOverloadChipPresentation.chip(
             from: recommendation,
             displayUnit: userPreferences.weightDisplayUnit,
-            lastWorkingWeightLb: lastWorkingWeightLb
+            lastWorkingWeightLb: latestUsableTopWeightLb
         )
     }
 
