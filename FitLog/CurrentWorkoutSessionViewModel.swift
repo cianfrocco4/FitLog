@@ -62,8 +62,15 @@ final class CurrentWorkoutSessionViewModel {
     private var restTimer: Timer?
     /// Bumped when rest starts/cancels so in-flight MainActor timer Tasks from a prior countdown are ignored.
     private var restEpoch: UInt64 = 0
+    /// Wall-clock start for the active rest countdown (Live Activity progress uses this with `restEndsAt`).
+    private var restStartedAt: Date?
     /// Wall-clock end for the active rest countdown (avoids backlog Tasks subtracting multiple seconds).
     private var restEndsAt: Date?
+    /// Exercise row that started the current rest, used for Live Activity labels.
+    private var restExerciseIndex: Int?
+    /// Bumped when rest is skipped so the workout sheet can apply pending auto-advance.
+    private(set) var restSkipEpoch: UInt64 = 0
+    private var liveActivityCommandObserver: NSObjectProtocol?
     private var workoutTimer: Timer?
     /// Bumped each second while a cardio timer is active so views refresh elapsed/remaining labels.
     private(set) var cardioTimerTick: Int = 0
@@ -82,7 +89,7 @@ final class CurrentWorkoutSessionViewModel {
     private var inactivityNotificationIdentifier: String?
 
     /// Fixed id so the scheduled \"rest over\" notification can be cancelled when the user skips rest or ends the workout.
-    private static let restCompleteNotificationIdentifier = "com.fitlog.restTimer.complete"
+    private static let restCompleteNotificationIdentifier = RestTimerNotification.completeIdentifier
     
     var isInProgress: Bool { currentSession != nil && currentSession?.endTime == nil }
     var isWorkoutPaused: Bool { workoutPausedAt != nil }
@@ -95,6 +102,23 @@ final class CurrentWorkoutSessionViewModel {
     init(dataManager: DataManager) {
         self.dataManager = dataManager
         restoreActiveSessionIfNeeded()
+        // Rest countdown is not restored after process death, so leftover Lock Screen
+        // activities would otherwise keep counting a timer the app is no longer running.
+        RestTimerLiveActivityCoordinator.shared.endOrphanedActivitiesIfRestIdle()
+        RestTimerLiveActivityCommandBridge.shared.registerHandler { [weak self] command in
+            self?.applyLiveActivityRestCommand(command)
+        }
+        liveActivityCommandObserver = NotificationCenter.default.addObserver(
+            forName: .fitlogLiveActivityRestCommand,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let command = notification.object as? RestTimerControlCommand else { return }
+            Task { @MainActor [weak self] in
+                self?.applyLiveActivityRestCommand(command)
+            }
+        }
+        reconcilePendingLiveActivityRestCommand()
     }
     
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
@@ -883,7 +907,7 @@ final class CurrentWorkoutSessionViewModel {
         recordWorkoutActivity()
 
         // Start live countdown
-        startRestCountdown(seconds: restTime)
+        startRestCountdown(seconds: restTime, exerciseIndex: exerciseIndex)
 
         if restTime > 0 {
             scheduleRestNotification(seconds: restTime)
@@ -950,7 +974,7 @@ final class CurrentWorkoutSessionViewModel {
         return events.max { rank($0.kind) < rank($1.kind) }
     }
     
-    private func startRestCountdown(seconds: Int) {
+    private func startRestCountdown(seconds: Int, exerciseIndex: Int? = nil) {
         restTimer?.invalidate()
         restTimer = nil
         restEpoch &+= 1
@@ -959,20 +983,24 @@ final class CurrentWorkoutSessionViewModel {
         remainingRestTime = cappedSeconds
         restCountdownTotalSeconds = cappedSeconds
         showRestCompleteAlert = false
-        restEndsAt = cappedSeconds > 0 ? Date().addingTimeInterval(TimeInterval(cappedSeconds)) : nil
+        let now = Date()
+        restStartedAt = cappedSeconds > 0 ? now : nil
+        restEndsAt = cappedSeconds > 0 ? now.addingTimeInterval(TimeInterval(cappedSeconds)) : nil
+        if let exerciseIndex {
+            restExerciseIndex = exerciseIndex
+        } else if restExerciseIndex == nil {
+            restExerciseIndex = primaryExerciseLogIndex()
+        }
 
         guard cappedSeconds > 0 else {
             restCountdownTotalSeconds = 0
+            restStartedAt = nil
+            restExerciseIndex = nil
+            RestTimerLiveActivityCoordinator.shared.endRestActivity()
             return
         }
 
-        let workoutTitle = currentSession?.workout.name ?? "Workout"
-        Task { @MainActor in
-            RestTimerLiveActivityCoordinator.shared.syncRestCountdown(
-                remainingSeconds: remainingRestTime,
-                workoutName: workoutTitle
-            )
-        }
+        publishLiveActivityRestState()
 
         restTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -985,22 +1013,10 @@ final class CurrentWorkoutSessionViewModel {
                     remaining = 0
                 }
                 self.remainingRestTime = remaining
-                let title = self.currentSession?.workout.name ?? "Workout"
                 if remaining > 0 {
-                    RestTimerLiveActivityCoordinator.shared.syncRestCountdown(
-                        remainingSeconds: remaining,
-                        workoutName: title
-                    )
-                } else {
-                    self.restEpoch &+= 1
-                    self.restTimer?.invalidate()
-                    self.restTimer = nil
-                    self.restEndsAt = nil
-                    self.restCountdownTotalSeconds = 0
-                    RestTimerLiveActivityCoordinator.shared.endRestActivity()
-                    Self.playRestCompleteFeedback()
-                    self.showRestCompleteAlert = true
+                    return
                 }
+                self.finishRestNaturally()
             }
         }
     }
@@ -1018,10 +1034,14 @@ final class CurrentWorkoutSessionViewModel {
         restEpoch &+= 1
         restTimer?.invalidate()
         restTimer = nil
+        restStartedAt = nil
         restEndsAt = nil
+        restExerciseIndex = nil
         remainingRestTime = 0
         restCountdownTotalSeconds = 0
         showRestCompleteAlert = false
+        wasTimerRunning = false
+        backgroundDate = nil
         clearRestCompletionNotification()
         Task { @MainActor in
             RestTimerLiveActivityCoordinator.shared.endRestActivity()
@@ -1048,17 +1068,15 @@ final class CurrentWorkoutSessionViewModel {
             return
         }
         remainingRestTime = capped
-        restEndsAt = Date().addingTimeInterval(TimeInterval(capped))
+        let now = Date()
+        if restStartedAt == nil {
+            restStartedAt = now
+        }
+        restEndsAt = now.addingTimeInterval(TimeInterval(capped))
         restCountdownTotalSeconds = max(restCountdownTotalSeconds, capped)
         clearRestCompletionNotification()
         scheduleRestNotification(seconds: capped)
-        let title = currentSession?.workout.name ?? "Workout"
-        Task { @MainActor in
-            RestTimerLiveActivityCoordinator.shared.syncRestCountdown(
-                remainingSeconds: capped,
-                workoutName: title
-            )
-        }
+        publishLiveActivityRestState()
     }
 
     private func clearRestCompletionNotification() {
@@ -1082,6 +1100,234 @@ final class CurrentWorkoutSessionViewModel {
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         
         center.add(request)
+    }
+
+    private func finishRestNaturally() {
+        let endedAt = restEndsAt ?? Date()
+        let snapshot = currentLiveActivitySnapshot(isCompleted: true)
+        restEpoch &+= 1
+        restTimer?.invalidate()
+        restTimer = nil
+        restStartedAt = nil
+        restEndsAt = nil
+        restExerciseIndex = nil
+        remainingRestTime = 0
+        restCountdownTotalSeconds = 0
+        wasTimerRunning = false
+        backgroundDate = nil
+        clearRestCompletionNotification()
+        if let snapshot {
+            RestTimerLiveActivityCoordinator.shared.markCompleted(endDate: endedAt, snapshot: snapshot)
+        } else {
+            RestTimerLiveActivityCoordinator.shared.endRestActivity()
+        }
+        Self.playRestCompleteFeedback()
+        showRestCompleteAlert = true
+    }
+
+    private func finishRestFromLiveActivityDone() {
+        restEpoch &+= 1
+        restTimer?.invalidate()
+        restTimer = nil
+        restStartedAt = nil
+        restEndsAt = nil
+        restExerciseIndex = nil
+        remainingRestTime = 0
+        restCountdownTotalSeconds = 0
+        wasTimerRunning = false
+        backgroundDate = nil
+        clearRestCompletionNotification()
+        RestTimerLiveActivityCoordinator.shared.endRestActivity()
+        Self.playRestCompleteFeedback()
+        showRestCompleteAlert = true
+    }
+
+    private func publishLiveActivityRestState() {
+        guard let snapshot = currentLiveActivitySnapshot(isCompleted: false) else { return }
+        RestTimerLiveActivityCoordinator.shared.startOrUpdate(snapshot)
+    }
+
+    private func currentLiveActivitySnapshot(isCompleted: Bool) -> RestTimerLiveActivitySnapshot? {
+        guard let startedAt = restStartedAt, let endDate = restEndsAt else { return nil }
+        let labels = liveActivityLabels(exerciseIndex: restExerciseIndex)
+        return RestTimerLiveActivitySnapshot(
+            startedAt: startedAt,
+            endDate: endDate,
+            exerciseName: labels.exerciseName,
+            nextSetTarget: labels.nextSetTarget,
+            setProgressLabel: labels.setProgressLabel,
+            workoutName: currentSession?.workout.name ?? "Workout",
+            isCompleted: isCompleted
+        )
+    }
+
+    func reconcilePendingLiveActivityRestCommand() {
+        for command in RestTimerLiveActivityCommandBridge.shared.reconcilePendingCommands() {
+            applyLiveActivityRestCommand(command)
+        }
+    }
+
+    func applyLiveActivityRestCommand(_ command: RestTimerControlCommand) {
+        guard RestTimerLiveActivityCommandBridge.shared.markProcessedIfNeeded(command.id) else {
+            RestTimerLiveActivityCommandBridge.shared.removeQueuedCommand(id: command.id)
+            return
+        }
+        RestTimerLiveActivityCommandBridge.shared.removeQueuedCommand(id: command.id)
+        switch command.action {
+        case .addSeconds:
+            applyLiveActivityAddedTime(command)
+        case .skip:
+            cancelRestTimer()
+            restSkipEpoch &+= 1
+        case .done:
+            if remainingRestTime > 0 || restTimer != nil || restEndsAt != nil {
+                finishRestFromLiveActivityDone()
+            } else {
+                RestTimerLiveActivityCoordinator.shared.endRestActivity()
+            }
+        }
+    }
+
+    private func applyLiveActivityAddedTime(_ command: RestTimerControlCommand) {
+        guard remainingRestTime > 0 || restTimer != nil || restEndsAt != nil else { return }
+        let now = Date()
+        let proposedEnd = command.newEndDate
+            ?? RestTimerLiveActivityClock.extendedEndDate(
+                currentEndDate: restEndsAt ?? now,
+                now: now
+            )
+        let cappedEnd = min(
+            proposedEnd,
+            now.addingTimeInterval(TimeInterval(RestTimerLiveActivityClock.maxRemainingSeconds))
+        )
+        let remaining = min(
+            RestTimerLiveActivityClock.maxRemainingSeconds,
+            max(0, Int(ceil(cappedEnd.timeIntervalSince(now))))
+        )
+        guard remaining > 0 else {
+            finishRestNaturally()
+            return
+        }
+        let preservedStart = restStartedAt ?? now
+        restEndsAt = cappedEnd
+        remainingRestTime = remaining
+        restCountdownTotalSeconds = max(restCountdownTotalSeconds, remaining)
+        showRestCompleteAlert = false
+        if restTimer == nil {
+            startRestCountdown(seconds: remaining, exerciseIndex: restExerciseIndex)
+        }
+        restStartedAt = preservedStart
+        restEndsAt = cappedEnd
+        remainingRestTime = remaining
+        clearRestCompletionNotification()
+        scheduleRestNotification(seconds: remaining)
+        publishLiveActivityRestState()
+    }
+
+    private func liveActivityLabels(exerciseIndex: Int?) -> (
+        exerciseName: String,
+        nextSetTarget: String?,
+        setProgressLabel: String
+    ) {
+        guard let session = currentSession else {
+            return ("Rest", nil, "")
+        }
+        let loggedIndex = exerciseIndex.flatMap { session.exerciseLogs.indices.contains($0) ? $0 : nil }
+            ?? primaryExerciseLogIndex()
+        guard let loggedIndex, session.exerciseLogs.indices.contains(loggedIndex) else {
+            return (session.workout.name, nil, "")
+        }
+
+        let logged = session.exerciseLogs[loggedIndex]
+        let exerciseName = dataManager.displayName(for: logged.workoutExercise)
+        let upcomingIndex = upcomingExerciseIndex(afterLogging: loggedIndex, in: session)
+        let upcoming = session.exerciseLogs[upcomingIndex]
+        let nextSetTarget = formattedNextSetTarget(for: upcoming)
+        let setProgressLabel = liveActivitySetProgressLabel(
+            loggedIndex: loggedIndex,
+            upcomingIndex: upcomingIndex,
+            session: session
+        )
+        return (exerciseName, nextSetTarget, setProgressLabel)
+    }
+
+    private func upcomingExerciseIndex(afterLogging loggedIndex: Int, in session: WorkoutSession) -> Int {
+        let logs = session.exerciseLogs
+        guard logs.indices.contains(loggedIndex) else { return loggedIndex }
+        if ActiveExerciseRound.isSupersetRound(session.activeExerciseIds),
+           let exerciseId = logs[loggedIndex].workoutExercise.exerciseId,
+           let position = session.activeExerciseIds.firstIndex(of: exerciseId) {
+            let nextPosition = (position + 1) % session.activeExerciseIds.count
+            let nextId = session.activeExerciseIds[nextPosition]
+            if let nextIndex = logs.firstIndex(where: { $0.workoutExercise.exerciseId == nextId }) {
+                return nextIndex
+            }
+        }
+        return loggedIndex
+    }
+
+    private func liveActivitySetProgressLabel(
+        loggedIndex: Int,
+        upcomingIndex: Int,
+        session: WorkoutSession
+    ) -> String {
+        if ActiveExerciseRound.isSupersetRound(session.activeExerciseIds),
+           let fromId = session.exerciseLogs[loggedIndex].workoutExercise.exerciseId,
+           let toId = session.exerciseLogs[upcomingIndex].workoutExercise.exerciseId,
+           let fromPos = session.activeExerciseIds.firstIndex(of: fromId),
+           let toPos = session.activeExerciseIds.firstIndex(of: toId) {
+            return RestTimerLiveActivityFormatting.supersetProgressLabel(
+                fromLetter: RestTimerLiveActivityFormatting.supersetLetter(at: fromPos),
+                toLetter: RestTimerLiveActivityFormatting.supersetLetter(at: toPos)
+            )
+        }
+        let log = session.exerciseLogs[loggedIndex]
+        let completed = max(log.workingSetCount, 1)
+        let target = max(log.workoutExercise.recommendedSets, completed)
+        return RestTimerLiveActivityFormatting.setProgressLabel(
+            completedSets: completed,
+            targetSets: target
+        )
+    }
+
+    private func formattedNextSetTarget(for log: ExerciseLog) -> String? {
+        let unit = currentWeightDisplayUnit()
+        if let prefill = log.prefilledSetForUpcomingLog(), prefill.reps > 0 {
+            return formatNextSetTarget(storedPounds: prefill.weight, reps: prefill.reps, unit: unit)
+        }
+        if let last = log.loggedSets.last(where: { $0.reps > 0 }) {
+            return formatNextSetTarget(storedPounds: last.weight, reps: last.reps, unit: unit)
+        }
+        return nil
+    }
+
+    private func formatNextSetTarget(
+        storedPounds: Double,
+        reps: Int,
+        unit: WeightDisplayUnit
+    ) -> String? {
+        let display = WeightStoreConversion.displayValue(storedPounds: storedPounds, unit: unit)
+        return RestTimerLiveActivityFormatting.nextSetTarget(
+            displayWeight: WeightStoreConversion.formatDisplay(display),
+            unitLabel: unit.shortLabel,
+            reps: reps
+        )
+    }
+
+    private func currentWeightDisplayUnit() -> WeightDisplayUnit {
+        if let raw = UserDefaults.standard.string(forKey: "fitlog.weightDisplayUnit"),
+           let unit = WeightDisplayUnit(rawValue: raw) {
+            return unit
+        }
+        return .pounds
+    }
+
+    private func primaryExerciseLogIndex() -> Int? {
+        guard let session = currentSession else { return nil }
+        if let activeId = session.activeExerciseIds.first {
+            return session.exerciseLogs.firstIndex { $0.workoutExercise.exerciseId == activeId }
+        }
+        return session.exerciseLogs.firstIndex { !$0.workoutExercise.isSlotPlaceholder }
     }
     
     func addEmptySet(toExerciseIndex: Int) {
@@ -1161,20 +1407,15 @@ final class CurrentWorkoutSessionViewModel {
             }
             remainingRestTime = remaining
             if remaining > 0 {
-                startRestCountdown(seconds: remaining)
+                startRestCountdown(seconds: remaining, exerciseIndex: restExerciseIndex)
                 scheduleRestNotification(seconds: remaining)
             } else {
-                restEndsAt = nil
-                clearRestCompletionNotification()
-                Task { @MainActor in
-                    RestTimerLiveActivityCoordinator.shared.endRestActivity()
-                }
-                Self.playRestCompleteFeedback()
-                showRestCompleteAlert = true
+                finishRestNaturally()
             }
             backgroundDate = nil
             wasTimerRunning = false
         }
+        reconcilePendingLiveActivityRestCommand()
         if currentSession != nil && workoutPausedAt == nil {
             updateWorkoutElapsed()
         }
@@ -1845,7 +2086,7 @@ final class CurrentWorkoutSessionViewModel {
         if let restSeconds = FitLogIntentBridge.consumePendingRestTimerSeconds(),
            isInProgress,
            restSeconds > 0 {
-            startRestCountdown(seconds: restSeconds)
+            startRestCountdown(seconds: restSeconds, exerciseIndex: primaryExerciseLogIndex())
             scheduleRestNotification(seconds: restSeconds)
         }
 
