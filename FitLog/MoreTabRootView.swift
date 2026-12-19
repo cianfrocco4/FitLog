@@ -57,6 +57,9 @@ struct MoreTabRootView: View {
                 } label: {
                     Label("Data & Integrations", systemImage: "gearshape")
                 }
+                WorkoutCSVExportSettingsRow()
+                    .environment(dataVM)
+                    .environmentObject(userPreferences)
 
                 Section("Legal & Support") {
                     LegalLinkRow(link: .termsOfUse)

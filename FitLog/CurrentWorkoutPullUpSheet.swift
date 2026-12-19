@@ -768,6 +768,16 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowBackground(FitlogPalette.success.opacity(0.04))
 
+                                            if let overloadChip = adaptiveOverloadChipModel(for: log) {
+                                                AdaptiveOverloadChipView(model: overloadChip) {
+                                                    applyAdaptiveOverloadChip(overloadChip, log: log)
+                                                }
+                                                .moveDisabled(true)
+                                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                .listRowSeparator(.hidden)
+                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                            }
+
                                             // No swipe-to-change-exercise here: this row holds the
                                             // horizontal set-type chips and the numeric fields.
                                             inlineSetEntryRow(exerciseIndex: focusIndex, log: log)
@@ -2449,6 +2459,67 @@ struct CurrentWorkoutPullUpSheet: View {
             return dataVM.globalExercises.first { $0.id == exerciseId }
         }
         return nil
+    }
+
+    private func adaptiveOverloadChipModel(for log: ExerciseLog) -> AdaptiveOverloadChipModel? {
+        guard !CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+            log.workoutExercise,
+            exercises: dataVM.globalExercises
+        ) else { return nil }
+        guard let exercise = libraryExercise(for: log) else { return nil }
+
+        let dayKey = TrainingProgramState.dayKey(for: Date())
+        let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+        let input = AdaptiveOverloadSessionLookup.makeInput(
+            exercise: exercise,
+            recommendedReps: log.workoutExercise.recommendedReps,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession,
+            readiness: readiness,
+            readinessAdjustment: nil,
+            blockContext: dataVM.activeBlockContext(),
+            displayUnit: userPreferences.weightDisplayUnit,
+            now: Date()
+        )
+        let recommendation = AdaptiveOverloadEngine.recommend(input)
+        let latestUsableTopWeightLb = AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        )
+        return AdaptiveOverloadChipPresentation.chip(
+            from: recommendation,
+            displayUnit: userPreferences.weightDisplayUnit,
+            lastWorkingWeightLb: latestUsableTopWeightLb
+        )
+    }
+
+    private func applyAdaptiveOverloadChip(_ model: AdaptiveOverloadChipModel, log: ExerciseLog) {
+        let logId = log.id
+        let unit = userPreferences.weightDisplayUnit
+        let displayW = WeightStoreConversion.clampNonNegativeDisplay(model.displayWeight, unit: unit)
+        if draftStore.bodyweightModeLogIds.contains(logId) {
+            if model.targetWeightLb < -0.000_1 {
+                let assisted = WeightStoreConversion.clampNonNegativeDisplay(-displayW, unit: unit)
+                draftStore.bodyweightAddedByLogId[logId] = 0
+                draftStore.bodyweightAssistedByLogId[logId] = assisted
+                draftStore.bodyweightAddedTextByLogId[logId] = ""
+                draftStore.bodyweightAssistedTextByLogId[logId] = formattedInlineWeight(assisted)
+                draftStore.weightByLogId[logId] = 0
+            } else {
+                draftStore.bodyweightAddedByLogId[logId] = displayW
+                draftStore.bodyweightAssistedByLogId[logId] = 0
+                draftStore.bodyweightAddedTextByLogId[logId] = formattedInlineWeight(displayW)
+                draftStore.bodyweightAssistedTextByLogId[logId] = ""
+                draftStore.weightByLogId[logId] = displayW
+            }
+        } else {
+            draftStore.weightByLogId[logId] = displayW
+            draftStore.weightTextByLogId[logId] = WeightStoreConversion.formatDisplay(displayW)
+        }
+        draftStore.repsByLogId[logId] = model.targetReps
+        draftStore.repsTextByLogId[logId] = "\(model.targetReps)"
+        draftStore.initializedLogIds.insert(logId)
     }
 
     private func sessionRestSeconds(exerciseIndex: Int, planDefault: Int) -> Int {

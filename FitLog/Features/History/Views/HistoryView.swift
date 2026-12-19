@@ -9,6 +9,7 @@ struct HistoryView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
+    @EnvironmentObject private var userPreferences: UserPreferences
     @State private var viewModel = HistoryViewModel()
     @State private var isSearchPresented = false
     @State private var openedHistorySessionID: UUID?
@@ -43,6 +44,11 @@ struct HistoryView: View {
             .contentMargins(.bottom, 36, for: .scrollContent)
             .safeAreaPadding(.bottom, 8)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    WorkoutCSVExportToolbarButton()
+                        .environment(dataVM)
+                        .environmentObject(userPreferences)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     HistoryFilterMenu(viewModel: viewModel)
                 }

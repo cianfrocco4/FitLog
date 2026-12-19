@@ -57,6 +57,10 @@ struct DataAndIntegrationsView: View {
             }
 
             Section("Export") {
+                WorkoutCSVExportSettingsRow()
+                    .environment(dataVM)
+                    .environmentObject(userPreferences)
+
                 if entitlementStore.hasAccess(to: .dataExport) {
                     if let archiveExportURL {
                         ShareLink(item: archiveExportURL) {
