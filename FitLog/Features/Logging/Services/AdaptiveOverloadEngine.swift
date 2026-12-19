@@ -244,13 +244,11 @@ enum AdaptiveOverloadEngine {
         _ input: AdaptiveOverloadInput,
         calendar: Calendar = Calendar(identifier: .gregorian)
     ) -> AdaptiveOverloadRecommendation {
-        _ = calendar
-        _ = input.now
-
         let usableSessions = Array(
             input.recentSessions.filter { !$0.workingSets.isEmpty }.prefix(4)
         )
         let latest = usableSessions.first
+        let daysSinceLastSession = daysSince(latest?.date, now: input.now, calendar: calendar)
         let range = input.targetRepRange
         let measuredReadiness = measuredScore(input.readiness)
         let band = measuredReadiness?.band
@@ -283,6 +281,22 @@ enum AdaptiveOverloadEngine {
             headline = "Scheduled deload — lighter load, fewer sets."
             factors.append(
                 AdaptiveFactor(source: .periodization, summary: "Block deload week")
+            )
+        } else if latest != nil, daysSinceLastSession >= 14 {
+            kind = .holdOrReduce
+            let longBreak = daysSinceLastSession >= 28
+            targetWeight = rounded(topWeight * (longBreak ? 0.85 : 0.90), unit: input.displayUnit)
+            targetReps = range.lowerBound
+            targetSets = reducedSets(lastSets)
+            targetRPE = longBreak ? 6.5 : 7.0
+            headline = longBreak
+                ? "Welcome back — start light and rebuild momentum."
+                : "Welcome back — ease in with a lighter comeback load."
+            factors.append(
+                AdaptiveFactor(
+                    source: .performance,
+                    summary: "Returning after \(daysSinceLastSession)-day break"
+                )
             )
         } else if shouldProactiveDeload(
             trend: trend,
@@ -501,6 +515,15 @@ enum AdaptiveOverloadEngine {
     private static func measuredScore(_ readiness: ReadinessScore?) -> ReadinessScore? {
         guard let readiness, readiness.isMeasured else { return nil }
         return readiness
+    }
+
+    /// Calendar days from the latest usable session to `now`. Future timestamps clamp to 0.
+    private static func daysSince(_ date: Date?, now: Date, calendar: Calendar) -> Int {
+        guard let date else { return 0 }
+        let start = calendar.startOfDay(for: date)
+        let end = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: start, to: end).day ?? 0
+        return max(0, days)
     }
 
     private static func shouldProactiveDeload(

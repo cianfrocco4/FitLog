@@ -378,6 +378,79 @@ struct AdaptiveOverloadEngineTests {
         #expect(AdaptiveOverloadInput.parseTargetRepRange("", exerciseRole: .isolation) == 8...12)
     }
 
+    @Test func fourteenDayGapAfterTopOfRangeHoldsOrReduces() {
+        let latest = calendar.date(byAdding: .day, value: -14, to: now) ?? now.addingTimeInterval(-14 * 86_400)
+        let input = makeInput(
+            sessions: [
+                ExerciseSessionSnapshot(
+                    date: latest,
+                    workingSets: workingSets(weight: 135, reps: 12, count: 3, rpe: 7.5)
+                )
+            ],
+            readiness: measured(band: .good, score: 72)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        let expected = WeightStoreConversion.roundedStoredPounds(135 * 0.90, displayUnit: .pounds)
+        #expect(result.kind == .holdOrReduce)
+        #expect(result.kind != .increaseLoad)
+        #expect(abs(result.targetWeightLb - expected) < 0.001)
+        #expect(result.targetReps == 8)
+        #expect(result.targetRPE == 7.0)
+        #expect(result.headline == "Welcome back — ease in with a lighter comeback load.")
+        #expect(result.factors.contains { $0.summary == "Returning after 14-day break" })
+    }
+
+    @Test func twentyEightDayGapUsesDeeperComebackRamp() {
+        let latest = calendar.date(byAdding: .day, value: -28, to: now) ?? now.addingTimeInterval(-28 * 86_400)
+        let input = makeInput(
+            sessions: [
+                ExerciseSessionSnapshot(
+                    date: latest,
+                    workingSets: workingSets(weight: 135, reps: 12, count: 3, rpe: 7.5)
+                )
+            ],
+            readiness: measured(band: .good, score: 72)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        let expected = WeightStoreConversion.roundedStoredPounds(135 * 0.85, displayUnit: .pounds)
+        #expect(result.kind == .holdOrReduce)
+        #expect(result.kind != .increaseLoad)
+        #expect(abs(result.targetWeightLb - expected) < 0.001)
+        #expect(result.targetReps == 8)
+        #expect(result.targetRPE == 6.5)
+        #expect(result.headline == "Welcome back — start light and rebuild momentum.")
+        #expect(result.factors.contains { $0.summary == "Returning after 28-day break" })
+    }
+
+    @Test func thirteenDayGapStillProgressesNormally() {
+        let latest = calendar.date(byAdding: .day, value: -13, to: now) ?? now.addingTimeInterval(-13 * 86_400)
+        let input = makeInput(
+            sessions: [
+                ExerciseSessionSnapshot(
+                    date: latest,
+                    workingSets: workingSets(weight: 135, reps: 12, count: 3, rpe: 7.5)
+                )
+            ],
+            readiness: measured(band: .good, score: 72)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .increaseLoad)
+        #expect(result.targetWeightLb > 135)
+        #expect(result.factors.contains { $0.summary.contains("break") } == false)
+    }
+
+    @Test func missingRPEAndNilHealthKitStillIncreaseLoadOnRecentTopOfRange() {
+        let input = makeInput(
+            sessions: [topRangeSession(daysAgo: 1, rpe: nil)],
+            readiness: nil
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .increaseLoad)
+        #expect(result.targetWeightLb > 135)
+        #expect(result.factors.contains { $0.summary == AdaptiveOverloadEngine.healthKitUnavailableFactor })
+        #expect(result.factors.contains { $0.source == .rpeRir } == false)
+    }
+
     @Test func zeroSessionsMaintainsConservativeDefaults() {
         let input = makeInput(sessions: [], readiness: nil)
         let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
@@ -420,8 +493,10 @@ struct AdaptiveOverloadEngineTests {
     }
 
     private func workingSession(daysAgo: Int, weight: Double, reps: Int, rpe: Double?) -> ExerciseSessionSnapshot {
-        ExerciseSessionSnapshot(
-            date: now.addingTimeInterval(TimeInterval(-daysAgo * 86_400)),
+        let date = calendar.date(byAdding: .day, value: -daysAgo, to: now)
+            ?? now.addingTimeInterval(TimeInterval(-daysAgo * 86_400))
+        return ExerciseSessionSnapshot(
+            date: date,
             workingSets: workingSets(weight: weight, reps: reps, count: 3, rpe: rpe)
         )
     }
