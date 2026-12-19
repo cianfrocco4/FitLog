@@ -891,8 +891,10 @@ final class CurrentWorkoutSessionViewModel {
         }
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
         session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
-        SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session)
         let isAlreadyActive = session.activeExerciseIds.contains(exId)
+        if isAlreadyActive {
+            SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session, loggedExerciseId: exId)
+        }
 
         // If logging a set on a different, not-yet-active exercise, complete the previous primary
         // and switch the primary to this exercise.

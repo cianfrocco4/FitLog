@@ -48,11 +48,16 @@ enum SupersetPairing {
               let exerciseId = log.workoutExercise.exerciseId,
               session.activeExerciseIds.contains(exerciseId)
         else { return [] }
-        let active = Set(session.activeExerciseIds)
-        return session.exerciseLogs.filter { member in
-            guard let id = member.workoutExercise.exerciseId else { return false }
-            return active.contains(id)
+        var seen = Set<UUID>()
+        var members: [ExerciseLog] = []
+        for member in session.exerciseLogs {
+            guard let id = member.workoutExercise.exerciseId,
+                  session.activeExerciseIds.contains(id),
+                  seen.insert(id).inserted
+            else { continue }
+            members.append(member)
         }
+        return members
     }
 
     static func isLastMember(_ log: ExerciseLog, in session: WorkoutSession) -> Bool {
@@ -61,11 +66,20 @@ enum SupersetPairing {
         return group.last?.id == log.id
     }
 
-    static func stampLegacyActiveRoundIfNeeded(in session: inout WorkoutSession) {
-        guard session.activeExerciseIds.count > 1 else { return }
+    static func stampLegacyActiveRoundIfNeeded(
+        in session: inout WorkoutSession,
+        loggedExerciseId: UUID
+    ) {
+        guard session.activeExerciseIds.count > 1,
+              session.activeExerciseIds.contains(loggedExerciseId)
+        else { return }
+        var seen = Set<UUID>()
         let indices = session.exerciseLogs.indices.filter { index in
-            guard let id = session.exerciseLogs[index].workoutExercise.exerciseId else { return false }
-            return session.activeExerciseIds.contains(id)
+            guard let id = session.exerciseLogs[index].workoutExercise.exerciseId,
+                  session.activeExerciseIds.contains(id),
+                  seen.insert(id).inserted
+            else { return false }
+            return true
         }
         guard indices.count >= 2 else { return }
         let alreadyTagged = indices.contains { session.exerciseLogs[$0].supersetTag != nil }
@@ -250,9 +264,7 @@ enum SupersetPairing {
         let members = members(containing: log, in: session)
         guard members.count >= 2 else { return nil }
 
-        let orderedIds = members.compactMap(\.workoutExercise.exerciseId)
-        guard let currentId = log.workoutExercise.exerciseId,
-              let position = orderedIds.firstIndex(of: currentId)
+        guard let position = members.firstIndex(where: { $0.id == log.id })
         else { return nil }
 
         let isEndOfRound = position == orderedIds.count - 1

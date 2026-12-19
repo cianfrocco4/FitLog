@@ -528,13 +528,11 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func nextFocusIndex(after index: Int, logs: [ExerciseLog]) -> Int? {
         guard let session = currentVM.currentSession else { return nil }
-        if isSupersetLoggingContext(exerciseIndex: index),
-           session.activeExerciseIds.count > 1,
-           let exId = logs[index].workoutExercise.exerciseId,
-           let posInActive = session.activeExerciseIds.firstIndex(of: exId),
-           posInActive < session.activeExerciseIds.count - 1 {
-            let nextId = session.activeExerciseIds[posInActive + 1]
-            if let nextIdx = logs.firstIndex(where: { $0.workoutExercise.exerciseId == nextId }) {
+        if isSupersetLoggingContext(exerciseIndex: index) {
+            let members = SupersetPairing.members(containing: logs[index], in: session)
+            if let pos = members.firstIndex(where: { $0.id == logs[index].id }),
+               pos < members.count - 1,
+               let nextIdx = logs.firstIndex(where: { $0.id == members[pos + 1].id }) {
                 return nextIdx
             }
         }
@@ -544,13 +542,11 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func previousFocusIndex(before index: Int, logs: [ExerciseLog]) -> Int? {
         guard let session = currentVM.currentSession else { return nil }
-        if isSupersetLoggingContext(exerciseIndex: index),
-           session.activeExerciseIds.count > 1,
-           let exId = logs[index].workoutExercise.exerciseId,
-           let posInActive = session.activeExerciseIds.firstIndex(of: exId),
-           posInActive > 0 {
-            let prevId = session.activeExerciseIds[posInActive - 1]
-            if let prevIdx = logs.firstIndex(where: { $0.workoutExercise.exerciseId == prevId }) {
+        if isSupersetLoggingContext(exerciseIndex: index) {
+            let members = SupersetPairing.members(containing: logs[index], in: session)
+            if let pos = members.firstIndex(where: { $0.id == logs[index].id }),
+               pos > 0,
+               let prevIdx = logs.firstIndex(where: { $0.id == members[pos - 1].id }) {
                 return prevIdx
             }
         }
@@ -576,10 +572,13 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func supersetRoundIndices(in logs: [ExerciseLog]) -> [Int] {
         guard let session = currentVM.currentSession,
-              session.activeExerciseIds.count > 1
+              logs.indices.contains(effectiveFocusedExerciseIndex(in: logs))
         else { return [] }
-        return session.activeExerciseIds.compactMap { activeId in
-            logs.firstIndex(where: { $0.workoutExercise.exerciseId == activeId })
+        let focused = logs[effectiveFocusedExerciseIndex(in: logs)]
+        let members = SupersetPairing.members(containing: focused, in: session)
+        guard members.count >= 2 else { return [] }
+        return members.compactMap { member in
+            logs.firstIndex(where: { $0.id == member.id })
         }
     }
 

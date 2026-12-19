@@ -323,6 +323,42 @@ struct WarmupSupersetDropSetSessionTests {
         #expect(logs[1].supersetTag?.orderInGroup == 1)
     }
 
+    @Test func loggingOutsideLegacyRound_doesNotStampThatRound() throws {
+        let fixture = try makeFixture(exerciseCount: 3)
+        var session = fixture.session
+        session.activeExerciseIds = [fixture.exerciseIds[0], fixture.exerciseIds[1]]
+        fixture.vm.currentSession = session
+
+        fixture.vm.logSet(exerciseIndex: 2, weight: 40, reps: 10, restTime: 60, setType: .working)
+
+        let logs = try #require(fixture.vm.currentSession?.exerciseLogs)
+        #expect(logs[0].supersetTag == nil)
+        #expect(logs[1].supersetTag == nil)
+        #expect(logs[2].supersetTag == nil)
+    }
+
+    @Test func legacyMembers_keepOneRowPerActiveExerciseId() {
+        let sharedId = UUID()
+        let otherId = UUID()
+        let we1 = concreteExercise(name: "Bench Press", exerciseId: sharedId)
+        let we2 = concreteExercise(name: "Bench Press", exerciseId: sharedId)
+        let we3 = concreteExercise(name: "Barbell Row", exerciseId: otherId)
+        let logs = [
+            ExerciseLog(id: UUID(), workoutExercise: we1, loggedSets: []),
+            ExerciseLog(id: UUID(), workoutExercise: we2, loggedSets: []),
+            ExerciseLog(id: UUID(), workoutExercise: we3, loggedSets: [])
+        ]
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [we1, we2, we3]),
+            startTime: Date(),
+            exerciseLogs: logs,
+            activeExerciseIds: [sharedId, otherId]
+        )
+        let members = SupersetPairing.legacyMembers(containing: logs[0], in: session)
+        #expect(members.map(\.id) == [logs[0].id, logs[2].id])
+    }
+
     @Test func formatPlateDisplay_keepsQuarterKiloPrecision() {
         #expect(WeightStoreConversion.formatPlateDisplay(63.75) == "63.75")
         #expect(WeightStoreConversion.formatPlateDisplay(62.5) == "62.5")
