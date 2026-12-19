@@ -121,15 +121,19 @@ final class AIService: ObservableObject {
     private let proxyWakeCooldown: TimeInterval = 180
     private let proxyWakeState = OSAllocatedUnfairLock(initialState: Date?.none)
 
-    init(apiKey: String?, baseURL: String?, model: String? = nil) {
+    init(apiKey: String?, baseURL: String?, model: String? = nil, session: URLSession? = nil) {
         let trimmedKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmedKey?.isEmpty ?? true) ? nil : trimmedKey
         let trimmedBase = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.proxyBaseURL = (trimmedBase?.isEmpty ?? true) ? nil : trimmedBase
         self.model = (model?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? OpenAIConfig.aiModel
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        self.session = URLSession(configuration: config)
+        if let session {
+            self.session = session
+        } else {
+            let config = URLSessionConfiguration.default
+            config.timeoutIntervalForRequest = 30
+            self.session = URLSession(configuration: config)
+        }
     }
 
     var isConfigured: Bool {
@@ -984,11 +988,10 @@ final class AIService: ObservableObject {
         if !isConfigured {
             throw AIServiceError.notConfigured
         }
-        let trimmedSnapshot = contextSnapshot.trimmingCharacters(in: .whitespacesAndNewlines)
-        var systemContent = Self.fitLogCoachSystemPrompt + "\n\n--- User's \(AppBrand.name) data snapshot (ground truth; do not invent sessions or exercises not listed) ---\n" + (trimmedSnapshot.isEmpty ? "(no structured data yet)" : trimmedSnapshot)
-        if includeStructuredActions {
-            systemContent += Self.coachChatStructuredSuffix
-        }
+        let systemContent = Self.coachChatSystemContent(
+            contextSnapshot: contextSnapshot,
+            includeStructuredActions: includeStructuredActions
+        )
         var messages: [(role: String, content: String)] = [("system", systemContent)]
         messages.append(contentsOf: conversation)
         return try await performChatCompletions(messages: messages, maxTokens: 1400, jsonObject: false, temperature: nil)
@@ -1016,8 +1019,10 @@ final class AIService: ObservableObject {
             let task = Task {
                 do {
                     if !isConfigured { throw AIServiceError.notConfigured }
-                    let trimmedSnapshot = contextSnapshot.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let systemContent = Self.fitLogCoachSystemPrompt + "\n\n--- User's \(AppBrand.name) data snapshot (ground truth; do not invent sessions or exercises not listed) ---\n" + (trimmedSnapshot.isEmpty ? "(no structured data yet)" : trimmedSnapshot)
+                    let systemContent = Self.coachChatSystemContent(
+                        contextSnapshot: contextSnapshot,
+                        includeStructuredActions: true
+                    )
                     var messages: [(role: String, content: String)] = [("system", systemContent)]
                     messages.append(contentsOf: conversation)
 
@@ -1083,7 +1088,12 @@ final class AIService: ObservableObject {
 
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
-        guard http.statusCode == 200 else { return false }
+        if http.statusCode != 200 {
+            // HTTP errors must throw. Returning false would make coachChatStream re-send
+            // the same prompt non-streaming and bill a second upstream call.
+            let errorBody = try await Self.collectByteStream(bytes)
+            throw Self.mappedNonSuccessHTTPError(statusCode: http.statusCode, data: errorBody)
+        }
 
         let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
         guard contentType.contains("text/event-stream") || contentType.contains("text/plain") else { return false }
@@ -1209,7 +1219,53 @@ final class AIService: ObservableObject {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static let coachChatStructuredSuffix = """
+    /// Shared Coach system prompt so streaming and non-streaming calls use the same prefix.
+    static func coachChatSystemContent(contextSnapshot: String, includeStructuredActions: Bool) -> String {
+        let trimmedSnapshot = contextSnapshot.trimmingCharacters(in: .whitespacesAndNewlines)
+        var systemContent = Self.fitLogCoachSystemPrompt + "\n\n--- User's \(AppBrand.name) data snapshot (ground truth; do not invent sessions or exercises not listed) ---\n" + (trimmedSnapshot.isEmpty ? "(no structured data yet)" : trimmedSnapshot)
+        if includeStructuredActions {
+            systemContent += Self.coachChatStructuredSuffix
+        }
+        return systemContent
+    }
+
+    /// Maps a non-200 chat-completions HTTP status to the same `AIServiceError` used by the non-streaming path.
+    static func mappedNonSuccessHTTPError(statusCode: Int, data: Data) -> AIServiceError {
+        if statusCode == 429 {
+            return .dailyLimitReached
+        }
+        if statusCode == 502 || statusCode == 503 || statusCode == 504 {
+            return .proxyUnavailable
+        }
+        return .apiError(statusCode: statusCode, message: apiErrorMessage(from: data) ?? "")
+    }
+
+    static func apiErrorMessage(from data: Data) -> String? {
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let error = obj["error"] as? [String: Any],
+               let message = error["message"] as? String {
+                let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            if let message = obj["message"] as? String {
+                let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? nil : raw
+    }
+
+    private static func collectByteStream(_ bytes: URLSession.AsyncBytes) async throws -> Data {
+        var data = Data()
+        for try await byte in bytes {
+            try Task.checkCancellation()
+            data.append(byte)
+        }
+        return data
+    }
+
+    static let coachChatStructuredSuffix = """
 
     When you can suggest a concrete next step inside \(AppBrand.name), you MAY append a JSON block after your reply using this exact shape (optional — omit if no action applies):
     ```json
@@ -1360,19 +1416,12 @@ final class AIService: ObservableObject {
             throw error
         }
 
-        if http.statusCode == 429 {
-            throw AIServiceError.dailyLimitReached
-        }
-        if http.statusCode == 502 || http.statusCode == 503 || http.statusCode == 504 {
-            throw AIServiceError.proxyUnavailable
-        }
         if http.statusCode != 200 {
             #if DEBUG
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
-            let errorMessage = message?["message"] as? String ?? String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
+            let errorMessage = Self.apiErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
             print("[AIService] API error \(http.statusCode): \(errorMessage)")
             #endif
-            throw AIServiceError.apiError(statusCode: http.statusCode, message: "")
+            throw Self.mappedNonSuccessHTTPError(statusCode: http.statusCode, data: data)
         }
         CloudAIUsageQuota.consume(usageKind)
         let raw = try extractAssistantTextFromChatCompletionsJSON(data)
