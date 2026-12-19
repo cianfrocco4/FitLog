@@ -111,7 +111,9 @@ struct CoachChatMessageOrderTests {
             #expect(streamMessages[index]["content"] as? String == nonStreamMessages[index]["content"] as? String)
         }
         #expect(nonStreamMessages[0]["content"] as? String == AIService.coachChatStaticSystemPrefix)
-        #expect((nonStreamMessages[0]["content"] as? String)?.contains("Valid action kinds: openProgramBuilder, openPlanTab, openHomeTab.") == true)
+        #expect((nonStreamMessages[0]["content"] as? String)?.contains("swap_exercise") == true)
+        #expect((nonStreamMessages[0]["content"] as? String)?.contains("openProgramBuilder, openPlanTab, openHomeTab") == true)
+        #expect((nonStreamMessages[0]["content"] as? String)?.contains("\"applyToTemplate\": false") == true)
     }
 
     @Test func legacyFallback_keepsSingleSystemSnapshotLayout() async throws {

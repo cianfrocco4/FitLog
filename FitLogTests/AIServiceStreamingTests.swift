@@ -68,7 +68,11 @@ struct AIServiceStreamingTests {
 
         let streamSystem = try #require(systemMessage(from: AIServiceStubURLProtocol.requests.first))
         #expect(streamSystem.contains(AIService.coachChatStructuredSuffix))
-        #expect(streamSystem.contains("Valid action kinds: openProgramBuilder, openPlanTab, openHomeTab."))
+        #expect(streamSystem.contains("swap_exercise"))
+        #expect(streamSystem.contains("edit_mesocycle_day"))
+        #expect(streamSystem.contains("apply_session_adjustment"))
+        #expect(streamSystem.contains("openProgramBuilder, openPlanTab, openHomeTab"))
+        #expect(streamSystem.contains("\"applyToTemplate\": false"))
 
         AIServiceStubURLProtocol.reset()
         AIServiceStubURLProtocol.handler = { _ in
