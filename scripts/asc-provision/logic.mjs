@@ -14,9 +14,9 @@ export const LOG_BUNDLE_DOWNLOAD_TIMEOUT_MS = 60_000;
 export const LOG_BUNDLE_CONTEXT_LINES = 4;
 export const LOG_BUNDLE_MAX_OUTPUT_LINES = 200;
 export const LOG_BUNDLE_MAX_SCAN_FILE_BYTES = 8 * 1024 * 1024;
+export const LOG_BUNDLE_MAX_BLOCK_LINES = 40;
 
-export const EXPORT_ERROR_PATTERNS = [
-  "IDEDistribution",
+export const HIGH_SIGNAL_EXPORT_PATTERNS = [
   "exportArchive",
   "Exporting for App Store Distribution",
   "Provisioning profile",
@@ -25,9 +25,14 @@ export const EXPORT_ERROR_PATTERNS = [
   "com.apple.security.application-groups",
   "group.com.acianfrocco.FitLog.shared",
   "Code Signing Error",
-  "error:",
   "NSLocalizedDescription",
   "NSLocalizedRecoverySuggestion",
+];
+
+export const EXPORT_ERROR_PATTERNS = [
+  "IDEDistribution",
+  ...HIGH_SIGNAL_EXPORT_PATTERNS,
+  "error:",
 ];
 
 export const EXTENSION_TARGETS = [
@@ -377,6 +382,7 @@ export function logFileScanRank(relativePath) {
   if (lower.includes("export")) return 1;
   if (lower.includes("xcodebuild")) return 2;
   if (lower.endsWith(".log") || lower.endsWith(".txt")) return 3;
+  if (fileNameLooksLikeLog(base)) return 3;
   return 99;
 }
 
@@ -384,15 +390,17 @@ export function shouldScanLogFile(relativePath) {
   return logFileScanRank(relativePath) < 99;
 }
 
-function mergeRanges(ranges) {
+function mergeRanges(ranges, maxBlockLines = LOG_BUNDLE_MAX_BLOCK_LINES) {
   if (ranges.length === 0) return [];
   const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
   const merged = [{ ...sorted[0] }];
   for (let i = 1; i < sorted.length; i += 1) {
     const current = sorted[i];
     const last = merged[merged.length - 1];
-    if (current.start <= last.end + 1) {
-      last.end = Math.max(last.end, current.end);
+    const mergedEnd = Math.max(last.end, current.end);
+    const mergedLength = mergedEnd - last.start + 1;
+    if (current.start <= last.end + 1 && mergedLength <= maxBlockLines) {
+      last.end = mergedEnd;
     } else {
       merged.push({ ...current });
     }
@@ -400,13 +408,48 @@ function mergeRanges(ranges) {
   return merged;
 }
 
+function splitOversizedRanges(ranges, maxBlockLines = LOG_BUNDLE_MAX_BLOCK_LINES) {
+  const split = [];
+  for (const range of ranges) {
+    for (let start = range.start; start <= range.end; start += maxBlockLines) {
+      split.push({
+        start,
+        end: Math.min(range.end, start + maxBlockLines - 1),
+      });
+    }
+  }
+  return split;
+}
+
+function lineIncludesPattern(line, pattern) {
+  return String(line ?? "").toLowerCase().includes(String(pattern).toLowerCase());
+}
+
+export function exportErrorPriority(line) {
+  if (HIGH_SIGNAL_EXPORT_PATTERNS.some((pattern) => lineIncludesPattern(line, pattern))) {
+    return 0;
+  }
+  if (lineIncludesPattern(line, "error:")) return 1;
+  if (lineIncludesPattern(line, "IDEDistribution")) return 2;
+  return 3;
+}
+
+export function blockExportErrorPriority(block) {
+  const lines = Array.isArray(block?.lines) ? block.lines : [];
+  if (lines.length === 0) return 3;
+  return Math.min(...lines.map((item) => exportErrorPriority(item?.text ?? item)));
+}
+
 /**
  * Collect export-error blocks from one log file, with surrounding context.
- * Overlapping windows are merged so the same lines are not printed twice.
+ * Overlapping windows are merged so the same lines are not printed twice,
+ * but merged blocks stay small so a noisy IDEDistribution log cannot hide
+ * the export failure at the end of the file.
  */
 export function collectExportErrorBlocks(text, {
   relativePath = "",
   contextLines = LOG_BUNDLE_CONTEXT_LINES,
+  maxBlockLines = LOG_BUNDLE_MAX_BLOCK_LINES,
 } = {}) {
   const lines = String(text ?? "").split(/\r?\n/);
   const ranges = [];
@@ -417,19 +460,21 @@ export function collectExportErrorBlocks(text, {
       end: Math.min(lines.length - 1, i + contextLines),
     });
   }
-  return mergeRanges(ranges).map((range) => {
+  return splitOversizedRanges(mergeRanges(ranges, maxBlockLines), maxBlockLines).map((range) => {
     const blockLines = [];
     for (let i = range.start; i <= range.end; i += 1) {
       blockLines.push({ lineNumber: i + 1, text: lines[i] });
     }
-    return {
+    const block = {
       relativePath,
       startLine: range.start + 1,
       endLine: range.end + 1,
       lines: blockLines,
       fingerprint: `${relativePath}:${range.start + 1}-${range.end + 1}:${blockLines.map((item) => item.text).join("\n")}`,
     };
-  });
+    block.priority = blockExportErrorPriority(block);
+    return block;
+  }).sort((a, b) => a.priority - b.priority || b.endLine - a.endLine);
 }
 
 export function formatLogBundleInspection({
@@ -489,7 +534,16 @@ export function formatLogBundleInspection({
     }
     lines.push(header);
     printed += 1;
-    for (const item of block.lines) {
+    const remaining = maxOutputLines - printed;
+    if (remaining <= 0) {
+      truncated = true;
+      break;
+    }
+    const blockLines = remaining >= block.lines.length
+      ? block.lines
+      : block.lines.slice(-remaining);
+    if (blockLines.length < block.lines.length) truncated = true;
+    for (const item of blockLines) {
       if (printed >= maxOutputLines) {
         truncated = true;
         break;

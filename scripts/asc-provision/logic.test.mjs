@@ -19,6 +19,7 @@ import {
   formatPlan,
   hasCapability,
   lineMatchesExportError,
+  shouldScanLogFile,
   parseDownloadLogBundle,
   parseDryRun,
   permissionHint,
@@ -424,5 +425,38 @@ describe("LOG_BUNDLE artifact selection and export error scanning", () => {
     assert.match(formatted, /IDEDistribution.standard.log/);
     assert.match(formatted, /Exporting for App Store Distribution failed/);
     assert.doesNotMatch(formatted, /downloadUrl/);
+  });
+
+  it("scans extensionless log names such as logs", () => {
+    assert.equal(shouldScanLogFile("logs"), true);
+    assert.equal(shouldScanLogFile("FitLog.ipa"), false);
+  });
+
+  it("keeps the export failure when a noisy IDEDistribution log is truncated", () => {
+    const lines = [];
+    for (let i = 0; i < 80; i += 1) {
+      lines.push(`IDEDistribution: progress ${i}`);
+    }
+    lines.push("error: exportArchive Provisioning profile doesn't include the com.apple.security.application-groups entitlement");
+    lines.push("Exporting for App Store Distribution failed");
+    const blocks = collectExportErrorBlocks(lines.join("\n"), {
+      relativePath: "IDEDistribution.standard.log",
+    });
+    const formatted = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log"],
+      blocks,
+      maxOutputLines: 24,
+    });
+    assert.match(formatted, /Exporting for App Store Distribution failed/);
+    assert.match(formatted, /doesn't include the com.apple.security.application-groups entitlement/);
+    assert.match(formatted, /truncated at 24 lines/);
   });
 });

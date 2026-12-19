@@ -16,6 +16,7 @@ import {
   artifactDownloadUrl,
   artifactFileName,
   collectExportErrorBlocks,
+  fileNameLooksLikeLog,
   formatLogBundleInspection,
   logFileScanRank,
   selectLogBundleArtifact,
@@ -133,7 +134,11 @@ export function extractLogBundle(archivePath, extractDir, fileName = "") {
   const buffer = fs.readFileSync(archivePath);
   const archiveType = detectArchiveType(buffer, fileName);
   if (archiveType === "text") {
-    const dest = path.join(extractDir, path.basename(fileName) || "log-bundle.txt");
+    const base = path.basename(fileName) || "log-bundle.txt";
+    const destName = shouldScanLogFile(base) || fileNameLooksLikeLog(base)
+      ? base
+      : `${base}.txt`;
+    const dest = path.join(extractDir, destName);
     fs.writeFileSync(dest, buffer);
     return { archiveType, files: [dest] };
   }
@@ -180,16 +185,26 @@ function looksLikeText(buffer) {
 }
 
 export function scanExtractedLogs(extractDir) {
-  const files = listExtractedFiles(extractDir)
-    .map((full) => ({
-      full,
-      relativePath: path.relative(extractDir, full).split(path.sep).join("/"),
-    }))
-    .filter((item) => shouldScanLogFile(item.relativePath))
+  const extracted = listExtractedFiles(extractDir).map((full) => ({
+    full,
+    relativePath: path.relative(extractDir, full).split(path.sep).join("/"),
+  }));
+  let files = extracted
+    .filter((item) => shouldScanLogFile(item.relativePath) || fileNameLooksLikeLog(item.relativePath))
     .sort((a, b) => {
       const rank = logFileScanRank(a.relativePath) - logFileScanRank(b.relativePath);
       return rank !== 0 ? rank : a.relativePath.localeCompare(b.relativePath);
     });
+  if (files.length === 0) {
+    files = extracted.filter((item) => {
+      try {
+        const buffer = fs.readFileSync(item.full);
+        return buffer.length <= LOG_BUNDLE_MAX_SCAN_FILE_BYTES && looksLikeText(buffer);
+      } catch {
+        return false;
+      }
+    });
+  }
 
   const matchingFiles = files.map((item) => item.relativePath);
   const blocks = [];
@@ -206,6 +221,7 @@ export function scanExtractedLogs(extractDir) {
       blocks.push(block);
     }
   }
+  blocks.sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3) || b.endLine - a.endLine);
   return { matchingFiles, blocks };
 }
 

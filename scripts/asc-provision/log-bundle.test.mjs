@@ -208,6 +208,38 @@ describe("LOG_BUNDLE extraction and export error lines", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("scans a plain-text log artifact whose name has no .log extension", async () => {
+    const payload = Buffer.from(EXPORT_LOG);
+    const server = http.createServer((req, res) => {
+      assert.equal(req.headers.authorization, undefined);
+      res.writeHead(200, {
+        "Content-Type": "text/plain",
+        "Content-Length": String(payload.length),
+      });
+      res.end(payload);
+    });
+    const base = await listen(server);
+    try {
+      const result = await inspectLogBundle([
+        {
+          attributes: {
+            fileName: "logs",
+            fileType: "OTHER",
+            fileSize: payload.length,
+            downloadUrl: `${base}/logs`,
+          },
+        },
+      ]);
+      assert.equal(result.ok, true);
+      assert.match(result.text, /Downloaded: logs /);
+      assert.match(result.text, /  - logs/);
+      assert.match(result.text, /Exporting for App Store Distribution failed/);
+      assert.match(result.text, /xcodebuild -exportArchive/);
+    } finally {
+      await closeServer(server);
+    }
+  });
 });
 
 describe("LOG_BUNDLE fail-safe handling", () => {
