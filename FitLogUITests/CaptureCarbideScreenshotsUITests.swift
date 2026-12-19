@@ -504,7 +504,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     /// `Wt` / `Reps` field in the tree, so `firstMatch` is not always the focused logger row.
     @MainActor
     private func hittableDraftField(in app: XCUIApplication, placeholder: String) -> XCUIElement {
-        let query = app.textFields[placeholder]
+        let query = app.textFields.matching(
+            NSPredicate(format: "placeholderValue == %@ OR label == %@", placeholder, placeholder)
+        )
         let limit = min(query.count, 8)
         for index in 0..<limit {
             let element = query.element(boundBy: index)
