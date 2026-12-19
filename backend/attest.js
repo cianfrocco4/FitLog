@@ -15,6 +15,8 @@ const { installHashFromKeyId, signSessionJwt } = require('./session');
 const APPLE_BUNDLE_ID = 'com.acianfrocco.FitLog';
 const NONCE_OID = '1.2.840.113635.100.8.2';
 const CHALLENGE_TTL_MS = 300_000;
+const DEFAULT_MAX_CHALLENGES = 10_000;
+const CHALLENGE_SWEEP_MS = 60_000;
 const AAGUID_PROD = Buffer.from('appattest\0\0\0\0\0\0\0', 'binary');
 const AAGUID_DEV = Buffer.from('appattestdevelop', 'ascii');
 const DEFAULT_ROOT_PEM_PATH = path.join(__dirname, 'apple-app-attest-root.pem');
@@ -79,6 +81,12 @@ function purgeExpiredChallenges(now = Date.now()) {
   }
 }
 
+function maxOutstandingChallenges() {
+  const raw = process.env.ATTEST_MAX_CHALLENGES;
+  const n = Number.parseInt(String(raw || '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_CHALLENGES;
+}
+
 function issueChallenge(purpose) {
   if (purpose !== 'attest' && purpose !== 'assert') {
     const err = new Error('purpose must be "attest" or "assert"');
@@ -86,10 +94,25 @@ function issueChallenge(purpose) {
     throw err;
   }
   purgeExpiredChallenges();
+  if (challenges.size >= maxOutstandingChallenges()) {
+    const err = new Error('Too many outstanding challenges');
+    err.status = 429;
+    throw err;
+  }
   const challenge = crypto.randomBytes(32).toString('base64url');
   challenges.set(challenge, { purpose, expiresAt: Date.now() + CHALLENGE_TTL_MS });
   return { challenge, expiresIn: 300 };
 }
+
+function outstandingChallengeCount() {
+  purgeExpiredChallenges();
+  return challenges.size;
+}
+
+const challengeSweep = setInterval(() => {
+  purgeExpiredChallenges();
+}, CHALLENGE_SWEEP_MS);
+if (typeof challengeSweep.unref === 'function') challengeSweep.unref();
 
 function consumeChallenge(challenge, expectedPurpose) {
   purgeExpiredChallenges();
@@ -430,6 +453,8 @@ module.exports = {
   loadRootCertPem,
   issueChallenge,
   consumeChallenge,
+  outstandingChallengeCount,
+  DEFAULT_MAX_CHALLENGES,
   verifyAttestation,
   verifySession,
   getAttestedKeyRecord,

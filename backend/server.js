@@ -29,6 +29,8 @@
  *   ATTEST_ALLOW_DEV            (optional) "1" to accept appattestdevelop AAGUID
  *   ALLOW_DEV_ATTEST_BYPASS     (optional) "1" to accept X-FitLog-Debug-Attest outside production
  *   DEV_ATTEST_BYPASS_TOKEN     (required when ALLOW_DEV_ATTEST_BYPASS=1)
+ *   ATTEST_RATE_LIMIT_PER_MIN   (optional) default 30 (per-IP App Attest routes)
+ *   ATTEST_MAX_CHALLENGES       (optional) default 10000 outstanding challenges
  *
  * GET  /health
  * POST /v1/chat/completions
@@ -680,7 +682,11 @@ async function handleChatCompletions(req, res) {
   const started = Date.now();
   let ttfbMs = null;
   try {
-    if (!responseStillWritable(res)) return;
+    if (!responseStillWritable(res)) {
+      await refundQuota(reservedKeys);
+      reservedKeys = [];
+      return;
+    }
     const forwarded = await forwardToOpenAI(apiKey, body, abortController.signal);
     if (forwarded.status >= 500) {
       await refundQuota(reservedKeys);
@@ -730,9 +736,13 @@ async function handleChatCompletions(req, res) {
       client_ver: clientVer,
     });
   } catch (e) {
-    await refundQuota(reservedKeys);
-    reservedKeys = [];
-    if (abortController.signal.aborted || !responseStillWritable(res)) {
+    const clientGone = abortController.signal.aborted || !responseStillWritable(res);
+    // Spec: refund only on upstream/proxy failure. A client abort still consumed a forwarded call.
+    if (!clientGone) {
+      await refundQuota(reservedKeys);
+      reservedKeys = [];
+    }
+    if (clientGone) {
       return;
     }
     if (res.headersSent) {
@@ -758,8 +768,21 @@ async function handleChatCompletions(req, res) {
   }
 }
 
+function attestRateLimitPerMin() {
+  return envInt('ATTEST_RATE_LIMIT_PER_MIN', 30);
+}
+
+function enforceAttestRateLimit(req, res) {
+  return enforceRateLimits(req, res, {
+    perMin: attestRateLimitPerMin(),
+    perDay: null,
+    kind: 'attest',
+  });
+}
+
 async function handleAttestChallenge(req, res) {
   if (!verifyProxyAuth(req, res)) return;
+  if (!enforceAttestRateLimit(req, res)) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -777,6 +800,7 @@ async function handleAttestChallenge(req, res) {
 
 async function handleAttestVerify(req, res) {
   if (!verifyProxyAuth(req, res)) return;
+  if (!enforceAttestRateLimit(req, res)) return;
   let body;
   try {
     body = await readJsonBody(req);
@@ -798,6 +822,7 @@ async function handleAttestVerify(req, res) {
 
 async function handleAttestSession(req, res) {
   if (!verifyProxyAuth(req, res)) return;
+  if (!enforceAttestRateLimit(req, res)) return;
   let body;
   try {
     body = await readJsonBody(req);

@@ -66,6 +66,25 @@ describe('App Attest endpoints', () => {
     assert.equal(bad.status, 400);
   });
 
+  it('caps outstanding challenges so the in-memory map cannot grow without bound', async () => {
+    attest.resetAttestState();
+    attest.setRootCertPem(fixture.rootPem);
+    const previous = process.env.ATTEST_MAX_CHALLENGES;
+    process.env.ATTEST_MAX_CHALLENGES = '2';
+    try {
+      assert.equal((await post('/v1/attest/challenge', { purpose: 'attest' })).status, 200);
+      assert.equal((await post('/v1/attest/challenge', { purpose: 'assert' })).status, 200);
+      const capped = await post('/v1/attest/challenge', { purpose: 'attest' });
+      assert.equal(capped.status, 429);
+      assert.equal(attest.outstandingChallengeCount(), 2);
+    } finally {
+      if (previous == null) delete process.env.ATTEST_MAX_CHALLENGES;
+      else process.env.ATTEST_MAX_CHALLENGES = previous;
+      attest.resetAttestState();
+      attest.setRootCertPem(fixture.rootPem);
+    }
+  });
+
   it('verifies a generated attestation chain and issues a session JWT', async () => {
     const challengeRes = await post('/v1/attest/challenge', { purpose: 'attest' });
     const challenge = challengeRes.json.challenge;

@@ -730,6 +730,80 @@ describe('D2 attest modes, bypass, and quotas', () => {
     assert.equal(limited.json.error.code, 'quota_exceeded');
   });
 
+  it('does not refund attested quota when the client aborts the request', async () => {
+    process.env.ATTEST_MODE = 'enforce';
+    process.env.QUOTA_COACH_PER_DAY = '1';
+    await quotaStore.clear();
+    const token = signSessionJwt('installhashabort1');
+    const previousFetch = global.fetch;
+    global.fetch = async (url, opts) => {
+      const href = typeof url === 'string' ? url : String(url);
+      if (href.startsWith('https://api.openai.com/')) {
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n'));
+          },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      }
+      return realFetch(url, opts);
+    };
+    try {
+      await new Promise((resolve, reject) => {
+        const req = http.request({
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: '/v1/chat/completions',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-FitLog-Proxy-Secret': SECRET,
+            'X-FitLog-AI-Kind': 'coachChat',
+            Authorization: `Bearer ${token}`,
+          },
+        }, (res) => {
+          res.pause();
+          setTimeout(() => {
+            req.destroy();
+            resolve();
+          }, 40);
+        });
+        req.on('error', () => {});
+        req.end(JSON.stringify({
+          messages: [{ role: 'user', content: 'abort me' }],
+          max_tokens: 8,
+          stream: true,
+        }));
+        req.setTimeout(3000, () => {
+          req.destroy();
+          reject(new Error('abort test timed out'));
+        });
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      global.fetch = async (url, opts) => {
+        const href = typeof url === 'string' ? url : String(url);
+        if (href.startsWith('https://api.openai.com/')) {
+          return new Response(JSON.stringify({
+            choices: [{ message: { content: 'ok' } }],
+            usage: { prompt_tokens: 1, completion_tokens: 1 },
+          }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return realFetch(url, opts);
+      };
+      const retry = await postChat({ Authorization: `Bearer ${token}` });
+      assert.equal(retry.status, 429);
+      assert.equal(retry.json.error.code, 'quota_exceeded');
+    } finally {
+      global.fetch = previousFetch;
+      process.env.QUOTA_COACH_PER_DAY = '2';
+    }
+  });
+
   it('refunds attested quota after an upstream 5xx', async () => {
     process.env.ATTEST_MODE = 'enforce';
     process.env.QUOTA_COACH_PER_DAY = '1';

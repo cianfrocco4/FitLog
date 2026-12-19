@@ -28,6 +28,8 @@ Small backend that forwards FitLog’s **OpenAI** and **MuscleWiki form guide** 
 | `QUOTA_PROGRAM_PER_DAY` | No | `12` | Attested programGeneration calls per install / subscriber per UTC day |
 | `QUOTA_OTHER_PER_DAY` | No | `40` | Attested `other` calls per install / subscriber per UTC day |
 | `QUOTA_INSTALL_CHAT_PER_DAY` | No | `80` | Attested total chat calls per install / subscriber per UTC day |
+| `ATTEST_RATE_LIMIT_PER_MIN` | No | `30` | Per-IP limit on `/v1/attest/*` |
+| `ATTEST_MAX_CHALLENGES` | No | `10000` | Cap on outstanding in-memory App Attest challenges |
 | `ATTEST_ALLOW_DEV` | No | — | Set `1` to accept the `appattestdevelop` AAGUID |
 | `ALLOW_DEV_ATTEST_BYPASS` | No | — | Set `1` to accept `X-FitLog-Debug-Attest` **only** when `NODE_ENV !== "production"` |
 | `DEV_ATTEST_BYPASS_TOKEN` | When bypass on | — | Compared timing-safe to `X-FitLog-Debug-Attest` |
