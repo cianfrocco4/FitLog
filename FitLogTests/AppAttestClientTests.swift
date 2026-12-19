@@ -101,7 +101,7 @@ struct AppAttestClientTests {
         let first = await client.authorizationHeaders()
         #expect(first["Authorization"] == "Bearer session-jwt-1")
 
-        clock.now = clock.now.addingTimeInterval(15 * 60 - 30)
+        clock.currentDate = clock.currentDate.addingTimeInterval(15 * 60 - 30)
         AppAttestStubURLProtocol.handler = AppAttestStubURLProtocol.happyPathHandler(sessionToken: "session-jwt-2")
 
         let refreshed = await client.authorizationHeaders()
@@ -305,7 +305,7 @@ final class MutableAppAttestClock: AppAttestClock, @unchecked Sendable {
         storedNow = now
     }
 
-    var now: Date {
+    var currentDate: Date {
         get {
             lock.lock()
             defer { lock.unlock() }
@@ -319,9 +319,7 @@ final class MutableAppAttestClock: AppAttestClock, @unchecked Sendable {
     }
 
     func now() -> Date {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedNow
+        currentDate
     }
 }
 
