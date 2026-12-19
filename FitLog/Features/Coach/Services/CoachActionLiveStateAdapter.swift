@@ -136,8 +136,19 @@ enum CoachActionLiveStateAdapter {
         let secondKey = TrainingProgramState.dayKey(for: secondDate, calendar: calendar)
         let firstDay = liveScheduleDay(for: firstDate, dataVM: dataVM, calendar: calendar)
         let secondDay = liveScheduleDay(for: secondDate, dataVM: dataVM, calendar: calendar)
+        // Two rest/unscheduled days already look identical; do not pin them as rest.
+        if !isWorkout(firstDay), !isWorkout(secondDay) {
+            return
+        }
         applyScheduleDay(secondDay, dayKey: firstKey, dataVM: dataVM)
         applyScheduleDay(firstDay, dayKey: secondKey, dataVM: dataVM)
+        persistFrozenScheduleIfPast(secondDay, date: firstDate, dayKey: firstKey, dataVM: dataVM, calendar: calendar)
+        persistFrozenScheduleIfPast(firstDay, date: secondDate, dayKey: secondKey, dataVM: dataVM, calendar: calendar)
+    }
+
+    private static func isWorkout(_ day: ResolvedScheduleDay) -> Bool {
+        if case .workout = day { return true }
+        return false
     }
 
     private static func applyScheduleDay(
@@ -148,9 +159,28 @@ enum CoachActionLiveStateAdapter {
         switch day {
         case .workout(let ref):
             dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: ref)
-        case .rest, .unscheduled:
+        case .rest:
             dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .rest)
+        case .unscheduled:
+            dataVM.clearTrainingDayOverride(dayKey: dayKey)
         }
+    }
+
+    /// Plan and Home read frozen history for dates before today, so a current-week
+    /// swap must update that snapshot as well as the day override.
+    private static func persistFrozenScheduleIfPast(
+        _ day: ResolvedScheduleDay,
+        date: Date,
+        dayKey: String,
+        dataVM: DataManager,
+        calendar: Calendar
+    ) {
+        let todayStart = calendar.startOfDay(for: Date())
+        guard calendar.startOfDay(for: date) < todayStart else { return }
+        var program = dataVM.trainingProgram
+        program.frozenCalendarDays[dayKey] = FrozenPlanDay(resolved: day)
+        dataVM.trainingProgram = program
+        dataVM.saveTrainingProgram()
     }
 
     static func writeBack(
