@@ -145,7 +145,11 @@ final class ReadinessViewModel {
 
     /// UI-test-only populated score so Simulator Home can show a real readiness gauge.
     private func applyUITestReadinessOverride(score: Int, dataVM: DataManager, dayKey: String) {
-        let measured = ReadinessScore.uiTestMeasured(score: score, dayKey: dayKey)
+        let measured = ReadinessScore.uiTestMeasured(
+            score: score,
+            dayKey: dayKey,
+            summary: "Primed for heavy upper push"
+        )
         todayScore = measured
         latestInputs = ReadinessScore.uiTestMeasuredInputs
         errorMessage = nil

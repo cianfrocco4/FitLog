@@ -465,20 +465,47 @@ struct MainTabView: View {
             }
         }
         seedUITestReadinessIfRequested()
+        seedUITestCoachConversationIfRequested()
     }
 
     private func seedUITestReadinessIfRequested() {
         guard let score = FitLogUITestLaunch.readinessScore else { return }
         let dayKey = TrainingProgramState.dayKey(for: Date())
-        let snapshot = ReadinessScore(
-            id: UUID(),
-            dayKey: dayKey,
-            computedAt: Date(),
+        // Populated HRV / sleep / RHR tiles for Simulator UI tests. Cached here so
+        // Home does not keep the empty-component "UI test readiness" placeholder.
+        let snapshot = ReadinessScore.uiTestMeasured(
             score: score,
-            band: .good,
-            summary: "UI test readiness",
-            components: []
+            dayKey: dayKey,
+            summary: "Primed for heavy upper push"
         )
         try? dataVM.readinessStore.upsert(snapshot)
+    }
+
+    /// Screenshot-only 1-turn Coach thread. Gated behind UI-test + Carbide screenshot args.
+    private func seedUITestCoachConversationIfRequested() {
+        guard FitLogUITestLaunch.shouldSeedCarbideScreenshotCoach else { return }
+        let store = dataVM.coachChatStore
+        store.deleteAllConversations()
+        let conversationID = store.createConversation(title: "Bench progression")
+        let askedAt = Date().addingTimeInterval(-90)
+        let user = CoachChatMessage(
+            role: .user,
+            text: "Bench felt heavy today and my chest is still sore from Tuesday. Should I push for 230 next Push A?",
+            created: askedAt
+        )
+        let coach = CoachChatMessage(
+            role: .assistant,
+            text: "Hold 225 lb for one more Push A. If the last two sets stay at 5 clean reps around RPE 8, add 5 lb next time. Keep incline dumbbell work at 85 lb × 8 and stop a rep shy of failure while you're sore.",
+            created: askedAt.addingTimeInterval(20),
+            actions: [
+                CoachChatAction(
+                    kind: .openPlanTab,
+                    title: "Review Push A",
+                    detail: "Keep bench at 225 lb until the last sets stay crisp."
+                )
+            ]
+        )
+        _ = store.appendMessage(user, conversationID: conversationID)
+        _ = store.appendMessage(coach, conversationID: conversationID)
     }
 }

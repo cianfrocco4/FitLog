@@ -77,6 +77,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             app.navigationBars["Coach"].waitForExistence(timeout: 10),
             "Coach tab should load"
         )
+        waitForSeededCoachConversation(in: app)
         dismissCoachKeyboard(in: app)
         settle()
         capture("04-coach.png", in: app)
@@ -84,6 +85,18 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
         startPushAWorkout(in: app)
         logWorkingSets(in: app, count: 3, weight: "225", reps: "5")
+        waitForPROverlayToClear(in: app)
+        waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
+        focusExercise(containing: "Incline", in: app)
+        logWorkingSets(in: app, count: 2, weight: "85", reps: "8")
+        waitForPROverlayToClear(in: app)
+        waitForLoggedSet(in: app, summary: "85 lb × 8 reps")
+        focusExercise(containing: "Barbell", in: app)
+        waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists,
+            "Active workout should not show the 1100 lb clamp placeholder"
+        )
         dismissKeyboard(in: app)
         waitForPROverlayToClear(in: app)
         expandActiveWorkoutIfNeeded(in: app)
@@ -92,6 +105,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
         finishWorkoutAndOpenShareCard(in: app)
         enableShareCardReadinessIfAvailable(in: app)
+        waitForShareCardPreview(in: app)
         settle()
         capture("05-pr-share-card.png", in: app)
         dismissShareAndCompletion(in: app)
@@ -116,6 +130,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         FitLogUITestSupport.configure(app, persona: persona)
         app.launchArguments.append(contentsOf: ["-fitlog-ui-readiness-score", "88"])
         app.launchEnvironment["FITLOG_UI_READINESS_SCORE"] = "88"
+        app.launchArguments.append("-fitlog-ui-carbide-screenshots")
+        app.launchEnvironment["FITLOG_UI_CARBIDE_SCREENSHOTS"] = "1"
         app.launch()
         XCTAssertTrue(
             app.tabBars.firstMatch.waitForExistence(timeout: 30),
@@ -157,11 +173,75 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             "Connect Apple Health should stay hidden when the UI-test readiness override is on"
         )
         XCTAssertTrue(
+            app.staticTexts["Primed for heavy upper push"].waitForExistence(timeout: 6)
+                || app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS %@", "Primed for heavy upper push")
+                ).firstMatch.waitForExistence(timeout: 2),
+            "Home readiness subtitle should use realistic screenshot copy"
+        )
+        XCTAssertFalse(
+            app.staticTexts["UI test readiness"].exists,
+            "Home should not show the UI-test readiness placeholder subtitle"
+        )
+        XCTAssertTrue(
+            metricTileExists(in: app, title: "HRV", value: "74 ms"),
+            "Home should show seeded HRV 74 ms"
+        )
+        XCTAssertTrue(
+            metricTileExists(in: app, title: "SLEEP", value: "7h 48m")
+                || metricTileExists(in: app, title: "Sleep", value: "7h 48m"),
+            "Home should show seeded sleep 7h 48m"
+        )
+        XCTAssertTrue(
+            metricTileExists(in: app, title: "RHR", value: "51 bpm"),
+            "Home should show seeded RHR 51 bpm"
+        )
+        XCTAssertTrue(
             app.staticTexts["Push A"].waitForExistence(timeout: 8)
                 || app.descendants(matching: .any)["fitlog.libraryWorkout.Push A"].waitForExistence(timeout: 4)
                 || FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
                     .waitForExistence(timeout: 4),
             "premiumLifter Home should show today's Push A workout or Start workout"
+        )
+    }
+
+    @MainActor
+    private func metricTileExists(in app: XCUIApplication, title: String, value: String) -> Bool {
+        let combined = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", title, value)
+        ).firstMatch
+        if combined.waitForExistence(timeout: 4) {
+            return true
+        }
+        return app.staticTexts[value].waitForExistence(timeout: 2)
+    }
+
+    @MainActor
+    private func waitForSeededCoachConversation(in app: XCUIApplication) {
+        let userTurn = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Should I push for 230 next Push A")
+        ).firstMatch
+        XCTAssertTrue(
+            userTurn.waitForExistence(timeout: 10),
+            "Coach screenshot should show the seeded user question"
+        )
+        let coachTurn = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Hold 225 lb for one more Push A")
+        ).firstMatch
+        XCTAssertTrue(
+            coachTurn.waitForExistence(timeout: 6),
+            "Coach screenshot should show the seeded Coach reply"
+        )
+        XCTAssertFalse(
+            app.staticTexts["Your training coach"].exists,
+            "Coach screenshot should not capture the empty chat state"
+        )
+        let action = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Review Push A")
+        ).firstMatch
+        XCTAssertTrue(
+            action.waitForExistence(timeout: 4),
+            "Coach screenshot should show the seeded action card"
         )
     }
 
@@ -388,24 +468,89 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if !weightField.waitForExistence(timeout: 4) {
             app.swipeUp()
         }
-        if weightField.waitForExistence(timeout: 4) {
-            replaceText(in: weightField, with: weight)
-        }
+        XCTAssertTrue(weightField.waitForExistence(timeout: 4), "Weight field should exist")
+        replaceText(in: weightField, with: weight)
+        XCTAssertTrue(
+            fieldShows(weightField, value: weight),
+            "Weight field should show \(weight) before logging, not a concatenated clamp value"
+        )
         let repsField = app.textFields["Reps"].firstMatch
-        if repsField.waitForExistence(timeout: 3) {
-            replaceText(in: repsField, with: reps)
-        }
+        XCTAssertTrue(repsField.waitForExistence(timeout: 3), "Reps field should exist")
+        replaceText(in: repsField, with: reps)
+        XCTAssertTrue(
+            fieldShows(repsField, value: reps),
+            "Reps field should show \(reps) before logging"
+        )
         dismissKeyboard(in: app)
     }
 
+    /// Clears any prefilled last-session load before typing. Appending onto a
+    /// leftover `135` (or a stray `1`) can concatenate and clamp to 1100 lb.
     @MainActor
     private func replaceText(in field: XCUIElement, with value: String) {
-        field.tap()
-        if let current = field.value as? String, !current.isEmpty, current != field.placeholderValue {
-            let deletes = String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count)
-            field.typeText(deletes)
+        for _ in 0..<3 {
+            field.tap()
+            let current = (field.value as? String) ?? ""
+            let placeholder = field.placeholderValue ?? ""
+            if !current.isEmpty, current != placeholder {
+                let deleteCount = max(current.count + 4, 12)
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleteCount))
+            } else {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+            }
+            field.typeText(value)
+            if fieldShows(field, value: value) {
+                return
+            }
         }
-        field.typeText(value)
+        XCTAssertTrue(fieldShows(field, value: value), "Failed to replace field text with \(value)")
+    }
+
+    private func fieldShows(_ field: XCUIElement, value: String) -> Bool {
+        let current = ((field.value as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return current == value || current.hasPrefix(value)
+    }
+
+    @MainActor
+    private func waitForLoggedSet(in app: XCUIApplication, summary: String) {
+        let logged = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", summary)
+        ).firstMatch
+        if !logged.waitForExistence(timeout: 4) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(
+            logged.waitForExistence(timeout: 6),
+            "Active workout should show logged set \(summary)"
+        )
+    }
+
+    @MainActor
+    private func focusExercise(containing name: String, in app: XCUIApplication) {
+        let pill = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", name)
+        ).firstMatch
+        if pill.waitForExistence(timeout: 4) {
+            tapElement(pill)
+            settle(0.4)
+            return
+        }
+        for _ in 0..<4 {
+            let next = app.buttons["Next exercise"].firstMatch
+            guard next.waitForExistence(timeout: 2) else { break }
+            tapElement(next)
+            settle(0.4)
+            if app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.exists {
+                return
+            }
+        }
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", name)
+            ).firstMatch.waitForExistence(timeout: 4),
+            "Should focus exercise matching \(name)"
+        )
     }
 
     @MainActor
@@ -451,11 +596,68 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             timeout: 4
         )
         XCTAssertTrue(openedShare, "Completion summary should offer Image share")
+        waitForShareCardPreview(in: app)
+        selectShareCardPRIfAvailable(in: app)
+        waitForShareCardPreview(in: app)
+    }
+
+    /// Waits until the Carbide Image share preview is fully presented, not the
+    /// Workout Complete summary sitting behind a still-animating sheet.
+    @MainActor
+    private func waitForShareCardPreview(in app: XCUIApplication) {
         XCTAssertTrue(
             app.navigationBars["Share workout"].waitForExistence(timeout: 10),
             "PR / workout share card sheet should open"
         )
-        selectShareCardPRIfAvailable(in: app)
+        let preview = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.preview")
+        XCTAssertTrue(
+            preview.waitForExistence(timeout: 8),
+            "Share workout preview should be on screen"
+        )
+        let card = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.card")
+        XCTAssertTrue(
+            card.waitForExistence(timeout: 8),
+            "Carbide share card image should render in the preview"
+        )
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline {
+            if FitLogUITestSupport.hasOnScreenFrame(card, in: app) {
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue(
+            FitLogUITestSupport.hasOnScreenFrame(card, in: app),
+            "Carbide share card preview should be fully presented before capture"
+        )
+        let renderedCard = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ AND (label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@)",
+                "fitlog.share.card",
+                "New personal record",
+                "Logged with Carbide",
+                "225"
+            )
+        ).firstMatch
+        XCTAssertTrue(
+            renderedCard.waitForExistence(timeout: 6),
+            "Share preview should show the rendered Carbide card, not the completion summary"
+        )
+        XCTAssertFalse(
+            card.label.contains("1100"),
+            "Share card should not show the 1100 lb clamp placeholder"
+        )
+        let close = app.navigationBars["Share workout"].buttons["Close"].firstMatch
+        XCTAssertTrue(
+            close.waitForExistence(timeout: 4)
+                || FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.close")
+                    .waitForExistence(timeout: 2),
+            "Share preview Close should be visible"
+        )
+        XCTAssertTrue(
+            app.navigationBars["Share workout"].exists,
+            "Share card capture must keep the Share workout preview in front"
+        )
     }
 
     /// Toolbar Finish is unique inside `Current Workout`. iOS 26 also keeps a
@@ -503,7 +705,14 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func enableShareCardReadinessIfAvailable(in app: XCUIApplication) {
         let toggle = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.readiness")
         if !toggle.waitForExistence(timeout: 3) {
-            app.swipeUp()
+            // Expand the share sheet rather than dismissing it. Swipe on the
+            // preview itself so Workout Complete behind the sheet is untouched.
+            let preview = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.preview")
+            if preview.exists {
+                preview.swipeUp()
+            } else {
+                app.swipeUp()
+            }
         }
         let fallback = app.switches.matching(
             NSPredicate(format: "label CONTAINS 'Show Readiness'")
