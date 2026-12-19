@@ -298,6 +298,67 @@ struct WorkoutCSVExporterTests {
         #expect(importedSets.contains { $0.reps == 600 })
     }
 
+    @Test func zeroRepEmptyAndDistanceOnlyRowsAreOmitted() throws {
+        var session = sampleSession()
+        session.exerciseLogs[0].loggedSets.append(
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 0,
+                restTime: 90,
+                timestamp: session.startTime,
+                setType: .working
+            )
+        )
+        let run = Exercise(
+            id: curlId,
+            name: "CSV Export Run",
+            description: "",
+            targetedMuscles: [.quads],
+            isCustom: true,
+            modality: .cardio
+        )
+        let runExercise = WorkoutExercise(id: UUID(), exercise: run)
+        session.workout.exercises.append(runExercise)
+        session.exerciseLogs.append(
+            ExerciseLog(
+                id: UUID(),
+                workoutExercise: runExercise,
+                loggedSets: [
+                    LoggedSet(
+                        id: UUID(),
+                        weight: 0,
+                        reps: 0,
+                        restTime: 0,
+                        timestamp: session.startTime,
+                        setType: .steadyState,
+                        cardioMetrics: CardioMetrics(distanceM: 2000)
+                    )
+                ]
+            )
+        )
+
+        let hevy = exporter.export(
+            sessions: [session],
+            exerciseName: exerciseNames(),
+            displayUnit: .pounds,
+            format: .hevy
+        )
+        let lines = hevy.split(separator: "\n").map(String.init)
+        #expect(lines.count == 5)
+        #expect(hevy.contains("CSV Export Curl") == false)
+        #expect(hevy.contains("CSV Export Run") == false)
+
+        let summary = try DataTransferService.importThirdPartyCSV(
+            Data(hevy.utf8),
+            library: [
+                Exercise(id: benchId, name: "CSV Export Bench", description: "", targetedMuscles: [.chest], isCustom: true)
+            ]
+        )
+        #expect(summary.skippedRows == 0)
+        #expect(summary.sessions[0].exerciseLogs.flatMap(\.loggedSets).contains { $0.reps == 1 } == false)
+    }
+
     @Test func roundTripThroughThirdPartyImporter() throws {
         let library = [
             Exercise(

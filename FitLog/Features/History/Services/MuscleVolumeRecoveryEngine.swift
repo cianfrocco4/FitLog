@@ -419,13 +419,22 @@ enum MuscleVolumeRecoveryEngine {
         let libraryMatches = library.values
             .filter { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key }
             .sorted { $0.id.uuidString < $1.id.uuidString }
-        if let match = libraryMatches.first {
-            return match
+        if let usable = libraryMatches.first(where: hasUsableMuscles) {
+            return usable
         }
 
-        return StrengthExerciseSeed.allExercises().first {
+        let seedMatch = StrengthExerciseSeed.allExercises().first {
             $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
         }
+        if let seedMatch, hasUsableMuscles(seedMatch) {
+            return seedMatch
+        }
+
+        return libraryMatches.first ?? seedMatch
+    }
+
+    private static func hasUsableMuscles(_ exercise: Exercise) -> Bool {
+        exercise.targetedMuscles.contains { CanonicalMuscleGroup.canonical(for: $0) != nil }
     }
 
     private static func sessionContribution(

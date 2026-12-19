@@ -92,24 +92,26 @@ struct WorkoutCSVExporter: Sendable {
                 let superset = log.supersetTag?.groupId.uuidString ?? ""
                 var setIndex = 1
                 for set in log.loggedSets {
-                    rows.append([
-                        session.workout.name,
-                        start,
-                        end,
-                        session.sessionNotes,
-                        name,
-                        superset,
-                        log.notes,
-                        "\(setIndex)",
-                        hevySetType(set),
-                        formatWeight(set.weight, unit: displayUnit),
-                        exportReps(for: set),
-                        formatDistanceKm(set),
-                        formatDurationSeconds(set),
-                        formatRPE(set.rpe),
-                    ])
-                    setIndex += 1
-                    for segment in set.dropSegments {
+                    if let reps = exportReps(for: set) {
+                        rows.append([
+                            session.workout.name,
+                            start,
+                            end,
+                            session.sessionNotes,
+                            name,
+                            superset,
+                            log.notes,
+                            "\(setIndex)",
+                            hevySetType(set),
+                            formatWeight(set.weight, unit: displayUnit),
+                            reps,
+                            formatDistanceKm(set),
+                            formatDurationSeconds(set),
+                            formatRPE(set.rpe),
+                        ])
+                        setIndex += 1
+                    }
+                    for segment in set.dropSegments where segment.reps > 0 {
                         rows.append([
                             session.workout.name,
                             start,
@@ -121,7 +123,7 @@ struct WorkoutCSVExporter: Sendable {
                             "\(setIndex)",
                             "dropset",
                             formatWeight(segment.weight, unit: displayUnit),
-                            "\(max(1, segment.reps))",
+                            "\(segment.reps)",
                             "",
                             "",
                             "",
@@ -166,27 +168,27 @@ struct WorkoutCSVExporter: Sendable {
                 let superset = log.supersetTag?.groupId.uuidString ?? ""
                 var workingOrder = 1
                 for set in log.loggedSets {
-                    rows.append([
-                        start,
-                        session.workout.name,
-                        duration,
-                        name,
-                        strongSetOrder(set, workingOrder: workingOrder),
-                        formatWeight(set.weight, unit: displayUnit),
-                        exportReps(for: set),
-                        formatDistanceMeters(set),
-                        formatDurationSeconds(set),
-                        log.notes,
-                        session.sessionNotes,
-                        formatRPE(set.rpe),
-                        superset,
-                    ])
-                    if set.setType != .warmup && set.setType != .failure && set.setType != .dropSet {
-                        workingOrder += 1
-                    } else if set.setType == .dropSet {
-                        workingOrder += 1
+                    if let reps = exportReps(for: set) {
+                        rows.append([
+                            start,
+                            session.workout.name,
+                            duration,
+                            name,
+                            strongSetOrder(set, workingOrder: workingOrder),
+                            formatWeight(set.weight, unit: displayUnit),
+                            reps,
+                            formatDistanceMeters(set),
+                            formatDurationSeconds(set),
+                            log.notes,
+                            session.sessionNotes,
+                            formatRPE(set.rpe),
+                            superset,
+                        ])
+                        if set.setType != .warmup && set.setType != .failure {
+                            workingOrder += 1
+                        }
                     }
-                    for segment in set.dropSegments {
+                    for segment in set.dropSegments where segment.reps > 0 {
                         rows.append([
                             start,
                             session.workout.name,
@@ -194,7 +196,7 @@ struct WorkoutCSVExporter: Sendable {
                             name,
                             "D",
                             formatWeight(segment.weight, unit: displayUnit),
-                            "\(max(1, segment.reps))",
+                            "\(segment.reps)",
                             "",
                             "",
                             log.notes,
@@ -306,13 +308,14 @@ struct WorkoutCSVExporter: Sendable {
 
     /// `importThirdPartyCSV` skips rows whose reps are not positive. Timed holds already
     /// store duration in `reps`. Cardio rows with `reps == 0` export duration seconds as
-    /// reps so the row survives reimport; duration/distance columns stay populated.
-    private func exportReps(for set: LoggedSet) -> String {
+    /// reps so the row survives reimport. Empty or distance-only rows with no positive
+    /// duration are omitted rather than invented as 1-rep sets.
+    private func exportReps(for set: LoggedSet) -> String? {
         if set.reps > 0 { return "\(set.reps)" }
         if let seconds = set.cardioMetrics?.durationSec, seconds > 0 {
             return "\(seconds)"
         }
-        return "1"
+        return nil
     }
 
     private func formatDurationSeconds(_ set: LoggedSet) -> String {

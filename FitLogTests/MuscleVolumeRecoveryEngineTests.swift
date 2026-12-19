@@ -367,6 +367,40 @@ struct MuscleVolumeRecoveryEngineTests {
         #expect(card(.chest, in: seedFallback).effectiveSets == 2.0)
         #expect(StrengthExerciseSeed.allExercises().contains { $0.name == "Barbell Bench Press" })
         #expect(StrengthExerciseMetadataCatalog.byName["Barbell Bench Press"] != nil)
+
+        let emptyCustom = Exercise(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.other],
+            isCustom: true
+        )
+        let usableDuplicate = Exercise(
+            id: UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF") ?? UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.chest, .triceps],
+            exerciseRole: .compound
+        )
+        let shadowed = MuscleVolumeRecoveryEngine.report(
+            sessions: [missingIdSession],
+            exercisesById: [emptyCustom.id: emptyCustom, usableDuplicate.id: usableDuplicate],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        #expect(card(.chest, in: shadowed).effectiveSets == 2.0)
+
+        let seedBeatsEmpty = MuscleVolumeRecoveryEngine.report(
+            sessions: [missingIdSession],
+            exercisesById: [emptyCustom.id: emptyCustom],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        #expect(card(.chest, in: seedBeatsEmpty).effectiveSets == 2.0)
     }
 
     @Test func equalEndTimesPickDeterministicRecoverySession() {
