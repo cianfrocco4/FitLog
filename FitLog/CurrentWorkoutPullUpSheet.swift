@@ -28,15 +28,6 @@ private struct InlineDropDraft: Equatable {
     let setIndex: Int
 }
 
-private struct WarmupCalculatorPresentation: Identifiable {
-    let id = UUID()
-    let exerciseIndex: Int
-}
-
-private struct SupersetPairingPresentation: Identifiable {
-    let id = UUID()
-    let exerciseIndex: Int
-}
 
 private struct ResolveSlotWE: Identifiable {
     let workoutExerciseId: UUID
@@ -491,8 +482,8 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var inlineDropDraft: InlineDropDraft?
     @State private var inlineDropWeightDisplay: Double = 0
     @State private var inlineDropReps: Int = 8
-    @State private var warmupCalculatorPresentation: WarmupCalculatorPresentation?
-    @State private var supersetPairingPresentation: SupersetPairingPresentation?
+    @State private var warmupCalculatorPresentation: WarmupCalculatorPresentationToken?
+    @State private var supersetPairingPresentation: SupersetPairingPresentationToken?
     @State private var supersetAdvanceToastMessage: String?
     @State private var supersetAdvanceHapticTick = 0
 
@@ -1157,12 +1148,6 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 )
             }
-            .sheet(item: $warmupCalculatorPresentation) { presentation in
-                warmupCalculatorSheet(exerciseIndex: presentation.exerciseIndex)
-            }
-            .sheet(item: $supersetPairingPresentation) { presentation in
-                supersetPairingSheet(exerciseIndex: presentation.exerciseIndex)
-            }
             .sheet(item: $formGuideExercise) { exercise in
                 ExerciseFormGuideSheet(exercise: exercise)
                     .environment(formGuideService)
@@ -1252,17 +1237,22 @@ struct CurrentWorkoutPullUpSheet: View {
                 guard isShowing else { return }
                 handleRestCompleteAutoAdvance()
             }
-            .onChange(of: currentVM.supersetAdvanceNotice) { _, notice in
-                guard let notice else { return }
-                applySupersetAdvanceNotice(notice)
-            }
-            .overlay(alignment: .top) {
-                if let message = supersetAdvanceToastMessage {
-                    SupersetAdvanceToast(message: message)
-                        .padding(.top, 8)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-            }
+            .modifier(
+                PullUpV12ChromeModifier(
+                    warmupPresentation: $warmupCalculatorPresentation,
+                    pairingPresentation: $supersetPairingPresentation,
+                    advanceNotice: currentVM.supersetAdvanceNotice,
+                    toastMessage: supersetAdvanceToastMessage,
+                    hapticTick: supersetAdvanceHapticTick,
+                    onAdvance: applySupersetAdvanceNotice,
+                    warmupSheet: { presentation in
+                        AnyView(warmupCalculatorSheet(exerciseIndex: presentation.exerciseIndex))
+                    },
+                    pairingSheet: { presentation in
+                        AnyView(supersetPairingSheet(exerciseIndex: presentation.exerciseIndex))
+                    }
+                )
+            )
             .modifier(
                 RestSkipAutoAdvanceModifier(epoch: currentVM.restSkipEpoch) {
                     guard pendingAutoAdvanceLogId != nil else { return }
@@ -1287,7 +1277,6 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .sensoryFeedback(.success, trigger: inlineLogSuccessTick)
             .sensoryFeedback(.selection, trigger: exerciseSwipeTick)
-            .sensoryFeedback(.impact(weight: .light), trigger: supersetAdvanceHapticTick)
             // Solid background. The system sheet glass made this pull-up hard to read.
             .background(Color(.systemBackground).ignoresSafeArea())
             .presentationBackground(Color(.systemBackground))
@@ -2271,10 +2260,10 @@ struct CurrentWorkoutPullUpSheet: View {
                 triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
             },
             onWarmup: {
-                warmupCalculatorPresentation = WarmupCalculatorPresentation(exerciseIndex: exerciseIndex)
+                warmupCalculatorPresentation = WarmupCalculatorPresentationToken(exerciseIndex: exerciseIndex)
             },
             onOpenSuperset: {
-                supersetPairingPresentation = SupersetPairingPresentation(exerciseIndex: exerciseIndex)
+                supersetPairingPresentation = SupersetPairingPresentationToken(exerciseIndex: exerciseIndex)
             },
             onFocusExercise: {
                 guard let exId = log.workoutExercise.exerciseId else { return }
@@ -3379,33 +3368,26 @@ struct CurrentWorkoutPullUpSheet: View {
                         unit: userPreferences.weightDisplayUnit
                     )
                 }
-                if shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set) {
-                    HStack {
-                        InlineDropSetQuickAddButton {
-                            beginInlineDropDraft(
-                                exerciseIndex: exerciseIndex,
-                                logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
-                                setIndex: setIndex
-                            )
+                LoggedSetDropFooter(
+                    showQuickAdd: shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set),
+                    showMiniRow: inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex,
+                    unit: userPreferences.weightDisplayUnit,
+                    weightDisplay: $inlineDropWeightDisplay,
+                    reps: $inlineDropReps,
+                    onQuickAdd: {
+                        beginInlineDropDraft(
+                            exerciseIndex: exerciseIndex,
+                            logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
+                            setIndex: setIndex
+                        )
+                    },
+                    onConfirm: {
+                        if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
+                            confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
                         }
-                        Spacer()
-                    }
-                }
-                if let draft = inlineDropDraft,
-                   draft.exerciseIndex == exerciseIndex,
-                   draft.setIndex == setIndex {
-                    InlineDropSetMiniRow(
-                        unit: userPreferences.weightDisplayUnit,
-                        weightDisplay: $inlineDropWeightDisplay,
-                        reps: $inlineDropReps,
-                        onConfirm: {
-                            if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
-                                confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
-                            }
-                        },
-                        onCancel: { inlineDropDraft = nil }
-                    )
-                }
+                    },
+                    onCancel: { inlineDropDraft = nil }
+                )
             }
             .padding(6)
             .background(
