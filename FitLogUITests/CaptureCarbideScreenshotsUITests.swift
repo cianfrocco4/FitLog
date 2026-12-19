@@ -88,13 +88,12 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         waitForPROverlayToClear(in: app)
         skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
-        focusExercise(containing: "Incline Dumbbell", in: app)
+        focusExercise(named: "Incline Dumbbell Press", in: app)
         logWorkingSets(in: app, count: 2, weight: "85", reps: "8")
         waitForPROverlayToClear(in: app)
         skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "85 lb × 8 reps")
-        // Target Bench Press specifically; Push A also includes Overhead Barbell Press.
-        focusExercise(containing: "Barbell Bench", in: app)
+        focusExercise(named: "Barbell Bench Press", in: app)
         skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
         XCTAssertFalse(
@@ -607,39 +606,70 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         }
     }
 
+    /// Pill buttons abbreviate names longer than 14 characters (`Incline Dumb…`,
+    /// `Barbell Benc…`) and include `work sets`. Swap / Skip / Repeat use the
+    /// full exercise name, so matching those action labels would leave the logger.
     @MainActor
-    private func focusExercise(containing name: String, in app: XCUIApplication) {
-        if tapFirstHittableIfPresent(
-            in: app,
-            matching: NSPredicate(format: "label CONTAINS[c] %@", name),
-            timeout: 4
-        ) {
+    private func focusExercise(named name: String, in app: XCUIApplication) {
+        let predicate = exercisePillPredicate(for: name)
+        if tapFirstHittableIfPresent(in: app, matching: predicate, timeout: 4) {
             settle(0.4)
             return
         }
-        let pill = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", name)
-        ).firstMatch
+        let pill = app.buttons.matching(predicate).firstMatch
         if pill.waitForExistence(timeout: 2) {
             tapElement(pill)
             settle(0.4)
             return
         }
-        for _ in 0..<4 {
-            let next = app.buttons["Next exercise"].firstMatch
-            guard next.waitForExistence(timeout: 2) else { break }
-            tapElement(next)
-            settle(0.4)
-            if app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch.exists {
-                return
-            }
+        if stepThroughExercises(named: name, button: "Previous exercise", in: app) {
+            return
+        }
+        if stepThroughExercises(named: name, button: "Next exercise", in: app) {
+            return
         }
         XCTAssertTrue(
-            app.descendants(matching: .any).matching(
-                NSPredicate(format: "label CONTAINS[c] %@", name)
-            ).firstMatch.waitForExistence(timeout: 4),
-            "Should focus exercise matching \(name)"
+            focusedExerciseVisible(named: name, in: app)
+                || app.buttons.matching(predicate).firstMatch.waitForExistence(timeout: 4),
+            "Should focus exercise \(name)"
         )
+    }
+
+    private func exercisePillPredicate(for name: String) -> NSPredicate {
+        let abbreviated = abbreviatedExerciseName(name)
+        return NSPredicate(
+            format: "label CONTAINS[c] %@ AND (label CONTAINS[c] %@ OR label CONTAINS[c] %@)",
+            "work sets",
+            name,
+            abbreviated
+        )
+    }
+
+    private func abbreviatedExerciseName(_ name: String) -> String {
+        if name.count <= 14 { return name }
+        return String(name.prefix(12)) + "…"
+    }
+
+    @MainActor
+    private func focusedExerciseVisible(named name: String, in app: XCUIApplication) -> Bool {
+        app.staticTexts[name].exists
+            || app.descendants(matching: .any).matching(
+                NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")
+            ).firstMatch.exists
+    }
+
+    @MainActor
+    private func stepThroughExercises(named name: String, button: String, in app: XCUIApplication) -> Bool {
+        for _ in 0..<5 {
+            if focusedExerciseVisible(named: name, in: app) {
+                return true
+            }
+            let control = app.buttons[button].firstMatch
+            guard control.waitForExistence(timeout: 1), control.isEnabled else { return false }
+            tapElement(control)
+            settle(0.4)
+        }
+        return focusedExerciseVisible(named: name, in: app)
     }
 
     @MainActor
