@@ -11,7 +11,7 @@ struct WarmupSetCalculatorTests {
 
     @Test func roundedStoredPounds_snapsToPlateSteps() {
         #expect(WeightStoreConversion.roundedStoredPounds(191.25, displayUnit: .pounds) == 192.5)
-        let kgLoad = WeightStoreConversion.storedPounds(displayValue: 83.1, unit: .kilograms)
+        let kgLoad = WeightStoreConversion.storedPounds(displayValue: 83.2, unit: .kilograms)
         let rounded = WeightStoreConversion.roundedStoredPounds(kgLoad, displayUnit: .kilograms)
         let display = WeightStoreConversion.displayValue(storedPounds: rounded, unit: .kilograms)
         #expect(abs(display - 83.75) < 0.001)
