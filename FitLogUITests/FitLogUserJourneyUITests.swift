@@ -233,7 +233,9 @@ final class FitLogUserJourneyUITests: XCTestCase {
         tapShareControl("fitlog.share.format.story", in: app)
         XCTAssertTrue(transparent.waitForExistence(timeout: 4), "Story format should offer a transparent background")
         tapShareControl("fitlog.share.format.square", in: app)
-        assertElementGone(transparent)
+        // Share-card AX snapshots on CI can take several seconds; a 4s exists==false
+        // waiter can expire while the transparent toggle is already off-screen.
+        assertElementGone(transparent, timeout: 10)
         tapShareControl("fitlog.share.format.post", in: app)
         XCTAssertFalse(transparent.exists)
 
@@ -396,14 +398,12 @@ final class FitLogUserJourneyUITests: XCTestCase {
     @MainActor
     private func assertElementGone(
         _ element: XCUIElement,
-        timeout: TimeInterval = 4,
+        timeout: TimeInterval = 8,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [expectation], timeout: timeout),
-            .completed,
+        XCTAssertTrue(
+            element.waitForNonExistence(timeout: timeout),
             "Element should leave the screen",
             file: file,
             line: line
