@@ -430,6 +430,45 @@ struct CoachActionCardRoutingTests {
         #expect(fixture.dataVM.workout(id: fixture.wednesdayWorkoutId)?.exercises.first?.recommendedSets == 3)
     }
 
+    @Test func renameFocusPersistsOnOverriddenTrainingDay() throws {
+        let fixture = try makeDynamicProgramFixture()
+        let otherExercise = try #require(fixture.dataVM.globalExercises.dropFirst().first)
+        let otherId = fixture.dataVM.createWorkout(name: "Override Day")
+        var other = try #require(fixture.dataVM.workout(id: otherId))
+        other.exercises = [
+            WorkoutExercise(
+                id: UUID(),
+                exercise: otherExercise,
+                recommendedSets: 4,
+                recommendedReps: "10"
+            )
+        ]
+        fixture.dataVM.updateWorkout(other)
+        fixture.dataVM.setTrainingDayOverride(
+            dayKey: TrainingProgramState.dayKey(for: dateForWeekday(1)),
+            intent: .workout,
+            planRef: .workout(otherId)
+        )
+
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+        let message = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(message)
+        viewModel.ingestAssistantReplyForTesting(
+            renameFocusReply(dayIndex: 1, label: "Upper"),
+            messageID: message.id,
+            dataVM: fixture.dataVM
+        )
+        let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+
+        let updated = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
+        #expect(updated.mesocycleDays.first(where: { $0.dayIndex == 1 })?.focusLabel == "Upper")
+        #expect(fixture.dataVM.dynamicProgramState?.program.blocks.first?.weeklyTemplates.first?.focus == "Upper")
+        #expect(fixture.dataVM.workout(id: otherId)?.exercises.first?.recommendedSets == 4)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == 3)
+    }
+
     // MARK: - Fixtures
 
     private func readyContext() -> CoachActionValidationContext {
@@ -594,6 +633,31 @@ struct CoachActionCardRoutingTests {
                 "dayIndex": \(dayIndex),
                 "operation": "swap_days",
                 "swapWithDayIndex": \(swapWithDayIndex)
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private func renameFocusReply(dayIndex: Int, label: String) -> String {
+        """
+        Rename Monday.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Rename Monday.",
+          "actions": [
+            {
+              "kind": "edit_mesocycle_day",
+              "title": "Rename Monday",
+              "detail": "Call it Upper.",
+              "payload": {
+                "dayIndex": \(dayIndex),
+                "operation": "rename_focus",
+                "newFocusLabel": "\(label)"
               }
             }
           ]
