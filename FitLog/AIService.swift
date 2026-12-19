@@ -1016,12 +1016,30 @@ final class AIService: ObservableObject {
         if !isConfigured {
             throw AIServiceError.notConfigured
         }
-        let systemContent = Self.coachChatSystemContent(
+        let messages = Self.legacyCoachChatMessages(
+            conversation: conversation,
             contextSnapshot: contextSnapshot,
             includeStructuredActions: includeStructuredActions
         )
-        var messages: [(role: String, content: String)] = [("system", systemContent)]
-        messages.append(contentsOf: conversation)
+        return try await performChatCompletions(
+            messages: messages,
+            maxTokens: 1400,
+            jsonObject: false,
+            temperature: nil,
+            usageKind: .coachChat,
+            aiKind: .coachChat
+        )
+    }
+
+    /// Cache-friendly Coach chat using a compacted snapshot payload.
+    func coachChat(
+        conversation: [(role: String, content: String)],
+        payload: CoachContextPayload
+    ) async throws -> String {
+        if !isConfigured {
+            throw AIServiceError.notConfigured
+        }
+        let messages = Self.orderedCoachChatMessages(conversation: conversation, payload: payload)
         return try await performChatCompletions(
             messages: messages,
             maxTokens: 1400,
@@ -1045,21 +1063,44 @@ final class AIService: ObservableObject {
         return Self.parseStructuredCoachResponse(raw)
     }
 
+    /// Structured cache-friendly Coach chat. Falls back to plain text on parse failure.
+    func coachChatStructured(
+        conversation: [(role: String, content: String)],
+        payload: CoachContextPayload
+    ) async throws -> CoachChatStructuredResponse {
+        let raw = try await coachChat(conversation: conversation, payload: payload)
+        return Self.parseStructuredCoachResponse(raw)
+    }
+
     /// Streams assistant tokens when the endpoint supports SSE; falls back to a single chunk from non-streaming API.
     func coachChatStream(
         conversation: [(role: String, content: String)],
         contextSnapshot: String
     ) -> AsyncThrowingStream<String, Error> {
+        let messages = Self.legacyCoachChatMessages(
+            conversation: conversation,
+            contextSnapshot: contextSnapshot,
+            includeStructuredActions: true
+        )
+        return coachChatStream(messages: messages)
+    }
+
+    /// Cache-friendly streamed Coach chat. Uses the same ordered prefix as non-streaming payload chat.
+    func coachChatStream(
+        conversation: [(role: String, content: String)],
+        payload: CoachContextPayload
+    ) -> AsyncThrowingStream<String, Error> {
+        let messages = Self.orderedCoachChatMessages(conversation: conversation, payload: payload)
+        return coachChatStream(messages: messages)
+    }
+
+    private func coachChatStream(
+        messages: [(role: String, content: String)]
+    ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     if !isConfigured { throw AIServiceError.notConfigured }
-                    let systemContent = Self.coachChatSystemContent(
-                        contextSnapshot: contextSnapshot,
-                        includeStructuredActions: true
-                    )
-                    var messages: [(role: String, content: String)] = [("system", systemContent)]
-                    messages.append(contentsOf: conversation)
 
                     let didStream = try await streamChatCompletionsIncremental(
                         messages: messages,
@@ -1274,6 +1315,64 @@ final class AIService: ObservableObject {
             systemContent += Self.coachChatStructuredSuffix
         }
         return systemContent
+    }
+
+    /// Fully static Coach prefix shared by stream, non-stream, and structured payload paths.
+    static var coachChatStaticSystemPrefix: String {
+        fitLogCoachSystemPrompt + coachChatStructuredSuffix
+    }
+
+    /// Legacy single-system layout used when compact snapshot ordering is disabled.
+    static func legacyCoachChatMessages(
+        conversation: [(role: String, content: String)],
+        contextSnapshot: String,
+        includeStructuredActions: Bool
+    ) -> [(role: String, content: String)] {
+        let systemContent = coachChatSystemContent(
+            contextSnapshot: contextSnapshot,
+            includeStructuredActions: includeStructuredActions
+        )
+        var messages: [(role: String, content: String)] = [("system", systemContent)]
+        messages.append(contentsOf: conversation)
+        return messages
+    }
+
+    /// Cache-friendly Coach messages: static system, stable snapshot, history, volatile tail, latest user turn.
+    static func orderedCoachChatMessages(
+        conversation: [(role: String, content: String)],
+        payload: CoachContextPayload
+    ) -> [(role: String, content: String)] {
+        var messages: [(role: String, content: String)] = [
+            ("system", coachChatStaticSystemPrefix)
+        ]
+
+        let stable = payload.stablePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !stable.isEmpty {
+            messages.append(("system", "--- User's Workout Log AI data snapshot ---\n" + payload.stablePrefix))
+        }
+
+        let latestUserIndex: Int? = {
+            guard let last = conversation.last, last.role == "user" else { return nil }
+            return conversation.count - 1
+        }()
+
+        if let latestUserIndex {
+            if latestUserIndex > 0 {
+                messages.append(contentsOf: conversation[..<latestUserIndex])
+            }
+        } else {
+            messages.append(contentsOf: conversation)
+        }
+
+        let volatile = payload.volatileTail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !volatile.isEmpty {
+            messages.append(("system", payload.volatileTail))
+        }
+
+        if let latestUserIndex {
+            messages.append(conversation[latestUserIndex])
+        }
+        return messages
     }
 
     /// Maps a non-200 chat-completions HTTP status to the same `AIServiceError` used by the non-streaming path.

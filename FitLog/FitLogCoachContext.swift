@@ -7,6 +7,12 @@
 
 import Foundation
 
+/// Cache-friendly coach snapshot: a date-stable prefix plus a short volatile tail.
+struct CoachContextPayload: Equatable, Sendable {
+    let stablePrefix: String
+    let volatileTail: String
+}
+
 extension DataManager {
     /// Compact snapshot for the coach model; capped to limit tokens and cost.
     func coachDataContextSnapshot(maxCharacters: Int = 14_000) -> String {
@@ -118,9 +124,290 @@ extension DataManager {
         return text
     }
 
+    /// Compact, cache-friendly snapshot. `stablePrefix` stays byte-identical across turns and calendar days when workout data is unchanged.
+    func coachDataContextSnapshotV2(
+        maxStableCharacters: Int = 6_000,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> CoachContextPayload {
+        let completed = completedSessions
+            .filter(\.isCompleted)
+            .sorted { lhs, rhs in
+                let l = lhs.endTime ?? lhs.startTime
+                let r = rhs.endTime ?? rhs.startTime
+                if l != r { return l > r }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+
+        var preamble: [String] = []
+        preamble.append("# \(AppBrand.name) snapshot")
+        preamble.append(compactProgramLine(calendar: calendar))
+        if trainingProgram.dayOverrides.count > 0 || trainingProgram.weekOverrides.count > 0 {
+            preamble.append(
+                "Overrides: \(trainingProgram.dayOverrides.count) days, \(trainingProgram.weekOverrides.count) weeks"
+            )
+        }
+        let customCount = globalExercises.filter(\.isCustom).count
+        preamble.append("Library: \(globalExercises.count) exercises (\(customCount) custom)")
+
+        var workoutBlocks: [[String]] = []
+        if userWorkouts.isEmpty {
+            workoutBlocks.append(["## Workouts (0)", "(none)"])
+        } else {
+            var headerPlaced = false
+            for workout in userWorkouts {
+                var block: [String] = []
+                if !headerPlaced {
+                    block.append("## Workouts (\(userWorkouts.count))")
+                    headerPlaced = true
+                }
+                block.append(contentsOf: compactWorkoutLines(workout))
+                workoutBlocks.append(block)
+            }
+        }
+
+        var trailing: [String] = []
+        trailing.append("## Recent")
+        if completed.isEmpty {
+            trailing.append("None yet")
+        } else {
+            for session in completed.prefix(3) {
+                trailing.append(compactRecentSessionLine(session, calendar: calendar))
+            }
+            let aggregateLines = compactPriorSessionAggregates(completed: completed, calendar: calendar)
+            if !aggregateLines.isEmpty {
+                trailing.append("## Prior")
+                trailing.append(contentsOf: aggregateLines)
+            }
+        }
+
+        let stablePrefix = Self.capStablePrefix(
+            preamble: preamble,
+            workoutBlocks: workoutBlocks,
+            trailing: trailing,
+            maxCharacters: max(0, maxStableCharacters)
+        )
+
+        let todayResolved = TrainingScheduleEngine(calendar: calendar).resolve(date: now, program: trainingProgram)
+        let todayPlan: String = {
+            switch todayResolved {
+            case .rest:
+                return "Rest day"
+            case .unscheduled:
+                return "No workout scheduled (off)"
+            case .workout(let ref):
+                return "Workout: \(planLabel(for: ref))"
+            }
+        }()
+        let asOf = Self.isoDayString(now, calendar: calendar)
+        let sessionsLast7d = completedSessionsLast7Days(now: now)
+        let volatileTail = "As of \(asOf); today: \(todayPlan); sessions last 7d: \(sessionsLast7d)"
+
+        return CoachContextPayload(stablePrefix: stablePrefix, volatileTail: volatileTail)
+    }
+
     fileprivate static func weekdayLabel(_ weekday: Int, calendar: Calendar) -> String {
         let symbols = calendar.weekdaySymbols
         guard weekday >= 1, weekday <= symbols.count else { return "\(weekday)" }
         return symbols[weekday - 1]
+    }
+
+    // MARK: - V2 compaction helpers
+
+    private static let defaultRestSeconds = 90
+    private static let priorSessionWindowDays = 14
+    private static let recentSessionDetailCount = 3
+    private static let snapshotSessionLimit = 12
+
+    private func compactProgramLine(calendar: Calendar) -> String {
+        let split: String
+        if trainingProgram.cycleEntries.isEmpty {
+            split = "(not configured)"
+        } else {
+            split = trainingProgram.cycleEntries.map { planLabel(for: $0) }.joined(separator: " → ")
+        }
+        let days: String
+        if trainingProgram.preferredWeekdays.isEmpty {
+            days = "Mon–Fri"
+        } else {
+            days = trainingProgram.preferredWeekdays.sorted().map { Self.compactWeekdayLabel($0) }.joined(separator: ", ")
+        }
+        return "Split: \(split) | \(trainingProgram.sessionsPerWeek)x/wk | \(days)"
+    }
+
+    private func compactWorkoutLines(_ workout: Workout) -> [String] {
+        if workout.exercises.isEmpty {
+            return ["\(workout.name) (0): (empty)"]
+        }
+        let parts = workout.exercises.map { compactExerciseToken($0) }
+        var lines = ["\(workout.name) (\(workout.exercises.count)): \(parts.joined(separator: "; "))"]
+        let muscles = compactMuscleLegend(for: workout)
+        if !muscles.isEmpty {
+            lines.append("Muscles: \(muscles)")
+        }
+        return lines
+    }
+
+    private func compactExerciseToken(_ we: WorkoutExercise) -> String {
+        let scheme = "\(we.recommendedSets)x\(we.recommendedReps)"
+        let rest = we.defaultRestTime == Self.defaultRestSeconds ? "" : " r\(we.defaultRestTime)"
+        if we.isOpenSlot, case .flexible(let blueprint) = we.resolution {
+            let muscles = blueprint.targetedMuscles.prefix(4).map(\.rawValue).joined(separator: ", ")
+            let role = blueprint.exerciseRole?.rawValue ?? "any"
+            let label = blueprint.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let slotLabel = label.isEmpty ? "slot" : label
+            let musclePart = muscles.isEmpty ? "any" : muscles
+            return "[slot: \(slotLabel) -> \(musclePart), \(role)] \(scheme)\(rest)"
+        }
+        return "\(displayName(for: we)) \(scheme)\(rest)"
+    }
+
+    private func compactMuscleLegend(for workout: Workout) -> String {
+        var seen = Set<String>()
+        var ordered: [String] = []
+        for we in workout.exercises {
+            let muscles: [MuscleGroup]
+            if we.isOpenSlot, case .flexible(let blueprint) = we.resolution {
+                muscles = Array(blueprint.targetedMuscles.prefix(4))
+            } else if let snap = we.snapshot, let exercise = resolveExercise(for: snap) {
+                muscles = Array(exercise.targetedMuscles.prefix(4))
+            } else if case .flexible(let blueprint) = we.resolution,
+                      let exerciseId = blueprint.defaultExerciseId,
+                      let exercise = globalExercises.first(where: { $0.id == exerciseId }) {
+                muscles = Array(exercise.targetedMuscles.prefix(4))
+            } else {
+                muscles = []
+            }
+            for muscle in muscles {
+                if seen.insert(muscle.rawValue).inserted {
+                    ordered.append(muscle.rawValue)
+                }
+            }
+        }
+        return ordered.joined(separator: ", ")
+    }
+
+    private func compactRecentSessionLine(_ session: WorkoutSession, calendar: Calendar) -> String {
+        let end = session.endTime ?? session.startTime
+        let dateStr = Self.monthDayString(end, calendar: calendar)
+        let setCount = session.exerciseLogs.reduce(0) { $0 + $1.loggedSets.count }
+        return "\(dateStr) \(session.workout.name) \(setCount) sets"
+    }
+
+    /// Aggregates sessions 4–12 using a window anchored to the latest session date, never `now`.
+    private func compactPriorSessionAggregates(completed: [WorkoutSession], calendar: Calendar) -> [String] {
+        guard completed.count > Self.recentSessionDetailCount else { return [] }
+        let latestDate = completed[0].endTime ?? completed[0].startTime
+        guard let windowStart = calendar.date(byAdding: .day, value: -Self.priorSessionWindowDays, to: calendar.startOfDay(for: latestDate)) else {
+            return []
+        }
+        let prior = Array(completed.dropFirst(Self.recentSessionDetailCount).prefix(Self.snapshotSessionLimit - Self.recentSessionDetailCount))
+        let inWindow = prior.filter { session in
+            let end = session.endTime ?? session.startTime
+            return end >= windowStart
+        }
+        guard !inWindow.isEmpty else { return [] }
+
+        var grouped: [String: (count: Int, sets: Int)] = [:]
+        var order: [String] = []
+        for session in inWindow {
+            let name = session.workout.name
+            let sets = session.exerciseLogs.reduce(0) { $0 + $1.loggedSets.count }
+            if var current = grouped[name] {
+                current.count += 1
+                current.sets += sets
+                grouped[name] = current
+            } else {
+                order.append(name)
+                grouped[name] = (1, sets)
+            }
+        }
+        return order.sorted().compactMap { name in
+            guard let stats = grouped[name], stats.count > 0 else { return nil }
+            let avg = Int((Double(stats.sets) / Double(stats.count)).rounded())
+            return "\(name): \(stats.count)x in 14d, avg \(avg) sets"
+        }
+    }
+
+    private func completedSessionsLast7Days(now: Date) -> Int {
+        let cutoff = now.addingTimeInterval(-7 * 24 * 60 * 60)
+        return completedSessions.filter { session in
+            guard let end = session.endTime else { return false }
+            return end > cutoff && end <= now
+        }.count
+    }
+
+    private static func capStablePrefix(
+        preamble: [String],
+        workoutBlocks: [[String]],
+        trailing: [String],
+        maxCharacters: Int
+    ) -> String {
+        func assemble(keptBlocks: [[String]], omitted: Int, trailingLines: [String], preambleLines: [String]) -> String {
+            var lines = preambleLines
+            for block in keptBlocks {
+                lines.append(contentsOf: block)
+            }
+            if omitted > 0 {
+                lines.append("(+\(omitted) more workouts omitted)")
+            }
+            lines.append(contentsOf: trailingLines)
+            return lines.joined(separator: "\n")
+        }
+
+        var keptBlocks = workoutBlocks
+        var omitted = 0
+        var trailingLines = trailing
+        var preambleLines = preamble
+        var text = assemble(keptBlocks: keptBlocks, omitted: omitted, trailingLines: trailingLines, preambleLines: preambleLines)
+        if text.count <= maxCharacters { return text }
+
+        while !keptBlocks.isEmpty {
+            keptBlocks.removeLast()
+            omitted += 1
+            text = assemble(keptBlocks: keptBlocks, omitted: omitted, trailingLines: trailingLines, preambleLines: preambleLines)
+            if text.count <= maxCharacters { return text }
+        }
+
+        while !trailingLines.isEmpty {
+            trailingLines.removeLast()
+            text = assemble(keptBlocks: keptBlocks, omitted: omitted, trailingLines: trailingLines, preambleLines: preambleLines)
+            if text.count <= maxCharacters { return text }
+        }
+
+        while preambleLines.count > 1 {
+            preambleLines.removeLast()
+            text = assemble(keptBlocks: keptBlocks, omitted: omitted, trailingLines: trailingLines, preambleLines: preambleLines)
+            if text.count <= maxCharacters { return text }
+        }
+
+        if let first = preambleLines.first, first.count <= maxCharacters {
+            return first
+        }
+        return ""
+    }
+
+    private static func compactWeekdayLabel(_ weekday: Int) -> String {
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        guard weekday >= 1, weekday <= names.count else { return "\(weekday)" }
+        return names[weekday - 1]
+    }
+
+    private static func isoDayString(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private static func monthDayString(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
     }
 }
