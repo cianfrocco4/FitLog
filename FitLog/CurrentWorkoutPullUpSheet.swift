@@ -889,7 +889,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         let targetId = logs[idx].id
                         DispatchQueue.main.async {
                             withAnimation(.easeInOut(duration: 0.25)) {
-                                scrollProxy.scrollTo(targetId, anchor: .center)
+                                scrollProxy.scrollTo(targetId, anchor: .top)
                             }
                         }
                     }
@@ -1502,7 +1502,7 @@ struct CurrentWorkoutPullUpSheet: View {
         let targetId = logs[index].id
         DispatchQueue.main.async {
             withAnimation(.easeInOut(duration: 0.25)) {
-                scrollProxy.scrollTo(targetId, anchor: .center)
+                scrollProxy.scrollTo(targetId, anchor: .top)
             }
         }
     }
