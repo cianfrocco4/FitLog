@@ -94,7 +94,7 @@ struct CoachChatMessageOrderTests {
         #expect(collected == "Keep bracing.")
         #expect(AIServiceStubURLProtocol.requestCount == 1)
 
-        let streamMessages = try #require(chatMessages(from: AIServiceStubURLProtocol.requests.first))
+        let streamMessages = try #require(requestMessages(from: AIServiceStubURLProtocol.requests.first))
         #expect(streamMessages[0]["content"] as? String == AIService.coachChatStaticSystemPrefix)
         #expect((streamMessages[0]["content"] as? String)?.contains(AIService.coachChatStructuredSuffix) == true)
 
@@ -103,15 +103,15 @@ struct CoachChatMessageOrderTests {
             .jsonCompletion(content: "Keep bracing.")
         }
         _ = try await service.coachChat(conversation: conversation, payload: payload)
-        let chatMessages = try #require(self.chatMessages(from: AIServiceStubURLProtocol.requests.first))
+        let nonStreamMessages = try #require(requestMessages(from: AIServiceStubURLProtocol.requests.first))
 
-        #expect(streamMessages.count == chatMessages.count)
+        #expect(streamMessages.count == nonStreamMessages.count)
         for index in streamMessages.indices {
-            #expect(streamMessages[index]["role"] as? String == chatMessages[index]["role"] as? String)
-            #expect(streamMessages[index]["content"] as? String == chatMessages[index]["content"] as? String)
+            #expect(streamMessages[index]["role"] as? String == nonStreamMessages[index]["role"] as? String)
+            #expect(streamMessages[index]["content"] as? String == nonStreamMessages[index]["content"] as? String)
         }
-        #expect(chatMessages[0]["content"] as? String == AIService.coachChatStaticSystemPrefix)
-        #expect((chatMessages[0]["content"] as? String)?.contains("Valid action kinds: openProgramBuilder, openPlanTab, openHomeTab.") == true)
+        #expect(nonStreamMessages[0]["content"] as? String == AIService.coachChatStaticSystemPrefix)
+        #expect((nonStreamMessages[0]["content"] as? String)?.contains("Valid action kinds: openProgramBuilder, openPlanTab, openHomeTab.") == true)
     }
 
     @Test func legacyFallback_keepsSingleSystemSnapshotLayout() async throws {
@@ -142,7 +142,7 @@ struct CoachChatMessageOrderTests {
             contextSnapshot: snapshot,
             includeStructuredActions: true
         )
-        let sent = try #require(chatMessages(from: AIServiceStubURLProtocol.requests.first))
+        let sent = try #require(requestMessages(from: AIServiceStubURLProtocol.requests.first))
         #expect(sent.count == 2)
         #expect(sent[0]["content"] as? String == legacy[0].content)
     }
@@ -170,7 +170,7 @@ struct CoachChatMessageOrderTests {
         return collected
     }
 
-    private func chatMessages(from request: URLRequest?) -> [[String: Any]]? {
+    private func requestMessages(from request: URLRequest?) -> [[String: Any]]? {
         guard let data = request.flatMap({ AIServiceStubURLProtocol.bodyData(from: $0) }) else { return nil }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         return body?["messages"] as? [[String: Any]]
