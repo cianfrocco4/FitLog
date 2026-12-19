@@ -1,0 +1,71 @@
+# Diagnose an Xcode Cloud build action and provision FitLog extension Bundle IDs.
+# Reuses ASC JWT helpers in scripts/asc/. Does not upload a binary.
+#
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY
+name: ASC Provision Extensions
+
+on:
+  pull_request:
+    paths:
+      - scripts/asc-provision/**
+      - .github/workflows/asc-provision-extensions.yml
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "When true, make zero mutating calls (POST/PATCH/DELETE). Only read and print the planned actions."
+        required: false
+        type: boolean
+        default: true
+      ci_build_action_id:
+        description: "Xcode Cloud build action ID to inspect. Leave blank to skip the Xcode Cloud diagnostic step."
+        required: false
+        type: string
+        default: 44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-provision-extensions-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run ASC provision unit tests
+        run: node --test scripts/asc-provision/*.test.mjs
+
+  provision:
+    name: Provision
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Provision extension Bundle IDs
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_PROVISION_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          CI_BUILD_ACTION_ID: ${{ inputs.ci_build_action_id }}
+        run: node scripts/asc-provision/run.mjs
