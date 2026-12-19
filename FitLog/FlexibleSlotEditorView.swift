@@ -240,13 +240,18 @@ private struct DefaultExercisePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedExerciseId: UUID?
     @State private var search = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
 
     private var filteredExercises: [Exercise] {
         let sorted = dataVM.globalExercises.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return sorted }
         return sorted.filter {
-            $0.matchesExerciseSearch(query: q, resolvedDisplayName: dataVM.resolvedDisplayName(for: $0))
+            ExerciseEquipmentFilter.matches(
+                $0,
+                chip: equipmentChip,
+                searchQuery: q,
+                resolvedDisplayName: dataVM.resolvedDisplayName(for: $0)
+            )
         }
     }
 
@@ -267,6 +272,7 @@ private struct DefaultExercisePickerSheet: View {
                 }
             }
             .searchable(text: $search, prompt: "Search exercises")
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
             .navigationTitle("Default exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
