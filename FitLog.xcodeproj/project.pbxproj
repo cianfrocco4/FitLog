@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		92613D4F30169E5C004032C5 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = C3D4E5F62F4DEC20006BE031 /* RevenueCat */; };
+		E1A77E572F4DEC20006BE0A1 /* DeviceCheck.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E1A77E562F4DEC20006BE0A1 /* DeviceCheck.framework */; };
 		A1B2C3D12F4DEC20006BE003 /* RestTimerActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE001 /* RestTimerActivityAttributes.swift */; };
 		A1B2C3D12F4DEC20006BE004 /* RestTimerActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE001 /* RestTimerActivityAttributes.swift */; };
 		D4E5F6A72F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */; };
@@ -55,12 +56,14 @@
 		B2C3D4E72F4DEC20006BE030 /* Configuration.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Configuration.storekit; sourceTree = SOURCE_ROOT; };
 		D4E5F6A52F4DEC20006BE041 /* FitLogWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FitLogWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		E1A77E562F4DEC20006BE0A1 /* DeviceCheck.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceCheck.framework; path = System/Library/Frameworks/DeviceCheck.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		9226B5C62F4DEC20006B04FE /* Exceptions for "FitLog" folder in "FitLog" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				FitLog.Release.entitlements,
 				Info.plist,
 			);
 			target = 9226B59F2F4DEC1D006B04FE /* FitLog */;
@@ -123,6 +126,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1A77E572F4DEC20006BE0A1 /* DeviceCheck.framework in Frameworks */,
 				92613D4F30169E5C004032C5 /* RevenueCat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -519,7 +523,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = FitLog/FitLog.entitlements;
+				CODE_SIGN_ENTITLEMENTS = FitLog/FitLog.Release.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"FitLog/Preview Content\"";

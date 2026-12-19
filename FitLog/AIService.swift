@@ -116,17 +116,25 @@ final class AIService: ObservableObject {
     /// When set, requests go to this base URL (option 1 proxy); key is not sent. Otherwise use OpenAI and apiKey.
     private let proxyBaseURL: String?
     private let apiKey: String?
+    private let attestAuthorizer: any AppAttestAuthorizing
 
     /// Avoid hammering the proxy when switching apps repeatedly.
     private let proxyWakeCooldown: TimeInterval = 180
     private let proxyWakeState = OSAllocatedUnfairLock(initialState: Date?.none)
 
-    init(apiKey: String?, baseURL: String?, model: String? = nil, session: URLSession? = nil) {
+    init(
+        apiKey: String?,
+        baseURL: String?,
+        model: String? = nil,
+        session: URLSession? = nil,
+        attestAuthorizer: (any AppAttestAuthorizing)? = nil
+    ) {
         let trimmedKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmedKey?.isEmpty ?? true) ? nil : trimmedKey
         let trimmedBase = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.proxyBaseURL = (trimmedBase?.isEmpty ?? true) ? nil : trimmedBase
         self.model = (model?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? OpenAIConfig.aiModel
+        self.attestAuthorizer = attestAuthorizer ?? AppAttestClient.shared
         if let session {
             self.session = session
         } else {
@@ -208,7 +216,12 @@ final class AIService: ObservableObject {
         Description: \(exercise.description)
         Target muscles: \(exercise.targetedMuscles.map(\.rawValue).joined(separator: ", "))
         """
-        let content = try await performRequest(system: "You are a concise fitness coach. Reply only with form tips, one per line.", user: prompt, maxTokens: 300)
+        let content = try await performRequest(
+            system: "You are a concise fitness coach. Reply only with form tips, one per line.",
+            user: prompt,
+            maxTokens: 300,
+            aiKind: .other
+        )
         let tips = content.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "•-–—")) }.filter { !$0.isEmpty }
         let result = tips.isEmpty ? [content] : tips
         cacheQueue.sync { formTipsCache[exercise.id] = result }
@@ -230,7 +243,12 @@ final class AIService: ObservableObject {
         Based on this workout plan, give 2–4 short, actionable suggestions to improve balance, volume, or structure. One per line, no numbering or bullets. Be concise.
         \(summary)
         """
-        let content = try await performRequest(system: "You are a concise fitness coach. Reply only with suggestions, one per line.", user: prompt, maxTokens: 400)
+        let content = try await performRequest(
+            system: "You are a concise fitness coach. Reply only with suggestions, one per line.",
+            user: prompt,
+            maxTokens: 400,
+            aiKind: .other
+        )
         let suggestions = content.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "•-–—")) }.filter { !$0.isEmpty }
         let result = suggestions.isEmpty ? [content] : suggestions
         cacheQueue.sync { suggestionsCache[key] = result }
@@ -305,7 +323,7 @@ final class AIService: ObservableObject {
 
         Add items that are NOT already in the workout above.
         """
-        let raw = try await performRequest(system: system, user: user, maxTokens: 900, jsonObject: true)
+        let raw = try await performRequest(system: system, user: user, maxTokens: 900, jsonObject: true, aiKind: .other)
         guard let data = raw.data(using: .utf8) else { return [] }
         let decoded: AIWorkoutFillEnvelope
         do {
@@ -492,7 +510,8 @@ final class AIService: ObservableObject {
             maxTokens: 2_048,
             jsonObject: true,
             temperature: 0.28,
-            usageKind: .programGeneration
+            usageKind: .programGeneration,
+            aiKind: .programGeneration
         )
         return try parseWorkoutSplitProposal(
             jsonString: content,
@@ -973,7 +992,13 @@ final class AIService: ObservableObject {
 
         Allowed muscle labels (use these strings exactly in suggestedMuscleNames): \(allowedMuscles)
         """
-        let content = try await performRequest(system: system, user: userPrompt, maxTokens: 520, jsonObject: true)
+        let content = try await performRequest(
+            system: system,
+            user: userPrompt,
+            maxTokens: 520,
+            jsonObject: true,
+            aiKind: .other
+        )
         return try parseNewExerciseReview(jsonString: content, existingExerciseNames: existingExerciseNames, hadUserDescription: hadDescription)
     }
 
@@ -994,7 +1019,14 @@ final class AIService: ObservableObject {
         )
         var messages: [(role: String, content: String)] = [("system", systemContent)]
         messages.append(contentsOf: conversation)
-        return try await performChatCompletions(messages: messages, maxTokens: 1400, jsonObject: false, temperature: nil)
+        return try await performChatCompletions(
+            messages: messages,
+            maxTokens: 1400,
+            jsonObject: false,
+            temperature: nil,
+            usageKind: .coachChat,
+            aiKind: .coachChat
+        )
     }
 
     /// Structured coach chat with optional actionable suggestions. Falls back to plain text on parse failure.
@@ -1038,7 +1070,9 @@ final class AIService: ObservableObject {
                             messages: messages,
                             maxTokens: 1400,
                             jsonObject: false,
-                            temperature: nil
+                            temperature: nil,
+                            usageKind: .coachChat,
+                            aiKind: .coachChat
                         )
                         if !full.isEmpty { continuation.yield(full) }
                     }
@@ -1065,17 +1099,6 @@ final class AIService: ObservableObject {
             throw AIServiceError.dailyLimitReached
         }
 
-        var request = URLRequest(url: chatCompletionsURL)
-        request.httpMethod = "POST"
-        if !useProxy, let key = apiKey {
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        }
-        if useProxy {
-            FitLogProxyConfig.applyProxyAuthHeaders(to: &request)
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-
         let messagePayload: [[String: Any]] = messages.map { ["role": $0.role, "content": $0.content] }
         let body: [String: Any] = [
             "model": model,
@@ -1083,16 +1106,37 @@ final class AIService: ObservableObject {
             "max_tokens": maxTokens,
             "stream": true,
         ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        request.timeoutInterval = maxTokens >= 2000 ? 120 : 60
+        let bodyData = try JSONSerialization.data(withJSONObject: body)
+        let timeout: TimeInterval = maxTokens >= 2000 ? 120 : 60
 
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
-        if http.statusCode != 200 {
-            // HTTP errors must throw. Returning false would make coachChatStream re-send
-            // the same prompt non-streaming and bill a second upstream call.
-            let errorBody = try await Self.collectByteStream(bytes)
-            throw Self.mappedNonSuccessHTTPError(statusCode: http.statusCode, data: errorBody)
+        var didRetryAttest = false
+        let bytes: URLSession.AsyncBytes
+        let http: HTTPURLResponse
+        while true {
+            var request = URLRequest(url: chatCompletionsURL)
+            request.httpMethod = "POST"
+            await applyChatRequestHeaders(to: &request, useProxy: useProxy, aiKind: .coachChat)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            request.httpBody = bodyData
+            request.timeoutInterval = timeout
+
+            let (streamBytes, response) = try await session.bytes(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
+            if httpResponse.statusCode != 200 {
+                // HTTP errors must throw. Returning false would make coachChatStream re-send
+                // the same prompt non-streaming and bill a second upstream call.
+                let errorBody = try await Self.collectByteStream(streamBytes)
+                if useProxy, !didRetryAttest, Self.isAttestUnauthorized(statusCode: httpResponse.statusCode, data: errorBody) {
+                    didRetryAttest = true
+                    await attestAuthorizer.invalidateSession()
+                    continue
+                }
+                throw Self.mappedNonSuccessHTTPError(statusCode: httpResponse.statusCode, data: errorBody)
+            }
+            bytes = streamBytes
+            http = httpResponse
+            break
         }
 
         let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
@@ -1354,14 +1398,16 @@ final class AIService: ObservableObject {
         user: String,
         maxTokens: Int = 500,
         jsonObject: Bool = false,
-        usageKind: CloudAIUsageKind = .coachChat
+        usageKind: CloudAIUsageKind = .coachChat,
+        aiKind: FitLogProxyConfig.AIKind? = nil
     ) async throws -> String {
         try await performChatCompletions(
             messages: [("system", system), ("user", user)],
             maxTokens: maxTokens,
             jsonObject: jsonObject,
             temperature: nil,
-            usageKind: usageKind
+            usageKind: usageKind,
+            aiKind: aiKind
         )
     }
 
@@ -1370,22 +1416,15 @@ final class AIService: ObservableObject {
         maxTokens: Int,
         jsonObject: Bool,
         temperature: Double?,
-        usageKind: CloudAIUsageKind = .coachChat
+        usageKind: CloudAIUsageKind = .coachChat,
+        aiKind: FitLogProxyConfig.AIKind? = nil
     ) async throws -> String {
         let useProxy = proxyBaseURL != nil
         if !useProxy, (apiKey == nil || apiKey!.isEmpty) { throw AIServiceError.notConfigured }
         guard CloudAIUsageQuota.canConsume(usageKind) else {
             throw AIServiceError.dailyLimitReached
         }
-        var request = URLRequest(url: chatCompletionsURL)
-        request.httpMethod = "POST"
-        if !useProxy, let key = apiKey {
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        }
-        if useProxy {
-            FitLogProxyConfig.applyProxyAuthHeaders(to: &request)
-        }
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let resolvedKind = aiKind ?? Self.telemetryKind(for: usageKind)
         let messagePayload: [[String: Any]] = messages.map { ["role": $0.role, "content": $0.content] }
         var body: [String: Any] = [
             "model": model,
@@ -1398,34 +1437,98 @@ final class AIService: ObservableObject {
         if jsonObject {
             body["response_format"] = ["type": "json_object"]
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        request.timeoutInterval = maxTokens >= 2000 ? 120 : 30
+        let bodyData = try JSONSerialization.data(withJSONObject: body)
+        let timeout: TimeInterval = maxTokens >= 2000 ? 120 : 30
 
+        var didRetryAttest = false
         let data: Data
-        let http: HTTPURLResponse
-        do {
-            let (responseData, urlResponse) = try await session.data(for: request)
-            guard let httpResponse = urlResponse as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
-            data = responseData
-            http = httpResponse
-        } catch let urlError as URLError where urlError.code == .timedOut {
-            throw AIServiceError.timeout
-        } catch let urlError as URLError where urlError.code == .networkConnectionLost || urlError.code == .notConnectedToInternet {
-            throw AIServiceError.proxyUnavailable
-        } catch {
-            throw error
-        }
+        while true {
+            var request = URLRequest(url: chatCompletionsURL)
+            request.httpMethod = "POST"
+            await applyChatRequestHeaders(to: &request, useProxy: useProxy, aiKind: resolvedKind)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = bodyData
+            request.timeoutInterval = timeout
 
-        if http.statusCode != 200 {
-            #if DEBUG
-            let errorMessage = Self.apiErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
-            print("[AIService] API error \(http.statusCode): \(errorMessage)")
-            #endif
-            throw Self.mappedNonSuccessHTTPError(statusCode: http.statusCode, data: data)
+            let responseData: Data
+            let httpResponse: HTTPURLResponse
+            do {
+                let (payload, urlResponse) = try await session.data(for: request)
+                guard let parsed = urlResponse as? HTTPURLResponse else { throw AIServiceError.invalidResponse }
+                responseData = payload
+                httpResponse = parsed
+            } catch let urlError as URLError where urlError.code == .timedOut {
+                throw AIServiceError.timeout
+            } catch let urlError as URLError where urlError.code == .networkConnectionLost || urlError.code == .notConnectedToInternet {
+                throw AIServiceError.proxyUnavailable
+            } catch {
+                throw error
+            }
+
+            if httpResponse.statusCode != 200 {
+                if useProxy, !didRetryAttest, Self.isAttestUnauthorized(statusCode: httpResponse.statusCode, data: responseData) {
+                    didRetryAttest = true
+                    await attestAuthorizer.invalidateSession()
+                    continue
+                }
+                #if DEBUG
+                let errorMessage = Self.apiErrorMessage(from: responseData) ?? "HTTP \(httpResponse.statusCode)"
+                print("[AIService] API error \(httpResponse.statusCode): \(errorMessage)")
+                #endif
+                throw Self.mappedNonSuccessHTTPError(statusCode: httpResponse.statusCode, data: responseData)
+            }
+            data = responseData
+            break
         }
         CloudAIUsageQuota.consume(usageKind)
         let raw = try extractAssistantTextFromChatCompletionsJSON(data)
         return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func applyChatRequestHeaders(
+        to request: inout URLRequest,
+        useProxy: Bool,
+        aiKind: FitLogProxyConfig.AIKind
+    ) async {
+        if !useProxy, let key = apiKey {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            return
+        }
+        guard useProxy else { return }
+        let attestHeaders = await attestAuthorizer.authorizationHeaders()
+        FitLogProxyConfig.applyAIProxyHeaders(
+            to: &request,
+            kind: aiKind,
+            authorizationHeaders: attestHeaders
+        )
+    }
+
+    static func telemetryKind(for usageKind: CloudAIUsageKind) -> FitLogProxyConfig.AIKind {
+        switch usageKind {
+        case .coachChat:
+            return .coachChat
+        case .programGeneration:
+            return .programGeneration
+        case .formGuide:
+            return .other
+        }
+    }
+
+    /// Proxy `401` bodies use `{ "error": { "code": "attest_required" } }` (and other `attest_*` codes).
+    static func isAttestUnauthorized(statusCode: Int, data: Data) -> Bool {
+        guard statusCode == 401 else { return false }
+        guard let code = proxyErrorCode(from: data) else { return false }
+        return code.hasPrefix("attest_")
+    }
+
+    static func proxyErrorCode(from data: Data) -> String? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let error = obj["error"] as? [String: Any],
+           let code = error["code"] as? String {
+            let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        return nil
     }
 
     /// Structured JSON request for Guided Coach rationale and follow-up (same transport as other AI features).
@@ -1435,7 +1538,8 @@ final class AIService: ObservableObject {
             user: user,
             maxTokens: maxTokens,
             jsonObject: true,
-            usageKind: .programGeneration
+            usageKind: .programGeneration,
+            aiKind: .programGeneration
         )
     }
 }

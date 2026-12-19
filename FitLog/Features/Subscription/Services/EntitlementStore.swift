@@ -70,14 +70,14 @@ final class EntitlementStore {
         guard let apiKey = RevenueCatConfig.apiKey else {
             log.notice("RevenueCat API key missing — premium features remain locked")
             // Do not call Purchases.shared before configure — that crashes.
-            appUserID = nil
+            setAppUserID(nil)
             hasResolvedEntitlements = true
             return
         }
         Purchases.logLevel = .warn
         Purchases.configure(withAPIKey: apiKey)
         isConfigured = true
-        appUserID = Purchases.shared.appUserID
+        setAppUserID(Purchases.shared.appUserID)
         listenForCustomerInfoUpdates()
         Task { await refreshCustomerInfo() }
         Task { await loadOfferings() }
@@ -122,6 +122,11 @@ final class EntitlementStore {
         hasAccess(to: feature)
     }
 
+    private func setAppUserID(_ userID: String?) {
+        appUserID = userID
+        FitLogProxyConfig.setRevenueCatUserID(userID)
+    }
+
 #if DEBUG
     private func applyUITestPersonaEntitlements() {
         let premium = FitLogUITestLaunch.persona?.isPremium ?? true
@@ -129,7 +134,7 @@ final class EntitlementStore {
         premiumDetails = premium
             ? PremiumAccessDetails(isActive: true, willRenew: true, expirationDate: nil, isPromotional: false)
             : .inactive
-        appUserID = "uitest-\(FitLogUITestLaunch.persona?.rawValue ?? "default")"
+        setAppUserID("uitest-\(FitLogUITestLaunch.persona?.rawValue ?? "default")")
         isConfigured = true
         hasResolvedEntitlements = true
     }
@@ -307,7 +312,7 @@ final class EntitlementStore {
         do {
             let result = try await PurchaseService.logIn(appUserID: appUserID)
             apply(customerInfo: result.customerInfo)
-            self.appUserID = Purchases.shared.appUserID
+            setAppUserID(Purchases.shared.appUserID)
         } catch {
             lastErrorMessage = error.localizedDescription
             log.error("RevenueCat logIn failed: \(error.localizedDescription, privacy: .public)")
@@ -319,7 +324,7 @@ final class EntitlementStore {
         do {
             let info = try await PurchaseService.logOut()
             apply(customerInfo: info)
-            appUserID = Purchases.shared.appUserID
+            setAppUserID(Purchases.shared.appUserID)
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -340,7 +345,7 @@ final class EntitlementStore {
         isPremium = PurchaseService.isPremiumActive(in: customerInfo)
         premiumDetails = PurchaseService.premiumAccessDetails(in: customerInfo)
         if Purchases.isConfigured {
-            appUserID = Purchases.shared.appUserID
+            setAppUserID(Purchases.shared.appUserID)
         }
         noteTrialStartIfNeeded(customerInfo)
         // Settings restore, sync, and customer-info updates all land here. A rising
