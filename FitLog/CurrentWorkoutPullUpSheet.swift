@@ -1226,10 +1226,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 guard isShowing else { return }
                 handleRestCompleteAutoAdvance()
             }
-            .onChange(of: currentVM.restSkipEpoch) { _, _ in
-                guard pendingAutoAdvanceLogId != nil else { return }
-                applyPendingAutoAdvanceIfNeeded()
-            }
+            .modifier(
+                RestSkipAutoAdvanceModifier(epoch: currentVM.restSkipEpoch) {
+                    guard pendingAutoAdvanceLogId != nil else { return }
+                    applyPendingAutoAdvanceIfNeeded()
+                }
+            )
             .onChange(of: focusedWorkProgress) { oldValue, newValue in
                 armAutoAdvanceIfWorkIncreased(from: oldValue, to: newValue)
             }
@@ -4217,5 +4219,17 @@ private struct PullUpFinishGuardAlerts: ViewModifier {
                 Button("Finish anyway", role: .destructive, action: onProceedAfterEmpty)
                 Button("Cancel", role: .cancel) {}
             }
+    }
+}
+
+/// Keeps Live Activity skip handling out of the sheet's already-large `body` type-check.
+private struct RestSkipAutoAdvanceModifier: ViewModifier {
+    let epoch: UInt64
+    let onSkip: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: epoch) { _, _ in
+            onSkip()
+        }
     }
 }
