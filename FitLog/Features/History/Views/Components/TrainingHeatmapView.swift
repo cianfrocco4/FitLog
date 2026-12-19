@@ -36,11 +36,15 @@ struct TrainingHeatmapView: View {
                     .id(latestWeekAnchorID)
                 }
                 .defaultScrollAnchor(.trailing)
-                .onAppear {
-                    applyInitialScrollIfNeeded(using: proxy)
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentSize.width
+                } action: { _, contentWidth in
+                    applyInitialScrollIfNeeded(using: proxy, contentWidth: contentWidth)
                 }
-                .onChange(of: days.count) { _, _ in
-                    applyInitialScrollIfNeeded(using: proxy)
+                .onChange(of: days.count) { oldCount, newCount in
+                    if oldCount == 0, newCount > 0 {
+                        hasAppliedInitialScroll = false
+                    }
                 }
             }
             HStack(spacing: 8) {
@@ -104,14 +108,11 @@ struct TrainingHeatmapView: View {
         }
     }
 
-    private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy) {
-        guard !hasAppliedInitialScroll, !weekColumns.isEmpty else { return }
+    private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy, contentWidth: CGFloat) {
+        guard !hasAppliedInitialScroll, !weekColumns.isEmpty, contentWidth > 0 else { return }
         initialScrollGeneration += 1
         let generation = initialScrollGeneration
         Task { @MainActor in
-            await Task.yield()
-            guard generation == initialScrollGeneration, !hasAppliedInitialScroll else { return }
-            proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
             await Task.yield()
             guard generation == initialScrollGeneration, !hasAppliedInitialScroll else { return }
             proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
