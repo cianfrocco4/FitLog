@@ -7,6 +7,7 @@ import Foundation
 import Testing
 @testable import FitLog
 
+@Suite(.serialized)
 struct FitLogProxyConfigTests {
 
     @Test func videoStreamHeaders_proxyMode_usesSharedSecret() {
@@ -43,5 +44,55 @@ struct FitLogProxyConfigTests {
             muscleWikiAPIKey: nil
         )
         #expect(headers.isEmpty)
+    }
+
+    @Test func clientVersionHeaderValue_combinesShortVersionAndBuild() {
+        #expect(FitLogProxyConfig.clientVersionHeaderValue(shortVersion: "1.1", build: "42") == "1.1 (42)")
+        #expect(FitLogProxyConfig.clientVersionHeaderValue(shortVersion: "1.1", build: "  ") == "1.1")
+        #expect(FitLogProxyConfig.clientVersionHeaderValue(shortVersion: nil, build: "7") == "7")
+        #expect(FitLogProxyConfig.clientVersionHeaderValue(shortVersion: nil, build: nil) == "unknown")
+    }
+
+    @Test func applyAIProxyHeaders_setsKindVersionRCUserAndAuthorization() {
+        var request = URLRequest(url: URL(string: "https://proxy.example.com/v1/chat/completions")!)
+        FitLogProxyConfig.applyAIProxyHeaders(
+            to: &request,
+            kind: .coachChat,
+            authorizationHeaders: ["Authorization": "Bearer session-jwt"],
+            clientVersion: "1.1 (9)",
+            rcUserID: "rc-user-123"
+        )
+
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.aiKindHeaderName) == "coachChat")
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.clientVersionHeaderName) == "1.1 (9)")
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.rcUserHeaderName) == "rc-user-123")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer session-jwt")
+    }
+
+    @Test func applyAIProxyHeaders_omitsEmptyRCUserAndAuthorization() {
+        var request = URLRequest(url: URL(string: "https://proxy.example.com/v1/chat/completions")!)
+        FitLogProxyConfig.applyAIProxyHeaders(
+            to: &request,
+            kind: .programGeneration,
+            authorizationHeaders: [:],
+            clientVersion: "1.1 (9)",
+            rcUserID: "   "
+        )
+
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.aiKindHeaderName) == "programGeneration")
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.clientVersionHeaderName) == "1.1 (9)")
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.rcUserHeaderName) == nil)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func applyAIProxyHeaders_otherKindMatchesServerAllowList() {
+        var request = URLRequest(url: URL(string: "https://proxy.example.com/v1/chat/completions")!)
+        FitLogProxyConfig.applyAIProxyHeaders(
+            to: &request,
+            kind: .other,
+            clientVersion: "1.1 (1)",
+            rcUserID: ""
+        )
+        #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.aiKindHeaderName) == "other")
     }
 }
