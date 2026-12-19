@@ -40,6 +40,8 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
+            .contentMargins(.bottom, 36, for: .scrollContent)
+            .safeAreaPadding(.bottom, 8)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     HistoryFilterMenu(viewModel: viewModel)

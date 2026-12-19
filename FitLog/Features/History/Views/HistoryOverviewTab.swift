@@ -185,6 +185,7 @@ struct HistoryOverviewTab: View {
             } else {
                 TrainingHeatmapView(days: viewModel.yearHeatmapDays)
                     .padding(.vertical, 4)
+                    .padding(.bottom, 28)
             }
         } header: {
             Text("Training year (365 days)")
