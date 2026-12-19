@@ -476,7 +476,8 @@ struct CoachActionCardRoutingTests {
                     weight: 100,
                     reps: 8,
                     restTime: 90,
-                    timestamp: Date()
+                    timestamp: Date(),
+                    setType: .working
                 )
                 session.exerciseLogs[0].loggedSets = [logged]
                 currentVM.replaceCurrentSessionForCoachAction(session)

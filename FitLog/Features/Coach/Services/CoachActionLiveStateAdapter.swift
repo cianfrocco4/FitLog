@@ -18,7 +18,7 @@ enum CoachActionLiveStateAdapter {
         calendar: Calendar = .current
     ) -> CoachActionValidationContext {
         let catalog = Dictionary(dataVM.globalExercises.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
-        let sessionSnapshots = currentVM.flatMap { sessionExerciseSnapshots(session: $0.currentSession, dataVM: dataVM) }
+        let sessionSnapshots = currentVM.flatMap { Self.sessionExerciseSnapshots(session: $0.currentSession, dataVM: dataVM) }
         let todaySnapshots = sessionSnapshots ?? todayWorkoutSnapshots(
             dataVM: dataVM,
             now: now,
@@ -51,8 +51,8 @@ enum CoachActionLiveStateAdapter {
         calendar: Calendar = .current
     ) -> CoachActionMutableState {
         let names = Dictionary(dataVM.globalExercises.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
-        let sessionPrescriptions = currentVM.flatMap { sessionPrescriptions(session: $0.currentSession, dataVM: dataVM) }
-        let todayPrescriptions = sessionPrescriptions ?? todayWorkoutPrescriptions(
+        let sessionRows = currentVM.flatMap { Self.sessionPrescriptions(session: $0.currentSession, dataVM: dataVM) }
+        let todayPrescriptions = sessionRows ?? todayWorkoutPrescriptions(
             dataVM: dataVM,
             now: now,
             calendar: calendar
@@ -61,7 +61,7 @@ enum CoachActionLiveStateAdapter {
         let days = mesocycleDayRecords(dataVM: dataVM, now: now, calendar: calendar) ?? []
 
         return CoachActionMutableState(
-            activeSession: sessionPrescriptions.map { CoachActionSessionState(exercises: $0) },
+            activeSession: sessionRows.map { CoachActionSessionState(exercises: $0) },
             todayWorkout: todayPrescriptions.map { CoachActionSessionState(exercises: $0) },
             template: template.map { CoachActionTemplateState(exercises: $0) },
             mesocycleDays: days,
@@ -388,6 +388,7 @@ enum CoachActionLiveStateAdapter {
                 reps: max(0, reps),
                 restTime: rest,
                 timestamp: Date(),
+                setType: .working,
                 rpe: row.targetRPE
             )
         }

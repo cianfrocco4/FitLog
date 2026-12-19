@@ -50,7 +50,7 @@ struct CoachActionCardRouter: Sendable {
         var cards: [ValidatedCoachActionCard] = []
 
         for card in validated.cards {
-            let sanitized = sanitizedNonDestructive(card)
+            let sanitized = Self.sanitizedNonDestructive(card)
             switch sanitized.payload {
             case .navigation(let kind):
                 navigation.append(
@@ -99,7 +99,7 @@ struct CoachActionCardRouter: Sendable {
                     if case .ready = next.state {
                         return card
                     }
-                    var disabled = sanitizedNonDestructive(next)
+                    var disabled = Self.sanitizedNonDestructive(next)
                     disabled.state = next.state
                     return disabled
                 case .rejected(let rejection):
@@ -119,7 +119,7 @@ struct CoachActionCardRouter: Sendable {
                 )
                 switch CoachActionValidator.validate(proposal, context: context) {
                 case .accepted(let next):
-                    var refreshed = sanitizedNonDestructive(next)
+                    var refreshed = Self.sanitizedNonDestructive(next)
                     refreshed.state = next.state
                     return refreshed
                 case .rejected(let rejection):
@@ -141,9 +141,9 @@ struct CoachActionCardRouter: Sendable {
     /// Applies a ready mutation card. Disabled, applied, and navigation cards are ignored.
     @discardableResult
     mutating func apply(_ card: ValidatedCoachActionCard) -> ValidatedCoachActionCard {
-        var next = sanitizedNonDestructive(card)
+        var next = Self.sanitizedNonDestructive(card)
         if case .undone = next.state {
-            next.state = .ready
+            next.state = CoachActionCardState.ready
         }
         guard case .ready = next.state else { return next }
         if case .navigation = next.payload { return next }
@@ -156,7 +156,7 @@ struct CoachActionCardRouter: Sendable {
             }
             return next
         }
-        next.state = .applied
+        next.state = CoachActionCardState.applied
         return next
     }
 
