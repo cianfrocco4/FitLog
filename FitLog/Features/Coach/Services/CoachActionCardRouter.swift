@@ -104,7 +104,7 @@ struct CoachActionCardRouter: Sendable {
                     return disabled
                 case .rejected(let rejection):
                     var disabled = card
-                    disabled.state = .disabled(reason: rejection.message)
+                    disabled.state = CoachActionCardState.disabled(reason: rejection.message)
                     return disabled
                 }
             case .ready, .disabled:
@@ -124,7 +124,7 @@ struct CoachActionCardRouter: Sendable {
                     return refreshed
                 case .rejected(let rejection):
                     var disabled = card
-                    disabled.state = .disabled(reason: rejection.message)
+                    disabled.state = CoachActionCardState.disabled(reason: rejection.message)
                     return disabled
                 }
             }
@@ -166,7 +166,7 @@ struct CoachActionCardRouter: Sendable {
         var next = card
         guard applier.appliedActionIds.last == actionId else { return next }
         mutableState = applier.undo(actionId, in: mutableState)
-        next.state = .undone
+        next.state = CoachActionCardState.undone
         return next
     }
 
