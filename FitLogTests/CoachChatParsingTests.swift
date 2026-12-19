@@ -48,6 +48,26 @@ struct CoachChatParsingTests {
         #expect(parsed.actions.isEmpty)
     }
 
+    @Test func parseStructuredCoachResponse_stripsFenceFromCloudFallbackReply() {
+        let raw = """
+        Keep the same squat depth.
+
+        ```json
+        {
+          "reply": "Keep the same squat depth.",
+          "actions": [
+            { "kind": "openPlanTab", "title": "Open plan", "detail": "Review today's session" }
+          ]
+        }
+        ```
+        """
+        let parsed = AIService.parseStructuredCoachResponse(raw)
+        #expect(parsed.reply == "Keep the same squat depth.")
+        #expect(parsed.reply.contains("```json") == false)
+        #expect(parsed.actions.count == 1)
+        #expect(parsed.actions.first?.kind == .openPlanTab)
+    }
+
     @Test func parseSSEDataLines_multipleDeltasInOrder() {
         let lines = [
             #"data: {"choices":[{"delta":{"content":"Hel"}}]}"#,
