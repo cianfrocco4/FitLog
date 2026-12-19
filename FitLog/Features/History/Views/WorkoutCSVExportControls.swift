@@ -84,15 +84,28 @@ struct WorkoutCSVExportSettingsRow: View {
             case .empty:
                 shareURL = nil
                 showShare = false
-                alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
+                presentAfterDialog {
+                    alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
+                }
             case .ready(let url):
                 shareURL = url
-                showShare = true
+                presentAfterDialog {
+                    showShare = true
+                }
             }
         } catch {
             shareURL = nil
             showShare = false
-            alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
+            presentAfterDialog {
+                alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Confirmation dialogs must finish dismissing before a sheet or alert can present.
+    private func presentAfterDialog(_ action: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            action()
         }
     }
 }

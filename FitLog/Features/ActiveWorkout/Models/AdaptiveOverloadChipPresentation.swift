@@ -35,9 +35,15 @@ enum AdaptiveOverloadChipPresentation {
 
     static func chip(
         from recommendation: AdaptiveOverloadRecommendation,
-        displayUnit: WeightDisplayUnit
+        displayUnit: WeightDisplayUnit,
+        lastWorkingWeightLb: Double? = nil
     ) -> AdaptiveOverloadChipModel? {
         guard isActionable(recommendation.kind) else { return nil }
+        // Assisted sets store negative net load. The engine clamps those targets
+        // to 0, so a chip would relabel assistance as unweighted bodyweight.
+        if let lastWorkingWeightLb, lastWorkingWeightLb < -0.000_1 {
+            return nil
+        }
         // Bodyweight sets store net load, so 0 lb is a valid unweighted target.
         guard recommendation.targetWeightLb.isFinite,
               recommendation.targetWeightLb >= 0,

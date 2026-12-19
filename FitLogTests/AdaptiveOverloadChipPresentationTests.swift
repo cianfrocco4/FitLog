@@ -179,6 +179,34 @@ struct AdaptiveOverloadChipPresentationTests {
         #expect(chip?.targetWeightLb == 0)
         #expect(chip?.title == "Add a rep · BW × 9")
         #expect(chip?.accessibilityLabel.contains("BW") == true)
+        #expect(
+            AdaptiveOverloadChipPresentation.chip(
+                from: recommendation,
+                displayUnit: .pounds,
+                lastWorkingWeightLb: 0
+            ) != nil
+        )
+    }
+
+    @Test func assistedNegativeLoadDoesNotBecomeBodyweightChip() {
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .increaseReps,
+            targetWeightLb: 0,
+            targetReps: 8,
+            targetSets: 3,
+            targetRPE: 8,
+            headline: "Add a rep before jumping load.",
+            factors: [AdaptiveFactor(source: .performance, summary: "Progressing — chase reps")],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        #expect(
+            AdaptiveOverloadChipPresentation.chip(
+                from: recommendation,
+                displayUnit: .pounds,
+                lastWorkingWeightLb: -40
+            ) == nil
+        )
     }
 
     @Test func engineBackedChipAppearsForTopOfRangeProgression() {

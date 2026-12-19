@@ -2482,9 +2482,15 @@ struct CurrentWorkoutPullUpSheet: View {
             now: Date()
         )
         let recommendation = AdaptiveOverloadEngine.recommend(input)
+        let lastWorkingWeightLb = AdaptiveOverloadSessionLookup.recentSnapshots(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ).first?.workingSets.last?.weight
         return AdaptiveOverloadChipPresentation.chip(
             from: recommendation,
-            displayUnit: userPreferences.weightDisplayUnit
+            displayUnit: userPreferences.weightDisplayUnit,
+            lastWorkingWeightLb: lastWorkingWeightLb
         )
     }
 
@@ -2493,11 +2499,20 @@ struct CurrentWorkoutPullUpSheet: View {
         let unit = userPreferences.weightDisplayUnit
         let displayW = WeightStoreConversion.clampNonNegativeDisplay(model.displayWeight, unit: unit)
         if draftStore.bodyweightModeLogIds.contains(logId) {
-            draftStore.bodyweightAddedByLogId[logId] = displayW
-            draftStore.bodyweightAssistedByLogId[logId] = 0
-            draftStore.bodyweightAddedTextByLogId[logId] = formattedInlineWeight(displayW)
-            draftStore.bodyweightAssistedTextByLogId[logId] = ""
-            draftStore.weightByLogId[logId] = displayW
+            if model.targetWeightLb < -0.000_1 {
+                let assisted = WeightStoreConversion.clampNonNegativeDisplay(-displayW, unit: unit)
+                draftStore.bodyweightAddedByLogId[logId] = 0
+                draftStore.bodyweightAssistedByLogId[logId] = assisted
+                draftStore.bodyweightAddedTextByLogId[logId] = ""
+                draftStore.bodyweightAssistedTextByLogId[logId] = formattedInlineWeight(assisted)
+                draftStore.weightByLogId[logId] = 0
+            } else {
+                draftStore.bodyweightAddedByLogId[logId] = displayW
+                draftStore.bodyweightAssistedByLogId[logId] = 0
+                draftStore.bodyweightAddedTextByLogId[logId] = formattedInlineWeight(displayW)
+                draftStore.bodyweightAssistedTextByLogId[logId] = ""
+                draftStore.weightByLogId[logId] = displayW
+            }
         } else {
             draftStore.weightByLogId[logId] = displayW
             draftStore.weightTextByLogId[logId] = WeightStoreConversion.formatDisplay(displayW)
