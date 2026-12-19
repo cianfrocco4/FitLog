@@ -279,17 +279,17 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     @discardableResult
     private func waitForActiveWorkoutLogger(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        if app.buttons["Finish workout"].waitForExistence(timeout: timeout) {
+        if finishWorkoutExists(in: app, timeout: timeout) {
             return true
         }
         if app.navigationBars["Current Workout"].waitForExistence(timeout: 1) {
-            return app.buttons["Finish workout"].waitForExistence(timeout: 4)
+            return finishWorkoutExists(in: app, timeout: 4)
                 || app.navigationBars["Current Workout"].exists
         }
-        let logSets = app.buttons["Log Sets"]
+        let logSets = app.buttons["Log Sets"].firstMatch
         if logSets.waitForExistence(timeout: 2) {
-            logSets.tap()
-            return app.buttons["Finish workout"].waitForExistence(timeout: 8)
+            tapElement(logSets)
+            return finishWorkoutExists(in: app, timeout: 8)
                 || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
         let resume = app.descendants(matching: .any).matching(
@@ -297,23 +297,29 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         ).firstMatch
         if resume.waitForExistence(timeout: 1) {
             tapElement(resume)
-            if app.buttons["Log Sets"].waitForExistence(timeout: 2) {
-                app.buttons["Log Sets"].tap()
+            if app.buttons["Log Sets"].firstMatch.waitForExistence(timeout: 2) {
+                tapElement(app.buttons["Log Sets"].firstMatch)
             }
-            return app.buttons["Finish workout"].waitForExistence(timeout: 8)
+            return finishWorkoutExists(in: app, timeout: 8)
                 || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
         return false
     }
 
     @MainActor
+    private func finishWorkoutExists(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        app.navigationBars["Current Workout"].buttons["Finish workout"].firstMatch.waitForExistence(timeout: timeout)
+            || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 1)
+    }
+
+    @MainActor
     private func expandActiveWorkoutIfNeeded(in app: XCUIApplication) {
-        if app.textFields["Wt"].firstMatch.exists || app.buttons["Finish workout"].exists {
+        if app.textFields["Wt"].firstMatch.exists || app.buttons["Finish workout"].firstMatch.exists {
             return
         }
-        let logSets = app.buttons["Log Sets"]
+        let logSets = app.buttons["Log Sets"].firstMatch
         if logSets.exists {
-            logSets.tap()
+            tapElement(logSets)
         } else {
             app.swipeUp()
         }
@@ -326,6 +332,30 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         } else {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
+    }
+
+    /// Taps the first hittable match. Duplicate SwiftUI / iOS 26 CollectionView labels stay in the tree.
+    @MainActor
+    @discardableResult
+    private func tapFirstHittableIfPresent(
+        in app: XCUIApplication,
+        matching predicate: NSPredicate,
+        timeout: TimeInterval
+    ) -> Bool {
+        let query = app.descendants(matching: .any).matching(predicate)
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            let limit = min(query.count, 12)
+            for index in 0..<limit {
+                let element = query.element(boundBy: index)
+                if element.exists, element.isHittable {
+                    element.tap()
+                    return true
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return false
     }
 
     @MainActor
@@ -380,21 +410,29 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func finishWorkoutAndOpenShareCard(in app: XCUIApplication) {
-        let finish = app.buttons["Finish workout"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 8), "Finish workout should be available")
-        finish.tap()
+        tapFinishWorkout(in: app)
 
-        let finishAnyway = app.buttons["Finish anyway"]
-        if finishAnyway.waitForExistence(timeout: 3) {
-            finishAnyway.tap()
-        }
-        let skipFinisher = app.buttons["Skip cardio finisher"]
-        if skipFinisher.waitForExistence(timeout: 2) {
-            skipFinisher.tap()
-        } else if app.buttons["Skip"].waitForExistence(timeout: 1) {
-            app.buttons["Skip"].tap()
-        } else if app.buttons["Not now"].waitForExistence(timeout: 1) {
-            app.buttons["Not now"].tap()
+        _ = tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label == %@", "Finish anyway"),
+            timeout: 3
+        )
+        if !tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label == %@", "Skip cardio finisher"),
+            timeout: 2
+        ) {
+            if !tapFirstHittableIfPresent(
+                in: app,
+                matching: NSPredicate(format: "label == %@", "Skip"),
+                timeout: 1
+            ) {
+                _ = tapFirstHittableIfPresent(
+                    in: app,
+                    matching: NSPredicate(format: "label == %@", "Not now"),
+                    timeout: 1
+                )
+            }
         }
 
         XCTAssertTrue(
@@ -403,38 +441,96 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         )
         waitForPROverlayToClear(in: app)
 
-        let imageShare = app.buttons["Image"]
-        XCTAssertTrue(imageShare.waitForExistence(timeout: 8), "Completion summary should offer Image share")
-        tapElement(imageShare)
+        let openedShare = tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "identifier == %@", "fitlog.completion.imageShare"),
+            timeout: 6
+        ) || tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label == %@", "Image"),
+            timeout: 4
+        )
+        XCTAssertTrue(openedShare, "Completion summary should offer Image share")
         XCTAssertTrue(
             app.navigationBars["Share workout"].waitForExistence(timeout: 10),
             "PR / workout share card sheet should open"
+        )
+        selectShareCardPRIfAvailable(in: app)
+    }
+
+    /// Toolbar Finish is unique inside `Current Workout`. iOS 26 also keeps a
+    /// CollectionView copy of the same label, so an app-wide query is ambiguous.
+    @MainActor
+    private func tapFinishWorkout(in app: XCUIApplication) {
+        let nav = app.navigationBars["Current Workout"]
+        let labeled = nav.buttons["Finish workout"].firstMatch
+        if labeled.waitForExistence(timeout: 6) {
+            tapElement(labeled)
+            return
+        }
+        let titled = nav.buttons["Finish"].firstMatch
+        if titled.waitForExistence(timeout: 2) {
+            tapElement(titled)
+            return
+        }
+        XCTAssertTrue(
+            tapFirstHittableIfPresent(
+                in: app,
+                matching: NSPredicate(format: "label == %@", "Finish workout"),
+                timeout: 4
+            ),
+            "Finish workout should be available"
+        )
+    }
+
+    @MainActor
+    private func selectShareCardPRIfAvailable(in app: XCUIApplication) {
+        if tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "identifier == %@", "fitlog.share.variant.pr"),
+            timeout: 3
+        ) {
+            return
+        }
+        _ = tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label == %@", "PR"),
+            timeout: 2
         )
     }
 
     @MainActor
     private func enableShareCardReadinessIfAvailable(in app: XCUIApplication) {
-        let toggle = app.switches.matching(
-            NSPredicate(format: "label CONTAINS 'Show Readiness'")
-        ).firstMatch
+        let toggle = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.readiness")
         if !toggle.waitForExistence(timeout: 3) {
             app.swipeUp()
         }
-        if toggle.waitForExistence(timeout: 4), toggle.isEnabled {
-            let value = toggle.value as? String
+        let fallback = app.switches.matching(
+            NSPredicate(format: "label CONTAINS 'Show Readiness'")
+        ).firstMatch
+        let control = toggle.exists ? toggle : fallback
+        if control.waitForExistence(timeout: 4), control.isEnabled {
+            let value = control.value as? String
             if value == "0" || value == "Off" {
-                tapElement(toggle)
+                tapElement(control)
             }
         }
     }
 
     @MainActor
     private func dismissShareAndCompletion(in app: XCUIApplication) {
-        if app.buttons["Close"].waitForExistence(timeout: 4) {
-            app.buttons["Close"].tap()
+        let close = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.share.close")
+        if close.waitForExistence(timeout: 4) {
+            tapElement(close)
+        } else {
+            let navClose = app.navigationBars["Share workout"].buttons["Close"].firstMatch
+            if navClose.waitForExistence(timeout: 2) {
+                tapElement(navClose)
+            }
         }
-        if app.buttons["Done"].waitForExistence(timeout: 6) {
-            app.buttons["Done"].tap()
+        let done = app.navigationBars["Workout complete"].buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 6) {
+            tapElement(done)
         }
         XCTAssertTrue(
             app.tabBars.firstMatch.waitForExistence(timeout: 10),
@@ -447,17 +543,16 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func openPaywallForScreenshot(from app: XCUIApplication) -> XCUIApplication {
         FitLogUITestSupport.tapTab("More", in: app)
-        let subscription = moreSubscriptionRow(in: app)
-        XCTAssertTrue(subscription.waitForExistence(timeout: 8), "More should list Subscription")
-        tapElement(subscription)
+        XCTAssertTrue(
+            tapSubscriptionRow(in: app, timeout: 8),
+            "More should list Subscription"
+        )
         XCTAssertTrue(
             app.navigationBars["Subscription"].waitForExistence(timeout: 10),
             "Subscription settings should open"
         )
 
-        let upgrade = app.buttons["Upgrade to Premium"]
-        if upgrade.waitForExistence(timeout: 4) {
-            upgrade.tap()
+        if tapSubscriptionUpgradeIfPresent(in: app, timeout: 4) {
             waitForPaywall(in: app)
             return app
         }
@@ -467,28 +562,49 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         app.terminate()
         let freeApp = launchCarbideApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("More", in: freeApp)
-        let freeSubscription = moreSubscriptionRow(in: freeApp)
-        XCTAssertTrue(freeSubscription.waitForExistence(timeout: 8), "More should list Subscription")
-        tapElement(freeSubscription)
-        let freeUpgrade = freeApp.buttons["Upgrade to Premium"]
         XCTAssertTrue(
-            freeUpgrade.waitForExistence(timeout: 10),
+            tapSubscriptionRow(in: freeApp, timeout: 8),
+            "More should list Subscription"
+        )
+        XCTAssertTrue(
+            freeApp.navigationBars["Subscription"].waitForExistence(timeout: 10),
+            "Subscription settings should open"
+        )
+        XCTAssertTrue(
+            tapSubscriptionUpgradeIfPresent(in: freeApp, timeout: 10),
             "Free persona should offer Upgrade to Premium"
         )
-        tapElement(freeUpgrade)
         waitForPaywall(in: freeApp)
         return freeApp
     }
 
     @MainActor
-    private func moreSubscriptionRow(in app: XCUIApplication) -> XCUIElement {
-        let button = app.buttons["Subscription"]
-        if button.waitForExistence(timeout: 4) {
-            return button
-        }
-        return app.descendants(matching: .any).matching(
-            NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Subscription", "Subscription,")
-        ).firstMatch
+    private func tapSubscriptionRow(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(
+                format: "label == %@ OR label BEGINSWITH %@",
+                "Subscription",
+                "Subscription,"
+            ),
+            timeout: timeout
+        )
+    }
+
+    /// Home and Plan keep an "Upgrade to Premium" header control in the tab hierarchy.
+    /// Prefer the Subscription settings row while that screen is visible.
+    @MainActor
+    private func tapSubscriptionUpgradeIfPresent(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(
+                format: "label == %@ AND identifier != %@ AND identifier != %@",
+                "Upgrade to Premium",
+                "fitlog.home.premiumUpgrade",
+                "fitlog.plan.premiumUpgrade"
+            ),
+            timeout: timeout
+        )
     }
 
     @MainActor
@@ -498,7 +614,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(
             price.waitForExistence(timeout: 15)
-                || app.buttons["Restore purchases"].waitForExistence(timeout: 4),
+                || app.buttons["Restore purchases"].firstMatch.waitForExistence(timeout: 4),
             "Paywall should show subscription options"
         )
     }
@@ -517,10 +633,10 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func dismissKeyboard(in app: XCUIApplication) {
         guard app.keyboards.firstMatch.exists else { return }
-        if app.toolbars.buttons["Done"].exists {
-            app.toolbars.buttons["Done"].tap()
-        } else if app.buttons["Done"].exists {
-            app.buttons["Done"].tap()
+        if app.toolbars.buttons["Done"].firstMatch.exists {
+            tapElement(app.toolbars.buttons["Done"].firstMatch)
+        } else if app.buttons["Done"].firstMatch.exists {
+            tapElement(app.buttons["Done"].firstMatch)
         } else if app.navigationBars.firstMatch.exists {
             app.navigationBars.firstMatch.tap()
         }
@@ -530,8 +646,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func dismissCoachKeyboard(in app: XCUIApplication) {
         if app.keyboards.firstMatch.exists {
-            if app.buttons["Done"].exists {
-                app.buttons["Done"].tap()
+            if app.buttons["Done"].firstMatch.exists {
+                tapElement(app.buttons["Done"].firstMatch)
             } else {
                 app.navigationBars["Coach"].tap()
             }
@@ -540,7 +656,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func dismissPRBannerIfNeeded(in app: XCUIApplication) {
-        let dismissPR = app.buttons["Dismiss PR notification"]
+        let dismissPR = app.buttons["Dismiss PR notification"].firstMatch
         if dismissPR.exists, dismissPR.isHittable {
             dismissPR.tap()
         }
