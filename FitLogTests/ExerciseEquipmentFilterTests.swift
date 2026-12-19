@@ -113,6 +113,31 @@ struct ExerciseEquipmentFilterTests {
         #expect(ExerciseEquipmentFilter.matches(curl, chip: .barbell))
     }
 
+    @Test func catalog_matchesPunctuatedBuiltInNames() {
+        let closeGrip = Exercise(
+            id: UUID(),
+            name: "Close-Grip Bench Press",
+            description: "Triceps-focused bench",
+            targetedMuscles: [.triceps, .chest]
+        )
+        let lowBar = Exercise(
+            id: UUID(),
+            name: "Low-Bar Back Squat",
+            description: "Powerlifting-style squat",
+            targetedMuscles: [.glutes, .quads]
+        )
+        let pulldown = Exercise(
+            id: UUID(),
+            name: "Lat Pulldown (Neutral Grip)",
+            description: "Neutral or V-bar pulldown",
+            targetedMuscles: [.lats, .biceps]
+        )
+        #expect(ExerciseEquipmentFilter.matches(closeGrip, chip: .barbell))
+        #expect(ExerciseEquipmentFilter.matches(lowBar, chip: .barbell))
+        #expect(ExerciseEquipmentFilter.matches(pulldown, chip: .cable))
+        #expect(ExerciseEquipmentFilter.matches(pullUp, chip: .bodyweight))
+    }
+
     private var barbellBench: Exercise {
         Exercise(id: UUID(), name: "Barbell Bench Press", description: "Flat barbell bench press", targetedMuscles: [.chest, .triceps])
     }

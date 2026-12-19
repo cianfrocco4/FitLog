@@ -26,7 +26,9 @@ enum ExerciseEquipmentChip: String, CaseIterable, Identifiable, Sendable {
 
 enum ExerciseEquipmentFilter {
     /// Built-in library names whose equipment is not obvious from a single keyword.
-    private static let catalog: [String: Set<ExerciseEquipmentChip>] = [
+    /// Keys are stored as written, then normalized so hyphens and parentheses still match.
+    private static let catalog: [String: Set<ExerciseEquipmentChip>] = {
+        let raw: [String: Set<ExerciseEquipmentChip>] = [
         "barbell bench press": [.barbell],
         "incline barbell bench press": [.barbell],
         "decline barbell bench press": [.barbell],
@@ -80,7 +82,13 @@ enum ExerciseEquipmentFilter {
         "ab wheel rollout": [.bodyweight],
         "russian twist": [.bodyweight, .dumbbell],
         "cable crunch": [.cable],
-    ]
+        ]
+        var normalized: [String: Set<ExerciseEquipmentChip>] = [:]
+        for (name, chips) in raw {
+            normalized[normalize(name), default: []].formUnion(chips)
+        }
+        return normalized
+    }()
 
     static func matches(
         _ exercise: Exercise,

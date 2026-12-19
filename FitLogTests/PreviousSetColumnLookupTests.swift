@@ -106,8 +106,26 @@ struct PreviousSetColumnLookupTests {
     @Test func fillValues_appliesStoredWeightAndReps() {
         let set = makeSet(weight: 185, reps: 5)
         let fill = PreviousSetColumnLookup.fillValues(from: set)
-        #expect(fill == PreviousSetColumnLookup.FillValues(storedPounds: 185, reps: 5))
+        #expect(fill == PreviousSetColumnLookup.FillValues(storedPounds: 185, reps: 5, setType: .working))
         #expect(PreviousSetColumnLookup.fillValues(from: nil) == nil)
+    }
+
+    @Test func fillValues_preservesTimedSetTypeAndSeconds() {
+        let timed = makeSet(weight: 0, reps: 45, type: .timed)
+        let fill = PreviousSetColumnLookup.fillValues(from: timed)
+        #expect(fill == PreviousSetColumnLookup.FillValues(storedPounds: 0, reps: 45, setType: .timed))
+        #expect(PreviousSetColumnLookup.repsColumnLabel(for: timed) == "45s")
+        let longHold = makeSet(weight: 0, reps: 90, type: .timed)
+        #expect(PreviousSetColumnLookup.repsColumnLabel(for: longHold) == "1:30")
+        #expect(PreviousSetColumnLookup.compactLabel(for: timed, unit: .pounds) == "45s")
+    }
+
+    @Test func fillValues_keepsAssistedNegativeLoad() {
+        let assisted = makeSet(weight: -20, reps: 8)
+        let fill = PreviousSetColumnLookup.fillValues(from: assisted)
+        #expect(fill?.storedPounds == -20)
+        #expect(fill?.reps == 8)
+        #expect(PreviousSetColumnLookup.compactLabel(for: assisted, unit: .pounds) == "−20×8")
     }
 
     @Test func fillValues_skipsCardioRows() {

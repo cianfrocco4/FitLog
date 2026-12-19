@@ -58,6 +58,11 @@ struct InlineSwapSheet: View {
         return allExercises.first { $0.id == priorSubstitution.exerciseId }
     }
 
+    private var priorSubstitutionMatchesEquipmentFilter: Bool {
+        guard let exercise = priorSubstitutionExercise else { return equipmentChip == .all }
+        return ExerciseEquipmentFilter.matches(exercise, chip: equipmentChip)
+    }
+
     private var rankedSections: [(tier: String, exercises: [Exercise])] {
         guard let baseline = baselineExercise else {
             let sorted = exercisesForRanking.sorted { ($0.name) < ($1.name) }
@@ -137,7 +142,8 @@ struct InlineSwapSheet: View {
                 }
 
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let prior = priorSubstitution {
+                   let prior = priorSubstitution,
+                   priorSubstitutionMatchesEquipmentFilter {
                     priorSubstitutionSection(prior)
                 }
 

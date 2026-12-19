@@ -14,7 +14,9 @@ enum PreviousSetColumnLookup {
     struct FillValues: Equatable, Sendable {
         /// Stored pounds, matching `LoggedSet.weight`.
         let storedPounds: Double
+        /// Reps for working sets; hold seconds when `setType` is `.timed`.
         let reps: Int
+        let setType: ExerciseSetType
     }
 
     /// Matching previous-session set for `setIndex` (0-based).
@@ -87,7 +89,16 @@ enum PreviousSetColumnLookup {
 
     static func fillValues(from set: LoggedSet?) -> FillValues? {
         guard let set, !set.isCardioEntry, set.reps > 0 else { return nil }
-        return FillValues(storedPounds: set.weight, reps: set.reps)
+        let type: ExerciseSetType = set.setType == .dropSet ? .working : set.setType
+        return FillValues(storedPounds: set.weight, reps: set.reps, setType: type)
+    }
+
+    /// Reps column text: hold duration for timed sets, otherwise the rep count.
+    static func repsColumnLabel(for set: LoggedSet) -> String {
+        if set.setType == .timed {
+            return compactTimedDuration(seconds: set.reps)
+        }
+        return "\(set.reps)"
     }
 
     static func isFillable(_ set: LoggedSet?) -> Bool {
@@ -123,17 +134,19 @@ enum PreviousSetColumnLookup {
         storedPounds: Double,
         unit: WeightDisplayUnit
     ) -> String {
-        let sec = max(0, seconds)
-        let time: String = {
-            if sec >= 60 {
-                return String(format: "%d:%02d", sec / 60, sec % 60)
-            }
-            return "\(sec)s"
-        }()
+        let time = compactTimedDuration(seconds: seconds)
         let display = WeightStoreConversion.displayValue(storedPounds: storedPounds, unit: unit)
         if abs(display) < 0.05 {
             return time
         }
         return "\(WeightStoreConversion.formatDisplay(display))×\(time)"
+    }
+
+    static func compactTimedDuration(seconds: Int) -> String {
+        let sec = max(0, seconds)
+        if sec >= 60 {
+            return String(format: "%d:%02d", sec / 60, sec % 60)
+        }
+        return "\(sec)s"
     }
 }

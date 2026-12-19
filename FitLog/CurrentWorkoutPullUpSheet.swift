@@ -73,6 +73,11 @@ private struct ResolveSlotExerciseSheet: View {
         return dataVM.globalExercises.first { $0.id == id }
     }
 
+    private var priorSubstitutionMatchesEquipmentFilter: Bool {
+        guard let exercise = priorSubstitutionExercise else { return equipmentChip == .all }
+        return ExerciseEquipmentFilter.matches(exercise, chip: equipmentChip)
+    }
+
     private var templateSlot: TemplateSlot? {
         guard let slotId = templateSlotId,
               let origin = currentVM.currentSession?.sessionPlanOrigin,
@@ -167,7 +172,8 @@ private struct ResolveSlotExerciseSheet: View {
             if isSwapExercise {
                 swapContextSection
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let prior = priorSubstitution {
+                   let prior = priorSubstitution,
+                   priorSubstitutionMatchesEquipmentFilter {
                     priorSubstitutionSection(prior)
                 }
 
@@ -3839,7 +3845,7 @@ struct CurrentWorkoutPullUpSheet: View {
             previousSet: previous,
             unit: unit,
             onFill: { set in
-                prefillInlineDraft(from: set, logId: logId)
+                applyPreviousSetFillToUpcomingDraft(set, log: log)
             }
         )
     }
@@ -3887,9 +3893,11 @@ struct CurrentWorkoutPullUpSheet: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
-                    Text("\(set.reps)")
+                    Text(PreviousSetColumnLookup.repsColumnLabel(for: set))
                         .font(.caption.weight(.medium).monospacedDigit())
-                        .frame(width: 36, alignment: .center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: set.setType == .timed ? 44 : 36, alignment: .center)
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(FitlogPalette.emerald)
@@ -3907,6 +3915,34 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private func applyPreviousSetFillToUpcomingDraft(_ previous: LoggedSet, log: ExerciseLog) {
+        guard let fill = PreviousSetColumnLookup.fillValues(from: previous) else { return }
+        let logId = log.id
+        let unit = userPreferences.weightDisplayUnit
+        let netDisplay = clampSignedNetDisplayForUser(
+            WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
+        )
+        if netDisplay <= 0 {
+            draftStore.bodyweightModeLogIds.insert(logId)
+            draftStore.bodyweightAddedByLogId[logId] = 0
+            draftStore.bodyweightAssistedByLogId[logId] = netDisplay < 0
+                ? WeightStoreConversion.clampNonNegativeDisplay(-netDisplay, unit: unit)
+                : 0
+            draftStore.weightByLogId[logId] = 0
+        } else {
+            if !draftStore.bodyweightModeLogIds.contains(logId) {
+                draftStore.bodyweightModeLogIds.remove(logId)
+                draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
+                draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
+            }
+            applyLoggedSetToInlineDraft(previous, logId: logId)
+        }
+        draftStore.repsByLogId[logId] = fill.reps
+        draftStore.setTypeByLogId[logId] = fill.setType
+        seedInlineText(for: logId)
+        draftStore.initializedLogIds.insert(logId)
+    }
+
     private func applyPreviousSetFillToLoggedSet(
         _ previous: LoggedSet,
         exerciseIndex: Int,
@@ -3917,7 +3953,8 @@ struct CurrentWorkoutPullUpSheet: View {
             exerciseIndex: exerciseIndex,
             setIndex: setIndex,
             weight: fill.storedPounds,
-            reps: fill.reps
+            reps: fill.reps,
+            setType: fill.setType
         )
         if editingSetExerciseIndex == exerciseIndex, editingSetIndex == setIndex {
             let unit = userPreferences.weightDisplayUnit
@@ -3925,6 +3962,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
             )
             editReps = fill.reps
+            editSetType = fill.setType
         }
     }
 
