@@ -56,6 +56,41 @@ export function readOptions(env = {}) {
   return { dryRun, ciBuildActionId };
 }
 
+function firstNonEmpty(env, names) {
+  for (const name of names) {
+    const value = env?.[name];
+    if (value != null && String(value).trim()) return String(value).trim();
+  }
+  return "";
+}
+
+/**
+ * Match asc-release.yml: prefer APP_STORE_CONNECT_* and fall back to ASC_*.
+ * Never returns the secret values in error messages.
+ */
+export function readAscCredentials(env = {}) {
+  const issuerId = firstNonEmpty(env, [
+    "APP_STORE_CONNECT_ISSUER_ID",
+    "ASC_ISSUER_ID",
+  ]);
+  const keyId = firstNonEmpty(env, [
+    "APP_STORE_CONNECT_KEY_ID",
+    "ASC_KEY_ID",
+  ]);
+  const privateKey = firstNonEmpty(env, [
+    "APP_STORE_CONNECT_PRIVATE_KEY",
+    "ASC_PRIVATE_KEY",
+  ]);
+  const missing = [];
+  if (!issuerId) missing.push("APP_STORE_CONNECT_ISSUER_ID (or ASC_ISSUER_ID)");
+  if (!keyId) missing.push("APP_STORE_CONNECT_KEY_ID (or ASC_KEY_ID)");
+  if (!privateKey) missing.push("APP_STORE_CONNECT_PRIVATE_KEY (or ASC_PRIVATE_KEY)");
+  if (missing.length > 0) {
+    throw new Error(`Missing required env var: ${missing.join(", ")}`);
+  }
+  return { issuerId, keyId, privateKey };
+}
+
 export function normalizeBundleId(resource) {
   const attributes = resource?.attributes || {};
   return {

@@ -4,7 +4,10 @@
  *
  * Reuses JWT signing and the ASC HTTP client from scripts/asc/.
  *
- * Required env: ASC_ISSUER_ID, ASC_KEY_ID, ASC_PRIVATE_KEY
+ * Required env (APP_STORE_CONNECT_* preferred, ASC_* fallback):
+ *   APP_STORE_CONNECT_ISSUER_ID or ASC_ISSUER_ID
+ *   APP_STORE_CONNECT_KEY_ID or ASC_KEY_ID
+ *   APP_STORE_CONNECT_PRIVATE_KEY or ASC_PRIVATE_KEY
  * Optional env:
  *   ASC_PROVISION_DRY_RUN  (default true; 1/true = reads only)
  *   CI_BUILD_ACTION_ID     (blank skips Xcode Cloud diagnostics)
@@ -30,18 +33,11 @@ import {
   normalizeCapability,
   permissionHint,
   planProvisioning,
+  readAscCredentials,
   readOptions,
 } from "./logic.mjs";
 
 const MUTATING_METHODS = new Set(["POST", "PATCH", "DELETE"]);
-
-function required(name) {
-  const value = process.env[name];
-  if (!value || !value.trim()) {
-    throw new Error(`Missing required env var: ${name}`);
-  }
-  return value.trim();
-}
 
 function pathForLog(urlOrPath) {
   try {
@@ -313,9 +309,7 @@ async function main() {
       : "ci_build_action_id=(blank; skip Xcode Cloud diagnostics)"
   );
 
-  const issuerId = required("ASC_ISSUER_ID");
-  const keyId = required("ASC_KEY_ID");
-  const privateKey = required("ASC_PRIVATE_KEY");
+  const { issuerId, keyId, privateKey } = readAscCredentials(process.env);
   const token = makeAscToken({ issuerId, keyId, privateKeyPem: privateKey });
 
   const report = {

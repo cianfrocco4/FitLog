@@ -1,7 +1,8 @@
 # Diagnose an Xcode Cloud build action and provision FitLog extension Bundle IDs.
 # Reuses ASC JWT helpers in scripts/asc/. Does not upload a binary.
 #
-# Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY
+# Secrets: APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
+# APP_STORE_CONNECT_PRIVATE_KEY (ASC_* accepted as fallback)
 name: ASC Provision Extensions
 
 on:
@@ -63,9 +64,9 @@ jobs:
 
       - name: Provision extension Bundle IDs
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.ASC_PRIVATE_KEY }}
           ASC_PROVISION_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           CI_BUILD_ACTION_ID: ${{ inputs.ci_build_action_id }}
         run: node scripts/asc-provision/run.mjs

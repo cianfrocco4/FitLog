@@ -18,6 +18,7 @@ import {
   parseDryRun,
   permissionHint,
   planProvisioning,
+  readAscCredentials,
   readOptions,
 } from "./logic.mjs";
 
@@ -46,6 +47,49 @@ describe("readOptions", () => {
 
   it("rejects an unknown dry_run value", () => {
     assert.throws(() => parseDryRun("maybe"), /dry_run must be true or false/);
+  });
+});
+
+describe("readAscCredentials", () => {
+  it("prefers the APP_STORE_CONNECT_* names used by asc-release.yml", () => {
+    const credentials = readAscCredentials({
+      APP_STORE_CONNECT_ISSUER_ID: "issuer-primary",
+      APP_STORE_CONNECT_KEY_ID: "key-primary",
+      APP_STORE_CONNECT_PRIVATE_KEY: "pem-primary",
+      ASC_ISSUER_ID: "issuer-fallback",
+      ASC_KEY_ID: "key-fallback",
+      ASC_PRIVATE_KEY: "pem-fallback",
+    });
+    assert.deepEqual(credentials, {
+      issuerId: "issuer-primary",
+      keyId: "key-primary",
+      privateKey: "pem-primary",
+    });
+  });
+
+  it("falls back to ASC_* when the APP_STORE_CONNECT_* values are unset", () => {
+    const credentials = readAscCredentials({
+      ASC_ISSUER_ID: "issuer-fallback",
+      ASC_KEY_ID: "key-fallback",
+      ASC_PRIVATE_KEY: "pem-fallback",
+    });
+    assert.deepEqual(credentials, {
+      issuerId: "issuer-fallback",
+      keyId: "key-fallback",
+      privateKey: "pem-fallback",
+    });
+  });
+
+  it("names the missing credential without printing secret values", () => {
+    assert.throws(
+      () => readAscCredentials({ APP_STORE_CONNECT_KEY_ID: "secret-value" }),
+      (err) => {
+        assert.match(err.message, /APP_STORE_CONNECT_ISSUER_ID \(or ASC_ISSUER_ID\)/);
+        assert.match(err.message, /APP_STORE_CONNECT_PRIVATE_KEY \(or ASC_PRIVATE_KEY\)/);
+        assert.doesNotMatch(err.message, /secret-value/);
+        return true;
+      }
+    );
   });
 });
 
