@@ -29,6 +29,7 @@ import {
   formatMetadataPlan,
   formatScreenshotPlan,
   EDITABLE_STATES,
+  interpretScreenshotDeliveryState,
   localizationAttributes,
   normalizeApp,
   normalizeBuilds,
@@ -619,8 +620,35 @@ async function uploadOneScreenshot(token, setId, shot) {
       },
     },
   });
+  await waitForScreenshotProcessing(token, id, shot.fileName);
   console.log(`uploaded ${shot.fileName} (${id}) md5=${shot.checksum}`);
   return id;
+}
+
+async function waitForScreenshotProcessing(token, screenshotId, fileName, {
+  timeoutMs = 180_000,
+  intervalMs = 2_000,
+} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastState = "UNKNOWN";
+  while (Date.now() <= deadline) {
+    const body = await ascRequest(token, `/v1/appScreenshots/${encodeURIComponent(screenshotId)}`);
+    const outcome = interpretScreenshotDeliveryState(body?.data?.attributes || {});
+    lastState = outcome.state;
+    if (outcome.done && outcome.ok) {
+      console.log(`processed ${fileName} (${screenshotId}) assetDeliveryState=COMPLETE`);
+      return outcome;
+    }
+    if (outcome.done && !outcome.ok) {
+      throw new Error(
+        `Screenshot ${fileName} (${screenshotId}) failed processing: ${outcome.reason}`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(
+    `Screenshot ${fileName} (${screenshotId}) stayed ${lastState} after ${Math.round(timeoutMs / 1000)}s. Refusing to continue until App Store Connect reports COMPLETE.`
+  );
 }
 
 async function applyScreenshotSync(token, localizationId, plan) {

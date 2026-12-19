@@ -26,6 +26,7 @@ import {
   readOptions,
   readPngDimensions,
   resolveScreenshotDisplayType,
+  interpretScreenshotDeliveryState,
   selectBuild,
   selectEditableAppInfo,
   validateMetadataLimits,
@@ -887,5 +888,25 @@ describe("screenshot planning", () => {
       assert.match(text, /POST \/v1\/appScreenshots/);
       assert.match(text, /PATCH \/v1\/appScreenshots\/\{id\}/);
     });
+  });
+
+  it("treats COMPLETE as the only successful screenshot delivery state", () => {
+    assert.deepEqual(
+      interpretScreenshotDeliveryState({ assetDeliveryState: { state: "UPLOAD_COMPLETE", errors: [] } }),
+      { done: false, ok: false, state: "UPLOAD_COMPLETE", reason: null }
+    );
+    assert.deepEqual(
+      interpretScreenshotDeliveryState({ assetDeliveryState: { state: "COMPLETE", errors: [] } }),
+      { done: true, ok: true, state: "COMPLETE", reason: null }
+    );
+    const failed = interpretScreenshotDeliveryState({
+      assetDeliveryState: {
+        state: "FAILED",
+        errors: [{ code: "IMAGE_INCORRECT_DIMENSIONS", description: "The dimensions are invalid." }],
+      },
+    });
+    assert.equal(failed.done, true);
+    assert.equal(failed.ok, false);
+    assert.match(failed.reason, /dimensions are invalid/);
   });
 });

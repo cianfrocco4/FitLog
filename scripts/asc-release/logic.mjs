@@ -1619,3 +1619,29 @@ export function selectSyncVersion(versions, marketingVersion = null) {
     reason: `Multiple editable iOS versions (${editable.map((version) => version.versionString).join(", ")}). Pass the version input.`,
   };
 }
+
+/**
+ * Apple processes a committed screenshot asynchronously.
+ * COMPLETE is the only success state. FAILED is terminal.
+ */
+export function interpretScreenshotDeliveryState(attributes = {}) {
+  const delivery = attributes.assetDeliveryState || {};
+  const state = delivery.state || "";
+  const errors = Array.isArray(delivery.errors) ? delivery.errors : [];
+  const detail = errors
+    .map((error) => error?.description || error?.code || "")
+    .filter(Boolean)
+    .join("; ");
+  if (state === "COMPLETE") {
+    return { done: true, ok: true, state, reason: null };
+  }
+  if (state === "FAILED") {
+    return {
+      done: true,
+      ok: false,
+      state,
+      reason: detail || "App Store Connect failed to process the screenshot.",
+    };
+  }
+  return { done: false, ok: false, state: state || "UNKNOWN", reason: null };
+}
