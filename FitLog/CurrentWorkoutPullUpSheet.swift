@@ -3922,15 +3922,13 @@ struct CurrentWorkoutPullUpSheet: View {
         let netDisplay = clampSignedNetDisplayForUser(
             WeightStoreConversion.displayValue(storedPounds: fill.storedPounds, unit: unit)
         )
-        let wantsBodyweight = netDisplay < 0
+        let alreadyBodyweight = draftStore.bodyweightModeLogIds.contains(logId)
+        let wantsBodyweight = alreadyBodyweight
+            || netDisplay < 0
             || (netDisplay <= 0 && shouldSuggestBodyweightMode(for: log))
         if wantsBodyweight {
             draftStore.bodyweightModeLogIds.insert(logId)
-            draftStore.bodyweightAddedByLogId[logId] = 0
-            draftStore.bodyweightAssistedByLogId[logId] = netDisplay < 0
-                ? WeightStoreConversion.clampNonNegativeDisplay(-netDisplay, unit: unit)
-                : 0
-            draftStore.weightByLogId[logId] = 0
+            applyLoggedSetToInlineDraft(previous, logId: logId)
         } else {
             draftStore.bodyweightModeLogIds.remove(logId)
             draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
