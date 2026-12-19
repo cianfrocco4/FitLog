@@ -35,6 +35,12 @@ struct CoachActionApplier: Sendable {
             return state
         }
 
+        // Navigation cards do not mutate domain state, so they must not enter
+        // the Undo stack or they would block undoing the preceding mutation.
+        if case .navigation = card.payload {
+            return state
+        }
+
         snapshotsByActionId[card.id] = CoachActionUndoSnapshot(actionId: card.id, previousState: state)
         appliedActionIds.append(card.id)
         var next = state

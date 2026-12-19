@@ -132,6 +132,31 @@ struct CoachActionApplierTests {
         #expect(restored == original)
     }
 
+    @Test func navigationApplyDoesNotBlockUndoOfEarlierMutation() {
+        var applier = CoachActionApplier()
+        let original = baseState()
+        let swap = swapCard()
+        let navigation = ValidatedCoachActionCard(
+            id: UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000099")!,
+            schemaVersion: 1,
+            title: "Open program builder",
+            detail: "",
+            payload: .navigation(.openProgramBuilder),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false,
+            prefill: "Upper/Lower 4x"
+        )
+
+        let afterSwap = applier.apply(swap, to: original)
+        let afterNavigation = applier.apply(navigation, to: afterSwap)
+        #expect(afterNavigation == afterSwap)
+        #expect(applier.snapshot(for: navigation.id) == nil)
+
+        let undone = applier.undo(swap.id, in: afterNavigation)
+        #expect(undone == original)
+    }
+
     @Test func disabledCardDoesNotMutateStateOrCaptureSnapshot() {
         var applier = CoachActionApplier()
         let original = baseState()
