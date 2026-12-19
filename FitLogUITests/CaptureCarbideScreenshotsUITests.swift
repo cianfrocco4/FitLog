@@ -504,7 +504,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             XCTAssertTrue(logSet.isEnabled, "Log set should enable after weight and reps are entered")
             tapElement(logSet)
             settle(0.6)
-            skipRestTimerIfNeeded(in: app)
+            skipRestTimerIfNeeded(in: app, waitForAppearance: true)
         }
     }
 
@@ -669,6 +669,19 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         workSets: Int,
         sessionSets: Int
     ) {
+        skipRestTimerIfNeeded(in: app, waitForAppearance: true)
+        if loggedProgressVisible(
+            in: app,
+            summary: summary,
+            exercise: exercise,
+            workSets: workSets,
+            sessionSets: sessionSets
+        ) {
+            return
+        }
+        // Skipping rest after a completed exercise can advance the logger.
+        // Re-select the exercise so its pill and set progress are on screen.
+        focusExercise(named: exercise, in: app)
         skipRestTimerIfNeeded(in: app)
         XCTAssertTrue(
             loggedProgressVisible(
@@ -753,8 +766,21 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func sessionSetCountVisible(in app: XCUIApplication, count: Int) -> Bool {
-        let label = count == 1 ? "1 set" : "\(count) sets"
-        return app.staticTexts[label].exists
+        let token = count == 1 ? "1 set" : "\(count) sets"
+        if app.staticTexts[token].exists {
+            return true
+        }
+        // Compact chrome folds "N sets" into the details button value.
+        let header = app.buttons.matching(
+            NSPredicate(
+                format: "label == %@ OR label == %@",
+                "Expand session details",
+                "Collapse session details"
+            )
+        ).firstMatch
+        guard header.exists else { return false }
+        let value = (header.value as? String) ?? ""
+        return value.contains(token)
     }
 
     @MainActor
@@ -789,8 +815,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     }
 
     @MainActor
-    private func skipRestTimerIfNeeded(in app: XCUIApplication) {
+    private func skipRestTimerIfNeeded(in app: XCUIApplication, waitForAppearance: Bool = false) {
         let skip = app.buttons["Skip rest"].firstMatch
+        if waitForAppearance, !skip.exists {
+            settle(0.5)
+        }
         guard skip.exists else { return }
         if FitLogUITestSupport.isSafelyHittable(skip, in: app) {
             tapElement(skip)
