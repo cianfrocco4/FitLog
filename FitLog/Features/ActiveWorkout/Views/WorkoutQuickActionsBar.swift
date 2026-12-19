@@ -21,7 +21,7 @@ struct WorkoutQuickActionsBar: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 chip(
                     title: bodyweightMode ? "BW on" : "BW",
                     systemImage: "figure.strengthtraining.traditional",
@@ -64,6 +64,7 @@ struct WorkoutQuickActionsBar: View {
                 )
             }
             .padding(.vertical, 2)
+            .padding(.trailing, 2)
         }
     }
 
@@ -86,16 +87,18 @@ struct WorkoutQuickActionsBar: View {
         accessibilityHint: String
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .font(.caption.weight(.semibold))
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
             .frame(minHeight: 44)
+            .fixedSize(horizontal: true, vertical: false)
             .background(
                 Capsule()
                     .fill(isOn ? Color.accentColor.opacity(0.22) : Color(.systemGray5))

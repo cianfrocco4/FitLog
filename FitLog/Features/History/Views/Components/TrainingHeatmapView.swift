@@ -8,6 +8,8 @@ import SwiftUI
 struct TrainingHeatmapView: View {
     let days: [YearHeatmapDay]
 
+    private let latestWeekAnchorID = "training-heatmap-latest-week"
+
     private var weekColumns: [[YearHeatmapDay]] {
         HistoryAggregator.yearHeatmapWeekColumns(from: days)
     }
@@ -21,39 +23,22 @@ struct TrainingHeatmapView: View {
             Text("Each square is a day; darker green means more sessions that day.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .bottom, spacing: 3) {
-                        ForEach(Array(monthLabels.enumerated()), id: \.offset) { _, label in
-                            Text(label ?? " ")
-                                .font(.system(size: 9, weight: .medium, design: .rounded))
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 10, alignment: .leading)
-                        }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        monthLabelRow
+                        weekGrid
                     }
-                    HStack(alignment: .top, spacing: 3) {
-                        ForEach(Array(weekColumns.enumerated()), id: \.offset) { _, week in
-                            VStack(spacing: 3) {
-                                ForEach(week) { day in
-                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                        .fill(cellColor(count: day.sessionCount))
-                                        .frame(width: 10, height: 10)
-                                        .accessibilityLabel(
-                                            day.sessionCount == 0
-                                                ? "No workout on \(day.date.formatted(date: .abbreviated, time: .omitted))"
-                                                : "\(day.sessionCount) session\(day.sessionCount == 1 ? "" : "s") on \(day.date.formatted(date: .abbreviated, time: .omitted))"
-                                        )
-                                }
-                                if week.count < 7 {
-                                    ForEach(0..<(7 - week.count), id: \.self) { _ in
-                                        Color.clear.frame(width: 10, height: 10)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    .padding(.vertical, 4)
+                    .padding(.trailing, 18)
                 }
-                .padding(.vertical, 4)
+                .defaultScrollAnchor(.trailing)
+                .onAppear {
+                    scrollToLatestWeek(using: proxy)
+                }
+                .onChange(of: days.count) { _, _ in
+                    scrollToLatestWeek(using: proxy)
+                }
             }
             HStack(spacing: 8) {
                 Text("Less")
@@ -71,6 +56,55 @@ struct TrainingHeatmapView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Training heatmap for the last 365 days")
+    }
+
+    private var monthLabelRow: some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(Array(monthLabels.enumerated()), id: \.offset) { _, label in
+                Color.clear
+                    .frame(width: 10, height: 12)
+                    .overlay(alignment: .leading) {
+                        if let label {
+                            Text(label)
+                                .font(.system(size: 9, weight: .medium, design: .rounded))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+            }
+        }
+    }
+
+    private var weekGrid: some View {
+        HStack(alignment: .top, spacing: 3) {
+            ForEach(Array(weekColumns.enumerated()), id: \.offset) { index, week in
+                VStack(spacing: 3) {
+                    ForEach(week) { day in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(cellColor(count: day.sessionCount))
+                            .frame(width: 10, height: 10)
+                            .accessibilityLabel(
+                                day.sessionCount == 0
+                                    ? "No workout on \(day.date.formatted(date: .abbreviated, time: .omitted))"
+                                    : "\(day.sessionCount) session\(day.sessionCount == 1 ? "" : "s") on \(day.date.formatted(date: .abbreviated, time: .omitted))"
+                            )
+                    }
+                    if week.count < 7 {
+                        ForEach(0..<(7 - week.count), id: \.self) { _ in
+                            Color.clear.frame(width: 10, height: 10)
+                        }
+                    }
+                }
+                .id(index == weekColumns.count - 1 ? latestWeekAnchorID : "training-heatmap-week-\(index)")
+            }
+        }
+    }
+
+    private func scrollToLatestWeek(using proxy: ScrollViewProxy) {
+        guard !weekColumns.isEmpty else { return }
+        proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
     }
 
     private func cellColor(count: Int) -> Color {
