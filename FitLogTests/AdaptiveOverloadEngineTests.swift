@@ -439,6 +439,37 @@ struct AdaptiveOverloadEngineTests {
         #expect(result.factors.contains { $0.summary.contains("break") } == false)
     }
 
+    @Test func recentNonqualifyingSessionDoesNotTriggerComebackRamp() {
+        let recentFailureOnly = ExerciseSessionSnapshot.fromLoggedSets(
+            date: calendar.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400),
+            sets: [
+                LoggedSet(
+                    id: UUID(),
+                    weight: 135,
+                    reps: 3,
+                    restTime: 90,
+                    timestamp: now,
+                    setType: .failure,
+                    rpe: 10
+                )
+            ]
+        )
+        #expect(recentFailureOnly.workingSets.isEmpty)
+        let olderTopRange = ExerciseSessionSnapshot(
+            date: calendar.date(byAdding: .day, value: -20, to: now) ?? now.addingTimeInterval(-20 * 86_400),
+            workingSets: workingSets(weight: 135, reps: 12, count: 3, rpe: 7.5)
+        )
+        let input = makeInput(
+            sessions: [recentFailureOnly, olderTopRange],
+            readiness: measured(band: .good, score: 72)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .increaseLoad)
+        #expect(result.kind != .holdOrReduce)
+        #expect(result.targetWeightLb > 135)
+        #expect(result.factors.contains { $0.summary.contains("break") } == false)
+    }
+
     @Test func missingRPEAndNilHealthKitStillIncreaseLoadOnRecentTopOfRange() {
         let input = makeInput(
             sessions: [topRangeSession(daysAgo: 1, rpe: nil)],

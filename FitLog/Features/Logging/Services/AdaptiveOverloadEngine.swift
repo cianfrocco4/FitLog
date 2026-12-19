@@ -248,7 +248,10 @@ enum AdaptiveOverloadEngine {
             input.recentSessions.filter { !$0.workingSets.isEmpty }.prefix(4)
         )
         let latest = usableSessions.first
-        let daysSinceLastSession = daysSince(latest?.date, now: input.now, calendar: calendar)
+        // A recent failure-only, timed, or warm-up session still counts as training.
+        // Measure the break from the newest snapshot date, not only load/PR working sets.
+        let mostRecentSessionDate = input.recentSessions.map(\.date).max()
+        let daysSinceLastSession = daysSince(mostRecentSessionDate, now: input.now, calendar: calendar)
         let range = input.targetRepRange
         let measuredReadiness = measuredScore(input.readiness)
         let band = measuredReadiness?.band
