@@ -118,28 +118,27 @@ struct SessionDetailView: View {
                 }
             }
 
-            ForEach(Array(SupersetPairing.contiguousHistoryGroups(in: session.exerciseLogs).enumerated()), id: \.offset) { _, group in
-                if group.count >= 2, let label = SupersetPairing.historyGroupLabel(for: group) {
-                    let accent = SupersetAccent.color(
-                        forGroupKey: group.first?.supersetTag?.groupId.uuidString ?? label
-                    )
-                    Section {
-                        HistorySupersetGroupBanner(label: label, accent: accent)
-                        ForEach(group) { log in
-                            historyExerciseHeader(
-                                log: log,
-                                letter: SupersetPairing.letter(for: log, in: session),
-                                accent: accent
+            ForEach(session.exerciseLogs) { log in
+                let memberCount = SupersetPairing.taggedMemberCount(for: log, in: session.exerciseLogs)
+                let letter = memberCount >= 2 ? SupersetPairing.letter(for: log, in: session) : nil
+                let accent = letter == nil ? nil : SupersetAccent.color(for: log, in: session)
+                let isFirstInGroup = log.supersetTag.map { tag in
+                    session.exerciseLogs.first(where: { $0.supersetTag?.groupId == tag.groupId })?.id == log.id
+                } ?? false
+                Section {
+                    if isFirstInGroup, memberCount >= 2,
+                       let groupId = log.supersetTag?.groupId {
+                        let members = session.supersetMembers(for: groupId)
+                        if let label = SupersetPairing.historyGroupLabel(for: members) {
+                            HistorySupersetGroupBanner(
+                                label: label,
+                                accent: accent ?? Color.blue
                             )
-                            historyExerciseBlock(log: log, accent: accent)
                         }
                     }
-                } else if let log = group.first {
-                    Section {
-                        historyExerciseBlock(log: log, accent: nil)
-                    } header: {
-                        historyExerciseHeader(log: log, letter: nil, accent: nil)
-                    }
+                    historyExerciseBlock(log: log, accent: accent)
+                } header: {
+                    historyExerciseHeader(log: log, letter: letter, accent: accent)
                 }
             }
         }

@@ -179,12 +179,12 @@ struct WarmupSetCalculatorSheet: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.orange.opacity(0.16), in: Capsule())
-            Text("\(WeightStoreConversion.formatDisplay(display)) \(displayUnit.shortLabel) × \(set.reps)")
+            Text("\(WeightStoreConversion.formatPlateDisplay(display)) \(displayUnit.shortLabel) × \(set.reps)")
                 .font(.subheadline.weight(.medium))
             Spacer()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Warm-up, \(WeightStoreConversion.formatDisplay(display)) \(displayUnit.shortLabel), \(set.reps) reps")
+        .accessibilityLabel("Warm-up, \(WeightStoreConversion.formatPlateDisplay(display)) \(displayUnit.shortLabel), \(set.reps) reps")
     }
 
     private var insertButton: some View {

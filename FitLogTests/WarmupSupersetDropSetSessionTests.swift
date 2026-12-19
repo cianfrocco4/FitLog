@@ -246,6 +246,89 @@ struct WarmupSupersetDropSetSessionTests {
         #expect(fixture.vm.remainingRestTime == 90)
     }
 
+    @Test func endOfRoundRest_startsEvenIfCallerPassesZero() throws {
+        let fixture = try makeFixture(exerciseCount: 2)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.pairSuperset(sourceIndex: 0, partnerIndex: 1)
+
+        fixture.vm.logSet(exerciseIndex: 0, weight: 135, reps: 8, restTime: 90, setType: .working)
+        #expect(fixture.vm.remainingRestTime == 0)
+
+        fixture.vm.logSet(exerciseIndex: 1, weight: 95, reps: 8, restTime: 0, setType: .working)
+        #expect(fixture.vm.remainingRestTime == 90)
+        #expect(fixture.vm.supersetAdvanceNotice?.isEndOfRound == true)
+    }
+
+    @Test func insertWarmupSets_doesNotGrowActiveExerciseIds() throws {
+        let fixture = try makeFixture(exerciseCount: 2)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.insertWarmupSets(
+            exerciseIndex: 1,
+            sets: [WarmupSetPrescription(weightLb: 45, reps: 8)],
+            replaceExisting: false
+        )
+        #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.exerciseIds[0]])
+    }
+
+    @Test func endSupersetRound_clearsEveryTaggedGroup() throws {
+        let fixture = try makeFixture(exerciseCount: 3)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.pairSuperset(sourceIndex: 0, partnerIndex: 1)
+        var session = try #require(fixture.vm.currentSession)
+        session.exerciseLogs[2].supersetTag = ExerciseSupersetTag(groupId: UUID(), orderInGroup: 0)
+        fixture.vm.currentSession = session
+        fixture.vm.setPrimaryExercise(exerciseId: fixture.exerciseIds[2])
+
+        fixture.vm.endSupersetRound()
+        let logs = try #require(fixture.vm.currentSession?.exerciseLogs)
+        #expect(logs.allSatisfy { $0.supersetTag == nil })
+    }
+
+    @Test func toggleSuperset_addOnInactiveTaggedExerciseDoesNotUnlink() throws {
+        let fixture = try makeFixture(exerciseCount: 2)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.pairSuperset(sourceIndex: 0, partnerIndex: 1)
+        var session = try #require(fixture.vm.currentSession)
+        session.activeExerciseIds = [fixture.exerciseIds[0]]
+        fixture.vm.currentSession = session
+
+        fixture.vm.toggleSupersetExercise(exerciseId: fixture.exerciseIds[1])
+        let logs = try #require(fixture.vm.currentSession?.exerciseLogs)
+        #expect(logs[0].supersetTag != nil)
+        #expect(logs[1].supersetTag != nil)
+        #expect((fixture.vm.currentSession?.activeExerciseIds.count ?? 0) >= 2)
+    }
+
+    @Test func dropSegment_midSupersetDoesNotRestartRest() throws {
+        let fixture = try makeFixture(exerciseCount: 2)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.pairSuperset(sourceIndex: 0, partnerIndex: 1)
+        fixture.vm.logSet(exerciseIndex: 0, weight: 135, reps: 8, restTime: 90, setType: .working)
+        #expect(fixture.vm.remainingRestTime == 0)
+
+        let dropped = DropSetWeightCalculator.droppedStoredPounds(from: 135, displayUnit: .pounds)
+        #expect(fixture.vm.appendDropSegment(exerciseIndex: 0, setIndex: 0, weight: dropped, reps: 8))
+        #expect(fixture.vm.remainingRestTime == 0)
+    }
+
+    @Test func reorder_restampsSupersetLettersByLogOrder() throws {
+        let fixture = try makeFixture(exerciseCount: 2)
+        fixture.vm.currentSession = fixture.session
+        fixture.vm.pairSuperset(sourceIndex: 0, partnerIndex: 1)
+        fixture.vm.moveExerciseLogs(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+
+        let logs = try #require(fixture.vm.currentSession?.exerciseLogs)
+        #expect(logs[0].workoutExercise.exerciseId == fixture.exerciseIds[1])
+        #expect(logs[0].supersetTag?.orderInGroup == 0)
+        #expect(logs[1].supersetTag?.orderInGroup == 1)
+    }
+
+    @Test func formatPlateDisplay_keepsQuarterKiloPrecision() {
+        #expect(WeightStoreConversion.formatPlateDisplay(63.75) == "63.75")
+        #expect(WeightStoreConversion.formatPlateDisplay(62.5) == "62.5")
+        #expect(WeightStoreConversion.formatPlateDisplay(60) == "60")
+    }
+
     // MARK: - Fixtures
 
     private struct Fixture {

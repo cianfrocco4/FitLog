@@ -27,9 +27,9 @@ enum SupersetPairing {
             guard members.count >= 2 else { return nil }
             return letter(orderInGroup: tag.orderInGroup)
         }
-        guard let exerciseId = log.workoutExercise.exerciseId,
-              session.activeExerciseIds.count > 1,
-              let idx = session.activeExerciseIds.firstIndex(of: exerciseId)
+        let legacy = legacyMembers(containing: log, in: session)
+        guard legacy.count >= 2,
+              let idx = legacy.firstIndex(where: { $0.id == log.id })
         else { return nil }
         return letter(orderInGroup: idx)
     }
@@ -39,13 +39,51 @@ enum SupersetPairing {
             let tagged = session.supersetMembers(for: groupId)
             if tagged.count >= 2 { return tagged }
         }
+        return legacyMembers(containing: log, in: session)
+    }
+
+    /// Untagged rounds keep workout-log order so focusing the next exercise cannot rotate A/B/C.
+    static func legacyMembers(containing log: ExerciseLog, in session: WorkoutSession) -> [ExerciseLog] {
         guard session.activeExerciseIds.count > 1,
               let exerciseId = log.workoutExercise.exerciseId,
               session.activeExerciseIds.contains(exerciseId)
         else { return [] }
-        return session.activeExerciseIds.compactMap { id in
-            session.exerciseLogs.first { $0.workoutExercise.exerciseId == id }
+        let active = Set(session.activeExerciseIds)
+        return session.exerciseLogs.filter { member in
+            guard let id = member.workoutExercise.exerciseId else { return false }
+            return active.contains(id)
         }
+    }
+
+    static func isLastMember(_ log: ExerciseLog, in session: WorkoutSession) -> Bool {
+        let group = members(containing: log, in: session)
+        guard group.count >= 2 else { return true }
+        return group.last?.id == log.id
+    }
+
+    static func stampLegacyActiveRoundIfNeeded(in session: inout WorkoutSession) {
+        guard session.activeExerciseIds.count > 1 else { return }
+        let indices = session.exerciseLogs.indices.filter { index in
+            guard let id = session.exerciseLogs[index].workoutExercise.exerciseId else { return false }
+            return session.activeExerciseIds.contains(id)
+        }
+        guard indices.count >= 2 else { return }
+        let alreadyTagged = indices.contains { session.exerciseLogs[$0].supersetTag != nil }
+        guard !alreadyTagged else { return }
+        stamp(memberIndices: Array(indices), in: &session)
+    }
+
+    static func restampOrderByLogIndex(in session: inout WorkoutSession) {
+        let grouped = Dictionary(grouping: session.exerciseLogs.indices) { index in
+            session.exerciseLogs[index].supersetTag?.groupId
+        }
+        for (groupId, indices) in grouped {
+            guard groupId != nil else { continue }
+            if indices.count >= 2 {
+                stamp(memberIndices: indices.sorted(), in: &session)
+            }
+        }
+        cleanupOrphans(in: &session)
     }
 
     static func groupKey(for log: ExerciseLog, in session: WorkoutSession) -> String? {
@@ -61,6 +99,11 @@ enum SupersetPairing {
             letter(orderInGroup: log.supersetTag?.orderInGroup ?? index)
         }
         return "Superset · \(letters.joined(separator: " / "))"
+    }
+
+    static func taggedMemberCount(for log: ExerciseLog, in logs: [ExerciseLog]) -> Int {
+        guard let groupId = log.supersetTag?.groupId else { return 0 }
+        return logs.filter { $0.supersetTag?.groupId == groupId }.count
     }
 
     /// Contiguous runs of logs that share a `supersetTag.groupId`.
@@ -164,18 +207,22 @@ enum SupersetPairing {
         }
     }
 
-    static func clearGroup(containing exerciseIndex: Int, in session: inout WorkoutSession) {
-        guard session.exerciseLogs.indices.contains(exerciseIndex) else { return }
-        if let groupId = session.exerciseLogs[exerciseIndex].supersetTag?.groupId {
-            for index in session.exerciseLogs.indices where session.exerciseLogs[index].supersetTag?.groupId == groupId {
-                session.exerciseLogs[index].supersetTag = nil
-            }
+    static func clearAllGroups(in session: inout WorkoutSession, focusExerciseId: UUID?) {
+        for index in session.exerciseLogs.indices {
+            session.exerciseLogs[index].supersetTag = nil
         }
-        if let focusId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId {
-            session.activeExerciseIds = [focusId]
+        if let focusExerciseId {
+            session.activeExerciseIds = [focusExerciseId]
         } else if let primary = session.activeExerciseIds.first {
             session.activeExerciseIds = [primary]
         }
+    }
+
+    static func clearGroup(containing exerciseIndex: Int, in session: inout WorkoutSession) {
+        let focusId = session.exerciseLogs.indices.contains(exerciseIndex)
+            ? session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+            : session.activeExerciseIds.first
+        clearAllGroups(in: &session, focusExerciseId: focusId)
     }
 
     static func cleanupOrphans(in session: inout WorkoutSession) {

@@ -1920,12 +1920,9 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func supersetRestAppliesAfterThisSet(exerciseIndex: Int) -> Bool {
         guard let session = currentVM.currentSession,
-              exerciseIndex < session.exerciseLogs.count,
-              let id = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId,
-              session.activeExerciseIds.count > 1,
-              let idx = session.activeExerciseIds.firstIndex(of: id)
+              exerciseIndex < session.exerciseLogs.count
         else { return true }
-        return idx == session.activeExerciseIds.count - 1
+        return SupersetPairing.isLastMember(session.exerciseLogs[exerciseIndex], in: session)
     }
 
     private func inlineConfiguration(for exerciseLog: ExerciseLog) -> [String: String] {
@@ -2154,12 +2151,11 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func supersetInlineHint(exerciseIndex: Int) -> String {
         guard let session = currentVM.currentSession,
-              exerciseIndex < session.exerciseLogs.count,
-              let id = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId,
-              session.activeExerciseIds.count > 1,
-              let idx = session.activeExerciseIds.firstIndex(of: id)
+              exerciseIndex < session.exerciseLogs.count
         else { return "" }
-        if idx == session.activeExerciseIds.count - 1 {
+        let log = session.exerciseLogs[exerciseIndex]
+        guard SupersetPairing.members(containing: log, in: session).count >= 2 else { return "" }
+        if SupersetPairing.isLastMember(log, in: session) {
             return "Superset: rest starts after this set."
         }
         return "Superset: no rest after this set — next exercise in the round."
@@ -3046,12 +3042,6 @@ struct CurrentWorkoutPullUpSheet: View {
                 .animation(.spring(response: 0.3), value: dropPromptLogId)
                 .accessibilityHint("Adds a lighter drop segment to the set you just logged")
             }
-            if let draft = inlineDropDraft, draft.exerciseIndex == exerciseIndex,
-               let logs = currentVM.currentSession?.exerciseLogs,
-               draft.exerciseIndex < logs.count,
-               logs[draft.exerciseIndex].id == logId {
-                inlineDropSegmentEditor(exerciseIndex: exerciseIndex, logId: logId, unit: unit)
-            }
             if isSupersetLoggingContext(exerciseIndex: exerciseIndex) {
                 Text(supersetInlineHint(exerciseIndex: exerciseIndex))
                     .font(.caption2)
@@ -3203,58 +3193,6 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         inlineDropReps = parent.reps
         inlineDropDraft = InlineDropDraft(exerciseIndex: exerciseIndex, setIndex: resolvedIndex)
-    }
-
-    @ViewBuilder
-    private func inlineDropSegmentEditor(exerciseIndex: Int, logId: UUID, unit: WeightDisplayUnit) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Drop segment")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                TextField("Wt", value: $inlineDropWeightDisplay, format: .number.precision(.fractionLength(0...2)))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(minWidth: 52, minHeight: 36)
-                    .padding(7)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                Text(unit.shortLabel)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text("×")
-                    .font(.caption.weight(.semibold))
-                TextField("Reps", value: $inlineDropReps, format: .number)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.center)
-                    .frame(minWidth: 44, minHeight: 36)
-                    .padding(7)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                Button {
-                    confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
-                } label: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.orange)
-                }
-                .buttonStyle(.plain)
-                .disabled(inlineDropReps <= 0)
-                .accessibilityLabel(InlineLogSetAccessibility.confirmDropSegmentLabel)
-                .accessibilityHint(
-                    inlineDropReps <= 0
-                        ? InlineLogSetAccessibility.confirmDisabledHint
-                        : InlineLogSetAccessibility.confirmDropSegmentHint
-                )
-                Button("Cancel") {
-                    inlineDropDraft = nil
-                }
-                .font(.caption)
-            }
-        }
-        .padding(8)
-        .background(Color.orange.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     private func confirmInlineDropSegment(exerciseIndex: Int, logId: UUID) {

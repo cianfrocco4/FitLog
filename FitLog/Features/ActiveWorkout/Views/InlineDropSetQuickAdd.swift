@@ -81,7 +81,7 @@ struct NestedDropSetSubRow: View {
 
     var body: some View {
         let displayW = WeightStoreConversion.displayValue(storedPounds: segment.weight, unit: unit)
-        let summary = "\(WeightStoreConversion.formatDisplay(displayW)) \(unit.shortLabel) × \(segment.reps)"
+        let summary = "\(WeightStoreConversion.formatPlateDisplay(displayW)) \(unit.shortLabel) × \(segment.reps)"
         HStack(spacing: 8) {
             Text("↳ Drop")
                 .font(.caption.weight(.semibold))
