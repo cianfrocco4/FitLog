@@ -312,6 +312,115 @@ struct MuscleVolumeRecoveryEngineTests {
         #expect(first == second)
     }
 
+    @Test func missingLibraryIdFallsBackToExerciseNameAndSeed() {
+        let loggedId = UUID()
+        let renamed = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.chest, .frontDelts, .triceps],
+            exerciseRole: .compound
+        )
+        let logged = Exercise(
+            id: loggedId,
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [],
+            isCustom: true
+        )
+        let workoutExercise = WorkoutExercise(id: UUID(), exercise: logged)
+        let log = ExerciseLog(
+            id: UUID(),
+            workoutExercise: workoutExercise,
+            loggedSets: [
+                loggedSet(weight: 135, reps: 8, type: .working),
+                loggedSet(weight: 135, reps: 8, type: .working),
+            ]
+        )
+        let start = now.addingTimeInterval(-3_600)
+        let missingIdSession = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [workoutExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(2_700),
+            exerciseLogs: [log]
+        )
+
+        let libraryFallback = MuscleVolumeRecoveryEngine.report(
+            sessions: [missingIdSession],
+            exercisesById: [renamed.id: renamed],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        #expect(card(.chest, in: libraryFallback).effectiveSets == 2.0)
+
+        let seedFallback = MuscleVolumeRecoveryEngine.report(
+            sessions: [missingIdSession],
+            exercisesById: [:],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        #expect(card(.chest, in: seedFallback).effectiveSets == 2.0)
+        #expect(StrengthExerciseSeed.allExercises().contains { $0.name == "Barbell Bench Press" })
+        #expect(StrengthExerciseMetadataCatalog.byName["Barbell Bench Press"] != nil)
+    }
+
+    @Test func equalEndTimesPickDeterministicRecoverySession() {
+        let squat = backSquat()
+        let end = now.addingTimeInterval(-18 * 3600)
+        let lowId = UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID()
+        let highId = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF") ?? UUID()
+
+        func makeSession(id: UUID, setCount: Int, rpe: Double) -> WorkoutSession {
+            let workoutExercise = WorkoutExercise(id: UUID(), exercise: squat)
+            let sets = (0..<setCount).map { _ in loggedSet(weight: 185, reps: 5, type: .working, rpe: rpe) }
+            let log = ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: sets)
+            return WorkoutSession(
+                id: id,
+                workout: Workout(id: UUID(), name: "Legs", exercises: [workoutExercise]),
+                startTime: end.addingTimeInterval(-2_700),
+                endTime: end,
+                exerciseLogs: [log]
+            )
+        }
+
+        // Same end time: higher uuidString wins the descending tie-break.
+        // High-id session has 10 hard sets (volume multiplier 1.25); low-id has 3 (0.85).
+        let sessions = [
+            makeSession(id: lowId, setCount: 3, rpe: 7.0),
+            makeSession(id: highId, setCount: 10, rpe: 9.0),
+        ]
+        let first = MuscleVolumeRecoveryEngine.report(
+            sessions: sessions,
+            exercisesById: [squat.id: squat],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        let reversed = MuscleVolumeRecoveryEngine.report(
+            sessions: sessions.reversed(),
+            exercisesById: [squat.id: squat],
+            window: .rollingSevenDays,
+            readiness: nil,
+            now: now,
+            calendar: calendar
+        )
+        #expect(first == reversed)
+        let expectedHours = MuscleVolumeRecoveryEngine.requiredRecoveryHours(
+            group: .quads,
+            sessionSets: 10,
+            meanRPE: 9.0,
+            readiness: nil
+        )
+        #expect(abs(card(.quads, in: first).recovery.requiredHours - expectedHours) < 0.001)
+        #expect(card(.quads, in: first).recovery.state == .fatigued)
+    }
+
     @Test func timedSetsDoNotCountTowardVolume() {
         let plank = Exercise(
             id: UUID(),

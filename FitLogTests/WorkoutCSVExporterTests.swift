@@ -189,8 +189,113 @@ struct WorkoutCSVExporterTests {
             format: .hevy
         )
         let lines = csv.split(separator: "\n").map(String.init)
+        // Each fixture session writes 4 set rows (1 warm-up + 3 working).
+        #expect(lines.count == 9)
         #expect(lines[1].hasPrefix("Earlier,"))
-        #expect(lines[4].hasPrefix("Later,"))
+        #expect(lines[4].hasPrefix("Earlier,"))
+        #expect(lines[5].hasPrefix("Later,"))
+        #expect(lines[8].hasPrefix("Later,"))
+    }
+
+    @Test func equalStartTimesBreakTiesBySessionId() {
+        let earlierId = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA") ?? UUID()
+        let laterId = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFAA") ?? UUID()
+        var first = sampleSession(startHour: 9, workoutName: "Alpha")
+        var second = sampleSession(startHour: 9, workoutName: "Zulu")
+        first = WorkoutSession(
+            id: laterId,
+            workout: first.workout,
+            startTime: first.startTime,
+            endTime: first.endTime,
+            exerciseLogs: first.exerciseLogs,
+            sessionNotes: first.sessionNotes
+        )
+        second = WorkoutSession(
+            id: earlierId,
+            workout: second.workout,
+            startTime: first.startTime,
+            endTime: first.endTime,
+            exerciseLogs: second.exerciseLogs,
+            sessionNotes: second.sessionNotes
+        )
+        let csv = exporter.export(
+            sessions: [first, second],
+            exerciseName: exerciseNames(),
+            displayUnit: .pounds,
+            format: .hevy
+        )
+        let lines = csv.split(separator: "\n").map(String.init)
+        #expect(lines[1].hasPrefix("Zulu,"))
+        #expect(lines[5].hasPrefix("Alpha,"))
+
+        let reversed = exporter.export(
+            sessions: [second, first],
+            exerciseName: exerciseNames(),
+            displayUnit: .pounds,
+            format: .hevy
+        )
+        #expect(csv == reversed)
+    }
+
+    @Test func posixDecimalsAndZeroRepCardioSurviveReimport() throws {
+        let kgWeight = WeightStoreConversion.storedPounds(displayValue: 62.5, unit: .kilograms)
+        var session = sampleSession(workingWeightLb: kgWeight)
+        let run = Exercise(
+            id: curlId,
+            name: "CSV Export Run",
+            description: "",
+            targetedMuscles: [.quads],
+            isCustom: true,
+            modality: .cardio
+        )
+        let runExercise = WorkoutExercise(id: UUID(), exercise: run)
+        session.workout.exercises.append(runExercise)
+        session.exerciseLogs.append(
+            ExerciseLog(
+                id: UUID(),
+                workoutExercise: runExercise,
+                loggedSets: [
+                    LoggedSet(
+                        id: UUID(),
+                        weight: 0,
+                        reps: 0,
+                        restTime: 0,
+                        timestamp: session.startTime,
+                        setType: .steadyState,
+                        cardioMetrics: CardioMetrics(durationSec: 600, distanceM: 2000)
+                    )
+                ]
+            )
+        )
+
+        let benchId = self.benchId
+        let runId = self.curlId
+        let hevy = exporter.export(
+            sessions: [session],
+            exerciseName: { id in
+                if id == benchId { return "CSV Export Bench" }
+                if id == runId { return "CSV Export Run" }
+                return nil
+            },
+            displayUnit: .kilograms,
+            format: .hevy
+        )
+        #expect(hevy.contains("62.5"))
+        #expect(hevy.contains("62,5") == false)
+        #expect(hevy.contains(",600,"))
+
+        let library = [
+            Exercise(id: benchId, name: "CSV Export Bench", description: "", targetedMuscles: [.chest], isCustom: true),
+            Exercise(id: curlId, name: "CSV Export Run", description: "", targetedMuscles: [.quads], isCustom: true),
+        ]
+        let summary = try DataTransferService.importThirdPartyCSV(
+            Data(hevy.utf8),
+            library: library
+        )
+        #expect(summary.skippedRows == 0)
+        #expect(summary.sessions.count == 1)
+        let importedSets = summary.sessions[0].exerciseLogs.flatMap(\.loggedSets)
+        #expect(importedSets.contains { $0.reps == 600 })
     }
 
     @Test func roundTripThroughThirdPartyImporter() throws {

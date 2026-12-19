@@ -273,8 +273,12 @@ enum MuscleVolumeRecoveryEngine {
         let cutoff = now.addingTimeInterval(-14 * 24 * 3600)
         var latest: (end: Date, sets: Double, meanRPE: Double?)?
 
-        let ordered = sessions.sorted {
-            ($0.endTime ?? $0.startTime) > ($1.endTime ?? $1.startTime)
+        let ordered = sessions.sorted { lhs, rhs in
+            let leftEnd = lhs.endTime ?? lhs.startTime
+            let rightEnd = rhs.endTime ?? rhs.startTime
+            if leftEnd != rightEnd { return leftEnd > rightEnd }
+            if lhs.startTime != rhs.startTime { return lhs.startTime > rhs.startTime }
+            return lhs.id.uuidString > rhs.id.uuidString
         }
         for session in ordered {
             let end = session.endTime ?? session.startTime
@@ -392,6 +396,9 @@ enum MuscleVolumeRecoveryEngine {
             return exercise
         }
         let name = log.workoutExercise.snapshot?.nameAtTimeOfLog ?? log.workoutExercise.slotLabel
+        if let named = exerciseMatchingName(name, library: library) {
+            return named
+        }
         return Exercise(
             id: log.workoutExercise.exerciseId ?? log.id,
             name: name,
@@ -399,6 +406,26 @@ enum MuscleVolumeRecoveryEngine {
             targetedMuscles: [],
             isCustom: true
         )
+    }
+
+    /// Case-insensitive name match against the provided library, then the bundled strength seed.
+    private static func exerciseMatchingName(
+        _ rawName: String,
+        library: [UUID: Exercise]
+    ) -> Exercise? {
+        let key = rawName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return nil }
+
+        let libraryMatches = library.values
+            .filter { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+        if let match = libraryMatches.first {
+            return match
+        }
+
+        return StrengthExerciseSeed.allExercises().first {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
     }
 
     private static func sessionContribution(

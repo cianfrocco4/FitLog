@@ -90,8 +90,68 @@ struct AdaptiveOverloadEngineTests {
         )
         let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
         #expect(result.kind != .increaseLoad)
+        #expect(result.kind == .maintain)
         #expect(abs(result.targetWeightLb - 135) < 0.001)
+        #expect(result.targetReps == 12)
         #expect(result.targetRPE == 8.0)
+    }
+
+    @Test func moderateReadinessAtTopOfRangeWithRPEAboveEightMaintains() {
+        let input = makeInput(
+            sessions: [
+                topRangeSession(daysAgo: 1, rpe: 8.2),
+                workingSession(daysAgo: 4, weight: 135, reps: 11, rpe: 8.0),
+            ],
+            readiness: measured(band: .moderate, score: 55)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .maintain)
+        #expect(result.targetReps == 12)
+        #expect(abs(result.targetWeightLb - 135) < 0.001)
+        #expect(result.headline.localizedCaseInsensitiveContains("top of the range"))
+    }
+
+    @Test func warmupOnlyNewestSnapshotDoesNotZeroOutTargets() {
+        let warmupOnly = ExerciseSessionSnapshot.fromLoggedSets(
+            date: now.addingTimeInterval(-3_600),
+            sets: [
+                LoggedSet(
+                    id: UUID(),
+                    weight: 95,
+                    reps: 8,
+                    restTime: 60,
+                    timestamp: now,
+                    setType: .warmup
+                )
+            ]
+        )
+        #expect(warmupOnly.workingSets.isEmpty)
+        let input = makeInput(
+            sessions: [
+                warmupOnly,
+                topRangeSession(daysAgo: 2, rpe: 7.5),
+                workingSession(daysAgo: 5, weight: 135, reps: 10, rpe: 8.0),
+            ],
+            readiness: measured(band: .good, score: 72)
+        )
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .increaseLoad)
+        #expect(result.targetWeightLb > 135)
+        #expect(result.targetReps == 8)
+    }
+
+    @Test func recommendationRoundTripsThroughCodable() throws {
+        let result = AdaptiveOverloadEngine.recommend(
+            makeInput(
+                sessions: [topRangeSession(daysAgo: 1, rpe: 7.5)],
+                readiness: measured(band: .good, score: 72)
+            ),
+            calendar: calendar
+        )
+        let data = try JSONEncoder().encode(result)
+        let decoded = try JSONDecoder().decode(AdaptiveOverloadRecommendation.self, from: data)
+        #expect(decoded == result)
+        #expect(decoded.factors.first?.source == result.factors.first?.source)
     }
 
     @Test func twoRegressedSessionsAtRPE95ProactivelyDeloads() {

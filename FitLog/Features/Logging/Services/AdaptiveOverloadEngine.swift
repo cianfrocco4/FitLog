@@ -132,7 +132,7 @@ enum AdaptiveProgressionTrend: String, Equatable, Sendable {
     case stable
 }
 
-enum AdaptiveOverloadKind: String, Equatable, Sendable, CaseIterable {
+enum AdaptiveOverloadKind: String, Equatable, Codable, Sendable, CaseIterable {
     case deload
     case proactiveDeload
     case holdOrReduce
@@ -142,8 +142,8 @@ enum AdaptiveOverloadKind: String, Equatable, Sendable, CaseIterable {
     case maintain
 }
 
-struct AdaptiveFactor: Equatable, Sendable {
-    enum Source: String, Equatable, Sendable {
+struct AdaptiveFactor: Equatable, Codable, Sendable {
+    enum Source: String, Equatable, Codable, Sendable {
         case performance
         case rpeRir
         case readiness
@@ -154,7 +154,7 @@ struct AdaptiveFactor: Equatable, Sendable {
     var summary: String
 }
 
-struct AdaptiveOverloadRecommendation: Equatable, Sendable {
+struct AdaptiveOverloadRecommendation: Equatable, Codable, Sendable {
     var kind: AdaptiveOverloadKind
     var targetWeightLb: Double
     var targetReps: Int
@@ -247,12 +247,14 @@ enum AdaptiveOverloadEngine {
         _ = calendar
         _ = input.now
 
-        let sessions = Array(input.recentSessions.prefix(4))
-        let latest = sessions.first
+        let usableSessions = Array(
+            input.recentSessions.filter { !$0.workingSets.isEmpty }.prefix(4)
+        )
+        let latest = usableSessions.first
         let range = input.targetRepRange
         let measuredReadiness = measuredScore(input.readiness)
         let band = measuredReadiness?.band
-        let trend = progressionTrend(sessions: sessions, range: range)
+        let trend = progressionTrend(sessions: usableSessions, range: range)
         let latestRPE = latest?.meanRPE
         let lastReps = latest?.lastReps ?? range.lowerBound
         let lastSets = max(1, latest?.workingSetCount ?? 3)
@@ -284,7 +286,7 @@ enum AdaptiveOverloadEngine {
             )
         } else if shouldProactiveDeload(
             trend: trend,
-            sessionCount: sessions.count,
+            sessionCount: usableSessions.count,
             meanRPE: latestRPE,
             band: band
         ) {
@@ -332,15 +334,27 @@ enum AdaptiveOverloadEngine {
         } else if trend == .progressing
             || (trend == .readyToProgress && band == .moderate)
         {
-            kind = .increaseReps
-            targetWeight = rounded(topWeight, unit: input.displayUnit)
-            targetReps = min(lastReps + 1, range.upperBound)
-            targetSets = lastSets
-            targetRPE = 8.0
-            headline = "Add a rep before jumping load."
-            factors.append(
-                AdaptiveFactor(source: .performance, summary: "Progressing — chase reps")
-            )
+            if lastReps >= range.upperBound {
+                kind = .maintain
+                targetWeight = rounded(topWeight, unit: input.displayUnit)
+                targetReps = lastReps
+                targetSets = lastSets
+                targetRPE = 8.0
+                headline = "Hold weight and reps at the top of the range."
+                factors.append(
+                    AdaptiveFactor(source: .performance, summary: "Top of range — hold load")
+                )
+            } else {
+                kind = .increaseReps
+                targetWeight = rounded(topWeight, unit: input.displayUnit)
+                targetReps = min(lastReps + 1, range.upperBound)
+                targetSets = lastSets
+                targetRPE = 8.0
+                headline = "Add a rep before jumping load."
+                factors.append(
+                    AdaptiveFactor(source: .performance, summary: "Progressing — chase reps")
+                )
+            }
         } else if trend == .plateaued && band != .low {
             kind = .techniqueReset
             targetWeight = rounded(topWeight * 0.95, unit: input.displayUnit)
@@ -357,7 +371,7 @@ enum AdaptiveOverloadEngine {
             targetReps = lastReps == 0 ? range.lowerBound : lastReps
             targetSets = lastSets
             targetRPE = 8.0
-            headline = sessions.isEmpty
+            headline = usableSessions.isEmpty
                 ? "No recent working sets — start conservative."
                 : "Repeat last working load and reps."
             factors.append(
@@ -378,7 +392,13 @@ enum AdaptiveOverloadEngine {
             factors.append(
                 AdaptiveFactor(
                     source: .rpeRir,
-                    summary: String(format: "Last RPE %.1f · RIR %.1f (%@)", latestRPE, rir, zone)
+                    summary: String(
+                        format: "Last RPE %.1f · RIR %.1f (%@)",
+                        locale: Locale(identifier: "en_US_POSIX"),
+                        latestRPE,
+                        rir,
+                        zone
+                    )
                 )
             )
         }
@@ -394,7 +414,7 @@ enum AdaptiveOverloadEngine {
 
         let trimmedFactors = Array(uniqueFactors(factors).prefix(3))
         let confidence = recommendationConfidence(
-            sessions: sessions,
+            sessions: usableSessions,
             meanRPE: latestRPE,
             measuredReadiness: measuredReadiness,
             adjustment: input.readinessAdjustment

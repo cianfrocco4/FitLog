@@ -103,7 +103,7 @@ struct WorkoutCSVExporter: Sendable {
                         "\(setIndex)",
                         hevySetType(set),
                         formatWeight(set.weight, unit: displayUnit),
-                        "\(max(0, set.reps))",
+                        exportReps(for: set),
                         formatDistanceKm(set),
                         formatDurationSeconds(set),
                         formatRPE(set.rpe),
@@ -121,7 +121,7 @@ struct WorkoutCSVExporter: Sendable {
                             "\(setIndex)",
                             "dropset",
                             formatWeight(segment.weight, unit: displayUnit),
-                            "\(max(0, segment.reps))",
+                            "\(max(1, segment.reps))",
                             "",
                             "",
                             "",
@@ -173,7 +173,7 @@ struct WorkoutCSVExporter: Sendable {
                         name,
                         strongSetOrder(set, workingOrder: workingOrder),
                         formatWeight(set.weight, unit: displayUnit),
-                        "\(max(0, set.reps))",
+                        exportReps(for: set),
                         formatDistanceMeters(set),
                         formatDurationSeconds(set),
                         log.notes,
@@ -194,7 +194,7 @@ struct WorkoutCSVExporter: Sendable {
                             name,
                             "D",
                             formatWeight(segment.weight, unit: displayUnit),
-                            "\(max(0, segment.reps))",
+                            "\(max(1, segment.reps))",
                             "",
                             "",
                             log.notes,
@@ -271,7 +271,7 @@ struct WorkoutCSVExporter: Sendable {
         if abs(rounded - rounded.rounded()) < 0.000_000_1 {
             return String(Int(rounded.rounded()))
         }
-        var text = String(format: "%.3f", rounded)
+        var text = String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), rounded)
         while text.contains("."), text.last == "0" {
             text.removeLast()
         }
@@ -302,6 +302,17 @@ struct WorkoutCSVExporter: Sendable {
         case .working, .amrap, .timed, .intervalWork, .intervalRest, .steadyState:
             return "\(workingOrder)"
         }
+    }
+
+    /// `importThirdPartyCSV` skips rows whose reps are not positive. Timed holds already
+    /// store duration in `reps`. Cardio rows with `reps == 0` export duration seconds as
+    /// reps so the row survives reimport; duration/distance columns stay populated.
+    private func exportReps(for set: LoggedSet) -> String {
+        if set.reps > 0 { return "\(set.reps)" }
+        if let seconds = set.cardioMetrics?.durationSec, seconds > 0 {
+            return "\(seconds)"
+        }
+        return "1"
     }
 
     private func formatDurationSeconds(_ set: LoggedSet) -> String {
