@@ -8,7 +8,7 @@ import SwiftData
 import Testing
 @testable import FitLog
 
-@Suite @MainActor
+@Suite(.serialized)
 struct StrengthExerciseLibraryTests {
 
     @Test func builtInCatalog_hasAtLeast150StrengthExercises() {
@@ -69,7 +69,7 @@ struct StrengthExerciseLibraryTests {
         #expect(Set(library.map { $0.name.lowercased() }).count == library.count)
     }
 
-    @Test func dataManager_seedsExpandedLibraryAndDoesNotDuplicateOnReload() throws {
+    @Test @MainActor func dataManager_seedsExpandedLibraryAndDoesNotDuplicateOnReload() throws {
         let container = try makeInMemoryContainer()
         let first = DataManager(modelContainer: container)
         let strength = first.globalExercises.filter { $0.modality == .strength && !$0.isCustom }

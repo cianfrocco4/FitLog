@@ -26,7 +26,7 @@ enum StrengthExerciseSeed {
     ]
 
     static var builtInNames: Set<String> {
-        Set(allExercises().map(\.name))
+        Set(cachedExercises.map(\.name))
     }
 
     /// Stable IDs for rows added after the original 53. Original rows still receive fresh UUIDs
@@ -35,12 +35,17 @@ enum StrengthExerciseSeed {
         UUID(uuidString: String(format: "57E80000-%04X-4000-8000-000000000001", index))!
     }
 
-    static func allExercises() -> [Exercise] {
+    /// Built once per process so library seeding and merge stay cheap under test load.
+    private static let cachedExercises: [Exercise] = {
         var rows = originalExercises() + additionalExercises()
         for index in rows.indices {
             StrengthExerciseMetadataCatalog.apply(to: &rows[index])
         }
         return rows
+    }()
+
+    static func allExercises() -> [Exercise] {
+        cachedExercises
     }
 
     /// Adds bundled rows whose names are missing. Never removes or rewrites existing rows.

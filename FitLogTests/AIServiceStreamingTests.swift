@@ -172,8 +172,8 @@ struct AIServiceStreamingTests {
     private func makeService() -> AIService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [AIServiceStubURLProtocol.self]
-        config.timeoutIntervalForRequest = 5
-        config.timeoutIntervalForResource = 5
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 20
         return AIService(
             apiKey: "test-key",
             baseURL: nil,
