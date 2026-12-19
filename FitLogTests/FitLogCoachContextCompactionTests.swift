@@ -252,7 +252,8 @@ struct FitLogCoachContextCompactionTests {
                 weight: 100,
                 reps: 5,
                 restTime: 90,
-                timestamp: end.addingTimeInterval(TimeInterval(index))
+                timestamp: end.addingTimeInterval(TimeInterval(index)),
+                setType: .working
             )
         }
         let row = workout.exercises[0]
