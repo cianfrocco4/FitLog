@@ -207,6 +207,17 @@ struct WarmupSetCalculatorTests {
 
         let legCurl = Exercise(id: UUID(), name: "Lying Leg Curl", description: "", targetedMuscles: [.hamstrings])
         #expect(WarmupSetCalculator.equipmentKind(for: legCurl, workingWeightLb: 50) == .machineOrCable)
+
+        let assisted = Exercise(id: UUID(), name: "Assisted Pull-Up Machine", description: "", targetedMuscles: [.lats])
+        let dipMachine = Exercise(id: UUID(), name: "Dip Machine", description: "", targetedMuscles: [.triceps])
+        #expect(WarmupSetCalculator.equipmentKind(for: assisted, workingWeightLb: 40) == .machineOrCable)
+        #expect(WarmupSetCalculator.equipmentKind(for: dipMachine, workingWeightLb: 50) == .machineOrCable)
+        let assistedRamp = WarmupSetCalculator.calculate(for: assisted, workingWeightLb: 40, displayUnit: .pounds)
+        guard case .prescribed(let assistedSets) = assistedRamp else {
+            Issue.record("Expected machine ramp for assisted pull-up, got \(assistedRamp)")
+            return
+        }
+        #expect(!assistedSets.isEmpty)
     }
 
     private func prescribed(_ result: WarmupCalculation) -> [WarmupSetPrescription] {

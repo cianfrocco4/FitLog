@@ -52,11 +52,11 @@ enum WarmupSetCalculator {
         if isBarbellName(name) {
             return .barbell
         }
-        if isBodyweightName(name) {
-            return .bodyweight
-        }
         if isMachineOrCableName(name) {
             return .machineOrCable
+        }
+        if isBodyweightName(name) {
+            return .bodyweight
         }
         if name.contains("curl") {
             return .dumbbellOrKettlebell
