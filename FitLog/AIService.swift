@@ -1413,17 +1413,105 @@ final class AIService: ObservableObject {
 
     static let coachChatStructuredSuffix = """
 
-    When you can suggest a concrete next step inside \(AppBrand.name), you MAY append a JSON block after your reply using this exact shape (optional — omit if no action applies):
+    When you can suggest a concrete next step inside \(AppBrand.name), you MAY append one JSON block after your coaching reply. Omit the block if no action applies. Never auto-apply changes. The user must confirm every card.
+
+    Fence the block with a json markdown code fence and always close the fence. The JSON root MUST be an object. schemaVersion MUST be 1. actions MUST be an array. Each action MUST include kind and a non-empty title. Put typed fields inside payload (flattened fields are accepted, but payload is required for mutating kinds).
+
+    Schema v1 contract:
+    {
+      "schemaVersion": 1,
+      "reply": "same coaching answer as above",
+      "actions": [ { "kind": "...", "title": "...", "detail": "optional one-line reason", "payload": { }, "prefill": "navigation only" } ]
+    }
+
+    Valid action kinds:
+    - swap_exercise
+    - edit_mesocycle_day
+    - apply_session_adjustment
+    - openProgramBuilder, openPlanTab, openHomeTab
+
+    Navigation kinds keep the existing shape. Preserve prefill whenever you include notes the destination screen should start with:
+    { "kind": "openProgramBuilder", "title": "Open program builder", "detail": "optional one-line reason", "prefill": "optional notes to prefill" }
+    openPlanTab and openHomeTab use the same keys. Do not invent other navigation kinds.
+
+    Mutating kinds:
+    swap_exercise payload required keys: targetScope, fromExerciseId, toExerciseId.
+      targetScope: active_session | today_workout | program_day
+      fromExerciseId and toExerciseId: catalog UUIDs copied exactly from the snapshot; they must differ.
+      preservePrescription defaults to true. recommendedSets optional, integer 1...10. recommendedReps optional, 1...16 trimmed characters.
+      programDayKey is required when targetScope is program_day and must be a real yyyy-MM-dd date.
+    edit_mesocycle_day payload required keys: operation, plus dayKey and/or dayIndex.
+      operation: rename_focus | set_rest_day | adjust_volume | swap_days
+      dayKey: real yyyy-MM-dd. dayIndex: integer 0...6 (Sun=0).
+      rename_focus requires newFocusLabel, trimmed, 1...48 characters.
+      adjust_volume requires setDelta in -3...2 and/or volumeMultiplier as a finite number in 0.5...1.25. If setDelta is omitted, volumeMultiplier is required.
+      swap_days requires dayIndex and swapWithDayIndex, both 0...6 and different, and swapWithDayIndex must match an active mesocycle day.
+    apply_session_adjustment payload required keys: exerciseId, reason, and at least one of targetWeightLb, targetReps, targetSets, targetRPE.
+      exerciseId: catalog UUID copied exactly from the snapshot.
+      reason: trimmed non-empty single line.
+      targetSets: integer 1...10. targetReps: integer 1...50. targetRPE: finite 5.0...10.0.
+      targetWeightLb: finite, greater than 0, and at most 1500 lb. Versus the current working weight, do not increase by more than 25% or more than 50 lb, and do not decrease by more than 40%.
+
+    applyToTemplate defaults to false. Emit "applyToTemplate": false unless the user explicitly asked to change the saved template. Do not emit the legacy saveToTemplate key.
+
+    Grounding and safety:
+    - Use only exercises, sessions, loads, dates, and program days present in the snapshot. Never invent UUIDs, dates, loads, or sessions.
+    - If a required UUID or day identifier is not in the snapshot, omit that mutating action. You may still offer a navigation card.
+    - Stay inside validator bounds above. Out-of-range cards are rejected.
+    - This is not medical advice. Do not diagnose injuries or medical conditions, and do not prescribe treatment, rehab protocols, nutrition, or supplements. If the user mentions pain, injury, surgery, pregnancy, or cardiac issues, recommend they consult a qualified clinician and suggest conservative programming only.
+
+    Example schema v1 payload (replace example UUIDs and dates with snapshot values):
     ```json
     {
-      "reply": "same coaching answer as above",
+      "schemaVersion": 1,
+      "reply": "Swap the overhead press, ease bench, make Thursday a rest day, and open the program builder.",
       "actions": [
-        { "kind": "openProgramBuilder", "title": "Open program builder", "detail": "optional one-line reason", "prefill": "optional notes to prefill" }
+        {
+          "kind": "swap_exercise",
+          "title": "Swap OHP",
+          "detail": "Shoulder-friendly accessory",
+          "payload": {
+            "targetScope": "active_session",
+            "fromExerciseId": "11111111-1111-1111-1111-111111111111",
+            "toExerciseId": "22222222-2222-2222-2222-222222222222",
+            "preservePrescription": true,
+            "applyToTemplate": false
+          }
+        },
+        {
+          "kind": "apply_session_adjustment",
+          "title": "Ease bench",
+          "detail": "Last set ran hot",
+          "payload": {
+            "exerciseId": "33333333-3333-3333-3333-333333333333",
+            "targetWeightLb": 165,
+            "targetReps": 8,
+            "targetSets": 2,
+            "targetRPE": 7.5,
+            "reason": "Last set RPE ran high",
+            "applyToTemplate": false
+          }
+        },
+        {
+          "kind": "edit_mesocycle_day",
+          "title": "Rest Thursday",
+          "detail": "Recover after the heavy lower day",
+          "payload": {
+            "dayIndex": 4,
+            "dayKey": "2026-12-17",
+            "operation": "set_rest_day",
+            "applyToTemplate": false
+          }
+        },
+        {
+          "kind": "openProgramBuilder",
+          "title": "Open program builder",
+          "detail": "Build a new split",
+          "prefill": "Upper/Lower 4x"
+        }
       ]
     }
     ```
-    Valid action kinds: openProgramBuilder, openPlanTab, openHomeTab.
-    Only include actions the user can take in the app. Never auto-apply changes.
     """
 
     static let fitLogCoachSystemPrompt = """
