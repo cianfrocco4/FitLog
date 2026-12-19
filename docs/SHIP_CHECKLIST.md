@@ -140,8 +140,10 @@ Sprint 2 AI proxy hardening (backend only; **$0 extra infra**). Leave these unse
 | `QUOTA_OTHER_PER_DAY` | `40` | Attested other / UTC day |
 | `QUOTA_INSTALL_CHAT_PER_DAY` | `80` | Attested total chat / install / UTC day |
 | `RATE_LIMIT_CHAT_PER_DAY` | `300` | Legacy unattested IP daily backstop |
-| `ATTEST_RATE_LIMIT_PER_MIN` | `30` | Per-IP App Attest route limit |
+| `ATTEST_RATE_LIMIT_PER_MIN` | `30` | Per-socket App Attest route limit |
+| `ATTEST_GLOBAL_RATE_LIMIT_PER_MIN` | `300` | Process-wide App Attest cap |
 | `ATTEST_MAX_CHALLENGES` | `10000` | Outstanding challenge cap |
+| `ATTEST_MAX_CHALLENGES_PER_CLIENT` | `8` | Outstanding challenges per client |
 | `ATTEST_ALLOW_DEV` | unset | `1` only for development AAGUID |
 | `ALLOW_DEV_ATTEST_BYPASS` | unset | `1` only outside `NODE_ENV=production` |
 

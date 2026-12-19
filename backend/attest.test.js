@@ -10,7 +10,7 @@ process.env.ATTEST_ALLOW_DEV = '1';
 process.env.CHAT_RATE_LIMIT_PER_MIN = process.env.CHAT_RATE_LIMIT_PER_MIN || '10000';
 process.env.CHAT_RATE_LIMIT_PER_DAY = process.env.CHAT_RATE_LIMIT_PER_DAY || '10000';
 
-const { createServer } = require('./server');
+const { createServer, resetRateBuckets } = require('./server');
 const attest = require('./attest');
 const { signSessionJwt, verifySessionJwt } = require('./session');
 const { createAttestFixture, createAssertion } = require('./attestFixture');
@@ -69,19 +69,58 @@ describe('App Attest endpoints', () => {
   it('caps outstanding challenges so the in-memory map cannot grow without bound', async () => {
     attest.resetAttestState();
     attest.setRootCertPem(fixture.rootPem);
+    resetRateBuckets();
     const previous = process.env.ATTEST_MAX_CHALLENGES;
+    const previousPerClient = process.env.ATTEST_MAX_CHALLENGES_PER_CLIENT;
     process.env.ATTEST_MAX_CHALLENGES = '2';
+    process.env.ATTEST_MAX_CHALLENGES_PER_CLIENT = '8';
     try {
-      assert.equal((await post('/v1/attest/challenge', { purpose: 'attest' })).status, 200);
-      assert.equal((await post('/v1/attest/challenge', { purpose: 'assert' })).status, 200);
+      const first = await post('/v1/attest/challenge', { purpose: 'attest' });
+      const second = await post('/v1/attest/challenge', { purpose: 'assert' });
+      assert.equal(first.status, 200);
+      assert.equal(second.status, 200);
       const capped = await post('/v1/attest/challenge', { purpose: 'attest' });
       assert.equal(capped.status, 429);
       assert.equal(attest.outstandingChallengeCount(), 2);
+      assert.equal(attest.hasChallenge(first.json.challenge), true);
+      assert.equal(attest.hasChallenge(second.json.challenge), true);
+      attest.consumeChallenge(first.json.challenge, 'attest');
     } finally {
       if (previous == null) delete process.env.ATTEST_MAX_CHALLENGES;
       else process.env.ATTEST_MAX_CHALLENGES = previous;
+      if (previousPerClient == null) delete process.env.ATTEST_MAX_CHALLENGES_PER_CLIENT;
+      else process.env.ATTEST_MAX_CHALLENGES_PER_CLIENT = previousPerClient;
       attest.resetAttestState();
       attest.setRootCertPem(fixture.rootPem);
+      resetRateBuckets();
+    }
+  });
+
+  it('keeps the attest per-minute limit when X-Forwarded-For is rotated on the same socket', async () => {
+    attest.resetAttestState();
+    attest.setRootCertPem(fixture.rootPem);
+    resetRateBuckets();
+    const previous = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    process.env.ATTEST_RATE_LIMIT_PER_MIN = '2';
+    try {
+      const first = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.1',
+      });
+      const second = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.2',
+      });
+      const rotated = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '203.0.113.77',
+      });
+      assert.equal(first.status, 200);
+      assert.equal(second.status, 200);
+      assert.equal(rotated.status, 429);
+    } finally {
+      if (previous == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previous;
+      attest.resetAttestState();
+      attest.setRootCertPem(fixture.rootPem);
+      resetRateBuckets();
     }
   });
 

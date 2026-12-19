@@ -30,7 +30,9 @@
  *   ALLOW_DEV_ATTEST_BYPASS     (optional) "1" to accept X-FitLog-Debug-Attest outside production
  *   DEV_ATTEST_BYPASS_TOKEN     (required when ALLOW_DEV_ATTEST_BYPASS=1)
  *   ATTEST_RATE_LIMIT_PER_MIN   (optional) default 30 (per-IP App Attest routes)
+ *   ATTEST_GLOBAL_RATE_LIMIT_PER_MIN (optional) default 300 (all App Attest routes)
  *   ATTEST_MAX_CHALLENGES       (optional) default 10000 outstanding challenges
+ *   ATTEST_MAX_CHALLENGES_PER_CLIENT (optional) default 8 outstanding challenges per client
  *
  * GET  /health
  * POST /v1/chat/completions
@@ -234,6 +236,18 @@ function clientKey(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
+/**
+ * Attest limits must not trust client-controlled X-Forwarded-For.
+ * Key on the TCP peer so rotating that header cannot mint a new bucket.
+ */
+function attestClientKey(req) {
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function resetRateBuckets() {
+  rateBuckets.clear();
+}
+
 function hashIP(ip) {
   return crypto.createHash('sha256').update(String(ip)).digest('hex').slice(0, 12);
 }
@@ -265,8 +279,8 @@ function verifyProxyAuth(req, res) {
   return false;
 }
 
-function enforceRateLimits(req, res, { perMin, perDay, kind }) {
-  const ip = clientKey(req);
+function enforceRateLimits(req, res, { perMin, perDay, kind, clientId }) {
+  const ip = clientId || clientKey(req);
   const minKey = `${kind}:min:${ip}`;
   const dayKeyName = `${kind}:day:${ip}`;
   if (!consumeRateLimit(minKey, perMin, MINUTE_MS)) {
@@ -773,10 +787,16 @@ function attestRateLimitPerMin() {
 }
 
 function enforceAttestRateLimit(req, res) {
+  const globalLimit = envInt('ATTEST_GLOBAL_RATE_LIMIT_PER_MIN', 300);
+  if (!consumeRateLimit('attest:global:min', globalLimit, MINUTE_MS)) {
+    sendJSON(res, 429, { error: 'Rate limit exceeded' });
+    return false;
+  }
   return enforceRateLimits(req, res, {
     perMin: attestRateLimitPerMin(),
     perDay: null,
     kind: 'attest',
+    clientId: attestClientKey(req),
   });
 }
 
@@ -791,7 +811,7 @@ async function handleAttestChallenge(req, res) {
     return;
   }
   try {
-    const issued = attest.issueChallenge(body && body.purpose);
+    const issued = attest.issueChallenge(body && body.purpose, attestClientKey(req));
     sendJSON(res, 200, issued);
   } catch (e) {
     sendJSON(res, e.status || 400, { error: e.message || 'Invalid challenge request' });
@@ -981,4 +1001,6 @@ module.exports = {
   DEFAULT_MAX_CHAT_MESSAGES,
   quotaStore,
   hashedInstallFromKeyId,
+  resetRateBuckets,
+  attestClientKey,
 };

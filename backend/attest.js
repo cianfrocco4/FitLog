@@ -16,12 +16,13 @@ const APPLE_BUNDLE_ID = 'com.acianfrocco.FitLog';
 const NONCE_OID = '1.2.840.113635.100.8.2';
 const CHALLENGE_TTL_MS = 300_000;
 const DEFAULT_MAX_CHALLENGES = 10_000;
+const DEFAULT_MAX_CHALLENGES_PER_CLIENT = 8;
 const CHALLENGE_SWEEP_MS = 60_000;
 const AAGUID_PROD = Buffer.from('appattest\0\0\0\0\0\0\0', 'binary');
 const AAGUID_DEV = Buffer.from('appattestdevelop', 'ascii');
 const DEFAULT_ROOT_PEM_PATH = path.join(__dirname, 'apple-app-attest-root.pem');
 
-/** @type {Map<string, { purpose: string, expiresAt: number }>} */
+/** @type {Map<string, { purpose: string, expiresAt: number, clientId: string }>} */
 const challenges = new Map();
 /** @type {Map<string, { keyId: string, publicKey: string, signCount: number, createdAt: string }>} */
 const attestedKeys = new Map();
@@ -87,26 +88,55 @@ function maxOutstandingChallenges() {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_CHALLENGES;
 }
 
-function issueChallenge(purpose) {
+function maxChallengesPerClient() {
+  const raw = process.env.ATTEST_MAX_CHALLENGES_PER_CLIENT;
+  const n = Number.parseInt(String(raw || '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_CHALLENGES_PER_CLIENT;
+}
+
+function outstandingForClient(clientId) {
+  let count = 0;
+  for (const entry of challenges.values()) {
+    if (entry.clientId === clientId) count += 1;
+  }
+  return count;
+}
+
+function issueChallenge(purpose, clientId = 'unknown') {
   if (purpose !== 'attest' && purpose !== 'assert') {
     const err = new Error('purpose must be "attest" or "assert"');
     err.status = 400;
     throw err;
   }
   purgeExpiredChallenges();
+  const owner = String(clientId || 'unknown');
+  if (outstandingForClient(owner) >= maxChallengesPerClient()) {
+    const err = new Error('Too many outstanding challenges for this client');
+    err.status = 429;
+    throw err;
+  }
   if (challenges.size >= maxOutstandingChallenges()) {
     const err = new Error('Too many outstanding challenges');
     err.status = 429;
     throw err;
   }
   const challenge = crypto.randomBytes(32).toString('base64url');
-  challenges.set(challenge, { purpose, expiresAt: Date.now() + CHALLENGE_TTL_MS });
+  challenges.set(challenge, {
+    purpose,
+    expiresAt: Date.now() + CHALLENGE_TTL_MS,
+    clientId: owner,
+  });
   return { challenge, expiresIn: 300 };
 }
 
 function outstandingChallengeCount() {
   purgeExpiredChallenges();
   return challenges.size;
+}
+
+function hasChallenge(challenge) {
+  purgeExpiredChallenges();
+  return challenges.has(challenge);
 }
 
 const challengeSweep = setInterval(() => {
@@ -454,7 +484,9 @@ module.exports = {
   issueChallenge,
   consumeChallenge,
   outstandingChallengeCount,
+  hasChallenge,
   DEFAULT_MAX_CHALLENGES,
+  DEFAULT_MAX_CHALLENGES_PER_CLIENT,
   verifyAttestation,
   verifySession,
   getAttestedKeyRecord,
