@@ -440,11 +440,9 @@ struct CoachActionCardRoutingTests {
 
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        if calendar.startOfDay(for: dateForWeekday(1)) < today,
-           case .workout(let ref) = fixture.dataVM.resolvedScheduleDay(for: dateForWeekday(1), calendar: calendar) {
-            #expect(ref.libraryWorkoutId == mondayAfter)
-        } else if calendar.startOfDay(for: dateForWeekday(1)) < today {
-            Issue.record("Past Monday should show the swapped workout in frozen Plan history")
+        if calendar.startOfDay(for: dateForWeekday(1)) < today {
+            #expect(fixture.dataVM.resolvedScheduleDay(for: dateForWeekday(1), calendar: calendar) == .workout(.workout(fixture.wednesdayWorkoutId)))
+            #expect(fixture.dataVM.resolvedScheduleDay(for: dateForWeekday(3), calendar: calendar) == .workout(.workout(fixture.mondayWorkoutId)))
         }
     }
 
@@ -867,17 +865,13 @@ struct CoachActionCardRoutingTests {
     private func freezePastTrainingDaysIfNeeded(_ fixture: TwoDayDynamicProgramFixture) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        guard let state = fixture.dataVM.dynamicProgramState else { return }
-        let engine = PeriodizationEngine(calendar: calendar)
         var program = fixture.dataVM.trainingProgram
         for dayIndex in [1, 3] {
             let date = dateForWeekday(dayIndex)
             guard calendar.startOfDay(for: date) < today else { continue }
             let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
-            if case .training(let template) = engine.resolvedTemplateDay(on: date, state: state),
-               let workoutId = state.materializedTemplateWorkoutIds[template.id] {
-                program.frozenCalendarDays[key] = FrozenPlanDay(resolved: .workout(.workout(workoutId)))
-            }
+            let workoutId = dayIndex == 1 ? fixture.mondayWorkoutId : fixture.wednesdayWorkoutId
+            program.frozenCalendarDays[key] = FrozenPlanDay(resolved: .workout(.workout(workoutId)))
         }
         fixture.dataVM.trainingProgram = program
     }

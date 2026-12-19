@@ -134,8 +134,8 @@ enum CoachActionLiveStateAdapter {
         let secondDate = dateForWeekday(swapWithDayIndex, containing: now, calendar: calendar)
         let firstKey = TrainingProgramState.dayKey(for: firstDate, calendar: calendar)
         let secondKey = TrainingProgramState.dayKey(for: secondDate, calendar: calendar)
-        let firstDay = liveScheduleDay(for: firstDate, dataVM: dataVM, calendar: calendar)
-        let secondDay = liveScheduleDay(for: secondDate, dataVM: dataVM, calendar: calendar)
+        let firstDay = displayedScheduleDay(for: firstDate, dayKey: firstKey, dataVM: dataVM, calendar: calendar)
+        let secondDay = displayedScheduleDay(for: secondDate, dayKey: secondKey, dataVM: dataVM, calendar: calendar)
         // Two rest/unscheduled days already look identical; do not pin them as rest.
         if !isWorkout(firstDay), !isWorkout(secondDay) {
             return
@@ -144,6 +144,23 @@ enum CoachActionLiveStateAdapter {
         applyScheduleDay(firstDay, dayKey: secondKey, dataVM: dataVM)
         persistFrozenScheduleIfPast(secondDay, date: firstDate, dayKey: firstKey, dataVM: dataVM, calendar: calendar)
         persistFrozenScheduleIfPast(firstDay, date: secondDate, dayKey: secondKey, dataVM: dataVM, calendar: calendar)
+    }
+
+    /// Past Plan cells show frozen history, or unscheduled when no snapshot exists.
+    private static func displayedScheduleDay(
+        for date: Date,
+        dayKey: String,
+        dataVM: DataManager,
+        calendar: Calendar
+    ) -> ResolvedScheduleDay {
+        let todayStart = calendar.startOfDay(for: Date())
+        if calendar.startOfDay(for: date) < todayStart {
+            if let frozen = dataVM.trainingProgram.frozenCalendarDays[dayKey] {
+                return frozen.asResolved()
+            }
+            return .unscheduled
+        }
+        return liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar)
     }
 
     private static func isWorkout(_ day: ResolvedScheduleDay) -> Bool {
@@ -177,6 +194,8 @@ enum CoachActionLiveStateAdapter {
     ) {
         let todayStart = calendar.startOfDay(for: Date())
         guard calendar.startOfDay(for: date) < todayStart else { return }
+        // Do not invent frozen history for a past day that Plan never snapshotted.
+        guard dataVM.trainingProgram.frozenCalendarDays[dayKey] != nil else { return }
         var program = dataVM.trainingProgram
         program.frozenCalendarDays[dayKey] = FrozenPlanDay(resolved: day)
         dataVM.trainingProgram = program
