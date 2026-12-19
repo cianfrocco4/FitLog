@@ -8,16 +8,18 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "check is read-only. submit attaches a build and sends it to App Review. release publishes a MANUAL version in Pending Developer Release."
+        description: "check is read-only. sync writes listing metadata (and optional screenshots). submit attaches a build and sends it to App Review. release publishes a MANUAL version in Pending Developer Release."
         required: true
         type: choice
         options:
           - check
+          - sync
+          - sync-metadata
           - submit
           - release
         default: check
       version:
-        description: "Marketing version (CFBundleShortVersionString), e.g. 1.0.2. Submit defaults to the selected build's preRelease version."
+        description: "Marketing version (CFBundleShortVersionString), e.g. 1.1. Submit defaults to the selected build's preRelease version."
         required: false
         type: string
       build_number:
@@ -42,10 +44,33 @@ on:
         type: string
         default: en-US
       dry_run:
-        description: "Validate and print the plan. Does not create, update, attach, submit, or release."
+        description: "Validate and print the plan. Does not create, update, attach, submit, release, or upload screenshots."
         required: false
         type: boolean
         default: false
+      sync_metadata:
+        description: "Sync name, subtitle, description, keywords, URLs, and What's New from APP_STORE_METADATA.md. Default true on submit. Ignored by check and release. sync always writes metadata."
+        required: false
+        type: boolean
+        default: true
+      screenshots_dir:
+        description: "Optional local directory of PNGs to upload. Leave empty unless you already have the files on the runner."
+        required: false
+        type: string
+      screenshots_run_id:
+        description: "Optional GitHub Actions run ID to download screenshot artifacts from before sync/submit."
+        required: false
+        type: string
+      screenshots_artifact:
+        description: "Artifact name from carbide-screenshots.yml (default carbide-screenshots)."
+        required: false
+        type: string
+        default: carbide-screenshots
+      screenshot_display_type:
+        description: "AUTO detects APP_IPHONE_67 (1320x2868 or 1290x2796) or APP_IPHONE_65 (1284x2778). Or pass an App Store Connect display type."
+        required: false
+        type: string
+        default: AUTO
   pull_request:
     paths:
       - scripts/asc/**
@@ -55,6 +80,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: asc-release-${{ github.event_name }}-${{ github.ref }}
@@ -82,7 +108,7 @@ jobs:
     needs: unit-tests
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -91,6 +117,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Download screenshot artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCREENSHOTS_RUN_ID: ${{ inputs.screenshots_run_id }}
+          SCREENSHOTS_ARTIFACT: ${{ inputs.screenshots_artifact || 'carbide-screenshots' }}
+        run: |
+          set -euo pipefail
+          DEST="${RUNNER_TEMP}/asc-screenshots"
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
+          gh run download "$SCREENSHOTS_RUN_ID" --name "$SCREENSHOTS_ARTIFACT" --dir "$DEST"
+          echo "Downloaded screenshot artifact ${SCREENSHOTS_ARTIFACT} from run ${SCREENSHOTS_RUN_ID} into ${DEST}"
+          find "$DEST" -type f | sort
 
       - name: Run App Store Connect action
         env:
@@ -106,4 +147,7 @@ jobs:
           ASC_WHATS_NEW: ${{ github.event_name == 'workflow_dispatch' && inputs.whats_new || '' }}
           ASC_LOCALE: ${{ github.event_name == 'workflow_dispatch' && inputs.locale || 'en-US' }}
           ASC_DRY_RUN: ${{ github.event_name != 'workflow_dispatch' && '1' || (inputs.dry_run && '1' || '0') }}
+          ASC_SYNC_METADATA: ${{ github.event_name == 'workflow_dispatch' && (inputs.sync_metadata && '1' || '0') || '0' }}
+          ASC_SCREENSHOTS_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != '' && format('{0}/asc-screenshots', runner.temp) || (github.event_name == 'workflow_dispatch' && inputs.screenshots_dir || '') }}
+          ASC_SCREENSHOT_DISPLAY_TYPE: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshot_display_type || 'AUTO' }}
         run: node scripts/asc-release/run.mjs

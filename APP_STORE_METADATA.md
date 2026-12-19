@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**v1.1 (Carbide rebrand) is staged in this file. Do not paste it onto the version in review.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.1` is the upcoming Carbide release.**
 
-`1.0.1` (build 201) remains in review as **Workout Log AI**. Leave that version’s name, subtitle, keywords, description, and What’s New as submitted. The `1.0.1` What’s New block below is unchanged so `scripts/asc-release` still reads it when the marketing version is `1.0.1`. Paste the Carbide fields only when the **1.1** version is open.
+The `1.0.1` What’s New block below is unchanged so `scripts/asc-release` still reads it when the marketing version is `1.0.1`. Use the Carbide name, subtitle, keywords, description, URLs, and `1.1` What’s New for the upcoming **1.1** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -70,7 +70,7 @@ Now Carbide — the free iPhone lifting log, formerly Workout Log AI. Daily read
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.1** version only. Do not replace the description on `1.0.1` while it is in review.
+Copy into App Store Connect → **Description** on the **1.1** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -80,13 +80,13 @@ FREE — ALWAYS
 • Plan sessions from templates or build your own
 • Today's readiness score from training load, plus sleep, HRV, and resting heart rate if you connect Apple Health
 • Home Screen widget with a quick-log shortcut
-• Custom exercises and 14-day history
+• Custom exercises and full workout history
 • No account required to log
 
 PREMIUM — OPTIONAL
 • AI Coach chat and a natural-language program builder
 • Readiness trends (7–90 days)
-• Advanced analytics, unlimited history, and export
+• Advanced analytics and export
 • $5.99/month or $49.99/year, each with a 14-day free trial
 
 READINESS
@@ -180,11 +180,11 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ---
 
-## In review — 1.0.1 (build 201)
+## Live — 1.0.1 (build 201)
 
-Do not paste the v1.1 fields over this version. Recorded here so the in-review listing is still in the repo.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.1**.
 
-| Field | Paste value on the version in review |
+| Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
 | Name | `Workout Log AI` |
 | Subtitle | `Strength, HRV & readiness` |

@@ -3,6 +3,8 @@
  * No network and no secrets. scripts/asc-release/run.mjs performs the writes.
  */
 
+import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 
 export const EDITABLE_STATES = new Set([
@@ -44,8 +46,49 @@ const ALREADY_RELEASING_STATES = new Set([
 ]);
 
 const RELEASE_TYPES = new Set(["AFTER_APPROVAL", "MANUAL"]);
-const ACTIONS = new Set(["check", "submit", "release"]);
+const ACTIONS = new Set(["check", "submit", "release", "sync", "sync-metadata"]);
+const MUTATING_ACTIONS = new Set(["submit", "release", "sync", "sync-metadata"]);
 const WHATS_NEW_LIMIT = 4000;
+
+export const METADATA_LIMITS = {
+  name: 30,
+  subtitle: 30,
+  keywords: 100,
+  promotionalText: 170,
+  description: 4000,
+  whatsNew: 4000,
+};
+
+export const APP_INFO_FIELDS = ["name", "subtitle", "privacyPolicyUrl"];
+export const VERSION_LOCALIZATION_FIELDS = [
+  "description",
+  "keywords",
+  "promotionalText",
+  "supportUrl",
+  "marketingUrl",
+  "whatsNew",
+];
+
+/** Portrait and landscape sizes accepted by App Store Connect. */
+export const SCREENSHOT_DISPLAY_SIZES = {
+  APP_IPHONE_67: [
+    [1320, 2868],
+    [2868, 1320],
+    [1290, 2796],
+    [2796, 1290],
+    [1260, 2736],
+    [2736, 1260],
+  ],
+  APP_IPHONE_65: [
+    [1284, 2778],
+    [2778, 1284],
+    [1242, 2688],
+    [2688, 1242],
+  ],
+};
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_SCREENSHOTS = 10;
 
 /** null = unset, true = dry run, false = perform writes. Anything else throws. */
 export function parseDryRun(value) {
@@ -77,12 +120,13 @@ function blankToNull(value) {
  * The GitHub Action sets ASC_DRY_RUN to 1 or 0. true/false/yes/no are also accepted.
  */
 export function readOptions(env, { cwd = process.cwd() } = {}) {
-  const action = String(env.ASC_ACTION || "").trim().toLowerCase();
-  if (!ACTIONS.has(action)) {
+  const rawAction = String(env.ASC_ACTION || "").trim().toLowerCase();
+  if (!ACTIONS.has(rawAction)) {
     throw new Error(
-      `Action must be check, submit, or release (got ${action ? JSON.stringify(action) : "empty"}).`
+      `Action must be check, submit, release, sync, or sync-metadata (got ${rawAction ? JSON.stringify(rawAction) : "empty"}).`
     );
   }
+  const action = rawAction === "sync-metadata" ? "sync" : rawAction;
   const releaseTypeRaw = String(env.ASC_RELEASE_TYPE || "AFTER_APPROVAL").trim() || "AFTER_APPROVAL";
   if (action === "submit" && !RELEASE_TYPES.has(releaseTypeRaw)) {
     throw new Error(
@@ -103,12 +147,18 @@ export function readOptions(env, { cwd = process.cwd() } = {}) {
     );
   }
   const dryRun = parseDryRun(env.ASC_DRY_RUN);
-  if ((action === "submit" || action === "release") && dryRun === null) {
+  if (MUTATING_ACTIONS.has(rawAction) && dryRun === null) {
     throw new Error(
-      "Refusing to submit or release because ASC_DRY_RUN is unset. Set ASC_DRY_RUN=1 to validate, or ASC_DRY_RUN=0 to mutate App Store Connect."
+      `Refusing to ${action} because ASC_DRY_RUN is unset. Set ASC_DRY_RUN=1 to validate, or ASC_DRY_RUN=0 to mutate App Store Connect.`
     );
   }
   const metadataPath = String(env.ASC_METADATA_PATH || "APP_STORE_METADATA.md").trim() || "APP_STORE_METADATA.md";
+  const syncMetadata = parseSyncMetadata(env.ASC_SYNC_METADATA, action);
+  const screenshotsDir = blankToNull(env.ASC_SCREENSHOTS_DIR);
+  const screenshotDisplayType = String(env.ASC_SCREENSHOT_DISPLAY_TYPE || "AUTO").trim() || "AUTO";
+  if (screenshotsDir && action !== "submit" && action !== "sync") {
+    throw new Error("Screenshot sync runs only with the submit or sync action.");
+  }
   return {
     action,
     version: blankToNull(env.ASC_VERSION),
@@ -118,7 +168,22 @@ export function readOptions(env, { cwd = process.cwd() } = {}) {
     locale,
     dryRun: dryRun === true,
     metadataPath: path.isAbsolute(metadataPath) ? metadataPath : path.join(cwd, metadataPath),
+    syncMetadata,
+    screenshotsDir: screenshotsDir
+      ? (path.isAbsolute(screenshotsDir) ? screenshotsDir : path.join(cwd, screenshotsDir))
+      : null,
+    screenshotDisplayType,
   };
+}
+
+/** Submit defaults to syncing metadata. check/release ignore the flag. */
+export function parseSyncMetadata(value, action) {
+  if (action === "sync") return true;
+  if (action !== "submit") return false;
+  if (value == null || String(value).trim() === "") return true;
+  const parsed = parseDryRun(value);
+  if (parsed === null) return true;
+  return parsed;
 }
 
 export function compareBuildNumbers(a, b) {
@@ -1001,4 +1066,556 @@ export function formatCheckReport(report) {
     lines.push("  (list truncated; older versions were not fetched)");
   }
   return lines.join("\n");
+}
+
+/** Apple counts Unicode scalar values, not UTF-16 code units. */
+export function characterCount(value) {
+  return [...String(value ?? "")].length;
+}
+
+function headingLevel(line) {
+  const match = String(line).match(/^(#{1,6})\s/);
+  return match ? match[1].length : 0;
+}
+
+/**
+ * First fenced block after a heading, stopping at the next heading of the
+ * same or higher level so a later section cannot donate its fence.
+ */
+function firstFenceAfter(markdown, headingRe) {
+  const source = String(markdown ?? "");
+  const match = headingRe.exec(source);
+  if (!match) return { foundHeading: false, text: null, reason: "heading not found" };
+  const startLevel = headingLevel(match[0]) || 2;
+  const rest = source.slice((match.index ?? 0) + match[0].length);
+  const lines = rest.split(/\r?\n/);
+  let openLength = 0;
+  const bodyLines = [];
+  let started = false;
+
+  for (const line of lines) {
+    const level = headingLevel(line);
+    if (!started && level > 0 && level <= startLevel) {
+      return { foundHeading: true, text: null, reason: "heading has no fenced code block" };
+    }
+    const fence = line.match(FENCE_LINE_RE);
+    if (!started) {
+      if (fence && fence[1][0] === "`") {
+        started = true;
+        openLength = fence[1].length;
+      }
+      continue;
+    }
+    if (fence && fence[1][0] === "`" && fence[1].length >= openLength && fence[2].trim() === "") {
+      const body = bodyLines.join("\n").replace(/^\n/, "").replace(/\s+$/, "");
+      return { foundHeading: true, text: body, reason: body ? null : "fenced code block is empty" };
+    }
+    if (level > 0 && level <= startLevel) {
+      return { foundHeading: true, text: null, reason: "fenced code block is not closed" };
+    }
+    bodyLines.push(line);
+  }
+  if (started) return { foundHeading: true, text: null, reason: "fenced code block is not closed" };
+  return { foundHeading: true, text: null, reason: "heading has no fenced code block" };
+}
+
+function requireFence(markdown, headingRe, label) {
+  const parsed = firstFenceAfter(markdown, headingRe);
+  if (!parsed.foundHeading) {
+    return { text: null, error: `APP_STORE_METADATA.md is missing the ${label} heading.` };
+  }
+  if (parsed.reason) {
+    return { text: null, error: `APP_STORE_METADATA.md ${label}: ${parsed.reason}.` };
+  }
+  return { text: parsed.text, error: null };
+}
+
+export function validateMetadataLimits(fields = {}) {
+  const errors = [];
+  for (const [field, limit] of Object.entries(METADATA_LIMITS)) {
+    if (!Object.prototype.hasOwnProperty.call(fields, field)) continue;
+    const value = fields[field];
+    if (value == null || value === "") continue;
+    const count = characterCount(value);
+    if (count > limit) {
+      errors.push(`${field} is ${count} characters (Apple's limit is ${limit}).`);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Deterministic parse of the Carbide listing fields in APP_STORE_METADATA.md.
+ * What's New still comes from parseWhatsNew so versioned headings stay intact.
+ */
+export function parseAppStoreMetadata(markdown, { marketingVersion = null } = {}) {
+  const source = String(markdown ?? "");
+  const errors = [];
+  if (!source.trim()) {
+    return { ok: false, errors: ["APP_STORE_METADATA.md is empty."], fields: null };
+  }
+
+  const name = requireFence(source, /^###\s+Name\b.*$/m, "Name");
+  const subtitle = requireFence(source, /^###\s+Subtitle\b.*$/m, "Subtitle");
+  const keywords = requireFence(source, /^###\s+Keywords\b.*$/m, "Keywords");
+  const promotionalText = requireFence(source, /^##\s+Promotional text\b.*$/im, "Promotional text");
+  const description = requireFence(source, /^##\s+Description\b.*$/im, "Description");
+  const supportUrl = requireFence(source, /^Support URL:\s*$/m, "Support URL");
+  const marketingUrl = requireFence(source, /^Marketing URL\b.*$/m, "Marketing URL");
+  const privacyPolicyUrl = requireFence(source, /^Privacy Policy URL\b.*$/m, "Privacy Policy URL");
+
+  for (const item of [
+    name, subtitle, keywords, promotionalText, description,
+    supportUrl, marketingUrl, privacyPolicyUrl,
+  ]) {
+    if (item.error) errors.push(item.error);
+  }
+
+  let whatsNew = null;
+  let headingVersion = null;
+  if (marketingVersion) {
+    const parsed = parseWhatsNew(source, { marketingVersion });
+    headingVersion = parsed.headingVersion;
+    if (parsed.text) whatsNew = parsed.text;
+    else if (parsed.matched || marketingVersion) {
+      // Missing notes for this version are reported by the caller when required.
+      if (parsed.matched) errors.push(parsed.reason);
+    }
+  }
+
+  const fields = {
+    name: name.text,
+    subtitle: subtitle.text,
+    keywords: keywords.text,
+    promotionalText: promotionalText.text,
+    description: description.text,
+    supportUrl: supportUrl.text,
+    marketingUrl: marketingUrl.text,
+    privacyPolicyUrl: privacyPolicyUrl.text,
+    whatsNew,
+    headingVersion,
+  };
+
+  errors.push(...validateMetadataLimits(fields));
+  if (errors.length > 0) {
+    return { ok: false, errors, fields };
+  }
+  return { ok: true, errors: [], fields };
+}
+
+function normalizeField(value) {
+  if (value == null) return "";
+  return String(value);
+}
+
+function diffFields(desired, current, keys) {
+  const changes = [];
+  const unchanged = [];
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(desired, key)) continue;
+    const next = desired[key];
+    if (next == null) continue;
+    const prev = current ? current[key] : undefined;
+    if (current && normalizeField(prev) === normalizeField(next)) {
+      unchanged.push(key);
+    } else {
+      changes.push({
+        field: key,
+        from: current ? (prev ?? null) : null,
+        to: next,
+      });
+    }
+  }
+  return { changes, unchanged };
+}
+
+export function appInfoState(resource) {
+  const attributes = resource?.attributes || {};
+  return attributes.state || attributes.appStoreState || "";
+}
+
+export function selectEditableAppInfo(appInfos = []) {
+  const list = Array.isArray(appInfos) ? appInfos : [];
+  const editable = list.filter((info) => EDITABLE_STATES.has(appInfoState(info)));
+  if (editable.length === 1) {
+    return { ok: true, appInfo: editable[0], reason: null };
+  }
+  if (editable.length > 1) {
+    return {
+      ok: false,
+      appInfo: null,
+      reason: `Multiple editable appInfos (${editable.map((info) => info.id).join(", ")}). Resolve them in App Store Connect.`,
+    };
+  }
+  const states = list.map((info) => `${info.id || "?"}:${appInfoState(info) || "UNKNOWN"}`).join(", ") || "none";
+  return {
+    ok: false,
+    appInfo: null,
+    reason: `No editable appInfo is available (found ${states}). Create or reopen the next App Store version first.`,
+  };
+}
+
+export function findLocalization(localizations, locale) {
+  const list = Array.isArray(localizations) ? localizations : [];
+  return list.find((item) => item.attributes?.locale === locale)
+    || list.find((item) => item.attributes?.locale?.toLowerCase() === String(locale).toLowerCase())
+    || null;
+}
+
+export function localizationAttributes(resource, keys) {
+  const attributes = resource?.attributes || {};
+  const out = {};
+  for (const key of keys) out[key] = attributes[key] ?? null;
+  return out;
+}
+
+/**
+ * Dry-run / apply plan for appInfoLocalizations + appStoreVersionLocalizations.
+ * currentAppInfo / currentVersion are attribute bags, or null when missing.
+ */
+export function planMetadataSync({
+  desired,
+  currentAppInfo = null,
+  currentVersion = null,
+  locale = "en-US",
+  includeWhatsNew = true,
+} = {}) {
+  if (!desired) {
+    return { ok: false, errors: ["Metadata fields are missing."], plan: null };
+  }
+  const limitErrors = validateMetadataLimits(desired);
+  if (limitErrors.length > 0) {
+    return { ok: false, errors: limitErrors, plan: null };
+  }
+
+  const appInfoDesired = {
+    name: desired.name,
+    subtitle: desired.subtitle,
+    privacyPolicyUrl: desired.privacyPolicyUrl,
+  };
+  const versionDesired = {
+    description: desired.description,
+    keywords: desired.keywords,
+    promotionalText: desired.promotionalText,
+    supportUrl: desired.supportUrl,
+    marketingUrl: desired.marketingUrl,
+  };
+  if (includeWhatsNew && desired.whatsNew) {
+    versionDesired.whatsNew = desired.whatsNew;
+  }
+
+  const appInfo = diffFields(appInfoDesired, currentAppInfo, APP_INFO_FIELDS);
+  const version = diffFields(versionDesired, currentVersion, VERSION_LOCALIZATION_FIELDS);
+  const intendedMutations = [];
+
+  if (!currentAppInfo) {
+    intendedMutations.push({
+      method: "POST",
+      path: "/v1/appInfoLocalizations",
+      purpose: `Create ${locale} appInfoLocalization`,
+      fields: appInfo.changes.map((change) => change.field),
+    });
+  } else if (appInfo.changes.length > 0) {
+    intendedMutations.push({
+      method: "PATCH",
+      path: "/v1/appInfoLocalizations/{id}",
+      purpose: `Update ${locale} appInfoLocalization (${appInfo.changes.map((change) => change.field).join(", ")})`,
+      fields: appInfo.changes.map((change) => change.field),
+    });
+  }
+
+  if (!currentVersion) {
+    intendedMutations.push({
+      method: "POST",
+      path: "/v1/appStoreVersionLocalizations",
+      purpose: `Create ${locale} appStoreVersionLocalization`,
+      fields: version.changes.map((change) => change.field),
+    });
+  } else if (version.changes.length > 0) {
+    intendedMutations.push({
+      method: "PATCH",
+      path: "/v1/appStoreVersionLocalizations/{id}",
+      purpose: `Update ${locale} appStoreVersionLocalization (${version.changes.map((change) => change.field).join(", ")})`,
+      fields: version.changes.map((change) => change.field),
+    });
+  }
+
+  return {
+    ok: true,
+    errors: [],
+    plan: {
+      locale,
+      appInfo: {
+        action: !currentAppInfo ? "create" : (appInfo.changes.length ? "update" : "unchanged"),
+        changes: appInfo.changes,
+        unchanged: appInfo.unchanged,
+      },
+      versionLocalization: {
+        action: !currentVersion ? "create" : (version.changes.length ? "update" : "unchanged"),
+        changes: version.changes,
+        unchanged: version.unchanged,
+      },
+      intendedMutations,
+    },
+  };
+}
+
+export function formatMetadataPlan(plan) {
+  const lines = [`Metadata sync (${plan.locale}):`];
+  lines.push(`  appInfoLocalization: ${plan.appInfo.action}`);
+  for (const change of plan.appInfo.changes) {
+    lines.push(`    ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(change.to)}`);
+  }
+  lines.push(`  appStoreVersionLocalization: ${plan.versionLocalization.action}`);
+  for (const change of plan.versionLocalization.changes) {
+    const preview = String(change.to ?? "");
+    const shown = preview.length > 80 ? `${preview.slice(0, 77)}...` : preview;
+    lines.push(`    ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(shown)}`);
+  }
+  if (plan.intendedMutations.length === 0) {
+    lines.push("  (no metadata writes)");
+  } else {
+    for (const mutation of plan.intendedMutations) {
+      lines.push(`  ${mutation.method} ${mutation.path} — ${mutation.purpose}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+export function md5Hex(buffer) {
+  return crypto.createHash("md5").update(buffer).digest("hex");
+}
+
+export function readPngDimensions(buffer) {
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new Error("File is not a PNG (missing PNG signature).");
+  }
+  if (bytes.toString("ascii", 12, 16) !== "IHDR") {
+    throw new Error("PNG is missing an IHDR header.");
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (width <= 0 || height <= 0) {
+    throw new Error(`PNG IHDR has invalid dimensions ${width}x${height}.`);
+  }
+  return { width, height };
+}
+
+export function resolveScreenshotDisplayType(width, height, requested = "AUTO") {
+  const wanted = String(requested || "AUTO").trim() || "AUTO";
+  if (wanted !== "AUTO") {
+    if (!Object.prototype.hasOwnProperty.call(SCREENSHOT_DISPLAY_SIZES, wanted) && !/^APP_[A-Z0-9_]+$/.test(wanted)) {
+      throw new Error(
+        `screenshot_display_type ${JSON.stringify(wanted)} is not a known App Store Connect display type.`
+      );
+    }
+    return wanted;
+  }
+  for (const [displayType, sizes] of Object.entries(SCREENSHOT_DISPLAY_SIZES)) {
+    if (sizes.some(([w, h]) => w === width && h === height)) return displayType;
+  }
+  throw new Error(
+    `Cannot auto-detect screenshot display type for ${width}x${height}. Use 1320x2868 or 1290x2796 (APP_IPHONE_67) or 1284x2778 (APP_IPHONE_65), or pass screenshot_display_type.`
+  );
+}
+
+function listPngNames(dir) {
+  return fs.readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith(".png") && !name.startsWith("."))
+    .sort((a, b) => a.localeCompare(b, "en"));
+}
+
+/** Find PNGs in dir, or in a single nested artifact folder. Sorted alphabetically. */
+export function discoverScreenshots(dir) {
+  if (!dir) {
+    return { ok: false, errors: ["screenshots_dir is empty."], directory: null, files: [] };
+  }
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+    return { ok: false, errors: [`Screenshot directory not found: ${dir}`], directory: dir, files: [] };
+  }
+  let directory = dir;
+  let names = listPngNames(directory);
+  if (names.length === 0) {
+    const nested = fs.readdirSync(directory)
+      .map((name) => path.join(directory, name))
+      .filter((candidate) => fs.statSync(candidate).isDirectory());
+    const withPngs = nested.filter((candidate) => listPngNames(candidate).length > 0);
+    if (withPngs.length === 1) {
+      directory = withPngs[0];
+      names = listPngNames(directory);
+    }
+  }
+  if (names.length === 0) {
+    return { ok: false, errors: [`No .png screenshots found in ${dir}.`], directory, files: [] };
+  }
+  if (names.length > MAX_SCREENSHOTS) {
+    return {
+      ok: false,
+      errors: [`${names.length} screenshots found; Apple allows at most ${MAX_SCREENSHOTS} per display type.`],
+      directory,
+      files: [],
+    };
+  }
+  return {
+    ok: true,
+    errors: [],
+    directory,
+    files: names.map((fileName) => path.join(directory, fileName)),
+  };
+}
+
+export function planScreenshotSync({
+  directory,
+  displayType = "AUTO",
+} = {}) {
+  const discovered = discoverScreenshots(directory);
+  if (!discovered.ok) {
+    return { ok: false, errors: discovered.errors, plan: null };
+  }
+
+  const errors = [];
+  const shots = [];
+  let resolvedType = null;
+
+  for (const filePath of discovered.files) {
+    const fileName = path.basename(filePath);
+    let buffer;
+    try {
+      buffer = fs.readFileSync(filePath);
+    } catch (err) {
+      errors.push(`Cannot read ${fileName}: ${err.message}`);
+      continue;
+    }
+    if (buffer.length === 0) {
+      errors.push(`${fileName} is empty.`);
+      continue;
+    }
+    let size;
+    try {
+      size = readPngDimensions(buffer);
+    } catch (err) {
+      errors.push(`${fileName}: ${err.message}`);
+      continue;
+    }
+    let typeForFile;
+    try {
+      typeForFile = resolveScreenshotDisplayType(size.width, size.height, displayType);
+    } catch (err) {
+      errors.push(`${fileName}: ${err.message}`);
+      continue;
+    }
+    if (!resolvedType) resolvedType = typeForFile;
+    else if (resolvedType !== typeForFile) {
+      errors.push(
+        `${fileName} maps to ${typeForFile}, but earlier screenshots map to ${resolvedType}.`
+      );
+    }
+    shots.push({
+      fileName,
+      filePath,
+      fileSize: buffer.length,
+      width: size.width,
+      height: size.height,
+      checksum: md5Hex(buffer),
+      displayType: typeForFile,
+    });
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors, plan: null };
+  }
+
+  const intendedMutations = [
+    {
+      method: "POST",
+      path: "/v1/appScreenshotSets",
+      purpose: `Find or create ${resolvedType} screenshot set`,
+    },
+    {
+      method: "DELETE",
+      path: "/v1/appScreenshots/{id}",
+      purpose: "Delete existing screenshots in that set",
+    },
+  ];
+  for (const shot of shots) {
+    intendedMutations.push({
+      method: "POST",
+      path: "/v1/appScreenshots",
+      purpose: `Reserve ${shot.fileName} (${shot.fileSize} bytes)`,
+    });
+    intendedMutations.push({
+      method: "PUT",
+      path: "{uploadOperations.url}",
+      purpose: `Upload ${shot.fileName} chunks with Apple's requestHeaders`,
+    });
+    intendedMutations.push({
+      method: "PATCH",
+      path: "/v1/appScreenshots/{id}",
+      purpose: `Commit ${shot.fileName} uploaded=true checksum=${shot.checksum}`,
+    });
+  }
+
+  return {
+    ok: true,
+    errors: [],
+    plan: {
+      directory: discovered.directory,
+      displayType: resolvedType,
+      screenshots: shots,
+      intendedMutations,
+    },
+  };
+}
+
+export function formatScreenshotPlan(plan) {
+  const lines = [
+    `Screenshot sync: ${plan.screenshots.length} file(s) -> ${plan.displayType}`,
+    `Directory: ${plan.directory}`,
+  ];
+  plan.screenshots.forEach((shot, index) => {
+    lines.push(
+      `  ${index + 1}. ${shot.fileName} ${shot.width}x${shot.height} ${shot.fileSize} bytes md5=${shot.checksum}`
+    );
+  });
+  for (const mutation of plan.intendedMutations) {
+    lines.push(`  ${mutation.method} ${mutation.path} — ${mutation.purpose}`);
+  }
+  return lines.join("\n");
+}
+
+export function selectSyncVersion(versions, marketingVersion = null) {
+  const ios = (versions || []).filter((version) => !version.platform || version.platform === "IOS");
+  if (marketingVersion) {
+    const match = ios.find((version) => version.versionString === marketingVersion);
+    if (!match) {
+      return {
+        ok: false,
+        version: null,
+        reason: `No iOS App Store version ${marketingVersion} was found. Create it with submit, or open it in App Store Connect, before syncing metadata.`,
+      };
+    }
+    if (!EDITABLE_STATES.has(match.state)) {
+      return {
+        ok: false,
+        version: null,
+        reason: `Version ${marketingVersion} is ${match.state || "UNKNOWN"} and cannot be edited.`,
+      };
+    }
+    return { ok: true, version: match, reason: null };
+  }
+  const editable = ios.filter((version) => EDITABLE_STATES.has(version.state));
+  if (editable.length === 1) return { ok: true, version: editable[0], reason: null };
+  if (editable.length === 0) {
+    return {
+      ok: false,
+      version: null,
+      reason: "No editable iOS App Store version is open. Pass the version input after creating 1.1.",
+    };
+  }
+  return {
+    ok: false,
+    version: null,
+    reason: `Multiple editable iOS versions (${editable.map((version) => version.versionString).join(", ")}). Pass the version input.`,
+  };
 }
