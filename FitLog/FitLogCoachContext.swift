@@ -128,7 +128,9 @@ extension DataManager {
     func coachDataContextSnapshotV2(
         maxStableCharacters: Int = 6_000,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        activeSession: WorkoutSession? = nil,
+        maxGroundingCharacters: Int = CoachSnapshotBuilder.defaultMaxGroundingCharacters
     ) -> CoachContextPayload {
         let completed = completedSessions
             .filter(\.isCompleted)
@@ -201,7 +203,17 @@ extension DataManager {
         }()
         let asOf = Self.isoDayString(now, calendar: calendar)
         let sessionsLast7d = completedSessionsLast7Days(now: now)
-        let volatileTail = "As of \(asOf); today: \(todayPlan); sessions last 7d: \(sessionsLast7d)"
+        var volatileTail = "As of \(asOf); today: \(todayPlan); sessions last 7d: \(sessionsLast7d)"
+        let grounding = CoachSnapshotBuilder.serializedGrounding(
+            dataVM: self,
+            now: now,
+            calendar: calendar,
+            activeSession: activeSession,
+            maxCharacters: maxGroundingCharacters
+        )
+        if !grounding.isEmpty {
+            volatileTail += "\n" + grounding
+        }
 
         return CoachContextPayload(stablePrefix: stablePrefix, volatileTail: volatileTail)
     }
