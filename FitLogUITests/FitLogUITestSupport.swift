@@ -189,49 +189,20 @@ enum FitLogUITestSupport {
         ).firstMatch
     }
 
-    /// Dismiss the PR banner when it is safely tappable. If the overlay is
-    /// still animating in, auto-dismissing, or already gone, wait it out.
-    /// Never query `isHittable` on a zero-frame `xmark.circle.fill` button.
+    /// Wait out the personal-record banner. The overlay is a non-blocking 3.5s
+    /// toast: Finish stays in the nav bar, and later steps only need the banner
+    /// gone. Never query `.frame`, `.coordinate`, `.tap()`, or `.isHittable` on
+    /// `fitlog.pr.dismiss` — XCTest throws if auto-dismiss removes that control
+    /// between `exists` and the follow-up snapshot.
     @MainActor
     static func dismissPersonalRecordBannerIfNeeded(
         in app: XCUIApplication,
         appearanceTimeout: TimeInterval = 3
     ) {
         let dismiss = personalRecordDismissButton(in: app)
-        let appearDeadline = Date().addingTimeInterval(appearanceTimeout)
-        while Date() < appearDeadline, !dismiss.exists {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-        }
-        guard dismiss.exists else { return }
-
-        let tapDeadline = Date().addingTimeInterval(2)
-        var previousFrame = CGRect.null
-        while Date() < tapDeadline {
-            guard dismiss.exists else { return }
-            if hasOnScreenFrame(dismiss, in: app) {
-                let frame = dismiss.frame
-                let settled = !previousFrame.isNull
-                    && abs(frame.minX - previousFrame.minX) < 1
-                    && abs(frame.minY - previousFrame.minY) < 1
-                    && abs(frame.width - previousFrame.width) < 1
-                    && abs(frame.height - previousFrame.height) < 1
-                previousFrame = frame
-                if settled {
-                    // Coordinate tap: `isHittable` / `tap()` fail the test when this
-                    // xmark button is mid-animation even if a frame is reported.
-                    dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                    break
-                }
-            } else {
-                previousFrame = .null
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-        }
-
-        let goneDeadline = Date().addingTimeInterval(4)
-        while Date() < goneDeadline, dismiss.exists, hasOnScreenFrame(dismiss, in: app) {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-        }
+        guard dismiss.waitForExistence(timeout: appearanceTimeout) else { return }
+        // 3.5s auto-dismiss + 0.25s fade + 0.3s removal, with CI slack.
+        _ = dismiss.waitForNonExistence(timeout: 6)
     }
 
     /// Taps the first hittable match. Elements behind a sheet stay in the tree and are skipped.
