@@ -9,6 +9,7 @@ struct TrainingHeatmapView: View {
     let days: [YearHeatmapDay]
 
     private let latestWeekAnchorID = "training-heatmap-latest-week"
+    @State private var hasAppliedInitialScroll = false
 
     private var weekColumns: [[YearHeatmapDay]] {
         HistoryAggregator.yearHeatmapWeekColumns(from: days)
@@ -30,14 +31,15 @@ struct TrainingHeatmapView: View {
                         weekGrid
                     }
                     .padding(.vertical, 4)
-                    .padding(.trailing, 18)
+                    .padding(.trailing, 22)
+                    .id(latestWeekAnchorID)
                 }
                 .defaultScrollAnchor(.trailing)
                 .onAppear {
-                    scrollToLatestWeek(using: proxy)
+                    applyInitialScrollIfNeeded(using: proxy)
                 }
                 .onChange(of: days.count) { _, _ in
-                    scrollToLatestWeek(using: proxy)
+                    applyInitialScrollIfNeeded(using: proxy)
                 }
             }
             HStack(spacing: 8) {
@@ -79,7 +81,7 @@ struct TrainingHeatmapView: View {
 
     private var weekGrid: some View {
         HStack(alignment: .top, spacing: 3) {
-            ForEach(Array(weekColumns.enumerated()), id: \.offset) { index, week in
+            ForEach(Array(weekColumns.enumerated()), id: \.offset) { _, week in
                 VStack(spacing: 3) {
                     ForEach(week) { day in
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
@@ -97,13 +99,13 @@ struct TrainingHeatmapView: View {
                         }
                     }
                 }
-                .id(index == weekColumns.count - 1 ? latestWeekAnchorID : "training-heatmap-week-\(index)")
             }
         }
     }
 
-    private func scrollToLatestWeek(using proxy: ScrollViewProxy) {
-        guard !weekColumns.isEmpty else { return }
+    private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy) {
+        guard !hasAppliedInitialScroll, !weekColumns.isEmpty else { return }
+        hasAppliedInitialScroll = true
         proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
     }
 
