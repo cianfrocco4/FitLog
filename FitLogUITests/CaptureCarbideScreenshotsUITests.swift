@@ -105,25 +105,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             workSets: 2,
             sessionSets: 5
         )
-        focusExercise(named: "Barbell Bench Press", in: app)
-        skipRestTimerIfNeeded(in: app)
-        waitForLoggedSet(
-            in: app,
-            summary: "225 lb × 5 reps",
-            exercise: "Barbell Bench Press",
-            workSets: 3,
-            sessionSets: 5
-        )
-        XCTAssertFalse(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists
-                || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists,
-            "Active workout should not show the 1100 lb clamp placeholder"
-        )
-        dismissKeyboard(in: app)
-        waitForPROverlayToClear(in: app)
-        expandActiveWorkoutIfNeeded(in: app)
-        revealLoggedSetIfNeeded(in: app, summary: "225 lb × 5 reps")
-        settle()
+        prepareBenchPressScreenshot(in: app)
         capture("02-active-workout.png", in: app)
 
         finishWorkoutAndOpenShareCard(in: app)
@@ -682,6 +664,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         }
         // Skipping rest after a completed exercise can advance the logger.
         // Re-select the exercise so its pill and set progress are on screen.
+        // Off-screen pills can keep a stale selected trait, so this must tap
+        // through instead of trusting `isSelected` alone.
         focusExercise(named: exercise, in: app)
         skipRestTimerIfNeeded(in: app)
         XCTAssertTrue(
@@ -704,6 +688,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         workSets: Int,
         sessionSets: Int
     ) -> Bool {
+        // Pill labels stay in the tree after the logger leaves that exercise, so
+        // progress only counts when the named lift is actually focused.
+        guard focusedExerciseVisible(named: exercise, in: app) else { return false }
         if workSetProgressVisible(in: app, exercise: exercise, workSets: workSets) {
             return true
         }
@@ -715,21 +702,86 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             && workSetDotLogged(in: app, workSets: workSets)
     }
 
+    /// `02-active-workout` must show Exercise 1 with the logged `225 × 5` bench
+    /// sets. After Incline is logged, an off-screen Bench pill can still report
+    /// selected, so capture waits until the logger chrome itself is on Bench.
+    @MainActor
+    private func prepareBenchPressScreenshot(in app: XCUIApplication) {
+        focusExercise(named: "Barbell Bench Press", in: app)
+        skipRestTimerIfNeeded(in: app)
+        waitForLoggedSet(
+            in: app,
+            summary: "225 lb × 5 reps",
+            exercise: "Barbell Bench Press",
+            workSets: 3,
+            sessionSets: 5
+        )
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists
+                || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists,
+            "Active workout should not show the 1100 lb clamp placeholder"
+        )
+        dismissKeyboard(in: app)
+        waitForPROverlayToClear(in: app)
+        expandActiveWorkoutIfNeeded(in: app)
+        skipRestTimerIfNeeded(in: app)
+        if !focusedExerciseVisible(named: "Barbell Bench Press", in: app) {
+            focusExercise(named: "Barbell Bench Press", in: app)
+        }
+        XCTAssertTrue(
+            revealLoggedSetIfNeeded(in: app, summary: "225 lb × 5 reps"),
+            "Active workout screenshot should show logged Barbell Bench Press sets (225 lb × 5 reps)"
+        )
+        revealFocusedExerciseChromeIfNeeded(named: "Barbell Bench Press", in: app)
+        if !loggedSetButtonOnScreen(in: app, summary: "225 lb × 5 reps") {
+            XCTAssertTrue(
+                revealLoggedSetIfNeeded(in: app, summary: "225 lb × 5 reps"),
+                "Active workout screenshot should show logged Barbell Bench Press sets (225 lb × 5 reps)"
+            )
+        }
+        XCTAssertTrue(
+            loggedSetButtonOnScreen(in: app, summary: "225 lb × 5 reps"),
+            "02-active-workout should show Barbell Bench Press 225 lb × 5 reps"
+        )
+        XCTAssertTrue(
+            focusedExerciseVisible(named: "Barbell Bench Press", in: app),
+            "02-active-workout should be focused on Barbell Bench Press"
+        )
+        XCTAssertTrue(
+            focusedExerciseNavVisible(named: "Barbell Bench Press", in: app)
+                || selectedExercisePillExists(named: "Barbell Bench Press", in: app),
+            "02-active-workout should show Barbell Bench Press in the logger chrome"
+        )
+        XCTAssertFalse(
+            focusedExerciseNavVisible(named: "Incline Dumbbell Press", in: app),
+            "02-active-workout should not still be on Incline Dumbbell Press"
+        )
+        XCTAssertFalse(
+            app.keyboards.firstMatch.exists,
+            "Active workout screenshot should not include the keyboard"
+        )
+        settle()
+        XCTAssertTrue(
+            focusedExerciseVisible(named: "Barbell Bench Press", in: app),
+            "Barbell Bench Press should stay focused through the screenshot settle"
+        )
+    }
+
     /// Bring a logged-set row on screen for `02-active-workout` without the
     /// multi-swipe retry loop that previously hung after a CollectionView swipe.
     @MainActor
     @discardableResult
     private func revealLoggedSetIfNeeded(in app: XCUIApplication, summary: String) -> Bool {
         skipRestTimerIfNeeded(in: app)
-        if loggedSetButtonExists(in: app, summary: summary) {
+        if loggedSetButtonOnScreen(in: app, summary: summary) {
             return true
         }
         scrollWorkoutLogger(in: app, revealBelow: false)
-        if loggedSetButtonExists(in: app, summary: summary) {
+        if loggedSetButtonOnScreen(in: app, summary: summary) {
             return true
         }
         scrollWorkoutLogger(in: app, revealBelow: true)
-        return loggedSetButtonExists(in: app, summary: summary)
+        return loggedSetButtonOnScreen(in: app, summary: summary)
     }
 
     /// Logged strength rows are buttons labeled `Set N, 225 lb × 5 reps`.
@@ -744,6 +796,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     }
 
     @MainActor
+    private func loggedSetButtonOnScreen(in app: XCUIApplication, summary: String) -> Bool {
+        let predicate = NSPredicate(format: "label CONTAINS %@", summary)
+        if onScreenMatchExists(in: app.buttons.matching(predicate), in: app) {
+            return true
+        }
+        return onScreenMatchExists(in: app.staticTexts.matching(predicate), in: app)
+    }
+
+    @MainActor
     private func workSetProgressVisible(in app: XCUIApplication, exercise: String, workSets: Int) -> Bool {
         let abbreviated = abbreviatedExerciseName(exercise)
         let predicate = NSPredicate(
@@ -753,8 +814,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             "\(workSets) of",
             "work sets"
         )
-        if app.buttons.matching(predicate).firstMatch.exists {
-            return true
+        let query = app.buttons.matching(predicate)
+        let limit = min(query.count, 12)
+        for index in 0..<limit {
+            let pill = query.element(boundBy: index)
+            if pill.exists,
+               FitLogUITestSupport.hasOnScreenFrame(pill, in: app),
+               pill.isSelected {
+                return true
+            }
         }
         return app.staticTexts.matching(
             NSPredicate(
@@ -837,6 +905,12 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     /// full exercise name, so matching those action labels would leave the logger.
     @MainActor
     private func focusExercise(named name: String, in app: XCUIApplication) {
+        if focusedExerciseVisible(named: name, in: app) {
+            return
+        }
+        // The selected pill is centered. If this lift is already current, swipe
+        // the logger chrome into view before deciding the tap missed.
+        revealFocusedExerciseChromeIfNeeded(named: name, in: app)
         if focusedExerciseVisible(named: name, in: app) {
             return
         }
@@ -941,9 +1015,24 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if focusedExerciseVisible(named: name, in: app) {
             return true
         }
-        // Header / actions can sit above the fold after the logger scrolled to Wt.
-        scrollWorkoutLogger(in: app, revealBelow: false)
+        revealFocusedExerciseChromeIfNeeded(named: name, in: app)
         return focusedExerciseVisible(named: name, in: app)
+    }
+
+    /// Header / actions can sit above the fold after the logger scrolled to Wt.
+    /// The focused nav bar sits at the bottom of the exercise section.
+    @MainActor
+    private func revealFocusedExerciseChromeIfNeeded(named name: String, in app: XCUIApplication) {
+        if focusedExerciseNavVisible(named: name, in: app)
+            || selectedExercisePillExists(named: name, in: app) {
+            return
+        }
+        scrollWorkoutLogger(in: app, revealBelow: false)
+        if focusedExerciseNavVisible(named: name, in: app)
+            || selectedExercisePillExists(named: name, in: app) {
+            return
+        }
+        scrollWorkoutLogger(in: app, revealBelow: true)
     }
 
     private func exercisePillPredicate(for name: String) -> NSPredicate {
@@ -963,11 +1052,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     /// Confirms the logger itself is on this exercise. Plan rows behind the
     /// sheet can still expose the full name, and iOS 26 can omit an off-screen
-    /// header after the focused section scrolls. The selected pill and the
-    /// focused Swap / Skip actions stay tied to the current logger exercise.
+    /// header after the focused section scrolls. Off-screen pills can also keep
+    /// a stale selected trait, so focus requires on-screen chrome: the selected
+    /// pill, the focused nav title, or hittable Swap / Skip actions.
     @MainActor
     private func focusedExerciseVisible(named name: String, in app: XCUIApplication) -> Bool {
         if selectedExercisePillExists(named: name, in: app) {
+            return true
+        }
+        if focusedExerciseNavVisible(named: name, in: app) {
             return true
         }
         let actionLabels = [
@@ -988,13 +1081,43 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         return false
     }
 
+    /// Bottom logger chrome: `Barbell Bench Press, Exercise 1 of 5`.
+    @MainActor
+    private func focusedExerciseNavVisible(named name: String, in app: XCUIApplication) -> Bool {
+        let predicate = NSPredicate(
+            format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@",
+            name,
+            "Exercise "
+        )
+        if onScreenMatchExists(in: app.staticTexts.matching(predicate), in: app) {
+            return true
+        }
+        return onScreenMatchExists(in: app.otherElements.matching(predicate), in: app)
+    }
+
+    @MainActor
+    private func onScreenMatchExists(in query: XCUIElementQuery, in app: XCUIApplication) -> Bool {
+        let limit = min(query.count, 6)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            if element.exists, FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
+                return true
+            }
+        }
+        return false
+    }
+
     @MainActor
     private func selectedExercisePillExists(named name: String, in app: XCUIApplication) -> Bool {
         let query = app.buttons.matching(exercisePillPredicate(for: name))
         let limit = min(query.count, 12)
         for index in 0..<limit {
             let pill = query.element(boundBy: index)
-            if pill.exists, pill.isSelected {
+            // Require an on-screen frame. After Incline is selected, the Bench
+            // pill can remain in the tree with a stale `isSelected` trait.
+            if pill.exists,
+               FitLogUITestSupport.hasOnScreenFrame(pill, in: app),
+               pill.isSelected {
                 return true
             }
         }
