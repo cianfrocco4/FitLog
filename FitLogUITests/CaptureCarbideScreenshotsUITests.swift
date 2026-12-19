@@ -711,6 +711,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
+        if focusedExerciseVisible(named: name, in: app) {
+            return true
+        }
+        // Header / actions can sit above the fold after the logger scrolled to Wt.
+        scrollWorkoutLogger(in: app, revealBelow: false)
         return focusedExerciseVisible(named: name, in: app)
     }
 
@@ -729,12 +734,39 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         return String(name.prefix(12)) + "…"
     }
 
+    /// Confirms the logger itself is on this exercise. Plan rows behind the
+    /// sheet can still expose the full name, and iOS 26 can omit an off-screen
+    /// header after the focused section scrolls. The selected pill and the
+    /// focused Swap / Skip actions stay tied to the current logger exercise.
     @MainActor
     private func focusedExerciseVisible(named name: String, in app: XCUIApplication) -> Bool {
-        app.staticTexts[name].exists
-            || app.descendants(matching: .any).matching(
-                NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")
-            ).firstMatch.exists
+        if selectedExercisePillExists(named: name, in: app) {
+            return true
+        }
+        let swap = app.buttons["Swap \(name) for this session"].firstMatch
+        if swap.exists {
+            return true
+        }
+        if app.buttons["Skip \(name)"].firstMatch.exists {
+            return true
+        }
+        if app.buttons["More actions for \(name)"].firstMatch.exists {
+            return true
+        }
+        return app.buttons["Repeat last set of \(name)"].firstMatch.exists
+    }
+
+    @MainActor
+    private func selectedExercisePillExists(named name: String, in app: XCUIApplication) -> Bool {
+        let query = app.buttons.matching(exercisePillPredicate(for: name))
+        let limit = min(query.count, 8)
+        for index in 0..<limit {
+            let pill = query.element(boundBy: index)
+            if pill.exists, pill.isSelected {
+                return true
+            }
+        }
+        return false
     }
 
     @MainActor
