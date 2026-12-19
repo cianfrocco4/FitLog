@@ -633,10 +633,13 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func dismissKeyboard(in app: XCUIApplication) {
         guard app.keyboards.firstMatch.exists else { return }
-        if app.toolbars.buttons["Done"].firstMatch.exists {
-            tapElement(app.toolbars.buttons["Done"].firstMatch)
-        } else if app.buttons["Done"].firstMatch.exists {
-            tapElement(app.buttons["Done"].firstMatch)
+        // Keyboard Done lives on the accessory toolbar. An app-wide Done query can
+        // hit the workout logger's exercise Done and leave the logger.
+        let toolbarDone = app.toolbars.buttons["Done"].firstMatch
+        if toolbarDone.exists {
+            tapElement(toolbarDone)
+        } else if app.keyboards.buttons["Done"].firstMatch.exists {
+            tapElement(app.keyboards.buttons["Done"].firstMatch)
         } else if app.navigationBars.firstMatch.exists {
             app.navigationBars.firstMatch.tap()
         }
@@ -645,12 +648,14 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func dismissCoachKeyboard(in app: XCUIApplication) {
-        if app.keyboards.firstMatch.exists {
-            if app.buttons["Done"].firstMatch.exists {
-                tapElement(app.buttons["Done"].firstMatch)
-            } else {
-                app.navigationBars["Coach"].tap()
-            }
+        guard app.keyboards.firstMatch.exists else { return }
+        let toolbarDone = app.toolbars.buttons["Done"].firstMatch
+        if toolbarDone.exists {
+            tapElement(toolbarDone)
+        } else if app.keyboards.buttons["Done"].firstMatch.exists {
+            tapElement(app.keyboards.buttons["Done"].firstMatch)
+        } else {
+            app.navigationBars["Coach"].tap()
         }
     }
 
