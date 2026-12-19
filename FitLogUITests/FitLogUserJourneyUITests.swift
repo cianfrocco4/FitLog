@@ -176,7 +176,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.navigationBars["Start workout"].waitForExistence(timeout: 8))
         let pushA = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.startLibrary.Push A")
-        if !pushA.waitForExistence(timeout: 4) || !pushA.isHittable {
+        if !pushA.waitForExistence(timeout: 4) || !FitLogUITestSupport.isSafelyHittable(pushA, in: app) {
             app.swipeUp()
         }
         FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.startLibrary.Push A")
@@ -258,7 +258,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         )
 
         FitLogUITestSupport.attachScreenshot(app, name: "ShareCard-Preview", in: self)
-        FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.share.close")
+        tapShareClose(in: app)
 
         XCTAssertTrue(
             app.navigationBars["Workout complete"].waitForExistence(timeout: 8),
@@ -294,7 +294,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(logNow.waitForExistence(timeout: 8), "Push A should offer a one-tap progression set")
-        if !logNow.isHittable {
+        if !FitLogUITestSupport.isSafelyHittable(logNow, in: app) {
             app.swipeUp()
         }
         logNow.tap()
@@ -302,9 +302,33 @@ final class FitLogUserJourneyUITests: XCTestCase {
 
     @MainActor
     private func dismissPersonalRecordBannerIfNeeded(in app: XCUIApplication) {
-        let dismissPR = app.buttons["Dismiss PR notification"]
-        guard dismissPR.waitForExistence(timeout: 3), dismissPR.isHittable else { return }
-        dismissPR.tap()
+        FitLogUITestSupport.dismissPersonalRecordBannerIfNeeded(in: app)
+    }
+
+    /// Close lives on the Share workout toolbar. Scope the lookup to that bar
+    /// and wait for a non-empty on-screen frame before tapping.
+    @MainActor
+    private func tapShareClose(in app: XCUIApplication) {
+        let shareNav = app.navigationBars["Share workout"]
+        XCTAssertTrue(shareNav.waitForExistence(timeout: 6), "Share preview toolbar should be visible")
+        let identified = shareNav.descendants(matching: .any)["fitlog.share.close"].firstMatch
+        let labeled = shareNav.buttons["Close"].firstMatch
+        let close = identified.waitForExistence(timeout: 4) ? identified : labeled
+        XCTAssertTrue(close.waitForExistence(timeout: 4), "Share preview should offer Close")
+
+        let deadline = Date().addingTimeInterval(4)
+        while Date() < deadline {
+            if FitLogUITestSupport.isSafelyHittable(close, in: app) {
+                close.tap()
+                return
+            }
+            if FitLogUITestSupport.hasOnScreenFrame(close, in: app) {
+                close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        XCTFail("Share preview Close never presented a tappable on-screen frame")
     }
 
     @MainActor
@@ -329,13 +353,15 @@ final class FitLogUserJourneyUITests: XCTestCase {
     private func tapShareControl(_ identifier: String, in app: XCUIApplication) {
         let element = shareControl(identifier, in: app)
         XCTAssertTrue(element.waitForExistence(timeout: 6), "Missing \(identifier)")
-        if !element.isHittable {
+        if !FitLogUITestSupport.isSafelyHittable(element, in: app) {
             app.swipeUp()
         }
-        if element.isHittable {
+        if FitLogUITestSupport.isSafelyHittable(element, in: app) {
             element.tap()
-        } else {
+        } else if FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            XCTFail("\(identifier) never presented a tappable on-screen frame")
         }
     }
 

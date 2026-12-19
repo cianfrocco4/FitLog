@@ -157,7 +157,85 @@ enum FitLogUITestSupport {
         )
     }
 
+    /// True when the element is on-screen with a non-empty frame.
+    /// XCTest fails the test if `isHittable` is queried on a zero-size or
+    /// transitioning control (`Activation point invalid`).
+    @MainActor
+    static func hasOnScreenFrame(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        guard frame.width >= 1, frame.height >= 1, !frame.isNull, !frame.isInfinite, !frame.isEmpty else {
+            return false
+        }
+        return app.frame.intersects(frame)
+    }
+
+    /// `isHittable` only after the element has a usable on-screen frame.
+    @MainActor
+    static func isSafelyHittable(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        hasOnScreenFrame(element, in: app) && element.isHittable
+    }
+
+    /// Personal-record banner dismiss control. Prefer the stable identifier;
+    /// fall back to the VoiceOver label used before the identifier shipped.
+    @MainActor
+    static func personalRecordDismissButton(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "fitlog.pr.dismiss",
+                "Dismiss PR notification"
+            )
+        ).firstMatch
+    }
+
+    /// Dismiss the PR banner when it is safely tappable. If the overlay is
+    /// still animating in, auto-dismissing, or already gone, wait it out.
+    /// Never query `isHittable` on a zero-frame `xmark.circle.fill` button.
+    @MainActor
+    static func dismissPersonalRecordBannerIfNeeded(
+        in app: XCUIApplication,
+        appearanceTimeout: TimeInterval = 3
+    ) {
+        let dismiss = personalRecordDismissButton(in: app)
+        let appearDeadline = Date().addingTimeInterval(appearanceTimeout)
+        while Date() < appearDeadline, !dismiss.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        guard dismiss.exists else { return }
+
+        let tapDeadline = Date().addingTimeInterval(2)
+        var previousFrame = CGRect.null
+        while Date() < tapDeadline {
+            guard dismiss.exists else { return }
+            if hasOnScreenFrame(dismiss, in: app) {
+                let frame = dismiss.frame
+                let settled = !previousFrame.isNull
+                    && abs(frame.minX - previousFrame.minX) < 1
+                    && abs(frame.minY - previousFrame.minY) < 1
+                    && abs(frame.width - previousFrame.width) < 1
+                    && abs(frame.height - previousFrame.height) < 1
+                previousFrame = frame
+                if settled {
+                    // Coordinate tap: `isHittable` / `tap()` fail the test when this
+                    // xmark button is mid-animation even if a frame is reported.
+                    dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    break
+                }
+            } else {
+                previousFrame = .null
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+
+        let goneDeadline = Date().addingTimeInterval(4)
+        while Date() < goneDeadline, dismiss.exists, hasOnScreenFrame(dismiss, in: app) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+    }
+
     /// Taps the first hittable match. Elements behind a sheet stay in the tree and are skipped.
+    /// Matches with a zero or off-screen frame are ignored so `isHittable` cannot fail the test.
     @MainActor
     static func tapFirstHittable(
         in app: XCUIApplication,
@@ -171,7 +249,7 @@ enum FitLogUITestSupport {
         while Date().timeIntervalSince(start) < timeout {
             for index in 0..<query.count {
                 let element = query.element(boundBy: index)
-                if element.exists, element.isHittable {
+                if isSafelyHittable(element, in: app) {
                     element.tap()
                     return
                 }

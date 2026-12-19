@@ -90,10 +90,14 @@ struct PRCelebrationOverlay: View {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
                     .imageScale(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(4)
+            .accessibilityIdentifier(FitLogA11yID.prDismiss)
             .accessibilityLabel("Dismiss PR notification")
+            .accessibilityHint("Hides the personal record banner")
         }
     }
 
