@@ -15,6 +15,7 @@ struct WorkoutExercisePillStrip: View {
     let isExerciseCompleted: (ExerciseLog) -> Bool
     let isExerciseActive: (ExerciseLog) -> Bool
     let supersetLetter: (ExerciseLog) -> String?
+    var supersetAccent: ((ExerciseLog) -> Color?)? = nil
     /// Prescribed reps for strength rows, nil for cardio (the caller knows the modality).
     var repGoal: ((ExerciseLog) -> String?)? = nil
     /// When true, today's accepted readiness overlay changes the displayed set target.
@@ -88,8 +89,9 @@ struct WorkoutExercisePillStrip: View {
         let done = log.workingSetCount
         let isPlaceholder = log.workoutExercise.isSlotPlaceholder
         let isCompleted = isExerciseCompleted(log)
-        let inSuperset = isExerciseActive(log) && activeExerciseIdsCount > 1
         let letter = supersetLetter(log)
+        let inSuperset = letter != nil || (isExerciseActive(log) && activeExerciseIdsCount > 1)
+        let accent = supersetAccent?(log) ?? Color.blue
 
         Button {
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -101,7 +103,7 @@ struct WorkoutExercisePillStrip: View {
                 if let letter {
                     Text(letter)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.blue)
+                        .foregroundStyle(isSelected ? Color.accentColor : accent)
                         .frame(minWidth: 16)
                 }
                 Text(name)
@@ -130,11 +132,11 @@ struct WorkoutExercisePillStrip: View {
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(pillBackground(isSelected: isSelected, inSuperset: inSuperset))
+            .background(pillBackground(isSelected: isSelected, inSuperset: inSuperset, accent: accent))
             .clipShape(Capsule())
             .overlay(
                 Capsule()
-                    .strokeBorder(inSuperset && !isSelected ? Color.blue.opacity(0.55) : Color.clear, lineWidth: 1.5)
+                    .strokeBorder(inSuperset && !isSelected ? accent.opacity(0.55) : Color.clear, lineWidth: 1.5)
             )
             .opacity(isCompleted && !isSelected ? 0.55 : 1)
         }
@@ -206,9 +208,9 @@ struct WorkoutExercisePillStrip: View {
         return String(full.prefix(12)) + "…"
     }
 
-    private func pillBackground(isSelected: Bool, inSuperset: Bool) -> Color {
+    private func pillBackground(isSelected: Bool, inSuperset: Bool, accent: Color) -> Color {
         if isSelected { return Color.accentColor }
-        if inSuperset { return Color.blue.opacity(0.12) }
+        if inSuperset { return accent.opacity(0.12) }
         return Color(.systemGray5)
     }
 }
@@ -225,6 +227,7 @@ struct WorkoutExercisePillStrip: View {
                 isExerciseCompleted: { _ in false },
                 isExerciseActive: { _ in true },
                 supersetLetter: { _ in "A" },
+                supersetAccent: { _ in Color.blue },
                 onAddExercise: {}
             )
         }

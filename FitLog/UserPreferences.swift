@@ -88,6 +88,16 @@ enum WeightStoreConversion {
         return String(format: "%.1f", value)
     }
 
+    /// Plate-step labels that keep 1.25 kg / 2.5 lb precision (`63.75`, not `63.8`).
+    static func formatPlateDisplay(_ value: Double) -> String {
+        if value == floor(value) { return "\(Int(value))" }
+        let hundredths = (value * 100).rounded() / 100
+        if abs(hundredths * 10 - (hundredths * 10).rounded()) < 0.001 {
+            return String(format: "%.1f", hundredths)
+        }
+        return String(format: "%.2f", hundredths)
+    }
+
     /// Chart / numeric volume from stored lb·rep product.
     static func volumeDisplayValue(lbRep: Double, unit: WeightDisplayUnit) -> Double {
         switch unit {

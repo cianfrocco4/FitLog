@@ -119,74 +119,26 @@ struct SessionDetailView: View {
             }
 
             ForEach(session.exerciseLogs) { log in
+                let memberCount = SupersetPairing.taggedMemberCount(for: log, in: session.exerciseLogs)
+                let letter = memberCount >= 2 ? SupersetPairing.letter(for: log, in: session) : nil
+                let accent = letter == nil ? nil : SupersetAccent.color(for: log, in: session)
+                let isFirstInGroup = log.supersetTag.map { tag in
+                    session.exerciseLogs.first(where: { $0.supersetTag?.groupId == tag.groupId })?.id == log.id
+                } ?? false
                 Section {
-                    let showCardioTimeline = log.loggedSets.contains(where: { $0.isCardioEntry })
-                        && log.loggedSets.allSatisfy { $0.isCardioEntry || $0.countsTowardCardioTotals }
-                    if showCardioTimeline {
-                        CardioIntervalTimelineView(loggedSets: log.loggedSets)
-                            .padding(.vertical, 4)
-                    }
-                    let listedSets = showCardioTimeline
-                        ? log.loggedSets.filter { !$0.isCardioEntry }
-                        : log.loggedSets
-                    ForEach(listedSets) { set in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(
-                                    set.isCardioEntry
-                                        ? set.cardioDisplaySummary
-                                        : set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit)
-                                )
-                                if let badge = set.setTypeBadgeLabel {
-                                    Text(badge)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(.quaternary, in: Capsule())
-                                }
-                                if let rpe = set.rpe {
-                                    Text(HistoryFormatters.rpeLabel(rpe))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(.quaternary, in: Capsule())
-                                }
-                                if let kinds = prKindsBySetId[set.id], !kinds.isEmpty {
-                                    ForEach(kinds, id: \.self) { k in
-                                        Text(historySessionPRBadgeLabel(k))
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(FitlogPalette.highlight)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(FitlogPalette.highlight.opacity(0.15), in: Capsule())
-                                    }
-                                }
-                                Spacer()
-                            }
-                            let summary = set.configurationSummary(fieldNames: log.workoutExercise.configurationFields)
-                            if !summary.isEmpty {
-                                Text(summary)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                    if isFirstInGroup, memberCount >= 2,
+                       let groupId = log.supersetTag?.groupId {
+                        let members = session.supersetMembers(for: groupId)
+                        if let label = SupersetPairing.historyGroupLabel(for: members) {
+                            HistorySupersetGroupBanner(
+                                label: label,
+                                accent: accent ?? Color.blue
+                            )
                         }
                     }
+                    historyExerciseBlock(log: log, accent: accent)
                 } header: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(dataVM.displayName(for: log.workoutExercise))
-                        if let slotLabel = HistoryView.templateSlotCaption(for: log, session: session, dataVM: dataVM) {
-                            Text("From plan: \(slotLabel)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if !log.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(log.notes)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    historyExerciseHeader(log: log, letter: letter, accent: accent)
                 }
             }
         }
@@ -231,5 +183,120 @@ struct SessionDetailView: View {
             }
         }
         prKindsBySetId = map
+    }
+
+    @ViewBuilder
+    private func historyExerciseHeader(log: ExerciseLog, letter: String?, accent: Color?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                if let accent {
+                    Capsule()
+                        .fill(accent)
+                        .frame(width: 4, height: 16)
+                }
+                Text(dataVM.displayName(for: log.workoutExercise))
+                if let letter, let accent {
+                    Text(letter)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(accent, in: Capsule())
+                        .accessibilityLabel("Superset \(letter)")
+                }
+            }
+            if let slotLabel = HistoryView.templateSlotCaption(for: log, session: session, dataVM: dataVM) {
+                Text("From plan: \(slotLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !log.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(log.notes)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func historyExerciseBlock(log: ExerciseLog, accent: Color?) -> some View {
+        let showCardioTimeline = log.loggedSets.contains(where: { $0.isCardioEntry })
+            && log.loggedSets.allSatisfy { $0.isCardioEntry || $0.countsTowardCardioTotals }
+        if showCardioTimeline {
+            CardioIntervalTimelineView(loggedSets: log.loggedSets)
+                .padding(.vertical, 4)
+        }
+        let listedSets = showCardioTimeline
+            ? log.loggedSets.filter { !$0.isCardioEntry }
+            : log.loggedSets
+        ForEach(listedSets) { set in
+            historyLoggedSetRow(set: set, log: log, accent: accent)
+        }
+    }
+
+    @ViewBuilder
+    private func historyLoggedSetRow(set: LoggedSet, log: ExerciseLog, accent: Color?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let accent {
+                    Capsule()
+                        .fill(accent)
+                        .frame(width: 3, height: 18)
+                }
+                Text(
+                    set.isCardioEntry
+                        ? set.cardioDisplaySummary
+                        : set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit)
+                )
+                if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
+                    Text(badge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+                if let rpe = set.rpe {
+                    Text(HistoryFormatters.rpeLabel(rpe))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+                if let kinds = prKindsBySetId[set.id], !kinds.isEmpty {
+                    ForEach(kinds, id: \.self) { k in
+                        Text(historySessionPRBadgeLabel(k))
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(FitlogPalette.highlight)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(FitlogPalette.highlight.opacity(0.15), in: Capsule())
+                    }
+                }
+                Spacer()
+            }
+            let summary = set.configurationSummary(fieldNames: log.workoutExercise.configurationFields)
+            if !summary.isEmpty {
+                Text(summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !set.dropSegments.isEmpty {
+                HistoryNestedDropRows(
+                    segments: set.dropSegments,
+                    unit: userPreferences.weightDisplayUnit
+                )
+            }
+        }
+        .overlay(alignment: .leading) {
+            if let accent {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent)
+                    .frame(width: 3)
+                    .padding(.vertical, 2)
+                    .offset(x: -8)
+            }
+        }
     }
 }
