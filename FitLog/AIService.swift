@@ -1348,7 +1348,7 @@ final class AIService: ObservableObject {
 
         let stable = payload.stablePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
         if !stable.isEmpty {
-            messages.append(("system", "--- User's Workout Log AI data snapshot ---\n" + payload.stablePrefix))
+            messages.append(("system", "--- User's \(AppBrand.name) data snapshot ---\n" + payload.stablePrefix))
         }
 
         let latestUserIndex: Int? = {

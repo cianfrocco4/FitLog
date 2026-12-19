@@ -452,7 +452,9 @@ final class CoachChatViewModel {
                         return try await aiService.coachChat(conversation: apiTurns, contextSnapshot: snapshot)
                     }
                 )
-                assistant.text = routed.text
+                let parsed = AIService.parseStructuredCoachResponse(routed.text)
+                assistant.text = parsed.reply
+                assistant.actions = parsed.actions
                 assistant.status = .sent
                 messages.append(assistant)
                 persistAssistantMessage(assistant, conversationID: conversationID, dataVM: dataVM, alreadyPersisted: false)
