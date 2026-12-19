@@ -190,6 +190,23 @@ struct WarmupSetCalculatorTests {
         #expect(WarmupSetCalculator.equipmentKind(for: cable, workingWeightLb: 40) == .machineOrCable)
         #expect(WarmupSetCalculator.equipmentKind(for: pullUp, workingWeightLb: 0) == .bodyweight)
         #expect(WarmupSetCalculator.equipmentKind(for: pullUp) == .bodyweight)
+
+        let nordic = Exercise(id: UUID(), name: "Nordic Hamstring Curl", description: "", targetedMuscles: [.hamstrings])
+        #expect(WarmupSetCalculator.equipmentKind(for: nordic, workingWeightLb: 10) == .bodyweight)
+        #expect(
+            WarmupSetCalculator.calculate(for: nordic, workingWeightLb: 10, displayUnit: .pounds)
+                == .unavailable(reason: .bodyweightOrZeroLoad)
+        )
+
+        let concentration = Exercise(id: UUID(), name: "Concentration Curl", description: "", targetedMuscles: [.biceps])
+        let spider = Exercise(id: UUID(), name: "Spider Curl", description: "", targetedMuscles: [.biceps])
+        let hammer = Exercise(id: UUID(), name: "Cross-Body Hammer Curl", description: "", targetedMuscles: [.brachialis])
+        #expect(WarmupSetCalculator.equipmentKind(for: concentration, workingWeightLb: 25) == .dumbbellOrKettlebell)
+        #expect(WarmupSetCalculator.equipmentKind(for: spider, workingWeightLb: 25) == .dumbbellOrKettlebell)
+        #expect(WarmupSetCalculator.equipmentKind(for: hammer, workingWeightLb: 25) == .dumbbellOrKettlebell)
+
+        let legCurl = Exercise(id: UUID(), name: "Lying Leg Curl", description: "", targetedMuscles: [.hamstrings])
+        #expect(WarmupSetCalculator.equipmentKind(for: legCurl, workingWeightLb: 50) == .machineOrCable)
     }
 
     private func prescribed(_ result: WarmupCalculation) -> [WarmupSetPrescription] {

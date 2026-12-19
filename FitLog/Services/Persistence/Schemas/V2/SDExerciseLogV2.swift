@@ -127,6 +127,8 @@ final class SDExerciseLogV2 {
         }
 
         func encode(to encoder: Encoder) throws {
+            // Flatten WorkoutExercise keys so older builds can still decode history as a bare exercise.
+            try workoutExercise.encode(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(workoutExercise, forKey: .workoutExercise)
             try container.encode(prefilledSets, forKey: .prefilledSets)
@@ -139,6 +141,11 @@ final class SDExerciseLogV2 {
         }
     }
 
+    /// Reads an optional top-level `supersetTag` from a flattened exercise blob.
+    private struct SupersetTagSidecar: Codable {
+        var supersetTag: ExerciseSupersetTag?
+    }
+
     static func decodeWorkoutExercisePayload(_ data: Data) -> (
         workoutExercise: WorkoutExercise,
         prefilledSets: [LoggedSet],
@@ -149,7 +156,8 @@ final class SDExerciseLogV2 {
             return (payload.workoutExercise, payload.prefilledSets, payload.prefilledSetCursor, payload.supersetTag)
         }
         if let exercise = versionedDecode(WorkoutExercise.self, from: data) {
-            return (exercise, [], 0, nil)
+            let sidecar = versionedDecode(SupersetTagSidecar.self, from: data)
+            return (exercise, [], 0, sidecar?.supersetTag)
         }
         return nil
     }

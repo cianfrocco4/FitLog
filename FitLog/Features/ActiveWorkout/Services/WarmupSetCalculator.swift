@@ -52,11 +52,14 @@ enum WarmupSetCalculator {
         if isBarbellName(name) {
             return .barbell
         }
+        if isBodyweightName(name) {
+            return .bodyweight
+        }
         if isMachineOrCableName(name) {
             return .machineOrCable
         }
-        if isBodyweightName(name) {
-            return .bodyweight
+        if name.contains("curl") {
+            return .dumbbellOrKettlebell
         }
 
         let pattern = exercise.movementPattern
@@ -145,7 +148,7 @@ enum WarmupSetCalculator {
     private static func isMachineOrCableName(_ name: String) -> Bool {
         let tokens = [
             "machine", "cable", "pulldown", "leg press", "hack squat",
-            "smith", "pec deck", "seated row", "extension", "curl"
+            "smith", "pec deck", "seated row", "extension", "leg curl"
         ]
         return tokens.contains { name.contains($0) }
     }

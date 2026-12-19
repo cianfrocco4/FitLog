@@ -62,6 +62,10 @@ struct SetTypePersistenceRoundTripTests {
         #expect(domain.exerciseLogs[0].loggedSets[1].dropSegments.count == 2)
         #expect(domain.exerciseLogs[0].supersetTag == tag)
         #expect(domain.supersetMembers(for: groupId).map(\.id) == [log.id])
+
+        let persisted = try #require(fetched.first?.logs.first)
+        let legacyExercise = try #require(versionedDecode(WorkoutExercise.self, from: persisted.workoutExerciseData))
+        #expect(legacyExercise.id == log.workoutExercise.id)
     }
 
     @Test func legacyBareWorkoutExerciseBlob_decodesWithNilSupersetTag() throws {
