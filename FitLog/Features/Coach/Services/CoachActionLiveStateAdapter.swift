@@ -140,8 +140,45 @@ enum CoachActionLiveStateAdapter {
         if !isWorkout(firstDay), !isWorkout(secondDay) {
             return
         }
+        let firstDisplayed = displayedScheduleDay(for: firstDate, dayKey: firstKey, live: firstDay, dataVM: dataVM, calendar: calendar)
+        let secondDisplayed = displayedScheduleDay(for: secondDate, dayKey: secondKey, live: secondDay, dataVM: dataVM, calendar: calendar)
         applyScheduleDay(secondDay, dayKey: firstKey, dataVM: dataVM)
         applyScheduleDay(firstDay, dayKey: secondKey, dataVM: dataVM)
+        persistExistingFrozenSchedule(secondDisplayed, date: firstDate, dayKey: firstKey, dataVM: dataVM, calendar: calendar)
+        persistExistingFrozenSchedule(firstDisplayed, date: secondDate, dayKey: secondKey, dataVM: dataVM, calendar: calendar)
+    }
+
+    /// Plan shows frozen history for past days, or unscheduled when no snapshot exists.
+    private static func displayedScheduleDay(
+        for date: Date,
+        dayKey: String,
+        live: ResolvedScheduleDay,
+        dataVM: DataManager,
+        calendar: Calendar
+    ) -> ResolvedScheduleDay {
+        let todayStart = calendar.startOfDay(for: Date())
+        guard calendar.startOfDay(for: date) < todayStart else { return live }
+        if let frozen = dataVM.trainingProgram.frozenCalendarDays[dayKey] {
+            return frozen.asResolved()
+        }
+        return .unscheduled
+    }
+
+    /// Update frozen Plan history only when that past day already had a snapshot.
+    private static func persistExistingFrozenSchedule(
+        _ day: ResolvedScheduleDay,
+        date: Date,
+        dayKey: String,
+        dataVM: DataManager,
+        calendar: Calendar
+    ) {
+        let todayStart = calendar.startOfDay(for: Date())
+        guard calendar.startOfDay(for: date) < todayStart else { return }
+        guard dataVM.trainingProgram.frozenCalendarDays[dayKey] != nil else { return }
+        var program = dataVM.trainingProgram
+        program.frozenCalendarDays[dayKey] = FrozenPlanDay(resolved: day)
+        dataVM.trainingProgram = program
+        dataVM.saveTrainingProgram()
     }
 
     private static func isWorkout(_ day: ResolvedScheduleDay) -> Bool {

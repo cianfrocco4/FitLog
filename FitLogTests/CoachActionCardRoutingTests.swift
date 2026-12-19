@@ -425,6 +425,7 @@ struct CoachActionCardRoutingTests {
         #expect(before.mesocycleDays.first(where: { $0.dayIndex == 3 })?.isRestDay == false)
         let mondayKey = TrainingProgramState.dayKey(for: dateForWeekday(1))
         let wednesdayKey = TrainingProgramState.dayKey(for: dateForWeekday(3))
+        freezePastTrainingDaysIfNeeded(fixture)
         let frozenBefore = fixture.dataVM.trainingProgram.frozenCalendarDays
 
         #expect(viewModel.applyActionCard(actionID: swapId, messageID: swapMessage.id, dataVM: fixture.dataVM))
@@ -437,10 +438,22 @@ struct CoachActionCardRoutingTests {
         #expect(Set([mondayAfter, wednesdayAfter].compactMap { $0 }) == Set([fixture.mondayWorkoutId, fixture.wednesdayWorkoutId]))
         #expect(fixture.dataVM.workout(id: fixture.mondayWorkoutId)?.exercises.first?.recommendedSets == 3)
         #expect(fixture.dataVM.workout(id: fixture.wednesdayWorkoutId)?.exercises.first?.recommendedSets == 3)
-        #expect(fixture.dataVM.trainingProgram.frozenCalendarDays == frozenBefore)
         let after = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
         #expect(after.mesocycleDays.first(where: { $0.dayIndex == 1 })?.isRestDay == false)
         #expect(after.mesocycleDays.first(where: { $0.dayIndex == 3 })?.isRestDay == false)
+
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        if calendar.startOfDay(for: dateForWeekday(1)) < today {
+            #expect(fixture.dataVM.trainingProgram.frozenCalendarDays[mondayKey]?.workoutRef?.libraryWorkoutId == fixture.wednesdayWorkoutId)
+        } else {
+            #expect(fixture.dataVM.trainingProgram.frozenCalendarDays[mondayKey] == frozenBefore[mondayKey])
+        }
+        if calendar.startOfDay(for: dateForWeekday(3)) < today {
+            #expect(fixture.dataVM.trainingProgram.frozenCalendarDays[wednesdayKey]?.workoutRef?.libraryWorkoutId == fixture.mondayWorkoutId)
+        } else {
+            #expect(fixture.dataVM.trainingProgram.frozenCalendarDays[wednesdayKey] == frozenBefore[wednesdayKey])
+        }
     }
 
     @Test func swappingUnscheduledDaysDoesNotPinRestOverrides() throws {
@@ -857,6 +870,20 @@ struct CoachActionCardRoutingTests {
         let currentVM: CurrentWorkoutSessionViewModel
         let mondayWorkoutId: UUID
         let wednesdayWorkoutId: UUID
+    }
+
+    private func freezePastTrainingDaysIfNeeded(_ fixture: TwoDayDynamicProgramFixture) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        var program = fixture.dataVM.trainingProgram
+        for dayIndex in [1, 3] {
+            let date = dateForWeekday(dayIndex)
+            guard calendar.startOfDay(for: date) < today else { continue }
+            let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            let workoutId = dayIndex == 1 ? fixture.mondayWorkoutId : fixture.wednesdayWorkoutId
+            program.frozenCalendarDays[key] = FrozenPlanDay(resolved: .workout(.workout(workoutId)))
+        }
+        fixture.dataVM.trainingProgram = program
     }
 
     private func dateForWeekday(_ dayIndex: Int) -> Date {
