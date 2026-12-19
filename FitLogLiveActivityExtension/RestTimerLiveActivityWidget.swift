@@ -37,9 +37,7 @@ struct RestTimerLiveActivityWidget: Widget {
                         Text(nextSetCopy(for: context.state))
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                        if !context.state.shouldShowCompleted() {
-                            RestTimerLiveActivityActionRow()
-                        }
+                        RestTimerLiveActivityActionRowIfActive(state: context.state)
                     }
                 }
             } compactLeading: {
@@ -90,9 +88,7 @@ private struct RestTimerLockScreenBanner: View {
 
             RestTimerProgressBar(state: context.state)
 
-            if !context.state.shouldShowCompleted() {
-                RestTimerLiveActivityActionRow()
-            }
+            RestTimerLiveActivityActionRowIfActive(state: context.state)
         }
         .padding()
         .accessibilityElement(children: .contain)
@@ -129,18 +125,24 @@ private struct RestTimerProgressBar: View {
     let state: RestTimerActivityAttributes.ContentState
 
     var body: some View {
-        Group {
-            if let interval = state.safeTimerInterval {
-                ProgressView(timerInterval: interval, countsDown: true)
-                    .progressViewStyle(.linear)
-            } else {
-                ProgressView(value: state.shouldShowCompleted() ? 0 : 1)
-                    .progressViewStyle(.linear)
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            Group {
+                if let interval = state.safeTimerInterval, !state.shouldShowCompleted(at: timeline.date) {
+                    ProgressView(
+                        timerInterval: interval,
+                        countsDown: true,
+                        label: { EmptyView() },
+                        currentValueLabel: { EmptyView() }
+                    )
+                } else {
+                    ProgressView(value: 0)
+                        .progressViewStyle(.linear)
+                }
             }
+            .tint(state.shouldShowCompleted(at: timeline.date) ? .green : .accentColor)
+            .clipShape(Capsule())
+            .accessibilityLabel("Rest progress")
         }
-        .tint(state.shouldShowCompleted() ? .green : .accentColor)
-        .clipShape(Capsule())
-        .accessibilityLabel("Rest progress")
     }
 }
 
@@ -148,15 +150,33 @@ private struct RestTimerMinimalProgress: View {
     let state: RestTimerActivityAttributes.ContentState
 
     var body: some View {
-        if let interval = state.safeTimerInterval {
-            ProgressView(timerInterval: interval, countsDown: true)
-                .progressViewStyle(.circular)
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            if let interval = state.safeTimerInterval, !state.shouldShowCompleted(at: timeline.date) {
+                ProgressView(
+                    timerInterval: interval,
+                    countsDown: true,
+                    label: { EmptyView() },
+                    currentValueLabel: { EmptyView() }
+                )
                 .tint(.accentColor)
                 .accessibilityLabel("Rest timer")
-        } else {
-            Image(systemName: state.shouldShowCompleted() ? "checkmark.circle.fill" : "timer")
-                .foregroundStyle(state.shouldShowCompleted() ? Color.green : Color.accentColor)
-                .accessibilityLabel(state.shouldShowCompleted() ? "Rest complete" : "Rest timer")
+            } else {
+                Image(systemName: state.shouldShowCompleted(at: timeline.date) ? "checkmark.circle.fill" : "timer")
+                    .foregroundStyle(state.shouldShowCompleted(at: timeline.date) ? Color.green : Color.accentColor)
+                    .accessibilityLabel(state.shouldShowCompleted(at: timeline.date) ? "Rest complete" : "Rest timer")
+            }
+        }
+    }
+}
+
+private struct RestTimerLiveActivityActionRowIfActive: View {
+    let state: RestTimerActivityAttributes.ContentState
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            if !state.shouldShowCompleted(at: timeline.date) {
+                RestTimerLiveActivityActionRow()
+            }
         }
     }
 }

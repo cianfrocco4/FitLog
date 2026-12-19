@@ -42,12 +42,12 @@ struct RestTimerLiveActivitySnapshot: Equatable, Sendable {
 final class RestTimerLiveActivityCoordinator {
     static let shared = RestTimerLiveActivityCoordinator()
 
-    private init() {
-        cleanupOrphanedActivities()
-    }
+    private init() {}
 
     #if canImport(ActivityKit)
     private var activity: Activity<RestTimerActivityAttributes>?
+    /// Activity IDs that have been asked to end but may still appear in `Activity.activities`.
+    private var endingActivityIDs: Set<String> = []
     #endif
 
     func startOrUpdate(_ snapshot: RestTimerLiveActivitySnapshot) {
@@ -102,24 +102,23 @@ final class RestTimerLiveActivityCoordinator {
         cleanupOrphanedActivities()
         guard let existing = resolvedActivity() else { return }
 
-        var completedSnapshot = snapshot
-        completedSnapshot.endDate = endDate
-        completedSnapshot.isCompleted = true
         let state = RestTimerActivityAttributes.ContentState(
-            startedAt: completedSnapshot.startedAt,
-            endDate: completedSnapshot.endDate,
-            exerciseName: completedSnapshot.exerciseName,
-            nextSetTarget: completedSnapshot.nextSetTarget,
-            setProgressLabel: completedSnapshot.setProgressLabel,
+            startedAt: snapshot.startedAt,
+            endDate: endDate,
+            exerciseName: snapshot.exerciseName,
+            nextSetTarget: snapshot.nextSetTarget,
+            setProgressLabel: snapshot.setProgressLabel,
             isCompleted: true
         )
         let content = ActivityContent(state: state, staleDate: nil)
         activity = nil
+        endingActivityIDs.insert(existing.id)
         Task { @MainActor in
             await existing.end(
                 content,
                 dismissalPolicy: .after(RestTimerLiveActivityClock.completedDismissalDate(for: endDate))
             )
+            endingActivityIDs.remove(existing.id)
         }
         #endif
     }
@@ -127,30 +126,43 @@ final class RestTimerLiveActivityCoordinator {
     func endRestActivity() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
-        let running = Activity<RestTimerActivityAttributes>.activities
+        let running = liveActivities()
         activity = nil
         guard !running.isEmpty else { return }
+        let ids = Set(running.map(\.id))
+        endingActivityIDs.formUnion(ids)
         Task { @MainActor in
             for act in running {
                 await act.end(nil, dismissalPolicy: .immediate)
+                endingActivityIDs.remove(act.id)
             }
         }
         #endif
     }
 
+    /// Ends leftover Live Activities that the in-app rest timer is no longer driving.
+    func endOrphanedActivitiesIfRestIdle() {
+        endRestActivity()
+    }
+
     func cleanupOrphanedActivities() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
-        let running = Activity<RestTimerActivityAttributes>.activities
-        if activity == nil {
+        let running = liveActivities()
+        if let current = activity, running.contains(where: { $0.id == current.id }) {
+            // Keep the tracked activity.
+        } else {
             activity = running.first
         }
         let keepID = activity?.id
         let extras = running.filter { $0.id != keepID }
         guard !extras.isEmpty else { return }
+        let extraIDs = Set(extras.map(\.id))
+        endingActivityIDs.formUnion(extraIDs)
         Task { @MainActor in
             for extra in extras {
                 await extra.end(nil, dismissalPolicy: .immediate)
+                endingActivityIDs.remove(extra.id)
             }
         }
         #endif
@@ -158,11 +170,16 @@ final class RestTimerLiveActivityCoordinator {
 
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
+    private func liveActivities() -> [Activity<RestTimerActivityAttributes>] {
+        Activity<RestTimerActivityAttributes>.activities.filter { !endingActivityIDs.contains($0.id) }
+    }
+
+    @available(iOS 16.2, *)
     private func resolvedActivity() -> Activity<RestTimerActivityAttributes>? {
-        if let activity, Activity<RestTimerActivityAttributes>.activities.contains(where: { $0.id == activity.id }) {
+        if let activity, liveActivities().contains(where: { $0.id == activity.id }) {
             return activity
         }
-        return Activity<RestTimerActivityAttributes>.activities.first
+        return liveActivities().first
     }
     #endif
 }

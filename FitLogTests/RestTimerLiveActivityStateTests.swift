@@ -91,16 +91,29 @@ struct RestTimerLiveActivityStateTests {
         let loaded = try #require(bridge.loadPendingCommand())
         #expect(loaded == command)
 
+        let pending = bridge.reconcilePendingCommand()
+        #expect(pending == command)
+
         #expect(bridge.markProcessedIfNeeded(command.id) == true)
         #expect(bridge.markProcessedIfNeeded(command.id) == false)
         #expect(bridge.hasProcessed(command.id) == true)
 
-        let pending = bridge.reconcilePendingCommand()
-        #expect(pending == command)
-        bridge.clearPendingCommand()
+        bridge.persist(command)
+        #expect(bridge.reconcilePendingCommand() == nil)
         #expect(bridge.loadPendingCommand() == nil)
 
         defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    @Test func addSeconds_capsRemainingAtSixHundredSeconds() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let endDate = now.addingTimeInterval(590)
+        let extended = RestTimerLiveActivityClock.extendedEndDate(
+            currentEndDate: endDate,
+            now: now,
+            seconds: 15
+        )
+        #expect(extended.timeIntervalSince(now) == 600)
     }
 
     @Test func contentState_safeTimerIntervalAndCompletionTransitions() {

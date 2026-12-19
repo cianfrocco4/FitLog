@@ -123,6 +123,7 @@ struct RestTimerControlCommand: Codable, Equatable, Sendable {
 /// Wall-clock helpers shared by the Live Activity UI, coordinator, and unit tests.
 enum RestTimerLiveActivityClock {
     static let addSecondsStep = 15
+    static let maxRemainingSeconds = 600
     static let staleDatePadding: TimeInterval = 30
     static let completedDismissalDelay: TimeInterval = 8
 
@@ -131,7 +132,9 @@ enum RestTimerLiveActivityClock {
         now: Date = Date(),
         seconds: Int = addSecondsStep
     ) -> Date {
-        max(now, currentEndDate).addingTimeInterval(TimeInterval(seconds))
+        let extended = max(now, currentEndDate).addingTimeInterval(TimeInterval(seconds))
+        let cap = now.addingTimeInterval(TimeInterval(maxRemainingSeconds))
+        return min(extended, cap)
     }
 
     static func staleDate(for endDate: Date) -> Date {
@@ -282,12 +285,15 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
     static let shared = RestTimerLiveActivityCommandBridge()
 
     static let commandDefaultsKey = "fitlog.liveActivity.restCommand"
+    static let commandQueueDefaultsKey = "fitlog.liveActivity.restCommand.queue"
     static let processedIDsDefaultsKey = "fitlog.liveActivity.restCommand.processedIds"
     private static let maxProcessedIDs = 32
 
     private let lock = NSLock()
     private var defaults: UserDefaults
     private var handler: (@MainActor (RestTimerControlCommand) -> Void)?
+    private var performTail: Task<Void, Never>?
+    private var actionGeneration: UInt64 = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -307,23 +313,48 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
     }
 
     func persist(_ command: RestTimerControlCommand) {
-        guard let data = try? JSONEncoder().encode(command) else { return }
+        enqueue(command)
+    }
+
+    func enqueue(_ command: RestTimerControlCommand) {
         lock.lock()
-        defaults.set(data, forKey: Self.commandDefaultsKey)
+        var queue = loadQueueLocked()
+        queue.append(command)
+        saveQueueLocked(queue)
+        if let data = try? JSONEncoder().encode(command) {
+            defaults.set(data, forKey: Self.commandDefaultsKey)
+        }
         lock.unlock()
     }
 
     func loadPendingCommand() -> RestTimerControlCommand? {
         lock.lock()
-        let data = defaults.data(forKey: Self.commandDefaultsKey)
-        lock.unlock()
-        guard let data else { return nil }
+        defer { lock.unlock() }
+        if let queued = loadQueueLocked().first {
+            return queued
+        }
+        guard let data = defaults.data(forKey: Self.commandDefaultsKey) else { return nil }
         return try? JSONDecoder().decode(RestTimerControlCommand.self, from: data)
+    }
+
+    func drainPendingCommands() -> [RestTimerControlCommand] {
+        lock.lock()
+        defer { lock.unlock() }
+        var queue = loadQueueLocked()
+        if queue.isEmpty,
+           let data = defaults.data(forKey: Self.commandDefaultsKey),
+           let command = try? JSONDecoder().decode(RestTimerControlCommand.self, from: data) {
+            queue = [command]
+        }
+        defaults.removeObject(forKey: Self.commandQueueDefaultsKey)
+        defaults.removeObject(forKey: Self.commandDefaultsKey)
+        return queue.sorted { $0.issuedAt < $1.issuedAt }
     }
 
     func clearPendingCommand() {
         lock.lock()
         defaults.removeObject(forKey: Self.commandDefaultsKey)
+        defaults.removeObject(forKey: Self.commandQueueDefaultsKey)
         lock.unlock()
     }
 
@@ -359,14 +390,32 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
     /// Applies a Live Activity button tap: update/end the activity, persist the command,
     /// keep the local rest notification accurate, then notify the in-app session.
     func perform(action: RestTimerControlAction) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            let previous = performTail
+            let task = Task {
+                await previous?.value
+                await self.performSerialized(action: action)
+                continuation.resume()
+            }
+            performTail = task
+            lock.unlock()
+        }
+    }
+
+    private func performSerialized(action: RestTimerControlAction) async {
         let now = Date()
         var newEndDate: Date?
+        let generation = nextActionGeneration()
 
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             switch action {
             case .addSeconds(let seconds):
                 newEndDate = await extendRunningActivities(by: seconds, now: now)
+                if currentActionGeneration() != generation {
+                    return
+                }
             case .skip, .done:
                 await endRunningActivitiesImmediately()
             }
@@ -375,6 +424,9 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
 
         switch action {
         case .addSeconds:
+            if currentActionGeneration() != generation {
+                return
+            }
             if let newEndDate {
                 rescheduleRestCompleteNotification(fireAt: newEndDate, now: now)
             }
@@ -391,18 +443,43 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
         await deliver(command)
     }
 
+    private func nextActionGeneration() -> UInt64 {
+        lock.lock()
+        actionGeneration &+= 1
+        let value = actionGeneration
+        lock.unlock()
+        return value
+    }
+
+    private func currentActionGeneration() -> UInt64 {
+        lock.lock()
+        let value = actionGeneration
+        lock.unlock()
+        return value
+    }
+
     @MainActor
     func reconcilePendingCommand() -> RestTimerControlCommand? {
-        guard let command = loadPendingCommand() else { return nil }
-        if hasProcessed(command.id) {
-            clearPendingCommand()
-            return nil
-        }
-        return command
+        reconcilePendingCommands().first
+    }
+
+    @MainActor
+    func reconcilePendingCommands() -> [RestTimerControlCommand] {
+        drainPendingCommands().filter { !hasProcessed($0.id) }
     }
 
     private func processedIDsLocked() -> [String] {
         defaults.stringArray(forKey: Self.processedIDsDefaultsKey) ?? []
+    }
+
+    private func loadQueueLocked() -> [RestTimerControlCommand] {
+        guard let data = defaults.data(forKey: Self.commandQueueDefaultsKey) else { return [] }
+        return (try? JSONDecoder().decode([RestTimerControlCommand].self, from: data)) ?? []
+    }
+
+    private func saveQueueLocked(_ queue: [RestTimerControlCommand]) {
+        guard let data = try? JSONEncoder().encode(queue) else { return }
+        defaults.set(data, forKey: Self.commandQueueDefaultsKey)
     }
 
     private func deliver(_ command: RestTimerControlCommand) async {

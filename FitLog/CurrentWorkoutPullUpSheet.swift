@@ -1226,6 +1226,10 @@ struct CurrentWorkoutPullUpSheet: View {
                 guard isShowing else { return }
                 handleRestCompleteAutoAdvance()
             }
+            .onChange(of: currentVM.restSkipEpoch) { _, _ in
+                guard pendingAutoAdvanceLogId != nil else { return }
+                applyPendingAutoAdvanceIfNeeded()
+            }
             .onChange(of: focusedWorkProgress) { oldValue, newValue in
                 armAutoAdvanceIfWorkIncreased(from: oldValue, to: newValue)
             }
