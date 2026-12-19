@@ -198,7 +198,7 @@ async function stepBundleIds(token, options, report) {
 
   if (!listed.ok) {
     console.log("Skipping Bundle ID registration because the bundleIds list failed.");
-    return bundleIds;
+    return { bundleIds, listedOk: false };
   }
 
   const plan = planProvisioning({
@@ -232,12 +232,17 @@ async function stepBundleIds(token, options, report) {
     report.succeeded.push("Extension Bundle IDs already registered");
   }
 
-  return bundleIds;
+  return { bundleIds, listedOk: true };
 }
 
-async function stepAppGroups(token, options, bundleIds, report) {
+async function stepAppGroups(token, options, listed, report) {
   console.log("");
   console.log("=== Step 3 — Enable APP_GROUPS on com.acianfrocco.FitLog.Widgets ===");
+  if (!listed.listedOk) {
+    console.log("Skipping APP_GROUPS inspection because the bundleIds list failed.");
+    return;
+  }
+  const bundleIds = listed.bundleIds;
   const appBundle = findBundleId(bundleIds, APP_BUNDLE_IDENTIFIER);
   await readCapabilities(token, appBundle, APP_BUNDLE_IDENTIFIER, report);
 
@@ -320,8 +325,8 @@ async function main() {
   };
 
   await stepXcodeCloud(token, options.ciBuildActionId, report);
-  const bundleIds = await stepBundleIds(token, options, report);
-  await stepAppGroups(token, options, bundleIds, report);
+  const listed = await stepBundleIds(token, options, report);
+  await stepAppGroups(token, options, listed, report);
 
   console.log("");
   console.log(buildSummary({
