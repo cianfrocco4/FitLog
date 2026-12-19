@@ -70,6 +70,7 @@ struct SplitExerciseSuggestSheet: View {
     let onCancel: () -> Void
 
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
     @Environment(\.dismiss) private var dismiss
 
     private var sorted: [Exercise] {
@@ -78,8 +79,9 @@ struct SplitExerciseSuggestSheet: View {
 
     private var filtered: [Exercise] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty { return Array(sorted.prefix(80)) }
-        return sorted.filter { $0.name.localizedCaseInsensitiveContains(q) }.prefix(80).map { $0 }
+        let scoped = sorted.filter { ExerciseEquipmentFilter.matches($0, chip: equipmentChip) }
+        if q.isEmpty { return Array(scoped.prefix(80)) }
+        return scoped.filter { $0.name.localizedCaseInsensitiveContains(q) }.prefix(80).map { $0 }
     }
 
     var body: some View {
@@ -92,6 +94,7 @@ struct SplitExerciseSuggestSheet: View {
             }
         }
         .searchable(text: $searchText, prompt: "Search exercises")
+        .exerciseEquipmentFilterInset(selection: $equipmentChip)
         .navigationTitle("Default exercise")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -113,14 +116,17 @@ struct SplitLibraryPickerView: View {
     let onSelect: (Exercise) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
 
     private var filtered: [Exercise] {
         let sorted = exercises.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
         let q = searchText.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return sorted }
-        return sorted.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return sorted.filter { ex in
+            ExerciseEquipmentFilter.matches(ex, chip: equipmentChip)
+                && (q.isEmpty || ex.name.localizedCaseInsensitiveContains(q))
+        }
     }
 
     var body: some View {
@@ -131,6 +137,7 @@ struct SplitLibraryPickerView: View {
             }
         }
         .searchable(text: $searchText)
+        .exerciseEquipmentFilterInset(selection: $equipmentChip)
         .navigationTitle("Link exercise")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

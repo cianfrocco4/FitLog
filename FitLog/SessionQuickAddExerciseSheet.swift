@@ -23,6 +23,7 @@ struct SessionQuickAddExerciseSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var favoriteIds: Set<UUID> = []
     @State private var recentIds: [UUID] = []
     @State private var showCreateCustomExercise = false
@@ -201,6 +202,7 @@ struct SessionQuickAddExerciseSheet: View {
                 }
             }
             .searchable(text: $searchText, prompt: "Search exercises")
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -225,6 +227,9 @@ struct SessionQuickAddExerciseSheet: View {
                 rebuildExerciseLists()
             }
             .onChange(of: searchText) { _, _ in
+                rebuildExerciseLists()
+            }
+            .onChange(of: equipmentChip) { _, _ in
                 rebuildExerciseLists()
             }
             .onChange(of: showCreateCustomExercise) { _, isPresented in
@@ -304,7 +309,12 @@ struct SessionQuickAddExerciseSheet: View {
         let q = query
 
         func matchesSearch(_ ex: Exercise) -> Bool {
-            ex.matchesExerciseSearch(query: q, resolvedDisplayName: dataVM.resolvedDisplayName(for: ex))
+            ExerciseEquipmentFilter.matches(
+                ex,
+                chip: equipmentChip,
+                searchQuery: q,
+                resolvedDisplayName: dataVM.resolvedDisplayName(for: ex)
+            )
         }
 
         func overlapScore(_ ex: Exercise) -> Int {

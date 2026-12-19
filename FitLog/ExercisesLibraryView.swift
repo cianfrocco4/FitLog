@@ -50,6 +50,7 @@ struct ExercisesLibraryView: View {
     @State private var libraryFilter: ExerciseLibraryFilter = .all
     @State private var modalityFilter: ExerciseLibraryModalityFilter = .all
     @State private var browseMode: ExerciseLibraryBrowseMode = .byCategory
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var favoriteIds: Set<UUID> = []
 
     private var searchQuery: String {
@@ -68,6 +69,9 @@ struct ExercisesLibraryView: View {
         case .all: break
         case .custom: list = list.filter { $0.isCustom }
         case .builtIn: list = list.filter { !$0.isCustom }
+        }
+        if equipmentChip != .all {
+            list = list.filter { ExerciseEquipmentFilter.matches($0, chip: equipmentChip) }
         }
         return list
     }
@@ -152,16 +156,19 @@ struct ExercisesLibraryView: View {
         .navigationTitle("Exercise Library")
         .searchable(text: $searchText, prompt: "Search by name, muscle, or activity")
         .safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Modality", selection: $modalityFilter) {
-                ForEach(ExerciseLibraryModalityFilter.allCases) { filter in
-                    Text(filter.rawValue).tag(filter)
+            VStack(spacing: 0) {
+                Picker("Modality", selection: $modalityFilter) {
+                    ForEach(ExerciseLibraryModalityFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .accessibilityLabel("Exercise modality filter")
+                ExerciseEquipmentFilterChips(selection: $equipmentChip)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.vertical, 8)
             .background(.bar)
-            .accessibilityLabel("Exercise modality filter")
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

@@ -16,6 +16,7 @@ struct SlotLibraryPickerSheet: View {
     let onSelect: (Exercise) -> Void
 
     @State private var searchText = ""
+    @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var showNewExercise = false
 
     private var scoredExercises: [(exercise: Exercise, score: Int)] {
@@ -67,9 +68,13 @@ struct SlotLibraryPickerSheet: View {
 
     private var filteredExercises: [(exercise: Exercise, score: Int)] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return scoredExercises }
         return scoredExercises.filter { item in
-            item.exercise.matchesExerciseSearch(query: q, resolvedDisplayName: dataVM.resolvedDisplayName(for: item.exercise))
+            ExerciseEquipmentFilter.matches(
+                item.exercise,
+                chip: equipmentChip,
+                searchQuery: q,
+                resolvedDisplayName: dataVM.resolvedDisplayName(for: item.exercise)
+            )
         }
     }
 
@@ -111,6 +116,7 @@ struct SlotLibraryPickerSheet: View {
                 }
             }
             .searchable(text: $searchText, prompt: "Search exercises")
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
             .navigationTitle("Select Exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
