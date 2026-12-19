@@ -743,23 +743,28 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if selectedExercisePillExists(named: name, in: app) {
             return true
         }
-        let swap = app.buttons["Swap \(name) for this session"].firstMatch
-        if swap.exists {
-            return true
+        let actionLabels = [
+            "Swap \(name) for this session",
+            "Skip \(name)",
+            "More actions for \(name)",
+            "Repeat last set of \(name)"
+        ]
+        for label in actionLabels {
+            let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
+            let limit = min(query.count, 4)
+            for index in 0..<limit {
+                if FitLogUITestSupport.isSafelyHittable(query.element(boundBy: index), in: app) {
+                    return true
+                }
+            }
         }
-        if app.buttons["Skip \(name)"].firstMatch.exists {
-            return true
-        }
-        if app.buttons["More actions for \(name)"].firstMatch.exists {
-            return true
-        }
-        return app.buttons["Repeat last set of \(name)"].firstMatch.exists
+        return false
     }
 
     @MainActor
     private func selectedExercisePillExists(named name: String, in app: XCUIApplication) -> Bool {
-        let query = app.buttons.matching(exercisePillPredicate(for: name))
-        let limit = min(query.count, 8)
+        let query = app.descendants(matching: .any).matching(exercisePillPredicate(for: name))
+        let limit = min(query.count, 12)
         for index in 0..<limit {
             let pill = query.element(boundBy: index)
             if pill.exists, pill.isSelected {
