@@ -28,8 +28,9 @@ Small backend that forwards FitLog’s **OpenAI** and **MuscleWiki form guide** 
 | `QUOTA_PROGRAM_PER_DAY` | No | `12` | Attested programGeneration calls per install / subscriber per UTC day |
 | `QUOTA_OTHER_PER_DAY` | No | `40` | Attested `other` calls per install / subscriber per UTC day |
 | `QUOTA_INSTALL_CHAT_PER_DAY` | No | `80` | Attested total chat calls per install / subscriber per UTC day |
-| `ATTEST_RATE_LIMIT_PER_MIN` | No | `30` | Per-socket limit on `/v1/attest/*` (ignores client `X-Forwarded-For`) |
-| `ATTEST_GLOBAL_RATE_LIMIT_PER_MIN` | No | `300` | Process-wide App Attest request cap |
+| `ATTEST_RATE_LIMIT_PER_MIN` | No | `30` | Per-client limit on `/v1/attest/*` |
+| `ATTEST_GLOBAL_RATE_LIMIT_PER_MIN` | No | `300` | Process-wide App Attest request cap. Incremented only after the per-client limit passes. |
+| `TRUST_PROXY` | No | auto | `1` forces trusted-proxy mode; `0` forces direct mode. Default: trust private/loopback peers (Render/Fly/Railway). |
 | `ATTEST_MAX_CHALLENGES` | No | `10000` | Cap on outstanding in-memory App Attest challenges |
 | `ATTEST_MAX_CHALLENGES_PER_CLIENT` | No | `8` | Outstanding challenges per client |
 | `ATTEST_ALLOW_DEV` | No | — | Set `1` to accept the `appattestdevelop` AAGUID |
@@ -129,6 +130,8 @@ All attest routes require `X-FitLog-Proxy-Secret`.
 | `POST /v1/attest/session` | `{ keyId, assertion, challenge }` | HS256 JWT, 15-minute TTL |
 
 Form-guide routes stay on the shared secret + IP limits.
+
+Attest client identity: if the TCP peer is a trusted proxy (private or loopback address, or `TRUST_PROXY=1`), the proxy uses the **rightmost** `X-Forwarded-For` hop that the edge appended. The leftmost value is ignored because a client can spoof it. Direct connections (`TRUST_PROXY=0`, or a public peer) key on `req.socket.remoteAddress` and ignore `X-Forwarded-For`. The existing chat IP limiter is unchanged and still uses the first `X-Forwarded-For` value.
 
 #### Rollout (`off` → `report` → `enforce`)
 

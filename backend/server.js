@@ -236,12 +236,48 @@ function clientKey(req) {
   return req.socket.remoteAddress || 'unknown';
 }
 
+function normalizeIp(ip) {
+  return String(ip || '').replace(/^::ffff:/i, '').trim();
+}
+
+function isPrivateOrLoopback(ip) {
+  const addr = normalizeIp(ip).toLowerCase();
+  if (!addr || addr === 'unknown') return false;
+  if (addr === '::1' || addr === 'localhost') return true;
+  if (addr.startsWith('127.') || addr.startsWith('10.') || addr.startsWith('192.168.') || addr.startsWith('169.254.')) {
+    return true;
+  }
+  const rfc1918 = addr.match(/^172\.(\d+)\./);
+  if (rfc1918) {
+    const second = Number(rfc1918[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return addr.startsWith('fc') || addr.startsWith('fd');
+}
+
+function forwardedHops(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded !== 'string' || !forwarded.trim()) return [];
+  return forwarded.split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+function isTrustedProxyPeer(req) {
+  if (process.env.TRUST_PROXY === '1') return true;
+  if (process.env.TRUST_PROXY === '0') return false;
+  return isPrivateOrLoopback(req.socket.remoteAddress);
+}
+
 /**
- * Attest limits must not trust client-controlled X-Forwarded-For.
- * Key on the TCP peer so rotating that header cannot mint a new bucket.
+ * Identify the real attest client without trusting a spoofable leftmost hop.
+ * Trusted proxy peers (private/loopback, or TRUST_PROXY=1) use the rightmost
+ * X-Forwarded-For value appended by the edge. Direct connections ignore XFF.
  */
 function attestClientKey(req) {
-  return req.socket.remoteAddress || 'unknown';
+  const peer = req.socket.remoteAddress || 'unknown';
+  if (!isTrustedProxyPeer(req)) return peer;
+  const hops = forwardedHops(req);
+  if (hops.length > 0) return hops[hops.length - 1];
+  return peer;
 }
 
 function resetRateBuckets() {
@@ -262,6 +298,13 @@ function consumeRateLimit(key, limit, windowMs) {
   bucket.count += 1;
   rateBuckets.set(key, bucket);
   return bucket.count <= limit;
+}
+
+function currentRateCount(key, windowMs) {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key);
+  if (!bucket || now >= bucket.resetAt) return 0;
+  return bucket.count;
 }
 
 function verifyProxyAuth(req, res) {
@@ -787,17 +830,21 @@ function attestRateLimitPerMin() {
 }
 
 function enforceAttestRateLimit(req, res) {
+  const clientId = attestClientKey(req);
+  const perMin = attestRateLimitPerMin();
+  const clientBucket = `attest:min:${clientId}`;
+  if (currentRateCount(clientBucket, MINUTE_MS) >= perMin) {
+    sendJSON(res, 429, { error: 'Rate limit exceeded' });
+    return false;
+  }
+  consumeRateLimit(clientBucket, perMin, MINUTE_MS);
+
   const globalLimit = envInt('ATTEST_GLOBAL_RATE_LIMIT_PER_MIN', 300);
   if (!consumeRateLimit('attest:global:min', globalLimit, MINUTE_MS)) {
     sendJSON(res, 429, { error: 'Rate limit exceeded' });
     return false;
   }
-  return enforceRateLimits(req, res, {
-    perMin: attestRateLimitPerMin(),
-    perDay: null,
-    kind: 'attest',
-    clientId: attestClientKey(req),
-  });
+  return true;
 }
 
 async function handleAttestChallenge(req, res) {
@@ -1003,4 +1050,5 @@ module.exports = {
   hashedInstallFromKeyId,
   resetRateBuckets,
   attestClientKey,
+  isTrustedProxyPeer,
 };

@@ -100,8 +100,10 @@ describe('App Attest endpoints', () => {
     attest.resetAttestState();
     attest.setRootCertPem(fixture.rootPem);
     resetRateBuckets();
-    const previous = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    const previousLimit = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    const previousTrust = process.env.TRUST_PROXY;
     process.env.ATTEST_RATE_LIMIT_PER_MIN = '2';
+    process.env.TRUST_PROXY = '0';
     try {
       const first = await post('/v1/attest/challenge', { purpose: 'attest' }, {
         'X-Forwarded-For': '198.51.100.1',
@@ -116,8 +118,112 @@ describe('App Attest endpoints', () => {
       assert.equal(second.status, 200);
       assert.equal(rotated.status, 429);
     } finally {
-      if (previous == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
-      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previous;
+      if (previousLimit == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previousLimit;
+      if (previousTrust == null) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = previousTrust;
+      attest.resetAttestState();
+      attest.setRootCertPem(fixture.rootPem);
+      resetRateBuckets();
+    }
+  });
+
+  it('gives separate attest buckets to different rightmost forwarded clients behind one proxy peer', async () => {
+    attest.resetAttestState();
+    attest.setRootCertPem(fixture.rootPem);
+    resetRateBuckets();
+    const previousLimit = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    const previousTrust = process.env.TRUST_PROXY;
+    process.env.ATTEST_RATE_LIMIT_PER_MIN = '1';
+    process.env.TRUST_PROXY = '1';
+    try {
+      const clientA = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.1, 203.0.113.10',
+      });
+      const clientAAgain = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.1, 203.0.113.10',
+      });
+      const clientB = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.1, 203.0.113.11',
+      });
+      assert.equal(clientA.status, 200);
+      assert.equal(clientAAgain.status, 429);
+      assert.equal(clientB.status, 200);
+    } finally {
+      if (previousLimit == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previousLimit;
+      if (previousTrust == null) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = previousTrust;
+      attest.resetAttestState();
+      attest.setRootCertPem(fixture.rootPem);
+      resetRateBuckets();
+    }
+  });
+
+  it('does not open a new attest bucket when only the leftmost X-Forwarded-For hop is rotated', async () => {
+    attest.resetAttestState();
+    attest.setRootCertPem(fixture.rootPem);
+    resetRateBuckets();
+    const previousLimit = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    const previousTrust = process.env.TRUST_PROXY;
+    process.env.ATTEST_RATE_LIMIT_PER_MIN = '2';
+    process.env.TRUST_PROXY = '1';
+    try {
+      const first = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.1, 203.0.113.10',
+      });
+      const second = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '198.51.100.99, 203.0.113.10',
+      });
+      const rotatedLeft = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '203.0.113.77, 203.0.113.10',
+      });
+      assert.equal(first.status, 200);
+      assert.equal(second.status, 200);
+      assert.equal(rotatedLeft.status, 429);
+    } finally {
+      if (previousLimit == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previousLimit;
+      if (previousTrust == null) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = previousTrust;
+      attest.resetAttestState();
+      attest.setRootCertPem(fixture.rootPem);
+      resetRateBuckets();
+    }
+  });
+
+  it('does not let one client drain the global attest limit after exceeding its own per-minute cap', async () => {
+    attest.resetAttestState();
+    attest.setRootCertPem(fixture.rootPem);
+    resetRateBuckets();
+    const previousLimit = process.env.ATTEST_RATE_LIMIT_PER_MIN;
+    const previousGlobal = process.env.ATTEST_GLOBAL_RATE_LIMIT_PER_MIN;
+    const previousTrust = process.env.TRUST_PROXY;
+    process.env.ATTEST_RATE_LIMIT_PER_MIN = '1';
+    process.env.ATTEST_GLOBAL_RATE_LIMIT_PER_MIN = '3';
+    process.env.TRUST_PROXY = '1';
+    try {
+      const first = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '203.0.113.10',
+      });
+      assert.equal(first.status, 200);
+      for (let i = 0; i < 5; i += 1) {
+        const hammer = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+          'X-Forwarded-For': '203.0.113.10',
+        });
+        assert.equal(hammer.status, 429);
+      }
+      const other = await post('/v1/attest/challenge', { purpose: 'attest' }, {
+        'X-Forwarded-For': '203.0.113.11',
+      });
+      assert.equal(other.status, 200);
+    } finally {
+      if (previousLimit == null) delete process.env.ATTEST_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_RATE_LIMIT_PER_MIN = previousLimit;
+      if (previousGlobal == null) delete process.env.ATTEST_GLOBAL_RATE_LIMIT_PER_MIN;
+      else process.env.ATTEST_GLOBAL_RATE_LIMIT_PER_MIN = previousGlobal;
+      if (previousTrust == null) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = previousTrust;
       attest.resetAttestState();
       attest.setRootCertPem(fixture.rootPem);
       resetRateBuckets();
