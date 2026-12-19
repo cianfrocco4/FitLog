@@ -86,12 +86,16 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         startPushAWorkout(in: app)
         logWorkingSets(in: app, count: 3, weight: "225", reps: "5")
         waitForPROverlayToClear(in: app)
+        skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
-        focusExercise(containing: "Incline", in: app)
+        focusExercise(containing: "Incline Dumbbell", in: app)
         logWorkingSets(in: app, count: 2, weight: "85", reps: "8")
         waitForPROverlayToClear(in: app)
+        skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "85 lb × 8 reps")
-        focusExercise(containing: "Barbell", in: app)
+        // Target Bench Press specifically; Push A also includes Overhead Barbell Press.
+        focusExercise(containing: "Barbell Bench", in: app)
+        skipRestTimerIfNeeded(in: app)
         waitForLoggedSet(in: app, summary: "225 lb × 5 reps")
         XCTAssertFalse(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1100 lb")).firstMatch.exists,
@@ -100,6 +104,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         dismissKeyboard(in: app)
         waitForPROverlayToClear(in: app)
         expandActiveWorkoutIfNeeded(in: app)
+        revealLoggedSetIfNeeded(in: app, summary: "225 lb × 5 reps")
         settle()
         capture("02-active-workout.png", in: app)
 
@@ -447,18 +452,22 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
                 NSPredicate(format: "label BEGINSWITH 'Log set'")
             ).firstMatch
             if !logSet.waitForExistence(timeout: 4) {
-                app.swipeUp()
+                scrollWorkoutLogger(in: app, revealBelow: true)
             }
             XCTAssertTrue(
                 logSet.waitForExistence(timeout: 8),
                 "Log set control should exist for set \(index + 1)"
             )
+            if !FitLogUITestSupport.isSafelyHittable(logSet, in: app) {
+                scrollWorkoutLogger(in: app, revealBelow: true)
+            }
             if !logSet.isEnabled {
                 fillInlineDraft(in: app, weight: weight, reps: reps)
             }
             XCTAssertTrue(logSet.isEnabled, "Log set should enable after weight and reps are entered")
             tapElement(logSet)
             settle(0.6)
+            skipRestTimerIfNeeded(in: app)
         }
     }
 
@@ -466,7 +475,10 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func fillInlineDraft(in app: XCUIApplication, weight: String, reps: String) {
         let weightField = app.textFields["Wt"].firstMatch
         if !weightField.waitForExistence(timeout: 4) {
-            app.swipeUp()
+            scrollWorkoutLogger(in: app, revealBelow: true)
+        }
+        if weightField.exists, !FitLogUITestSupport.isSafelyHittable(weightField, in: app) {
+            scrollWorkoutLogger(in: app, revealBelow: true)
         }
         XCTAssertTrue(weightField.waitForExistence(timeout: 4), "Weight field should exist")
         replaceText(in: weightField, with: weight)
@@ -509,29 +521,106 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func fieldShows(_ field: XCUIElement, value: String) -> Bool {
         let current = ((field.value as? String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return current == value || current.hasPrefix(value)
+        return current == value
     }
 
+    /// iOS 26 Lists omit off-screen rows from the accessibility tree. After the
+    /// logger scrolls the Wt field to the bottom of the sheet, logged-set labels
+    /// such as `85 lb × 8 reps` are missing until those rows are scrolled in.
     @MainActor
     private func waitForLoggedSet(in app: XCUIApplication, summary: String) {
-        let logged = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@", summary)
-        ).firstMatch
-        if !logged.waitForExistence(timeout: 4) {
-            app.swipeUp()
-        }
         XCTAssertTrue(
-            logged.waitForExistence(timeout: 6),
+            revealLoggedSetIfNeeded(in: app, summary: summary),
             "Active workout should show logged set \(summary)"
         )
     }
 
     @MainActor
+    @discardableResult
+    private func revealLoggedSetIfNeeded(in app: XCUIApplication, summary: String) -> Bool {
+        skipRestTimerIfNeeded(in: app)
+        if loggedSetExists(in: app, summary: summary, timeout: 3) {
+            return true
+        }
+        for _ in 0..<5 {
+            scrollWorkoutLogger(in: app, revealBelow: true)
+            if loggedSetExists(in: app, summary: summary, timeout: 1.5) {
+                return true
+            }
+        }
+        for _ in 0..<3 {
+            scrollWorkoutLogger(in: app, revealBelow: false)
+            if loggedSetExists(in: app, summary: summary, timeout: 1.5) {
+                return true
+            }
+        }
+        // Last resort: swipe the app if the List query missed the logger collection.
+        for _ in 0..<3 {
+            app.swipeUp()
+            settle(0.35)
+            if loggedSetExists(in: app, summary: summary, timeout: 1.5) {
+                return true
+            }
+        }
+        return loggedSetExists(in: app, summary: summary, timeout: 2)
+    }
+
+    @MainActor
+    private func loggedSetExists(in app: XCUIApplication, summary: String, timeout: TimeInterval) -> Bool {
+        let predicate = NSPredicate(format: "label CONTAINS %@", summary)
+        if app.staticTexts.matching(predicate).firstMatch.waitForExistence(timeout: timeout) {
+            return true
+        }
+        return app.descendants(matching: .any).matching(predicate).firstMatch.waitForExistence(timeout: 1)
+    }
+
+    /// Swipes the workout List, not the horizontal exercise-pill strip.
+    /// `revealBelow: true` is swipe-up, which brings logged sets under the Wt row on screen.
+    @MainActor
+    private func scrollWorkoutLogger(in app: XCUIApplication, revealBelow: Bool) {
+        let list = workoutLoggerList(in: app)
+        if revealBelow {
+            list.swipeUp()
+        } else {
+            list.swipeDown()
+        }
+        settle(0.35)
+    }
+
+    @MainActor
+    private func workoutLoggerList(in app: XCUIApplication) -> XCUIElement {
+        if app.collectionViews.firstMatch.exists {
+            return app.collectionViews.firstMatch
+        }
+        if app.tables.firstMatch.exists {
+            return app.tables.firstMatch
+        }
+        return app
+    }
+
+    @MainActor
+    private func skipRestTimerIfNeeded(in app: XCUIApplication) {
+        let skip = app.buttons["Skip rest"].firstMatch
+        if skip.waitForExistence(timeout: 1.2), FitLogUITestSupport.isSafelyHittable(skip, in: app) {
+            tapElement(skip)
+            settle(0.3)
+        }
+    }
+
+    @MainActor
     private func focusExercise(containing name: String, in app: XCUIApplication) {
+        if tapFirstHittableIfPresent(
+            in: app,
+            matching: NSPredicate(format: "label CONTAINS[c] %@", name),
+            timeout: 4
+        ) {
+            settle(0.4)
+            return
+        }
         let pill = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", name)
         ).firstMatch
-        if pill.waitForExistence(timeout: 4) {
+        if pill.waitForExistence(timeout: 2) {
             tapElement(pill)
             settle(0.4)
             return
