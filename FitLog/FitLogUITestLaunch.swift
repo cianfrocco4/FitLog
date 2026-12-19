@@ -15,6 +15,8 @@
 //  Optional `-fitlog-ui-readiness-score <1-100>` seeds today's readiness snapshot.
 //  Screenshot capture uses the same flag to paint a populated Home readiness gauge
 //  when Simulator HealthKit has no samples.
+//  Carbide App Store screenshots: `-fitlog-ui-carbide-screenshots` seeds a 1-turn
+//  Coach conversation. Ignored unless UI testing is on.
 //
 
 import Foundation
@@ -98,6 +100,18 @@ enum FitLogUITestLaunch {
 
     /// Share-card tests read the same UI-test readiness override.
     static var readinessScore: Int? { uiTestingReadinessScoreOverride }
+
+    /// Carbide v1.1 App Store screenshot capture. Seeds Coach copy and is ignored
+    /// unless this process was launched as a UI test.
+    static var isCarbideScreenshotCapture: Bool {
+        isUITestingProcess && (
+            ProcessInfo.processInfo.arguments.contains("-fitlog-ui-carbide-screenshots")
+            || ProcessInfo.processInfo.environment["FITLOG_UI_CARBIDE_SCREENSHOTS"] == "1"
+        )
+    }
+
+    /// Screenshot-only Coach thread. Other UI tests keep an empty Coach chat.
+    static var shouldSeedCarbideScreenshotCoach: Bool { isCarbideScreenshotCapture }
 
     static let reviewProbeReasonKey = "reason"
 

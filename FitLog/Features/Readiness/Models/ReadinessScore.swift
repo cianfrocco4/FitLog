@@ -67,16 +67,24 @@ extension ReadinessScore {
     }
 
     /// Deterministic populated score for UI-test screenshot capture. Not used in production.
-    static func uiTestMeasured(score: Int, dayKey: String, now: Date = Date()) -> ReadinessScore {
+    static func uiTestMeasured(
+        score: Int,
+        dayKey: String,
+        now: Date = Date(),
+        summary: String? = nil
+    ) -> ReadinessScore {
         let clamped = min(100, max(1, score))
         let band = ReadinessScoreCalculator.band(for: clamped)
+        let resolvedSummary = summary?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return ReadinessScore(
             id: UUID(),
             dayKey: dayKey,
             computedAt: now,
             score: clamped,
             band: band,
-            summary: "\(band.displayTitle) (\(clamped)/100). \(band.coachingHint)",
+            summary: resolvedSummary.isEmpty
+                ? "\(band.displayTitle) (\(clamped)/100). \(band.coachingHint)"
+                : resolvedSummary,
             components: [
                 ReadinessComponent(
                     kind: .hrv,

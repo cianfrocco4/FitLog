@@ -85,6 +85,22 @@ final class CoachChatViewModel {
             currentConversationID = nil
             messages = []
         }
+        attachCarbideScreenshotCoachActionsIfNeeded()
+    }
+
+    /// Action cards are not persisted on Coach messages. Reattach the screenshot
+    /// suggestion in memory after the seeded thread loads. UI-test only.
+    private func attachCarbideScreenshotCoachActionsIfNeeded() {
+        guard FitLogUITestLaunch.shouldSeedCarbideScreenshotCoach else { return }
+        guard let index = messages.lastIndex(where: { $0.role == .assistant }) else { return }
+        guard messages[index].actions.isEmpty else { return }
+        messages[index].actions = [
+            CoachChatAction(
+                kind: .openPlanTab,
+                title: "Review Push A",
+                detail: "Keep bench at 225 lb until the last sets stay crisp."
+            )
+        ]
     }
 
     func refreshContext(dataVM: DataManager) {
