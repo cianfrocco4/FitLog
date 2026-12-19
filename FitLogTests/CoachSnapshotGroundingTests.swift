@@ -59,6 +59,48 @@ struct CoachSnapshotGroundingTests {
             #expect(payload.volatileTail.contains(day.dayKey))
         }
         #expect(days.contains(where: { $0.dayKey == "2026-12-19" && $0.isRestDay == false }))
+        let unscheduled = try #require(days.first(where: { $0.dayKey == "2026-12-13" }))
+        #expect(unscheduled.focusLabel == "Off")
+        #expect(unscheduled.isRestDay == false)
+        #expect(payload.volatileTail.contains("Meso: 0|2026-12-13|Off|rest=0|"))
+    }
+
+    @Test func frozenPastDayAndOverrideWorkout_followPlanCalendarAndCatalog() throws {
+        let dataVM = try makeManager()
+        _ = seedGroundedUser(dataVM)
+        let ohp = try #require(dataVM.globalExercises.first(where: { $0.id == ohpId }))
+        let overrideWorkout = Workout(
+            id: UUID(uuidString: "ABCDABCD-ABCD-ABCD-ABCD-ABCDABCDABCD")!,
+            name: "Override Push",
+            exercises: [
+                WorkoutExercise(id: UUID(), exercise: ohp, defaultRestTime: 90, recommendedSets: 3, recommendedReps: "8")
+            ]
+        )
+        dataVM.userWorkouts.append(overrideWorkout)
+
+        var program = dataVM.trainingProgram
+        program.frozenCalendarDays["2026-12-18"] = FrozenPlanDay(
+            kind: .workout,
+            workoutRef: .workout(dataVM.userWorkouts[1].id)
+        )
+        program.dayOverrides["2026-12-19"] = ScheduleDayOverride(
+            intent: .workout,
+            planRef: .workout(overrideWorkout.id)
+        )
+        dataVM.trainingProgram = program
+
+        let payload = snapshot(dataVM, session: nil)
+        let grounding = try #require(CoachSnapshotGroundingCodec.parse(payload.volatileTail))
+        let friday = try #require(grounding.mesocycleDays?.first(where: { $0.dayKey == "2026-12-18" }))
+        #expect(friday.isRestDay == false)
+        #expect(friday.focusLabel == "Lower A")
+        #expect(friday.exerciseIds.contains(squatId))
+
+        let saturday = try #require(grounding.mesocycleDays?.first(where: { $0.dayKey == "2026-12-19" }))
+        #expect(saturday.focusLabel == "Override Push")
+        #expect(saturday.exerciseIds.contains(ohpId))
+        #expect(grounding.catalog.contains(where: { $0.exerciseId == ohpId }))
+        #expect(grounding.todayExerciseIds.contains(ohpId))
     }
 
     @Test func snapshotGrounding_passesValidatorAndRejectsAbsurdLoadJump() throws {

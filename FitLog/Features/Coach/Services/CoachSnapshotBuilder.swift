@@ -23,8 +23,17 @@ enum CoachSnapshotBuilder {
     ) -> CoachSnapshotGrounding {
         let session = resolvedActiveSession(activeSession, dataVM: dataVM)
         let todayWorkout = todaysWorkout(dataVM: dataVM, now: now, calendar: calendar)
-        let programWorkouts = activeProgramWorkouts(dataVM: dataVM)
         let hasActiveProgram = !dataVM.trainingProgram.cycleEntries.isEmpty || dataVM.dynamicProgramState != nil
+        let mesoDays: [CoachSnapshotMesocycleDay]? = {
+            guard hasActiveProgram else { return nil }
+            return mesocycleDays(dataVM: dataVM, now: now, calendar: calendar)
+        }()
+        let programWorkouts = activeProgramWorkouts(
+            dataVM: dataVM,
+            now: now,
+            calendar: calendar,
+            mesoDays: mesoDays
+        )
 
         let sessionRows = session.map { sessionExerciseRows($0, dataVM: dataVM) } ?? []
         let todayRows = todayWorkout.map { workoutExerciseRows($0, dataVM: dataVM) } ?? []
@@ -62,11 +71,6 @@ enum CoachSnapshotBuilder {
         let sessionLoads: [CoachSnapshotSessionLoad]? = {
             guard session != nil else { return nil }
             return Array(sessionRows.prefix(maxSessionExercises).map(\.load))
-        }()
-
-        let mesoDays: [CoachSnapshotMesocycleDay]? = {
-            guard hasActiveProgram else { return nil }
-            return mesocycleDays(dataVM: dataVM, now: now, calendar: calendar)
         }()
 
         return CoachSnapshotGrounding(
@@ -114,20 +118,74 @@ enum CoachSnapshotBuilder {
         now: Date,
         calendar: Calendar
     ) -> Workout? {
-        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(date: now, program: dataVM.trainingProgram)
+        let resolved = resolvePlanDay(date: now, now: now, calendar: calendar, dataVM: dataVM)
         guard case .workout(let ref) = resolved else { return nil }
         return dataVM.workout(id: ref.libraryWorkoutId)
     }
 
-    private static func activeProgramWorkouts(dataVM: DataManager) -> [Workout] {
+    private static func activeProgramWorkouts(
+        dataVM: DataManager,
+        now: Date,
+        calendar: Calendar,
+        mesoDays: [CoachSnapshotMesocycleDay]?
+    ) -> [Workout] {
         var seen = Set<UUID>()
         var workouts: [Workout] = []
-        for ref in dataVM.trainingProgram.cycleEntries {
-            let id = ref.libraryWorkoutId
-            guard seen.insert(id).inserted, let workout = dataVM.workout(id: id) else { continue }
+        func appendWorkout(id: UUID) {
+            guard seen.insert(id).inserted, let workout = dataVM.workout(id: id) else { return }
             workouts.append(workout)
         }
+        for ref in dataVM.trainingProgram.cycleEntries {
+            appendWorkout(id: ref.libraryWorkoutId)
+        }
+        if mesoDays != nil {
+            for date in TrainingProgramState.orderedCalendarDaysInWeek(containing: now, calendar: calendar) {
+                if case .workout(let ref) = resolvePlanDay(date: date, now: now, calendar: calendar, dataVM: dataVM) {
+                    appendWorkout(id: ref.libraryWorkoutId)
+                }
+            }
+        }
         return workouts
+    }
+
+    /// Plan-tab rules without `resolvedScheduleDay`'s `Date()` clock or block-transition side effects.
+    private static func resolvePlanDay(
+        date: Date,
+        now: Date,
+        calendar: Calendar,
+        dataVM: DataManager
+    ) -> ResolvedScheduleDay {
+        let todayStart = calendar.startOfDay(for: now)
+        let dateStart = calendar.startOfDay(for: date)
+        if dateStart < todayStart {
+            let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            if let frozen = dataVM.trainingProgram.frozenCalendarDays[key] {
+                return frozen.asResolved()
+            }
+            return .unscheduled
+        }
+
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        if let overridden = engine.resolveOverriddenDay(date: date, program: dataVM.trainingProgram) {
+            return overridden
+        }
+
+        if let dyn = dataVM.dynamicProgramState {
+            let resolved = PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dyn)
+            switch resolved {
+            case .rest:
+                return .rest
+            case .unscheduled:
+                return .unscheduled
+            case .training(let template), .flex(let template):
+                if let workoutId = dyn.materializedTemplateWorkoutIds[template.id] {
+                    return .workout(.workout(workoutId))
+                }
+                return .unscheduled
+            }
+        }
+
+        return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
     }
 
     private struct ExerciseRow {
@@ -237,7 +295,6 @@ enum CoachSnapshotBuilder {
         calendar: Calendar
     ) -> [CoachSnapshotMesocycleDay] {
         let weekDays = TrainingProgramState.orderedCalendarDaysInWeek(containing: now, calendar: calendar)
-        let engine = TrainingScheduleEngine(calendar: calendar)
         return weekDays.compactMap { date in
             let weekday = calendar.component(.weekday, from: date)
             let dayIndex = weekday - 1
@@ -245,7 +302,7 @@ enum CoachSnapshotBuilder {
             let dayKey = CoachSnapshotPOSIX.isoDayKey(for: date, timeZone: calendar.timeZone)
             guard CoachActionPOSIX.isValidISODayKey(dayKey) else { return nil }
 
-            switch engine.resolve(date: date, program: dataVM.trainingProgram) {
+            switch resolvePlanDay(date: date, now: now, calendar: calendar, dataVM: dataVM) {
             case .rest:
                 return CoachSnapshotMesocycleDay(
                     dayIndex: dayIndex,
@@ -258,7 +315,7 @@ enum CoachSnapshotBuilder {
                     dayIndex: dayIndex,
                     dayKey: dayKey,
                     focusLabel: "Off",
-                    isRestDay: true
+                    isRestDay: false
                 )
             case .workout(let ref):
                 let workout = dataVM.workout(id: ref.libraryWorkoutId)
