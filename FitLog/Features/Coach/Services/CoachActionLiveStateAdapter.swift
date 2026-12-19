@@ -464,7 +464,8 @@ enum CoachActionLiveStateAdapter {
                     let scheduledWorkoutId = liveWorkoutId(for: date, dataVM: dataVM, calendar: calendar)
                     if let scheduledWorkoutId, scheduledWorkoutId != baseWorkoutId {
                         applyDayPrescriptions(day, toWorkoutId: scheduledWorkoutId, dataVM: dataVM)
-                        if let index = templates.firstIndex(where: { $0.id == template.id }) {
+                        if prior?.focusLabel != day.focusLabel,
+                           let index = templates.firstIndex(where: { $0.id == template.id }) {
                             templates[index].focus = day.focusLabel
                         }
                         continue

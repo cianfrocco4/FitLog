@@ -469,6 +469,45 @@ struct CoachActionCardRoutingTests {
         #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == 3)
     }
 
+    @Test func volumeEditOnBusyOverriddenDayLeavesTemplateFocus() throws {
+        let fixture = try makeDynamicProgramFixture()
+        let otherExercise = try #require(fixture.dataVM.globalExercises.dropFirst().first)
+        let otherId = fixture.dataVM.createWorkout(name: "Override Day")
+        var other = try #require(fixture.dataVM.workout(id: otherId))
+        other.exercises = [
+            WorkoutExercise(
+                id: UUID(),
+                exercise: otherExercise,
+                recommendedSets: 4,
+                recommendedReps: "10"
+            )
+        ]
+        fixture.dataVM.updateWorkout(other)
+
+        let mondayKey = TrainingProgramState.dayKey(for: dateForWeekday(1))
+        fixture.dataVM.setTrainingDayOverride(dayKey: mondayKey, intent: .workout, planRef: .workout(otherId))
+        fixture.dataVM.setDynamicProgramBusyDay(dayKey: mondayKey, isBusy: true)
+
+        let before = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
+        #expect(before.mesocycleDays.first(where: { $0.dayIndex == 1 })?.focusLabel == "Override Day")
+
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+        let message = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(message)
+        viewModel.ingestAssistantReplyForTesting(
+            volumeReply(dayIndex: 1, setDelta: -1),
+            messageID: message.id,
+            dataVM: fixture.dataVM
+        )
+        let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+
+        #expect(fixture.dataVM.dynamicProgramState?.program.blocks.first?.weeklyTemplates.first?.focus == "Push")
+        #expect(fixture.dataVM.workout(id: otherId)?.exercises.first?.recommendedSets == 3)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == 3)
+    }
+
     // MARK: - Fixtures
 
     private func readyContext() -> CoachActionValidationContext {
