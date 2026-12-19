@@ -11,6 +11,7 @@ struct TrainingHeatmapView: View {
     private let latestWeekAnchorID = "training-heatmap-latest-week"
     @State private var hasAppliedInitialScroll = false
     @State private var initialScrollGeneration = 0
+    @State private var heatmapContentWidth: CGFloat = 0
 
     private var weekColumns: [[YearHeatmapDay]] {
         HistoryAggregator.yearHeatmapWeekColumns(from: days)
@@ -36,15 +37,18 @@ struct TrainingHeatmapView: View {
                     .id(latestWeekAnchorID)
                 }
                 .defaultScrollAnchor(.trailing)
+                .onAppear {
+                    applyInitialScrollIfNeeded(using: proxy)
+                }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentSize.width
                 } action: { _, contentWidth in
-                    applyInitialScrollIfNeeded(using: proxy, contentWidth: contentWidth)
+                    heatmapContentWidth = contentWidth
+                    applyInitialScrollIfNeeded(using: proxy)
                 }
-                .onChange(of: days.count) { oldCount, newCount in
-                    if oldCount == 0, newCount > 0 {
-                        hasAppliedInitialScroll = false
-                    }
+                .onChange(of: days.count) { _, newCount in
+                    guard newCount > 0 else { return }
+                    applyInitialScrollIfNeeded(using: proxy)
                 }
             }
             HStack(spacing: 8) {
@@ -108,15 +112,17 @@ struct TrainingHeatmapView: View {
         }
     }
 
-    private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy, contentWidth: CGFloat) {
-        guard !hasAppliedInitialScroll, !weekColumns.isEmpty, contentWidth > 0 else { return }
+    private func applyInitialScrollIfNeeded(using proxy: ScrollViewProxy) {
+        guard !hasAppliedInitialScroll, !weekColumns.isEmpty else { return }
         initialScrollGeneration += 1
         let generation = initialScrollGeneration
         Task { @MainActor in
             await Task.yield()
             guard generation == initialScrollGeneration, !hasAppliedInitialScroll else { return }
             proxy.scrollTo(latestWeekAnchorID, anchor: .trailing)
-            hasAppliedInitialScroll = true
+            if heatmapContentWidth > 0 {
+                hasAppliedInitialScroll = true
+            }
         }
     }
 
