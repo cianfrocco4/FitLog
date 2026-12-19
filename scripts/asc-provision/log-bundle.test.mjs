@@ -240,6 +240,53 @@ describe("LOG_BUNDLE extraction and export error lines", () => {
       await closeServer(server);
     }
   });
+
+  it("does not treat every file under a Logs directory as a log", () => {
+    const dir = makeTempDir();
+    try {
+      const extractDir = path.join(dir, "extracted");
+      fs.mkdirSync(path.join(extractDir, "Logs"), { recursive: true });
+      fs.writeFileSync(
+        path.join(extractDir, "Logs", "IDEDistribution.standard.log"),
+        EXPORT_LOG
+      );
+      fs.writeFileSync(
+        path.join(extractDir, "Logs", "Info.plist"),
+        "error: exportArchive unrelated plist noise that should not be scanned\n"
+      );
+      const scanned = scanExtractedLogs(extractDir);
+      assert.equal(scanned.matchingFiles.includes("Logs/IDEDistribution.standard.log"), true);
+      assert.equal(scanned.matchingFiles.includes("Logs/Info.plist"), false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("prints the IDEDistribution export failure before later lines from a longer log", () => {
+    const dir = makeTempDir();
+    try {
+      const extractDir = path.join(dir, "extracted");
+      fs.mkdirSync(extractDir);
+      fs.writeFileSync(
+        path.join(extractDir, "IDEDistribution.standard.log"),
+        "Exporting for App Store Distribution failed\n"
+      );
+      const longLog = [];
+      for (let i = 0; i < 60; i += 1) {
+        longLog.push(`noise ${i}`);
+      }
+      longLog.push("error: exportArchive later high-signal line from a longer log");
+      fs.writeFileSync(path.join(extractDir, "xcodebuild-export.log"), `${longLog.join("\n")}\n`);
+      const scanned = scanExtractedLogs(extractDir);
+      assert.equal(scanned.blocks[0].relativePath, "IDEDistribution.standard.log");
+      assert.match(
+        scanned.blocks[0].lines.map((item) => item.text).join("\n"),
+        /Exporting for App Store Distribution failed/
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("LOG_BUNDLE fail-safe handling", () => {

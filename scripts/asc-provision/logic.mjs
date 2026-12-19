@@ -477,6 +477,28 @@ export function collectExportErrorBlocks(text, {
   }).sort((a, b) => a.priority - b.priority || b.endLine - a.endLine);
 }
 
+function selectFittingBlockLines(block, remaining) {
+  const lines = Array.isArray(block?.lines) ? block.lines : [];
+  if (remaining <= 0 || lines.length === 0) return [];
+  if (lines.length <= remaining) return lines;
+
+  let bestIndex = 0;
+  let bestPriority = 99;
+  for (let i = 0; i < lines.length; i += 1) {
+    const priority = exportErrorPriority(lines[i]?.text ?? lines[i]);
+    if (priority < bestPriority) {
+      bestPriority = priority;
+      bestIndex = i;
+    }
+  }
+
+  let start = Math.max(0, bestIndex - Math.floor((remaining - 1) / 2));
+  if (start + remaining > lines.length) {
+    start = Math.max(0, lines.length - remaining);
+  }
+  return lines.slice(start, start + remaining);
+}
+
 export function formatLogBundleInspection({
   artifact = null,
   downloadedBytes = null,
@@ -539,9 +561,7 @@ export function formatLogBundleInspection({
       truncated = true;
       break;
     }
-    const blockLines = remaining >= block.lines.length
-      ? block.lines
-      : block.lines.slice(-remaining);
+    const blockLines = selectFittingBlockLines(block, remaining);
     if (blockLines.length < block.lines.length) truncated = true;
     for (const item of blockLines) {
       if (printed >= maxOutputLines) {
@@ -551,7 +571,6 @@ export function formatLogBundleInspection({
       lines.push(`  ${item.lineNumber}| ${item.text}`);
       printed += 1;
     }
-    if (truncated) break;
   }
   if (truncated) {
     lines.push(`  (truncated at ${maxOutputLines} lines)`);

@@ -190,7 +190,7 @@ export function scanExtractedLogs(extractDir) {
     relativePath: path.relative(extractDir, full).split(path.sep).join("/"),
   }));
   let files = extracted
-    .filter((item) => shouldScanLogFile(item.relativePath) || fileNameLooksLikeLog(item.relativePath))
+    .filter((item) => shouldScanLogFile(item.relativePath))
     .sort((a, b) => {
       const rank = logFileScanRank(a.relativePath) - logFileScanRank(b.relativePath);
       return rank !== 0 ? rank : a.relativePath.localeCompare(b.relativePath);
@@ -221,7 +221,15 @@ export function scanExtractedLogs(extractDir) {
       blocks.push(block);
     }
   }
-  blocks.sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3) || b.endLine - a.endLine);
+  blocks.sort((a, b) => {
+    const priority = (a.priority ?? 3) - (b.priority ?? 3);
+    if (priority !== 0) return priority;
+    const rank = logFileScanRank(a.relativePath) - logFileScanRank(b.relativePath);
+    if (rank !== 0) return rank;
+    const pathOrder = String(a.relativePath || "").localeCompare(String(b.relativePath || ""));
+    if (pathOrder !== 0) return pathOrder;
+    return b.endLine - a.endLine;
+  });
   return { matchingFiles, blocks };
 }
 

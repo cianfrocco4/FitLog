@@ -459,4 +459,68 @@ describe("LOG_BUNDLE artifact selection and export error scanning", () => {
     assert.match(formatted, /doesn't include the com.apple.security.application-groups entitlement/);
     assert.match(formatted, /truncated at 24 lines/);
   });
+
+  it("keeps a high-signal line that sits at the start of a truncated block", () => {
+    const blocks = [
+      {
+        relativePath: "IDEDistribution.standard.log",
+        startLine: 1,
+        endLine: 8,
+        fingerprint: "start-high-signal",
+        priority: 0,
+        lines: [
+          { lineNumber: 1, text: "Exporting for App Store Distribution failed" },
+          { lineNumber: 2, text: "cleanup 1" },
+          { lineNumber: 3, text: "cleanup 2" },
+          { lineNumber: 4, text: "cleanup 3" },
+          { lineNumber: 5, text: "cleanup 4" },
+          { lineNumber: 6, text: "cleanup 5" },
+          { lineNumber: 7, text: "cleanup 6" },
+          { lineNumber: 8, text: "cleanup 7" },
+        ],
+      },
+      {
+        relativePath: "xcodebuild-export.log",
+        startLine: 40,
+        endLine: 41,
+        fingerprint: "later-block",
+        priority: 0,
+        lines: [
+          { lineNumber: 40, text: "error: exportArchive Provisioning profile doesn't include the entitlement" },
+          { lineNumber: 41, text: "NSLocalizedRecoverySuggestion = group.com.acianfrocco.FitLog.shared" },
+        ],
+      },
+    ];
+    const formatted = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log", "xcodebuild-export.log"],
+      blocks,
+      maxOutputLines: 6,
+    });
+    assert.match(formatted, /Exporting for App Store Distribution failed/);
+    assert.doesNotMatch(formatted, /cleanup 7/);
+
+    const withLaterBlock = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log", "xcodebuild-export.log"],
+      blocks,
+      maxOutputLines: 12,
+    });
+    assert.match(withLaterBlock, /Exporting for App Store Distribution failed/);
+    assert.match(withLaterBlock, /doesn't include the entitlement/);
+  });
 });
