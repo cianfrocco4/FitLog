@@ -9,17 +9,24 @@ import {
   buildSummary,
   bundleIdCreatePayload,
   capabilityCreatePayload,
+  collectExportErrorBlocks,
   formatArtifacts,
   formatBuildAction,
   formatCallError,
   formatIssues,
+  fileNameLooksLikeLog,
+  formatLogBundleInspection,
   formatPlan,
   hasCapability,
+  lineMatchesExportError,
+  shouldScanLogFile,
+  parseDownloadLogBundle,
   parseDryRun,
   permissionHint,
   planProvisioning,
   readAscCredentials,
   readOptions,
+  selectLogBundleArtifact,
 } from "./logic.mjs";
 
 function bundle(identifier, overrides = {}) {
@@ -36,7 +43,8 @@ describe("readOptions", () => {
   it("defaults dry_run to true and keeps the default Xcode Cloud action id", () => {
     const options = readOptions({});
     assert.equal(options.dryRun, true);
-    assert.equal(options.ciBuildActionId, "44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48");
+    assert.equal(options.downloadLogBundle, true);
+    assert.equal(options.ciBuildActionId, "9b6fef3d-ae89-4220-a94f-6273915087ae");
   });
 
   it("treats a blank ci_build_action_id as skip", () => {
@@ -47,6 +55,12 @@ describe("readOptions", () => {
 
   it("rejects an unknown dry_run value", () => {
     assert.throws(() => parseDryRun("maybe"), /dry_run must be true or false/);
+  });
+
+  it("defaults download_log_bundle to true and accepts an explicit false", () => {
+    assert.equal(parseDownloadLogBundle(undefined), true);
+    assert.equal(readOptions({ ASC_PROVISION_DOWNLOAD_LOG_BUNDLE: "false" }).downloadLogBundle, false);
+    assert.equal(readOptions({ DOWNLOAD_LOG_BUNDLE: "0" }).downloadLogBundle, false);
   });
 });
 
@@ -271,7 +285,7 @@ describe("403 permission-error handling and summary", () => {
     const text = buildSummary({
       dryRun: false,
       succeeded: [
-        "Read ciBuildAction 44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48",
+        "Read ciBuildAction 9b6fef3d-ae89-4220-a94f-6273915087ae",
         "Listed 1 Bundle ID(s)",
       ],
       permissionGaps: [
@@ -280,7 +294,7 @@ describe("403 permission-error handling and summary", () => {
       errors: ["HTTP 404 GET /v1/ciBuildActions/missing: NOT_FOUND: no such action"],
     });
     assert.match(text, /Succeeded automatically via ASC API:/);
-    assert.match(text, /Read ciBuildAction 44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48/);
+    assert.match(text, /Read ciBuildAction 9b6fef3d-ae89-4220-a94f-6273915087ae/);
     assert.match(text, /HTTP 403 permission gaps:/);
     assert.match(text, /HTTP 403 POST \/v1\/bundleIds/);
     assert.match(text, /Admin role/);
@@ -301,5 +315,212 @@ describe("403 permission-error handling and summary", () => {
         JSON.stringify(payload, null, 2),
       ].join("\n")
     );
+  });
+});
+
+describe("LOG_BUNDLE artifact selection and export error scanning", () => {
+  it("prefers an exact LOG_BUNDLE with a downloadUrl over a filename fallback", () => {
+    const selected = selectLogBundleArtifact([
+      {
+        id: "ipa",
+        attributes: {
+          fileName: "FitLog.ipa",
+          fileType: "ARCHIVE_EXPORT",
+          downloadUrl: "https://example.invalid/ipa",
+        },
+      },
+      {
+        id: "fallback-log",
+        attributes: {
+          fileName: "xcodebuild.log",
+          fileType: "RESULT_BUNDLE",
+          downloadUrl: "https://example.invalid/fallback",
+        },
+      },
+      {
+        id: "bundle",
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 2048,
+          downloadUrl: "https://example.invalid/presigned-log-bundle",
+        },
+      },
+    ]);
+    assert.equal(selected.id, "bundle");
+    assert.equal(selected.attributes.fileType, "LOG_BUNDLE");
+  });
+
+  it("falls back to a filename containing log when LOG_BUNDLE is missing", () => {
+    const selected = selectLogBundleArtifact([
+      {
+        id: "ipa",
+        attributes: {
+          fileName: "FitLog.ipa",
+          fileType: "ARCHIVE_EXPORT",
+          downloadUrl: "https://example.invalid/ipa",
+        },
+      },
+      {
+        id: "named-log",
+        attributes: {
+          fileName: "Archive-logs.zip",
+          fileType: "OTHER",
+          downloadUrl: "https://example.invalid/named-log",
+        },
+      },
+    ]);
+    assert.equal(selected.id, "named-log");
+    assert.equal(fileNameLooksLikeLog("FitLog.ipa"), false);
+    assert.equal(fileNameLooksLikeLog("Archive-logs.zip"), true);
+  });
+
+  it("ignores LOG_BUNDLE artifacts that have an empty downloadUrl", () => {
+    const selected = selectLogBundleArtifact([
+      {
+        id: "empty",
+        attributes: {
+          fileName: "logs.zip",
+          fileType: "LOG_BUNDLE",
+          downloadUrl: "  ",
+        },
+      },
+    ]);
+    assert.equal(selected, null);
+  });
+
+  it("extracts exportArchive and IDEDistribution error lines with context", () => {
+    const text = [
+      "Starting export",
+      "note: signing",
+      "IDEDistribution: step exportArchive",
+      "error: exportArchive Provisioning profile doesn't include the entitlement",
+      "NSLocalizedDescription = Provisioning profile doesn't include the com.apple.security.application-groups entitlement",
+      "NSLocalizedRecoverySuggestion = group.com.acianfrocco.FitLog.shared",
+      "Exporting for App Store Distribution failed",
+      "Code Signing Error: missing profile",
+      "done",
+    ].join("\n");
+    assert.equal(lineMatchesExportError("error: exportArchive failed"), true);
+    const blocks = collectExportErrorBlocks(text, { relativePath: "IDEDistribution.standard.log" });
+    assert.equal(blocks.length, 1);
+    const printed = blocks[0].lines.map((item) => item.text).join("\n");
+    assert.match(printed, /IDEDistribution: step exportArchive/);
+    assert.match(printed, /Exporting for App Store Distribution failed/);
+    assert.match(printed, /group.com.acianfrocco.FitLog.shared/);
+    const formatted = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log"],
+      blocks,
+    });
+    assert.match(formatted, /=== LOG_BUNDLE inspection ===/);
+    assert.match(formatted, /Downloaded: FitLog-logs.zip fileType=LOG_BUNDLE size=99 bytes/);
+    assert.match(formatted, /IDEDistribution.standard.log/);
+    assert.match(formatted, /Exporting for App Store Distribution failed/);
+    assert.doesNotMatch(formatted, /downloadUrl/);
+  });
+
+  it("scans extensionless log names such as logs", () => {
+    assert.equal(shouldScanLogFile("logs"), true);
+    assert.equal(shouldScanLogFile("FitLog.ipa"), false);
+  });
+
+  it("keeps the export failure when a noisy IDEDistribution log is truncated", () => {
+    const lines = [];
+    for (let i = 0; i < 80; i += 1) {
+      lines.push(`IDEDistribution: progress ${i}`);
+    }
+    lines.push("error: exportArchive Provisioning profile doesn't include the com.apple.security.application-groups entitlement");
+    lines.push("Exporting for App Store Distribution failed");
+    const blocks = collectExportErrorBlocks(lines.join("\n"), {
+      relativePath: "IDEDistribution.standard.log",
+    });
+    const formatted = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log"],
+      blocks,
+      maxOutputLines: 24,
+    });
+    assert.match(formatted, /Exporting for App Store Distribution failed/);
+    assert.match(formatted, /doesn't include the com.apple.security.application-groups entitlement/);
+    assert.match(formatted, /truncated at 24 lines/);
+  });
+
+  it("keeps a high-signal line that sits at the start of a truncated block", () => {
+    const blocks = [
+      {
+        relativePath: "IDEDistribution.standard.log",
+        startLine: 1,
+        endLine: 8,
+        fingerprint: "start-high-signal",
+        priority: 0,
+        lines: [
+          { lineNumber: 1, text: "Exporting for App Store Distribution failed" },
+          { lineNumber: 2, text: "cleanup 1" },
+          { lineNumber: 3, text: "cleanup 2" },
+          { lineNumber: 4, text: "cleanup 3" },
+          { lineNumber: 5, text: "cleanup 4" },
+          { lineNumber: 6, text: "cleanup 5" },
+          { lineNumber: 7, text: "cleanup 6" },
+          { lineNumber: 8, text: "cleanup 7" },
+        ],
+      },
+      {
+        relativePath: "xcodebuild-export.log",
+        startLine: 40,
+        endLine: 41,
+        fingerprint: "later-block",
+        priority: 0,
+        lines: [
+          { lineNumber: 40, text: "error: exportArchive Provisioning profile doesn't include the entitlement" },
+          { lineNumber: 41, text: "NSLocalizedRecoverySuggestion = group.com.acianfrocco.FitLog.shared" },
+        ],
+      },
+    ];
+    const formatted = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log", "xcodebuild-export.log"],
+      blocks,
+      maxOutputLines: 6,
+    });
+    assert.match(formatted, /Exporting for App Store Distribution failed/);
+    assert.doesNotMatch(formatted, /cleanup 7/);
+
+    const withLaterBlock = formatLogBundleInspection({
+      artifact: {
+        attributes: {
+          fileName: "FitLog-logs.zip",
+          fileType: "LOG_BUNDLE",
+          fileSize: 99,
+        },
+      },
+      downloadedBytes: 99,
+      matchingFiles: ["IDEDistribution.standard.log", "xcodebuild-export.log"],
+      blocks,
+      maxOutputLines: 12,
+    });
+    assert.match(withLaterBlock, /Exporting for App Store Distribution failed/);
+    assert.match(withLaterBlock, /doesn't include the entitlement/);
   });
 });

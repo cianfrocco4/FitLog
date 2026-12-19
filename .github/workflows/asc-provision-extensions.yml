@@ -21,7 +21,12 @@ on:
         description: "Xcode Cloud build action ID to inspect. Leave blank to skip the Xcode Cloud diagnostic step."
         required: false
         type: string
-        default: 44a932d8-bf49-4fcf-8f4c-4eb6e9a6ee48
+        default: 9b6fef3d-ae89-4220-a94f-6273915087ae
+      download_log_bundle:
+        description: "When true, download the Xcode Cloud LOG_BUNDLE artifact and print exportArchive / IDEDistribution error lines. Read-only; runs in dry-run too."
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -69,4 +74,5 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.ASC_PRIVATE_KEY }}
           ASC_PROVISION_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
           CI_BUILD_ACTION_ID: ${{ inputs.ci_build_action_id }}
+          ASC_PROVISION_DOWNLOAD_LOG_BUNDLE: ${{ inputs.download_log_bundle && '1' || '0' }}
         run: node scripts/asc-provision/run.mjs

@@ -11,12 +11,14 @@
  * Optional env:
  *   ASC_PROVISION_DRY_RUN  (default true; 1/true = reads only)
  *   CI_BUILD_ACTION_ID     (blank skips Xcode Cloud diagnostics)
+ *   ASC_PROVISION_DOWNLOAD_LOG_BUNDLE  (default true; read-only GET)
  *
  * Never prints secrets or private keys.
  */
 
 import { ascGetAll, ascRequest, AscApiError, formatAscError } from "../asc/client.mjs";
 import { makeAscToken } from "../asc/jwt.mjs";
+import { inspectLogBundle } from "./log-bundle.mjs";
 import {
   APP_BUNDLE_IDENTIFIER,
   LIVE_ACTIVITY_IDENTIFIER,
@@ -107,7 +109,25 @@ async function mutate(token, path, options, { dryRun, report, mutation }) {
   }
 }
 
-async function stepXcodeCloud(token, ciBuildActionId, report) {
+async function stepLogBundle(artifacts, options, report) {
+  console.log("");
+  if (!options.downloadLogBundle) {
+    const skipped = await inspectLogBundle(artifacts, { enabled: false });
+    console.log(skipped.text);
+    report.succeeded.push("Skipped LOG_BUNDLE download (download_log_bundle=false)");
+    return;
+  }
+  const inspection = await inspectLogBundle(artifacts, { enabled: true });
+  console.log(inspection.text);
+  if (inspection.ok) {
+    report.succeeded.push("Inspected Xcode Cloud LOG_BUNDLE export errors");
+  } else {
+    console.log("Continuing diagnostics after LOG_BUNDLE inspection failure.");
+  }
+}
+
+async function stepXcodeCloud(token, options, report) {
+  const ciBuildActionId = options.ciBuildActionId;
   console.log("=== Step 1 — Xcode Cloud build action diagnostics ===");
   if (!ciBuildActionId) {
     console.log("Skipping Xcode Cloud diagnostics because ci_build_action_id is blank.");
@@ -141,6 +161,11 @@ async function stepXcodeCloud(token, ciBuildActionId, report) {
       console.log("  (artifact list truncated)");
     }
     report.succeeded.push(`Read ${artifacts.page.data.length} Xcode Cloud artifact(s)`);
+    await stepLogBundle(artifacts.page.data, options, report);
+  } else if (options.downloadLogBundle) {
+    console.log("");
+    console.log("=== LOG_BUNDLE inspection ===");
+    console.log("Skipping LOG_BUNDLE inspection because the artifact list failed.");
   }
 }
 
@@ -308,6 +333,7 @@ async function main() {
       ? `ci_build_action_id=${options.ciBuildActionId}`
       : "ci_build_action_id=(blank; skip Xcode Cloud diagnostics)"
   );
+  console.log(`download_log_bundle=${options.downloadLogBundle ? "true" : "false"}`);
 
   const { issuerId, keyId, privateKey } = readAscCredentials(process.env);
   const token = makeAscToken({ issuerId, keyId, privateKeyPem: privateKey });
@@ -318,7 +344,7 @@ async function main() {
     errors: [],
   };
 
-  await stepXcodeCloud(token, options.ciBuildActionId, report);
+  await stepXcodeCloud(token, options, report);
   const listed = await stepBundleIds(token, options, report);
   await stepAppGroups(token, options, listed, report);
 
