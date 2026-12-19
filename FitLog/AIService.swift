@@ -117,6 +117,7 @@ final class AIService: ObservableObject {
     private let proxyBaseURL: String?
     private let apiKey: String?
     private let attestAuthorizer: any AppAttestAuthorizing
+    private let rcUserIDProvider: @Sendable () -> String?
 
     /// Avoid hammering the proxy when switching apps repeatedly.
     private let proxyWakeCooldown: TimeInterval = 180
@@ -127,7 +128,8 @@ final class AIService: ObservableObject {
         baseURL: String?,
         model: String? = nil,
         session: URLSession? = nil,
-        attestAuthorizer: (any AppAttestAuthorizing)? = nil
+        attestAuthorizer: (any AppAttestAuthorizing)? = nil,
+        rcUserIDProvider: (@Sendable () -> String?)? = nil
     ) {
         let trimmedKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmedKey?.isEmpty ?? true) ? nil : trimmedKey
@@ -135,6 +137,7 @@ final class AIService: ObservableObject {
         self.proxyBaseURL = (trimmedBase?.isEmpty ?? true) ? nil : trimmedBase
         self.model = (model?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? OpenAIConfig.aiModel
         self.attestAuthorizer = attestAuthorizer ?? AppAttestClient.shared
+        self.rcUserIDProvider = rcUserIDProvider ?? { FitLogProxyConfig.revenueCatUserID }
         if let session {
             self.session = session
         } else {
@@ -1499,7 +1502,8 @@ final class AIService: ObservableObject {
         FitLogProxyConfig.applyAIProxyHeaders(
             to: &request,
             kind: aiKind,
-            authorizationHeaders: attestHeaders
+            authorizationHeaders: attestHeaders,
+            rcUserID: rcUserIDProvider() ?? ""
         )
     }
 

@@ -5,6 +5,17 @@
 
 import Foundation
 
+/// Serializes suites that share `AIServiceStubURLProtocol` process-wide state.
+final class AIServiceStubURLProtocolExclusiveScope: @unchecked Sendable {
+    init() {
+        AIServiceStubURLProtocol.beginExclusiveTest()
+    }
+
+    deinit {
+        AIServiceStubURLProtocol.endExclusiveTest()
+    }
+}
+
 final class AIServiceStubURLProtocol: URLProtocol {
     struct StubResponse {
         var statusCode: Int
@@ -77,8 +88,19 @@ final class AIServiceStubURLProtocol: URLProtocol {
     }
 
     private static let lock = NSLock()
+    private static let exclusiveLock = NSLock()
     private static var storedHandler: ((URLRequest) -> StubResponse)?
     private static var storedRequests: [URLRequest] = []
+
+    static func beginExclusiveTest() {
+        exclusiveLock.lock()
+        reset()
+    }
+
+    static func endExclusiveTest() {
+        reset()
+        exclusiveLock.unlock()
+    }
 
     static var handler: ((URLRequest) -> StubResponse)? {
         get {

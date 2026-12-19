@@ -288,7 +288,10 @@ actor AppAttestClient: AppAttestAuthorizing {
         do {
             assertion = try await service.generateAssertion(keyId, clientDataHash: clientDataHash)
         } catch {
-            throw AppAttestClientError.unknownKey
+            if Self.isInvalidAppAttestKey(error) {
+                throw AppAttestClientError.unknownKey
+            }
+            throw error
         }
         let session = try await requestSession(
             keyId: keyId,
@@ -404,6 +407,22 @@ actor AppAttestClient: AppAttestAuthorizing {
         if lowered.contains("unknown key") { return true }
         if lowered.contains("unverified") { return true }
         return statusCode == 400 && lowered.contains("keyid")
+    }
+
+    /// Only a rejected App Attest key should wipe Keychain and re-attest.
+    /// Transient DeviceCheck / network failures keep the existing key.
+    static func isInvalidAppAttestKey(_ error: Error) -> Bool {
+        #if canImport(DeviceCheck)
+        if let dcError = error as? DCError, dcError.code == .invalidKey {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == DCError.errorDomain,
+           nsError.code == DCError.Code.invalidKey.rawValue {
+            return true
+        }
+        #endif
+        return false
     }
 }
 

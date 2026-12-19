@@ -193,6 +193,22 @@ struct AppAttestClientTests {
         #expect(headers.isEmpty)
     }
 
+    @Test func transientAssertionFailure_keepsAttestedKey() async {
+        AppAttestStubURLProtocol.reset()
+        AppAttestStubURLProtocol.handler = AppAttestStubURLProtocol.happyPathHandler()
+
+        let service = FakeAppAttestService()
+        let keychain = MemoryAppAttestKeychain()
+        try? keychain.saveKeyId("attest-key-1")
+        service.generateAssertionError = URLError(.timedOut)
+
+        let headers = await makeClient(service: service, keychain: keychain).authorizationHeaders()
+        #expect(headers.isEmpty)
+        #expect(keychain.loadKeyId() == "attest-key-1")
+        #expect(service.generateKeyCount == 0)
+        #expect(service.attestKeyCount == 0)
+    }
+
     @Test func concurrentFetches_coalesceIntoOneSessionRequest() async {
         AppAttestStubURLProtocol.reset()
         AppAttestStubURLProtocol.handler = AppAttestStubURLProtocol.happyPathHandler()

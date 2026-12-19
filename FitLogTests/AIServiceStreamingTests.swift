@@ -12,6 +12,7 @@ import Testing
 
 @Suite(.serialized)
 struct AIServiceStreamingTests {
+    let stubScope = AIServiceStubURLProtocolExclusiveScope()
 
     @Test func streamHTTP429_throwsDailyLimitWithoutRetry() async throws {
         try await assertStreamingHTTPErrorDoesNotRetry(statusCode: 429) { error in

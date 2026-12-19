@@ -54,9 +54,6 @@ struct FitLogProxyConfigTests {
     }
 
     @Test func applyAIProxyHeaders_setsKindVersionRCUserAndAuthorization() {
-        FitLogProxyConfig.setRevenueCatUserID("rc-user-123")
-        defer { FitLogProxyConfig.setRevenueCatUserID(nil) }
-
         var request = URLRequest(url: URL(string: "https://proxy.example.com/v1/chat/completions")!)
         FitLogProxyConfig.applyAIProxyHeaders(
             to: &request,
@@ -93,7 +90,8 @@ struct FitLogProxyConfigTests {
         FitLogProxyConfig.applyAIProxyHeaders(
             to: &request,
             kind: .other,
-            clientVersion: "1.1 (1)"
+            clientVersion: "1.1 (1)",
+            rcUserID: ""
         )
         #expect(request.value(forHTTPHeaderField: FitLogProxyConfig.aiKindHeaderName) == "other")
     }

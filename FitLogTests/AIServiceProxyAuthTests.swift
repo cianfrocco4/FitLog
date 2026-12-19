@@ -13,11 +13,10 @@ import Testing
 
 @Suite(.serialized)
 struct AIServiceProxyAuthTests {
+    let stubScope = AIServiceStubURLProtocolExclusiveScope()
 
     @Test func proxyCoachChat_attachesTelemetryAndAuthorizationHeaders() async throws {
         CloudAIUsageQuota.resetAll()
-        FitLogProxyConfig.setRevenueCatUserID("rc-live-user")
-        defer { FitLogProxyConfig.setRevenueCatUserID(nil) }
 
         AIServiceStubURLProtocol.reset()
         AIServiceStubURLProtocol.handler = { _ in
@@ -25,7 +24,7 @@ struct AIServiceProxyAuthTests {
         }
 
         let authorizer = FakeAttestAuthorizer(token: "session-jwt")
-        let service = makeProxyService(authorizer: authorizer)
+        let service = makeProxyService(authorizer: authorizer, rcUserID: "rc-live-user")
         let reply = try await service.coachChat(
             conversation: [("user", "Hi")],
             contextSnapshot: "snapshot"
@@ -42,14 +41,13 @@ struct AIServiceProxyAuthTests {
 
     @Test func proxyCoachChat_omitsRCUserWhenUnavailable() async throws {
         CloudAIUsageQuota.resetAll()
-        FitLogProxyConfig.setRevenueCatUserID(nil)
 
         AIServiceStubURLProtocol.reset()
         AIServiceStubURLProtocol.handler = { _ in
             .jsonCompletion(content: "Hello")
         }
 
-        let service = makeProxyService(authorizer: FakeAttestAuthorizer(token: nil))
+        let service = makeProxyService(authorizer: FakeAttestAuthorizer(token: nil), rcUserID: nil)
         _ = try await service.coachChat(
             conversation: [("user", "Hi")],
             contextSnapshot: "snapshot"
@@ -256,7 +254,10 @@ struct AIServiceProxyAuthTests {
 
     // MARK: - Helpers
 
-    private func makeProxyService(authorizer: FakeAttestAuthorizer) -> AIService {
+    private func makeProxyService(
+        authorizer: FakeAttestAuthorizer,
+        rcUserID: String? = nil
+    ) -> AIService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [AIServiceStubURLProtocol.self]
         config.timeoutIntervalForRequest = 5
@@ -266,7 +267,8 @@ struct AIServiceProxyAuthTests {
             baseURL: "https://proxy.example.com",
             model: "gpt-test",
             session: URLSession(configuration: config),
-            attestAuthorizer: authorizer
+            attestAuthorizer: authorizer,
+            rcUserIDProvider: { rcUserID }
         )
     }
 
