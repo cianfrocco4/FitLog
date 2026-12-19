@@ -26,11 +26,14 @@ struct CoachChatActionCardView: View {
                 Label("Applied", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.success)
+                    .accessibilityLabel("Applied")
             } else {
                 Button("Apply", action: onApply)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .accessibilityLabel("Apply")
                     .accessibilityHint("Confirm and apply this suggestion")
+                    .accessibilityAddTraits(.isButton)
             }
         }
         .padding(12)

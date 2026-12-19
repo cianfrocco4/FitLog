@@ -1,0 +1,417 @@
+//
+//  CoachActionCardRoutingTests.swift
+//  FitLogTests
+//
+//  Apply gating, Before → After diffs, Undo, template defaults, and silent fallback.
+//
+
+import Foundation
+import SwiftData
+import Testing
+@testable import FitLog
+
+@Suite @MainActor
+struct CoachActionCardRoutingTests {
+    private let ohpId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let lateralId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+    private let benchId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+
+    @Test func receivingActionsDoesNotMutateUntilApply() {
+        var router = CoachActionCardRouter(mutableState: baseState())
+        let original = router.mutableState
+        let ingested = CoachActionCardRouter.ingest(raw: adjustmentReply(applyToTemplate: false), context: readyContext())
+
+        #expect(ingested.reply == "Ease the bench load.")
+        #expect(ingested.actionCards.count == 1)
+        #expect(ingested.actionCards.first?.state == .ready)
+        #expect(router.mutableState == original)
+        #expect(router.applier.appliedActionIds.isEmpty)
+
+        let applied = router.apply(ingested.actionCards[0])
+        #expect(applied.state == .applied)
+        #expect(router.mutableState != original)
+        #expect(router.mutableState.activeSession?.exercises.first(where: { $0.exerciseId == benchId })?.targetWeightLb == 165)
+    }
+
+    @Test func beforeAfterDiffsCoverSupportedKinds() {
+        let swap = CoachActionCardRouter.ingest(raw: swapReply(), context: readyContext())
+        #expect(swap.actionCards.first?.diff?.compactPill == "Barbell OHP → Seated DB Lateral Raise (3 × 10–12)")
+        #expect(CoachActionCardRouter.compactDiffText(for: swap.actionCards[0])?.contains("→") == true)
+
+        let adjustment = CoachActionCardRouter.ingest(raw: adjustmentReply(applyToTemplate: false), context: readyContext())
+        #expect(adjustment.actionCards.first?.diff?.compactPill == "185 lb × 8 (3 sets) → 165 lb × 8 (2 sets)")
+
+        let rest = CoachActionCardRouter.ingest(raw: restDayReply(), context: readyContext())
+        #expect(rest.actionCards.first?.diff?.compactPill == "Thu: Legs → Rest Day")
+    }
+
+    @Test func applyThenUndoRestoresSnapshotAndUndoneState() {
+        var router = CoachActionCardRouter(mutableState: baseState())
+        let original = router.mutableState
+        let ingested = CoachActionCardRouter.ingest(raw: swapReply(), context: readyContext())
+        let card = ingested.actionCards[0]
+
+        let applied = router.apply(card)
+        #expect(applied.state == .applied)
+        #expect(router.mutableState.activeSession?.exercises.first?.exerciseId == lateralId)
+        #expect(router.latestAppliedActionId == card.id)
+
+        let undone = router.undo(card.id, card: applied)
+        #expect(undone.state == .undone)
+        #expect(router.mutableState == original)
+        #expect(router.latestAppliedActionId == nil)
+
+        let reapplied = router.apply(undone)
+        #expect(reapplied.state == .applied)
+        #expect(router.mutableState.activeSession?.exercises.first?.exerciseId == lateralId)
+    }
+
+    @Test func applyToTemplateDefaultsFalseAndLeavesTemplateUntouched() {
+        var router = CoachActionCardRouter(mutableState: baseState())
+        let originalTemplate = router.mutableState.template
+        let ingested = CoachActionCardRouter.ingest(
+            raw: adjustmentReply(applyToTemplate: true),
+            context: readyContext()
+        )
+
+        #expect(ingested.actionCards.first?.applyToTemplate == false)
+        if case .applySessionAdjustment(let payload) = ingested.actionCards.first?.payload {
+            #expect(payload.applyToTemplate == false)
+        } else {
+            Issue.record("Expected session adjustment payload")
+        }
+
+        _ = router.apply(ingested.actionCards[0])
+        #expect(router.mutableState.template == originalTemplate)
+        #expect(router.mutableState.activeSession?.exercises.first(where: { $0.exerciseId == benchId })?.sets == 2)
+    }
+
+    @Test func missingPrerequisiteDisablesCardAndInvalidActionsFallBackSilently() {
+        var noSession = readyContext()
+        noSession.activeSessionExercises = nil
+        noSession.todayWorkoutExercises = nil
+
+        let disabled = CoachActionCardRouter.ingest(raw: adjustmentReply(applyToTemplate: false), context: noSession)
+        #expect(disabled.reply == "Ease the bench load.")
+        #expect(disabled.actionCards.count == 1)
+        #expect(disabled.actionCards.first?.state == .disabled(reason: "Start a workout to apply"))
+
+        var router = CoachActionCardRouter(mutableState: CoachActionMutableState())
+        let ignored = router.apply(disabled.actionCards[0])
+        #expect(ignored.state == .disabled(reason: "Start a workout to apply"))
+        #expect(router.applier.appliedActionIds.isEmpty)
+
+        let mixed = """
+        Keep the rest of the session honest.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Keep the rest of the session honest.",
+          "actions": [
+            {
+              "kind": "swap_exercise",
+              "title": "Broken swap",
+              "payload": {
+                "targetScope": "active_session",
+                "fromExerciseId": "not-a-uuid",
+                "toExerciseId": "\(lateralId.uuidString)"
+              }
+            },
+            {
+              "kind": "openPlanTab",
+              "title": "Review Push A",
+              "detail": "Keep bench steady."
+            }
+          ]
+        }
+        ```
+        """
+        let fallback = CoachActionCardRouter.ingest(raw: mixed, context: readyContext())
+        #expect(fallback.reply == "Keep the rest of the session honest.")
+        #expect(fallback.actionCards.isEmpty)
+        #expect(fallback.navigationActions.count == 1)
+        #expect(fallback.navigationActions.first?.kind == .openPlanTab)
+    }
+
+    @Test func viewModelIngestDoesNotMutateSessionUntilApplyThenUndoRestores() throws {
+        let fixture = try makeLiveFixture()
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+
+        let originalSessionSets = fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedSets
+        let originalLibrarySets = fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets
+        let message = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(message)
+
+        let raw = liveAdjustmentReply(
+            exerciseId: fixture.exerciseId,
+            weight: fixture.adjustedWeight,
+            sets: 2
+        )
+        viewModel.ingestAssistantReplyForTesting(raw, messageID: message.id, dataVM: fixture.dataVM)
+
+        #expect(viewModel.messages.first?.text == "Ease the working sets.")
+        #expect(viewModel.messages.first?.actionCards.count == 1)
+        #expect(viewModel.messages.first?.actionCards.first?.applyToTemplate == false)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedSets == originalSessionSets)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == originalLibrarySets)
+
+        let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+        #expect(viewModel.messages.first?.actionCards.first?.state == .applied)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedSets == 2)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == originalLibrarySets)
+
+        #expect(viewModel.undoActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM))
+        #expect(viewModel.messages.first?.actionCards.first?.state == .undone)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedSets == originalSessionSets)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == originalLibrarySets)
+    }
+
+    @Test func viewModelMissingSessionDisablesApply() throws {
+        let fixture = try makeLiveFixture(startSession: false)
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+        let message = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(message)
+        viewModel.ingestAssistantReplyForTesting(
+            liveAdjustmentReply(exerciseId: fixture.exerciseId, weight: fixture.adjustedWeight, sets: 2),
+            messageID: message.id,
+            dataVM: fixture.dataVM
+        )
+
+        #expect(viewModel.messages.first?.actionCards.first?.state == .disabled(reason: "Start a workout to apply"))
+        let cardId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: cardId, messageID: message.id, dataVM: fixture.dataVM) == false)
+        #expect(fixture.currentVM.currentSession == nil)
+    }
+
+    // MARK: - Fixtures
+
+    private func readyContext() -> CoachActionValidationContext {
+        let ohp = Exercise(id: ohpId, name: "Barbell OHP", description: "", targetedMuscles: [.frontDelts])
+        let lateral = Exercise(id: lateralId, name: "Seated DB Lateral Raise", description: "", targetedMuscles: [.sideDelts])
+        let bench = Exercise(id: benchId, name: "Bench Press", description: "", targetedMuscles: [.chest])
+        return CoachActionValidationContext(
+            exercisesById: [ohpId: ohp, lateralId: lateral, benchId: bench],
+            activeSessionExercises: [
+                CoachActionExerciseSnapshot(
+                    exerciseId: ohpId,
+                    name: "Barbell OHP",
+                    workingWeightLb: 95,
+                    reps: 10,
+                    sets: 3,
+                    recommendedReps: "10–12"
+                ),
+                CoachActionExerciseSnapshot(
+                    exerciseId: benchId,
+                    name: "Bench Press",
+                    workingWeightLb: 185,
+                    reps: 8,
+                    sets: 3,
+                    recommendedReps: "8"
+                ),
+            ],
+            mesocycleDays: [
+                CoachActionMesocycleDaySnapshot(dayIndex: 1, dayName: "Mon", focusLabel: "Push"),
+                CoachActionMesocycleDaySnapshot(dayIndex: 4, dayKey: "2026-12-17", dayName: "Thu", focusLabel: "Legs"),
+                CoachActionMesocycleDaySnapshot(dayIndex: 5, dayName: "Fri", focusLabel: "Pull"),
+            ],
+            displayUnit: .pounds
+        )
+    }
+
+    private func baseState() -> CoachActionMutableState {
+        let ohp = CoachActionPrescription(
+            exerciseId: ohpId,
+            exerciseName: "Barbell OHP",
+            sets: 3,
+            reps: "10–12",
+            targetWeightLb: 95,
+            targetReps: 10
+        )
+        let bench = CoachActionPrescription(
+            exerciseId: benchId,
+            exerciseName: "Bench Press",
+            sets: 3,
+            reps: "8",
+            targetWeightLb: 185,
+            targetReps: 8
+        )
+        return CoachActionMutableState(
+            activeSession: CoachActionSessionState(exercises: [ohp, bench]),
+            todayWorkout: CoachActionSessionState(exercises: [ohp, bench]),
+            template: CoachActionTemplateState(exercises: [ohp, bench]),
+            mesocycleDays: [
+                CoachActionMesocycleDayRecord(dayIndex: 1, dayName: "Mon", focusLabel: "Push"),
+                CoachActionMesocycleDayRecord(dayIndex: 4, dayKey: "2026-12-17", dayName: "Thu", focusLabel: "Legs"),
+                CoachActionMesocycleDayRecord(dayIndex: 5, dayName: "Fri", focusLabel: "Pull"),
+            ],
+            exerciseNamesById: [
+                ohpId: "Barbell OHP",
+                lateralId: "Seated DB Lateral Raise",
+                benchId: "Bench Press",
+            ]
+        )
+    }
+
+    private func swapReply() -> String {
+        """
+        Swap the press.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Swap the press.",
+          "actions": [
+            {
+              "kind": "swap_exercise",
+              "title": "Swap OHP",
+              "detail": "Shoulder-friendly accessory",
+              "payload": {
+                "targetScope": "active_session",
+                "fromExerciseId": "\(ohpId.uuidString)",
+                "toExerciseId": "\(lateralId.uuidString)",
+                "preservePrescription": true
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private func adjustmentReply(applyToTemplate: Bool) -> String {
+        """
+        Ease the bench load.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Ease the bench load.",
+          "actions": [
+            {
+              "kind": "apply_session_adjustment",
+              "title": "Adjust bench",
+              "detail": "Last set RPE ran high",
+              "payload": {
+                "exerciseId": "\(benchId.uuidString)",
+                "targetWeightLb": 165,
+                "targetReps": 8,
+                "targetSets": 2,
+                "applyToTemplate": \(applyToTemplate),
+                "reason": "Last set RPE ran high"
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private func restDayReply() -> String {
+        """
+        Take Thursday off.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Take Thursday off.",
+          "actions": [
+            {
+              "kind": "edit_mesocycle_day",
+              "title": "Rest Thursday",
+              "detail": "Recover",
+              "payload": {
+                "dayIndex": 4,
+                "operation": "set_rest_day"
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private func liveAdjustmentReply(exerciseId: UUID, weight: Double, sets: Int) -> String {
+        """
+        Ease the working sets.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Ease the working sets.",
+          "actions": [
+            {
+              "kind": "apply_session_adjustment",
+              "title": "Adjust working sets",
+              "detail": "Keep the library template unchanged.",
+              "payload": {
+                "exerciseId": "\(exerciseId.uuidString)",
+                "targetWeightLb": \(weight),
+                "targetReps": 8,
+                "targetSets": \(sets),
+                "reason": "Last set RPE ran high"
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private struct LiveFixture {
+        let dataVM: DataManager
+        let currentVM: CurrentWorkoutSessionViewModel
+        let libraryId: UUID
+        let exerciseId: UUID
+        let adjustedWeight: Double
+    }
+
+    private func makeLiveFixture(startSession: Bool = true) throws -> LiveFixture {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.eraseAllAppData(createSafetyBackup: false)
+
+        let exercise = try #require(dataVM.globalExercises.first)
+        let libraryId = dataVM.createWorkout(name: "Push A")
+        var workout = try #require(dataVM.workout(id: libraryId))
+        workout.exercises = [
+            WorkoutExercise(
+                id: UUID(),
+                exercise: exercise,
+                recommendedSets: 3,
+                recommendedReps: "8"
+            )
+        ]
+        dataVM.updateWorkout(workout)
+        workout = try #require(dataVM.workout(id: libraryId))
+
+        let currentVM = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        if startSession {
+            currentVM.startWorkout(workout, sessionPlanOrigin: .workout(libraryId))
+            if var session = currentVM.currentSession {
+                let logged = LoggedSet(
+                    id: UUID(),
+                    weight: 100,
+                    reps: 8,
+                    restTime: 90,
+                    timestamp: Date()
+                )
+                session.exerciseLogs[0].loggedSets = [logged]
+                currentVM.replaceCurrentSessionForCoachAction(session)
+            }
+        }
+
+        return LiveFixture(
+            dataVM: dataVM,
+            currentVM: currentVM,
+            libraryId: libraryId,
+            exerciseId: exercise.id,
+            adjustedWeight: 110
+        )
+    }
+}

@@ -129,8 +129,20 @@ struct AIChatView: View {
                 .environment(entitlementStore)
             }
             .onAppear {
+                viewModel.bindLiveActionContext(
+                    currentVM: currentVM,
+                    displayUnit: userPreferences.weightDisplayUnit
+                )
                 viewModel.bootstrap(dataVM: dataVM)
+                viewModel.refreshActionCardReadiness(dataVM: dataVM)
                 refreshLocalTip()
+            }
+            .onChange(of: currentVM.isInProgress) { _, _ in
+                viewModel.refreshActionCardReadiness(dataVM: dataVM)
+            }
+            .onChange(of: userPreferences.weightDisplayUnit) { _, unit in
+                viewModel.bindLiveActionContext(currentVM: currentVM, displayUnit: unit)
+                viewModel.refreshActionCardReadiness(dataVM: dataVM)
             }
             .onChange(of: viewModel.premiumAccessRequired) { _, required in
                 guard required else { return }
@@ -254,6 +266,22 @@ struct AIChatView: View {
                     CoachChatActionCardView(action: action) {
                         applyAction(action, messageID: msg.id)
                     }
+                }
+                .padding(.leading, 36)
+            }
+
+            if !msg.actionCards.isEmpty {
+                ForEach(msg.actionCards) { card in
+                    CoachChatMutationActionCardView(
+                        card: card,
+                        canUndo: viewModel.canUndoActionCard(card.id),
+                        onApply: {
+                            viewModel.applyActionCard(actionID: card.id, messageID: msg.id, dataVM: dataVM)
+                        },
+                        onUndo: {
+                            viewModel.undoActionCard(actionID: card.id, messageID: msg.id, dataVM: dataVM)
+                        }
+                    )
                 }
                 .padding(.leading, 36)
             }

@@ -62,6 +62,9 @@ final class CoachChatViewModel {
     private var lastFailedUserText: String?
     private var lastStreamPersistTask: Task<Void, Never>?
     private var streamingAssistantPersisted = false
+    private var actionRouter = CoachActionCardRouter()
+    private var boundCurrentVM: CurrentWorkoutSessionViewModel?
+    private var boundDisplayUnit: WeightDisplayUnit = .pounds
 
     var canSend: Bool {
         !isSending && !cooldownActive && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -70,6 +73,14 @@ final class CoachChatViewModel {
     var isConversationEmpty: Bool { messages.isEmpty }
 
     // MARK: - Bootstrap
+
+    func bindLiveActionContext(
+        currentVM: CurrentWorkoutSessionViewModel,
+        displayUnit: WeightDisplayUnit
+    ) {
+        boundCurrentVM = currentVM
+        boundDisplayUnit = displayUnit
+    }
 
     func bootstrap(dataVM: DataManager) {
         refreshContext(dataVM: dataVM)
@@ -123,6 +134,7 @@ final class CoachChatViewModel {
         draft = ""
         errorBanner = nil
         showRetry = false
+        actionRouter.reset()
     }
 
     func loadConversation(id: UUID, dataVM: DataManager) {
@@ -132,6 +144,7 @@ final class CoachChatViewModel {
         draft = ""
         errorBanner = nil
         showRetry = false
+        actionRouter.reset()
     }
 
     func deleteConversation(id: UUID, dataVM: DataManager) {
@@ -162,6 +175,7 @@ final class CoachChatViewModel {
         draft = ""
         errorBanner = nil
         showRetry = false
+        actionRouter.reset()
         refreshConversations(dataVM: dataVM)
     }
 
@@ -295,9 +309,7 @@ final class CoachChatViewModel {
                     dataVM.coachChatStore.deleteMessage(id: msg.id, conversationID: conversationID)
                 }
             } else {
-                let parsed = AIService.parseStructuredCoachResponse(msg.text)
-                msg.text = parsed.reply
-                msg.actions = parsed.actions
+                applyIngestedReply(msg.text, to: &msg, dataVM: dataVM)
                 msg.status = .sent
                 messages[idx] = msg
                 if let conversationID = currentConversationID {
@@ -327,6 +339,85 @@ final class CoachChatViewModel {
             prefill: action.prefill,
             isApplied: true
         )
+    }
+
+    func refreshActionCardReadiness(dataVM: DataManager) {
+        let context = liveValidationContext(dataVM: dataVM)
+        for index in messages.indices where !messages[index].actionCards.isEmpty {
+            messages[index].actionCards = CoachActionCardRouter.refreshedReadiness(
+                messages[index].actionCards,
+                context: context
+            )
+        }
+    }
+
+    func canUndoActionCard(_ actionID: UUID) -> Bool {
+        actionRouter.latestAppliedActionId == actionID
+    }
+
+    /// Explicit Apply. Receiving a Coach reply never calls this.
+    @discardableResult
+    func applyActionCard(actionID: UUID, messageID: UUID, dataVM: DataManager) -> Bool {
+        refreshActionCardReadiness(dataVM: dataVM)
+        guard let msgIndex = messages.firstIndex(where: { $0.id == messageID }),
+              let cardIndex = messages[msgIndex].actionCards.firstIndex(where: { $0.id == actionID })
+        else { return false }
+
+        var card = messages[msgIndex].actionCards[cardIndex]
+        switch card.state {
+        case .ready, .undone:
+            break
+        case .disabled, .applied:
+            return false
+        }
+
+        syncRouterFromLiveState(dataVM: dataVM)
+        card = actionRouter.apply(card)
+        guard case .applied = card.state else { return false }
+
+        CoachActionLiveStateAdapter.writeBack(
+            actionRouter.mutableState,
+            dataVM: dataVM,
+            currentVM: boundCurrentVM
+        )
+        messages[msgIndex].actionCards[cardIndex] = card
+        refreshContext(dataVM: dataVM)
+        return true
+    }
+
+    @discardableResult
+    func undoActionCard(actionID: UUID, messageID: UUID, dataVM: DataManager) -> Bool {
+        guard canUndoActionCard(actionID),
+              let msgIndex = messages.firstIndex(where: { $0.id == messageID }),
+              let cardIndex = messages[msgIndex].actionCards.firstIndex(where: { $0.id == actionID })
+        else { return false }
+
+        let card = actionRouter.undo(actionID, card: messages[msgIndex].actionCards[cardIndex])
+        guard case .undone = card.state else { return false }
+
+        CoachActionLiveStateAdapter.writeBack(
+            actionRouter.mutableState,
+            dataVM: dataVM,
+            currentVM: boundCurrentVM
+        )
+        messages[msgIndex].actionCards[cardIndex] = card
+        refreshActionCardReadiness(dataVM: dataVM)
+        refreshContext(dataVM: dataVM)
+        return true
+    }
+
+    /// Test seam: ingest a structured assistant reply without sending or mutating live state.
+    func ingestAssistantReplyForTesting(
+        _ raw: String,
+        messageID: UUID,
+        dataVM: DataManager
+    ) {
+        guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        applyIngestedReply(raw, to: &messages[index], dataVM: dataVM)
+    }
+
+    func appendMessageForTesting(_ message: CoachChatMessage) {
+        messages.append(message)
     }
 
     // MARK: - Private
@@ -468,9 +559,7 @@ final class CoachChatViewModel {
                         return try await aiService.coachChat(conversation: apiTurns, contextSnapshot: snapshot)
                     }
                 )
-                let parsed = AIService.parseStructuredCoachResponse(routed.text)
-                assistant.text = parsed.reply
-                assistant.actions = parsed.actions
+                applyIngestedReply(routed.text, to: &assistant, dataVM: dataVM)
                 assistant.status = .sent
                 messages.append(assistant)
                 persistAssistantMessage(assistant, conversationID: conversationID, dataVM: dataVM, alreadyPersisted: false)
@@ -511,24 +600,25 @@ final class CoachChatViewModel {
             }
 
             if accumulated.isEmpty {
-                let structured: CoachChatStructuredResponse
+                let raw: String
                 if let payload {
-                    structured = try await aiService.coachChatStructured(conversation: apiTurns, payload: payload)
+                    raw = try await aiService.coachChat(conversation: apiTurns, payload: payload)
                 } else {
-                    structured = try await aiService.coachChatStructured(conversation: apiTurns, contextSnapshot: snapshot)
+                    raw = try await aiService.coachChat(
+                        conversation: apiTurns,
+                        contextSnapshot: snapshot,
+                        includeStructuredActions: true
+                    )
                 }
-                accumulated = structured.reply
-                assistant.text = structured.reply
-                assistant.actions = structured.actions
+                accumulated = raw
+                applyIngestedReply(raw, to: &assistant, dataVM: dataVM)
                 if !assistantCreated {
                     isStreaming = true
                     assistantCreated = true
                     upsertStreamingAssistant(&assistant)
                 }
             } else {
-                let parsed = AIService.parseStructuredCoachResponse(accumulated)
-                assistant.text = parsed.reply
-                assistant.actions = parsed.actions
+                applyIngestedReply(accumulated, to: &assistant, dataVM: dataVM)
             }
 
             lastStreamPersistTask?.cancel()
@@ -550,9 +640,7 @@ final class CoachChatViewModel {
                         dataVM.coachChatStore.deleteMessage(id: assistant.id, conversationID: conversationID)
                     }
                 } else {
-                    let parsed = AIService.parseStructuredCoachResponse(accumulated)
-                    assistant.text = parsed.reply
-                    assistant.actions = parsed.actions
+                    applyIngestedReply(accumulated, to: &assistant, dataVM: dataVM)
                     assistant.status = .sent
                     upsertStreamingAssistant(&assistant)
                     persistAssistantMessage(assistant, conversationID: conversationID, dataVM: dataVM, alreadyPersisted: streamingAssistantPersisted)
@@ -580,5 +668,32 @@ final class CoachChatViewModel {
         isStreaming = false
         sendTask = nil
         refreshConversations(dataVM: dataVM)
+    }
+
+    private func liveValidationContext(dataVM: DataManager) -> CoachActionValidationContext {
+        CoachActionLiveStateAdapter.validationContext(
+            dataVM: dataVM,
+            currentVM: boundCurrentVM,
+            displayUnit: boundDisplayUnit
+        )
+    }
+
+    private func syncRouterFromLiveState(dataVM: DataManager) {
+        actionRouter.replaceMutableState(
+            CoachActionLiveStateAdapter.mutableState(
+                dataVM: dataVM,
+                currentVM: boundCurrentVM
+            )
+        )
+    }
+
+    private func applyIngestedReply(_ raw: String, to message: inout CoachChatMessage, dataVM: DataManager) {
+        let ingested = CoachActionCardRouter.ingest(
+            raw: raw,
+            context: liveValidationContext(dataVM: dataVM)
+        )
+        message.text = ingested.reply
+        message.actions = ingested.navigationActions
+        message.actionCards = ingested.actionCards
     }
 }

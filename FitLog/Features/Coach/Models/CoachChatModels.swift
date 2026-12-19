@@ -40,6 +40,8 @@ struct CoachChatMessage: Identifiable, Equatable, Sendable {
     var status: CoachMessageStatus
     var feedback: CoachMessageFeedback?
     var actions: [CoachChatAction]
+    /// v1.3 mutation cards. Kept in the chat session only — not written to SwiftData.
+    var actionCards: [ValidatedCoachActionCard]
 
     var isUser: Bool { role == .user }
 
@@ -50,7 +52,8 @@ struct CoachChatMessage: Identifiable, Equatable, Sendable {
         created: Date = Date(),
         status: CoachMessageStatus = .sent,
         feedback: CoachMessageFeedback? = nil,
-        actions: [CoachChatAction] = []
+        actions: [CoachChatAction] = [],
+        actionCards: [ValidatedCoachActionCard] = []
     ) {
         self.id = id
         self.role = role
@@ -59,6 +62,7 @@ struct CoachChatMessage: Identifiable, Equatable, Sendable {
         self.status = status
         self.feedback = feedback
         self.actions = actions
+        self.actionCards = actionCards
     }
 
     init(isUser: Bool, text: String, created: Date = Date()) {
