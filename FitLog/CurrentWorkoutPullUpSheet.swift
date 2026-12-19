@@ -7,6 +7,9 @@
 
 import SwiftUI
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Drives `LogSetView` presentation so the sheet always has a defined exercise index (avoids empty `sheet` content).
 private struct LogSetSheetSelection: Identifiable {
@@ -23,6 +26,16 @@ private struct LogSetSheetSelection: Identifiable {
 private struct InlineDropDraft: Equatable {
     let exerciseIndex: Int
     let setIndex: Int
+}
+
+private struct WarmupCalculatorPresentation: Identifiable {
+    let id = UUID()
+    let exerciseIndex: Int
+}
+
+private struct SupersetPairingPresentation: Identifiable {
+    let id = UUID()
+    let exerciseIndex: Int
 }
 
 private struct ResolveSlotWE: Identifiable {
@@ -478,6 +491,10 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var inlineDropDraft: InlineDropDraft?
     @State private var inlineDropWeightDisplay: Double = 0
     @State private var inlineDropReps: Int = 8
+    @State private var warmupCalculatorPresentation: WarmupCalculatorPresentation?
+    @State private var supersetPairingPresentation: SupersetPairingPresentation?
+    @State private var supersetAdvanceToastMessage: String?
+    @State private var supersetAdvanceHapticTick = 0
 
     private struct PendingUndoSet: Identifiable {
         let id: UUID
@@ -695,7 +712,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             exerciseCollapsedHeader(log: log, isExpanded: true)
                                                 .overlay(alignment: .leading) {
                                                     RoundedRectangle(cornerRadius: 2)
-                                                        .fill(FitlogPalette.success)
+                                                        .fill(focusedExerciseAccent(for: log))
                                                         .frame(width: 4)
                                                         .padding(.vertical, 4)
                                                         .offset(x: -12)
@@ -899,6 +916,10 @@ struct CurrentWorkoutPullUpSheet: View {
             isExerciseCompleted: { isExerciseCompleted($0) },
             isExerciseActive: { isExerciseActive($0) },
             supersetLetter: { supersetLetter(for: $0) },
+            supersetAccent: { log in
+                guard let session = currentVM.currentSession else { return nil }
+                return SupersetAccent.color(for: log, in: session)
+            },
             repGoal: { repGoalText(for: $0) },
             appliesReadinessOverlay: appliesReadinessOverlay,
             onSelectExercise: { _ in
@@ -1137,6 +1158,12 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 )
             }
+            .sheet(item: $warmupCalculatorPresentation) { presentation in
+                warmupCalculatorSheet(exerciseIndex: presentation.exerciseIndex)
+            }
+            .sheet(item: $supersetPairingPresentation) { presentation in
+                supersetPairingSheet(exerciseIndex: presentation.exerciseIndex)
+            }
             .sheet(item: $formGuideExercise) { exercise in
                 ExerciseFormGuideSheet(exercise: exercise)
                     .environment(formGuideService)
@@ -1226,6 +1253,17 @@ struct CurrentWorkoutPullUpSheet: View {
                 guard isShowing else { return }
                 handleRestCompleteAutoAdvance()
             }
+            .onChange(of: currentVM.supersetAdvanceNotice) { _, notice in
+                guard let notice else { return }
+                applySupersetAdvanceNotice(notice)
+            }
+            .overlay(alignment: .top) {
+                if let message = supersetAdvanceToastMessage {
+                    SupersetAdvanceToast(message: message)
+                        .padding(.top, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
             .modifier(
                 RestSkipAutoAdvanceModifier(epoch: currentVM.restSkipEpoch) {
                     guard pendingAutoAdvanceLogId != nil else { return }
@@ -1250,6 +1288,7 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .sensoryFeedback(.success, trigger: inlineLogSuccessTick)
             .sensoryFeedback(.selection, trigger: exerciseSwipeTick)
+            .sensoryFeedback(.impact(weight: .light), trigger: supersetAdvanceHapticTick)
             // Solid background. The system sheet glass made this pull-up hard to read.
             .background(Color(.systemBackground).ignoresSafeArea())
             .presentationBackground(Color(.systemBackground))
@@ -1529,6 +1568,8 @@ struct CurrentWorkoutPullUpSheet: View {
         }
         guard !autoAdvanceHeldLogIds.contains(log.id) else { return }
         guard !log.workoutExercise.isSlotPlaceholder else { return }
+        // Persistent supersets advance inside the ViewModel as soon as the working set is logged.
+        guard !isSupersetLoggingContext(exerciseIndex: index) else { return }
 
         if currentVM.remainingRestTime <= 0 {
             moveOnFromExercise(at: index, markFinished: !isSupersetLoggingContext(exerciseIndex: index))
@@ -2098,10 +2139,15 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func isSupersetLoggingContext(exerciseIndex: Int) -> Bool {
-        guard (currentVM.currentSession?.activeExerciseIds.count ?? 0) > 1 else { return false }
         guard let session = currentVM.currentSession,
-              exerciseIndex < session.exerciseLogs.count,
-              let id = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+              exerciseIndex < session.exerciseLogs.count
+        else { return false }
+        let log = session.exerciseLogs[exerciseIndex]
+        if SupersetPairing.members(containing: log, in: session).count >= 2 {
+            return true
+        }
+        guard session.activeExerciseIds.count > 1,
+              let id = log.workoutExercise.exerciseId
         else { return false }
         return session.activeExerciseIds.contains(id)
     }
@@ -2135,8 +2181,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .font(.headline)
                         .multilineTextAlignment(.leading)
                     if let letter = supersetLetter(for: log) {
+                        let accent = currentVM.currentSession.flatMap { SupersetAccent.color(for: log, in: $0) } ?? Color.blue
                         HStack(spacing: 3) {
-                            Image(systemName: "bolt.horizontal")
+                            Image(systemName: "link")
                                 .font(.caption2.weight(.bold))
                             Text(letter)
                                 .font(.caption2.weight(.bold))
@@ -2144,7 +2191,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .frame(minHeight: 20)
-                        .background(Capsule().fill(Color.blue.gradient))
+                        .background(Capsule().fill(accent.gradient))
                         .accessibilityLabel(
                             "Superset \(letter), \(dataVM.displayName(for: log.workoutExercise)). Part of a round; rest comes after the last exercise."
                         )
@@ -2209,18 +2256,30 @@ struct CurrentWorkoutPullUpSheet: View {
     private func focusedExerciseActionsBar(log: ExerciseLog, exerciseIndex: Int) -> some View {
         let slotId = currentVM.currentSession?.workout
             .templateSlotId(forWorkoutExerciseRow: log.workoutExercise.id)
+        let warmupAvailability = warmupButtonAvailability(for: log)
         WorkoutExerciseActionsBar(
             exerciseName: dataVM.displayName(for: log.workoutExercise),
             canRepeatLastSet: !log.loggedSets.isEmpty,
             supersetToggleTitle: statusSupersetToggleTitle(for: log),
             showsEndSupersetRound: isSupersetRoundActive,
             canChangePlanSlot: slotId != nil,
+            showsWarmupButton: warmupAvailability.shows,
+            warmupEnabled: warmupAvailability.enabled,
+            warmupDisabledHint: warmupAvailability.hint,
+            showsSupersetButton: log.workoutExercise.exerciseId != nil,
+            isPairedInSuperset: log.supersetTag != nil,
             onSwap: { swapSheetExerciseIndex = exerciseIndex },
             onSkip: { finishExerciseAndMoveOn(log: log) },
             onRepeatLastSet: {
                 currentVM.repeatLastSet(exerciseIndex: exerciseIndex)
                 syncInlineDraftAfterLog(for: log.id, exerciseIndex: exerciseIndex)
                 triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
+            },
+            onWarmup: {
+                warmupCalculatorPresentation = WarmupCalculatorPresentation(exerciseIndex: exerciseIndex)
+            },
+            onOpenSuperset: {
+                supersetPairingPresentation = SupersetPairingPresentation(exerciseIndex: exerciseIndex)
             },
             onFocusExercise: {
                 guard let exId = log.workoutExercise.exerciseId else { return }
@@ -2759,6 +2818,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
+            WorkoutSetTypeCycleButton(
+                selection: inlineSetTypeBinding(logId: logId),
+                dropSetEnabled: !log.loggedSets.isEmpty
+            )
             WorkoutQuickSetTypeBar(
                 selection: inlineSetTypeBinding(logId: logId),
                 dropSetEnabled: !log.loggedSets.isEmpty
@@ -3120,17 +3183,26 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    private func beginInlineDropDraft(exerciseIndex: Int, logId: UUID) {
+    private func beginInlineDropDraft(exerciseIndex: Int, logId: UUID, setIndex: Int? = nil) {
         guard let logs = currentVM.currentSession?.exerciseLogs,
               exerciseIndex < logs.count,
               logs[exerciseIndex].id == logId,
-              let lastSet = logs[exerciseIndex].loggedSets.last
+              !logs[exerciseIndex].loggedSets.isEmpty
         else { return }
+        let resolvedIndex = setIndex ?? (logs[exerciseIndex].loggedSets.count - 1)
+        guard logs[exerciseIndex].loggedSets.indices.contains(resolvedIndex) else { return }
+        let parent = logs[exerciseIndex].loggedSets[resolvedIndex]
+        let parentLoad = parent.dropSegments.last?.weight ?? parent.weight
         let unit = userPreferences.weightDisplayUnit
-        let displayW = WeightStoreConversion.displayValue(storedPounds: lastSet.weight, unit: unit)
-        inlineDropWeightDisplay = clampDisplayWeightForUser(max(0, displayW * 0.8))
-        inlineDropReps = lastSet.reps
-        inlineDropDraft = InlineDropDraft(exerciseIndex: exerciseIndex, setIndex: logs[exerciseIndex].loggedSets.count - 1)
+        let dropped = DropSetWeightCalculator.droppedStoredPounds(
+            from: parentLoad,
+            displayUnit: unit
+        )
+        inlineDropWeightDisplay = clampDisplayWeightForUser(
+            WeightStoreConversion.displayValue(storedPounds: dropped, unit: unit)
+        )
+        inlineDropReps = parent.reps
+        inlineDropDraft = InlineDropDraft(exerciseIndex: exerciseIndex, setIndex: resolvedIndex)
     }
 
     @ViewBuilder
@@ -3364,10 +3436,37 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
                 loggedSetMetadataRow(set: set, workoutExercise: workoutExercise)
                 ForEach(Array(set.dropSegments.enumerated()), id: \.offset) { dropIndex, segment in
-                    dropSegmentSubRow(
+                    NestedDropSetSubRow(
                         segment: segment,
                         dropIndex: dropIndex + 1,
-                        workoutExercise: workoutExercise
+                        unit: userPreferences.weightDisplayUnit
+                    )
+                }
+                if shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set) {
+                    HStack {
+                        InlineDropSetQuickAddButton {
+                            beginInlineDropDraft(
+                                exerciseIndex: exerciseIndex,
+                                logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
+                                setIndex: setIndex
+                            )
+                        }
+                        Spacer()
+                    }
+                }
+                if let draft = inlineDropDraft,
+                   draft.exerciseIndex == exerciseIndex,
+                   draft.setIndex == setIndex {
+                    InlineDropSetMiniRow(
+                        unit: userPreferences.weightDisplayUnit,
+                        weightDisplay: $inlineDropWeightDisplay,
+                        reps: $inlineDropReps,
+                        onConfirm: {
+                            if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
+                                confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
+                            }
+                        },
+                        onCancel: { inlineDropDraft = nil }
                     )
                 }
             }
@@ -3387,28 +3486,154 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    private func dropSegmentSubRow(
-        segment: DropSetSegment,
-        dropIndex: Int,
-        workoutExercise: WorkoutExercise
-    ) -> some View {
-        let unit = userPreferences.weightDisplayUnit
-        let displayW = WeightStoreConversion.displayValue(storedPounds: segment.weight, unit: unit)
-        let weightLabel = displayW == floor(displayW)
-            ? "\(Int(displayW)) \(unit.shortLabel)"
-            : String(format: "%.1f %@", displayW, unit.shortLabel)
-        let summary = "\(weightLabel) × \(segment.reps)"
-        return HStack(spacing: 8) {
-            Image(systemName: "arrow.turn.down.right")
-                .font(.caption)
-                .foregroundStyle(.orange)
-            Text("Drop \(dropIndex): \(summary)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer()
+    private func focusedExerciseAccent(for log: ExerciseLog) -> Color {
+        if let session = currentVM.currentSession,
+           let accent = SupersetAccent.color(for: log, in: session) {
+            return accent
         }
-        .padding(.leading, 12)
-        .accessibilityLabel("Drop \(dropIndex), \(summary)")
+        return FitlogPalette.success
+    }
+
+    private func warmupButtonAvailability(for log: ExerciseLog) -> (shows: Bool, enabled: Bool, hint: String) {
+        let isCardio = CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+            log.workoutExercise,
+            exercises: dataVM.globalExercises
+        )
+        guard !isCardio else {
+            return (true, false, "Warm-up sets are for loaded strength exercises")
+        }
+        let library = libraryExercise(for: log)
+        let resolved = resolvedWarmupWorkingWeight(for: log)
+        let kind = library.map {
+            WarmupSetCalculator.equipmentKind(for: $0, workingWeightLb: resolved.storedPounds)
+        }
+        if kind == .bodyweight || draftStore.bodyweightModeLogIds.contains(log.id) {
+            return (true, false, "Warm-up sets need a loaded working weight")
+        }
+        return (true, true, "Opens a warm-up ramp from the working weight")
+    }
+
+    private func resolvedWarmupWorkingWeight(for log: ExerciseLog) -> WarmupWorkingWeightResolution {
+        let unit = userPreferences.weightDisplayUnit
+        let draft = inlineNetDisplayWeight(for: log.id)
+        let exId = log.workoutExercise.exerciseId
+        let lastWorking = exId.map {
+            ProgressionAdvisor.lastWorkingSets(forExerciseId: $0, from: dataVM.completedSessions, limit: 1)
+        } ?? []
+        let suggestion = inlineProgressionSuggestion(for: log)
+        return WarmupWorkingWeightResolver.resolve(
+            draftDisplayWeight: draft > 0 ? draft : nil,
+            displayUnit: unit,
+            sessionLog: log,
+            lastSessionWorkingWeightLb: lastWorking.first?.weight,
+            progressionTargetLb: suggestion?.weight
+        )
+    }
+
+    private func fallbackWarmupExercise(for log: ExerciseLog) -> Exercise? {
+        guard let exerciseId = log.workoutExercise.exerciseId else { return nil }
+        return Exercise(
+            id: exerciseId,
+            name: dataVM.displayName(for: log.workoutExercise),
+            description: "",
+            targetedMuscles: []
+        )
+    }
+
+    @ViewBuilder
+    private func warmupCalculatorSheet(exerciseIndex: Int) -> some View {
+        if let logs = currentVM.currentSession?.exerciseLogs,
+           logs.indices.contains(exerciseIndex),
+           let exercise = libraryExercise(for: logs[exerciseIndex])
+            ?? fallbackWarmupExercise(for: logs[exerciseIndex]) {
+            let log = logs[exerciseIndex]
+            let resolved = resolvedWarmupWorkingWeight(for: log)
+            WarmupSetCalculatorSheet(
+                exercise: exercise,
+                displayUnit: userPreferences.weightDisplayUnit,
+                initialWorkingWeightLb: resolved.storedPounds,
+                needsManualTarget: resolved.storedPounds == nil,
+                replaceExisting: WarmupWorkingWeightResolver.leadingWarmupCount(in: log) > 0,
+                onInsert: { sets, replace in
+                    currentVM.insertWarmupSets(
+                        exerciseIndex: exerciseIndex,
+                        sets: sets,
+                        replaceExisting: replace
+                    )
+                }
+            )
+        } else {
+            Text("Warm-up calculator unavailable")
+                .padding()
+        }
+    }
+
+    @ViewBuilder
+    private func supersetPairingSheet(exerciseIndex: Int) -> some View {
+        if let logs = currentVM.currentSession?.exerciseLogs,
+           logs.indices.contains(exerciseIndex) {
+            let source = logs[exerciseIndex]
+            let nextIndex = exerciseIndex + 1
+            let candidates: [SupersetPairingCandidate] = logs.enumerated().compactMap { index, log in
+                guard index != exerciseIndex,
+                      !log.workoutExercise.isSlotPlaceholder,
+                      log.workoutExercise.exerciseId != nil
+                else { return nil }
+                return SupersetPairingCandidate(
+                    index: index,
+                    name: dataVM.displayName(for: log.workoutExercise),
+                    isNext: index == nextIndex,
+                    isPaired: log.supersetTag != nil
+                )
+            }
+            SupersetPairingSheet(
+                sourceName: dataVM.displayName(for: source.workoutExercise),
+                sourceIsPaired: source.supersetTag != nil,
+                candidates: candidates,
+                onPair: { partnerIndex in
+                    currentVM.pairSuperset(sourceIndex: exerciseIndex, partnerIndex: partnerIndex)
+                },
+                onUnlink: {
+                    currentVM.unlinkSuperset(exerciseIndex: exerciseIndex)
+                }
+            )
+        } else {
+            Text("No exercises to pair")
+                .padding()
+        }
+    }
+
+    private func applySupersetAdvanceNotice(_ notice: SupersetAdvanceNotice) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            expandedExerciseIndex = notice.nextExerciseIndex
+            supersetAdvanceToastMessage = notice.message
+        }
+        supersetAdvanceHapticTick += 1
+        #if canImport(UIKit)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+        AccessibilityNotification.Announcement(notice.message).post()
+        _ = currentVM.consumeSupersetAdvanceNotice()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            if supersetAdvanceToastMessage == notice.message {
+                supersetAdvanceToastMessage = nil
+            }
+        }
+    }
+
+    private func shouldShowDropQuickAdd(exerciseIndex: Int, setIndex: Int, set: LoggedSet) -> Bool {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              logs.indices.contains(exerciseIndex)
+        else { return false }
+        let log = logs[exerciseIndex]
+        guard effectiveFocusedExerciseIndex(in: logs) == exerciseIndex else { return false }
+        guard set.setType != .warmup, set.countsTowardRecommendedSets || set.setType == .dropSet else {
+            return false
+        }
+        let lastEligible = log.loggedSets.lastIndex { candidate in
+            candidate.setType != .warmup && (candidate.countsTowardRecommendedSets || candidate.setType == .dropSet)
+        }
+        return lastEligible == setIndex
     }
 
     private func beginEditingSet(exerciseIndex: Int, setIndex: Int) {
@@ -3534,14 +3759,8 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func supersetLetter(for log: ExerciseLog) -> String? {
-        guard let session = currentVM.currentSession,
-              let id = log.workoutExercise.exerciseId,
-              session.activeExerciseIds.count > 1,
-              let idx = session.activeExerciseIds.firstIndex(of: id)
-        else { return nil }
-        let letters = Array("ABCDEFGHIJKLMN")
-        guard idx < letters.count else { return "•" }
-        return String(letters[idx])
+        guard let session = currentVM.currentSession else { return nil }
+        return SupersetPairing.letter(for: log, in: session)
     }
 
     private func setProgressIndicatorStrip(log: ExerciseLog) -> some View {
@@ -4044,14 +4263,15 @@ struct CurrentWorkoutPullUpSheet: View {
     private func loggedSetMetadataRow(set: LoggedSet, workoutExercise: WorkoutExercise) -> some View {
         let config = set.configurationSummary(fieldNames: workoutExercise.configurationFields)
         return HStack(spacing: 8) {
-            if let badge = set.setTypeBadgeLabel {
+            if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
                 Text(badge)
-                    .font(.caption2)
+                    .font(.caption2.weight(.bold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(chipColor(for: set.setType).opacity(0.18))
                     .foregroundStyle(chipColor(for: set.setType))
                     .clipShape(Capsule())
+                    .accessibilityLabel(set.setType.logPickerLabel)
             }
             if let rpeLabel = loggedSetRpeLabel(set) {
                 Text(rpeLabel)
@@ -4145,7 +4365,10 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private var isSupersetRoundActive: Bool {
-        ActiveExerciseRound.isSupersetRound(currentVM.currentSession?.activeExerciseIds ?? [])
+        if ActiveExerciseRound.isSupersetRound(currentVM.currentSession?.activeExerciseIds ?? []) {
+            return true
+        }
+        return currentVM.currentSession?.exerciseLogs.contains { $0.supersetTag != nil } ?? false
     }
 
     private func isPrimaryExercise(_ log: ExerciseLog) -> Bool {

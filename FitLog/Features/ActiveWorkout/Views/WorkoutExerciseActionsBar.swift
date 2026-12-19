@@ -16,9 +16,16 @@ struct WorkoutExerciseActionsBar: View {
     let showsEndSupersetRound: Bool
     /// Present only for template slots, where the plan itself can be changed.
     let canChangePlanSlot: Bool
+    var showsWarmupButton: Bool = false
+    var warmupEnabled: Bool = true
+    var warmupDisabledHint: String = "Warm-up sets need a loaded working weight"
+    var showsSupersetButton: Bool = true
+    var isPairedInSuperset: Bool = false
     let onSwap: () -> Void
     let onSkip: () -> Void
     let onRepeatLastSet: () -> Void
+    var onWarmup: () -> Void = {}
+    var onOpenSuperset: () -> Void = {}
     let onFocusExercise: () -> Void
     let onToggleSuperset: () -> Void
     let onEndSupersetRound: () -> Void
@@ -27,68 +34,109 @@ struct WorkoutExerciseActionsBar: View {
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button(action: onSwap) {
-                Label("Swap", systemImage: "arrow.left.arrow.right")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Swap \(exerciseName) for this session")
-            .accessibilityHint("Replaces this exercise for today without changing your plan")
-
-            Button(action: onSkip) {
-                Label("Skip", systemImage: "forward.end")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Skip \(exerciseName)")
-            .accessibilityHint("Marks this exercise skipped and opens the next one")
-
-            Button(action: onRepeatLastSet) {
-                Label("Repeat last", systemImage: "arrow.counterclockwise")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canRepeatLastSet)
-            .opacity(canRepeatLastSet ? 1 : 0.5)
-            .accessibilityLabel("Repeat last set of \(exerciseName)")
-            .accessibilityHint(
-                canRepeatLastSet
-                    ? "Logs another set with the same weight and reps"
-                    : "Log a set first to repeat it"
-            )
-
-            Spacer(minLength: 4)
-
-            Menu {
-                Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
-                Button(supersetToggleTitle, systemImage: "bolt.horizontal", action: onToggleSuperset)
-                if showsEndSupersetRound {
-                    Button("End superset round", systemImage: "bolt.horizontal.circle", action: onEndSupersetRound)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button(action: onSwap) {
+                    Label("Swap", systemImage: "arrow.left.arrow.right")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 36)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
                 }
-                Divider()
-                Button("Mark completed", systemImage: "checkmark.circle", action: onMarkCompleted)
-                if canChangePlanSlot {
-                    // Distinct from Swap: this edits the plan slot, not just today's session.
-                    Button("Change the plan slot", systemImage: "calendar.badge.clock", action: onChangePlanSlot)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Swap \(exerciseName) for this session")
+                .accessibilityHint("Replaces this exercise for today without changing your plan")
+
+                Button(action: onSkip) {
+                    Label("Skip", systemImage: "forward.end")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 36)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
                 }
-                Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body)
-                    .frame(minWidth: 44, minHeight: 36)
-                    .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Skip \(exerciseName)")
+                .accessibilityHint("Marks this exercise skipped and opens the next one")
+
+                Button(action: onRepeatLastSet) {
+                    Label("Repeat last", systemImage: "arrow.counterclockwise")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 36)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRepeatLastSet)
+                .opacity(canRepeatLastSet ? 1 : 0.5)
+                .accessibilityLabel("Repeat last set of \(exerciseName)")
+                .accessibilityHint(
+                    canRepeatLastSet
+                        ? "Logs another set with the same weight and reps"
+                        : "Log a set first to repeat it"
+                )
+
+                Spacer(minLength: 4)
+
+                Menu {
+                    Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
+                    Button(supersetToggleTitle, systemImage: "bolt.horizontal", action: onToggleSuperset)
+                    if showsEndSupersetRound {
+                        Button("End superset round", systemImage: "bolt.horizontal.circle", action: onEndSupersetRound)
+                    }
+                    Divider()
+                    Button("Mark completed", systemImage: "checkmark.circle", action: onMarkCompleted)
+                    if canChangePlanSlot {
+                        Button("Change the plan slot", systemImage: "calendar.badge.clock", action: onChangePlanSlot)
+                    }
+                    Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.body)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More actions for \(exerciseName)")
             }
-            .accessibilityLabel("More actions for \(exerciseName)")
+
+            if showsWarmupButton || showsSupersetButton {
+                HStack(spacing: 8) {
+                    if showsWarmupButton {
+                        Button(action: onWarmup) {
+                            Label("Warm-up", systemImage: "flame")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 36)
+                                .background(Color.orange.opacity(warmupEnabled ? 0.16 : 0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!warmupEnabled)
+                        .opacity(warmupEnabled ? 1 : 0.5)
+                        .accessibilityLabel("Warm-up sets for \(exerciseName)")
+                        .accessibilityHint(
+                            warmupEnabled
+                                ? "Opens a warm-up ramp from the working weight"
+                                : warmupDisabledHint
+                        )
+                    }
+                    if showsSupersetButton {
+                        Button(action: onOpenSuperset) {
+                            Label(isPairedInSuperset ? "Linked" : "Superset", systemImage: "link")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 36)
+                                .background(Color.blue.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            isPairedInSuperset
+                                ? "Edit superset for \(exerciseName)"
+                                : "Pair \(exerciseName) as a superset"
+                        )
+                        .accessibilityHint("Lists remaining exercises in today's workout")
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
     }
 }
@@ -100,6 +148,7 @@ struct WorkoutExerciseActionsBar: View {
         supersetToggleTitle: "Add to superset round",
         showsEndSupersetRound: false,
         canChangePlanSlot: true,
+        showsWarmupButton: true,
         onSwap: {},
         onSkip: {},
         onRepeatLastSet: {},
@@ -120,6 +169,9 @@ struct WorkoutExerciseActionsBar: View {
         supersetToggleTitle: "Remove from superset round",
         showsEndSupersetRound: true,
         canChangePlanSlot: false,
+        showsWarmupButton: true,
+        warmupEnabled: false,
+        isPairedInSuperset: true,
         onSwap: {},
         onSkip: {},
         onRepeatLastSet: {},

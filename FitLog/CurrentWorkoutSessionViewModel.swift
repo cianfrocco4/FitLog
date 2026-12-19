@@ -47,6 +47,8 @@ final class CurrentWorkoutSessionViewModel {
     var pendingPullUpFocus: PendingPullUpFocus?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
+    /// Brief toast after a working set auto-advances inside a persistent superset.
+    var supersetAdvanceNotice: SupersetAdvanceNotice?
     /// Populated when a workout is finished; consume to show the completion summary sheet.
     var pendingWorkoutCompletionSummary: WorkoutCompletionSummary?
 
@@ -647,6 +649,7 @@ final class CurrentWorkoutSessionViewModel {
         session.workout.exercises.removeAll { $0.id == rowId }
         session.workout.templateSlotIdByWorkoutExerciseId.removeValue(forKey: rowId)
         session.exerciseLogs.removeAll { $0.workoutExercise.id == rowId }
+        SupersetPairing.cleanupOrphans(in: &session)
 
         cancelCardioTimers(forWorkoutExerciseId: rowId)
         currentSession = session
@@ -870,13 +873,20 @@ final class CurrentWorkoutSessionViewModel {
             rpe: rpe
         )
         let exerciseName = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
-        // O(1) PR detection via pre-computed SDPersonalRecordV2 rows — no full-history scan needed.
-        let prEvents = dataManager.prStore.updateIfPR(
-            set: set,
-            exerciseId: exId,
-            exerciseName: exerciseName,
-            sessionId: session.id
-        )
+        let isWarmup = resolvedSetType == .warmup
+        // Warm-ups never establish PRs; `updateIfPR` already ignores them, and skipping the call
+        // keeps insert/log paths from flashing a celebration.
+        let prEvents: [PersonalRecordEvent]
+        if isWarmup {
+            prEvents = []
+        } else {
+            prEvents = dataManager.prStore.updateIfPR(
+                set: set,
+                exerciseId: exId,
+                exerciseName: exerciseName,
+                sessionId: session.id
+            )
+        }
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
         session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         let isAlreadyActive = session.activeExerciseIds.contains(exId)
@@ -902,20 +912,129 @@ final class CurrentWorkoutSessionViewModel {
         // Once we log a set again, it is no longer considered explicitly completed.
         session.completedExerciseIds.removeAll { $0 == exId }
 
+        var restToStart = restTime
+        var restExercise = exerciseIndex
+        if isWarmup {
+            restToStart = 0
+            supersetAdvanceNotice = nil
+        } else if let advance = resolvedSupersetAdvance(
+            afterLogging: exerciseIndex,
+            setType: resolvedSetType,
+            in: session
+        ) {
+            if let nextId = session.exerciseLogs[advance.notice.nextExerciseIndex].workoutExercise.exerciseId {
+                session.activeExerciseIds = ActiveExerciseRound.makingPrimary(
+                    nextId,
+                    in: session.activeExerciseIds.contains(nextId)
+                        ? session.activeExerciseIds
+                        : session.activeExerciseIds + [nextId]
+                )
+            }
+            restExercise = advance.notice.nextExerciseIndex
+            restToStart = advance.notice.isEndOfRound ? restTime : 0
+            supersetAdvanceNotice = advance.notice
+        } else {
+            supersetAdvanceNotice = nil
+        }
+
         currentSession = session
         recentPersonalRecordEvent = prioritizedPREvent(from: prEvents)
         recordWorkoutActivity()
 
-        // Start live countdown
-        startRestCountdown(seconds: restTime, exerciseIndex: exerciseIndex)
+        startRestCountdown(seconds: restToStart, exerciseIndex: restExercise)
 
-        if restTime > 0 {
-            scheduleRestNotification(seconds: restTime)
+        if restToStart > 0 {
+            scheduleRestNotification(seconds: restToStart)
         } else {
             clearRestCompletionNotification()
         }
         saveActiveSession()
         return true
+    }
+
+    /// Inserts generated warm-up sets above working sets. Does not start working rest or PRs.
+    func insertWarmupSets(
+        exerciseIndex: Int,
+        sets: [WarmupSetPrescription],
+        replaceExisting: Bool
+    ) {
+        guard var session = currentSession,
+              exerciseIndex < session.exerciseLogs.count,
+              !sets.isEmpty
+        else { return }
+
+        if replaceExisting {
+            var remaining = session.exerciseLogs[exerciseIndex].loggedSets
+            while remaining.first?.setType == .warmup {
+                remaining.removeFirst()
+            }
+            session.exerciseLogs[exerciseIndex].loggedSets = remaining
+        }
+
+        let inserted: [LoggedSet] = sets.map { prescription in
+            LoggedSet(
+                id: UUID(),
+                weight: prescription.weightLb,
+                reps: prescription.reps,
+                restTime: 60,
+                timestamp: Date(),
+                setType: .warmup
+            )
+        }
+        session.exerciseLogs[exerciseIndex].loggedSets.insert(contentsOf: inserted, at: 0)
+
+        if let exId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId,
+           !session.activeExerciseIds.contains(exId) {
+            session.activeExerciseIds.insert(exId, at: 0)
+        }
+
+        currentSession = session
+        recentPersonalRecordEvent = nil
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
+    func pairSuperset(sourceIndex: Int, partnerIndex: Int) {
+        guard var session = currentSession else { return }
+        SupersetPairing.pair(sourceIndex: sourceIndex, partnerIndex: partnerIndex, in: &session)
+        currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
+    func unlinkSuperset(exerciseIndex: Int) {
+        guard var session = currentSession else { return }
+        SupersetPairing.unlink(exerciseIndex: exerciseIndex, in: &session)
+        currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
+    func consumeSupersetAdvanceNotice() -> SupersetAdvanceNotice? {
+        let notice = supersetAdvanceNotice
+        supersetAdvanceNotice = nil
+        return notice
+    }
+
+    private func resolvedSupersetAdvance(
+        afterLogging exerciseIndex: Int,
+        setType: ExerciseSetType,
+        in session: WorkoutSession
+    ) -> (notice: SupersetAdvanceNotice, restSeconds: Int?)? {
+        guard var result = SupersetPairing.nextAdvance(
+            afterLogging: exerciseIndex,
+            setType: setType,
+            in: session
+        ) else { return nil }
+        let nextLog = session.exerciseLogs[result.notice.nextExerciseIndex]
+        let nextName = dataManager.displayName(for: nextLog.workoutExercise)
+        let fromLetter = SupersetPairing.letter(
+            for: session.exerciseLogs[exerciseIndex],
+            in: session
+        ) ?? "A"
+        let toLetter = SupersetPairing.letter(for: nextLog, in: session) ?? "B"
+        result.notice.message = "Superset \(fromLetter)→\(toLetter) · Up next: \(nextName)"
+        return result
     }
 
     /// Appends a lighter drop segment to an existing logged set (inline drop-set flow).
@@ -934,6 +1053,15 @@ final class CurrentWorkoutSessionViewModel {
         recordWorkoutActivity()
         if let exId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId {
             dataManager.reconcilePersonalRecords(forExerciseId: exId, activeSession: session)
+        }
+        let restSeconds = max(
+            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].restTime,
+            session.exerciseLogs[exerciseIndex].sessionRestOverrideSeconds
+                ?? session.exerciseLogs[exerciseIndex].workoutExercise.defaultRestTime
+        )
+        startRestCountdown(seconds: restSeconds, exerciseIndex: exerciseIndex)
+        if restSeconds > 0 {
+            scheduleRestNotification(seconds: restSeconds)
         }
         saveActiveSession()
         return true
@@ -1486,10 +1614,34 @@ final class CurrentWorkoutSessionViewModel {
     /// Add or remove this exercise from the superset round. The only path that grows the round.
     func toggleSupersetExercise(exerciseId: UUID) {
         guard var session = currentSession else { return }
-        session.activeExerciseIds = ActiveExerciseRound.togglingSupersetMember(
-            exerciseId,
-            in: session.activeExerciseIds
-        )
+        let targetIndex = session.exerciseLogs.firstIndex { $0.workoutExercise.exerciseId == exerciseId }
+        let alreadyTagged = targetIndex.flatMap { session.exerciseLogs[$0].supersetTag } != nil
+        let inActiveRound = session.activeExerciseIds.contains(exerciseId) && session.activeExerciseIds.count > 1
+
+        if alreadyTagged || inActiveRound, let targetIndex {
+            SupersetPairing.unlink(exerciseIndex: targetIndex, in: &session)
+        } else if let targetIndex {
+            let sourceIndex: Int = {
+                if let primary = session.activeExerciseIds.first,
+                   let idx = session.exerciseLogs.firstIndex(where: { $0.workoutExercise.exerciseId == primary }) {
+                    return idx
+                }
+                return targetIndex
+            }()
+            if sourceIndex == targetIndex {
+                session.activeExerciseIds = ActiveExerciseRound.togglingSupersetMember(
+                    exerciseId,
+                    in: session.activeExerciseIds
+                )
+            } else {
+                SupersetPairing.pair(sourceIndex: sourceIndex, partnerIndex: targetIndex, in: &session)
+            }
+        } else {
+            session.activeExerciseIds = ActiveExerciseRound.togglingSupersetMember(
+                exerciseId,
+                in: session.activeExerciseIds
+            )
+        }
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()
@@ -1497,8 +1649,18 @@ final class CurrentWorkoutSessionViewModel {
 
     /// Collapse a superset round back to the current exercise.
     func endSupersetRound() {
-        guard var session = currentSession, ActiveExerciseRound.isSupersetRound(session.activeExerciseIds) else { return }
-        session.activeExerciseIds = ActiveExerciseRound.endingSupersetRound(in: session.activeExerciseIds)
+        guard var session = currentSession else { return }
+        let hasTaggedGroup = session.exerciseLogs.contains { $0.supersetTag != nil }
+        guard ActiveExerciseRound.isSupersetRound(session.activeExerciseIds) || hasTaggedGroup else { return }
+        if let primary = session.activeExerciseIds.first,
+           let index = session.exerciseLogs.firstIndex(where: { $0.workoutExercise.exerciseId == primary }) {
+            SupersetPairing.clearGroup(containing: index, in: &session)
+        } else {
+            for index in session.exerciseLogs.indices {
+                session.exerciseLogs[index].supersetTag = nil
+            }
+            session.activeExerciseIds = ActiveExerciseRound.endingSupersetRound(in: session.activeExerciseIds)
+        }
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()
