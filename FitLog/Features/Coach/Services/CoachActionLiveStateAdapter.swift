@@ -425,6 +425,13 @@ enum CoachActionLiveStateAdapter {
         calendar: Calendar
     ) {
         guard !days.isEmpty else { return }
+        // Capture donor workout IDs before any day is rewritten as rest.
+        let previousWorkoutIds = previousWorkoutIdsByDayIndex(
+            previous,
+            dataVM: dataVM,
+            now: now,
+            calendar: calendar
+        )
         if var state = dataVM.dynamicProgramState {
             let engine = PeriodizationEngine(calendar: calendar)
             guard let placement = engine.blockPlacement(on: now, state: state) else { return }
@@ -458,8 +465,21 @@ enum CoachActionLiveStateAdapter {
                         }
                     }
                 case .rest, .unscheduled:
-                    if let workoutId = matchingWorkoutId(for: day, previous: previous, dataVM: dataVM, now: now, calendar: calendar) {
+                    let workoutId = scheduledOrMovedWorkoutId(
+                        for: day,
+                        date: date,
+                        previous: previous,
+                        nextDays: days,
+                        previousWorkoutIds: previousWorkoutIds,
+                        dataVM: dataVM,
+                        calendar: calendar
+                    )
+                    if let workoutId {
                         dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(workoutId))
+                        if var workout = dataVM.workout(id: workoutId) {
+                            applyPrescriptions(day.exercises, to: &workout, dataVM: dataVM)
+                            dataVM.updateWorkout(workout)
+                        }
                     }
                 }
             }
@@ -481,12 +501,19 @@ enum CoachActionLiveStateAdapter {
             if prior?.isRestDay == true {
                 dataVM.clearTrainingDayOverride(dayKey: dayKey)
             }
-            let scheduled = liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar)
-            let workoutId: UUID?
-            if case .workout(let ref) = scheduled {
-                workoutId = ref.libraryWorkoutId
-            } else {
-                workoutId = matchingWorkoutId(for: day, previous: previous, dataVM: dataVM, now: now, calendar: calendar)
+            let workoutId = scheduledOrMovedWorkoutId(
+                for: day,
+                date: date,
+                previous: previous,
+                nextDays: days,
+                previousWorkoutIds: previousWorkoutIds,
+                dataVM: dataVM,
+                calendar: calendar
+            )
+            switch liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar) {
+            case .workout:
+                break
+            case .rest, .unscheduled:
                 if let workoutId {
                     dataVM.setTrainingDayOverride(dayKey: dayKey, intent: .workout, planRef: .workout(workoutId))
                 }
@@ -660,21 +687,56 @@ enum CoachActionLiveStateAdapter {
         return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
     }
 
-    private static func matchingWorkoutId(
-        for day: CoachActionMesocycleDayRecord,
-        previous: [CoachActionMesocycleDayRecord],
+    private static func previousWorkoutIdsByDayIndex(
+        _ previous: [CoachActionMesocycleDayRecord],
         dataVM: DataManager,
         now: Date,
         calendar: Calendar
-    ) -> UUID? {
-        guard let donor = previous.first(where: { $0.dayIndex != day.dayIndex && $0.exercises == day.exercises && !$0.isRestDay }) else {
-            return nil
+    ) -> [Int: UUID] {
+        var ids: [Int: UUID] = [:]
+        for day in previous where !day.isRestDay {
+            let date = dateForWeekday(day.dayIndex, containing: now, calendar: calendar)
+            if case .workout(let ref) = liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar) {
+                ids[day.dayIndex] = ref.libraryWorkoutId
+            }
         }
-        let donorDate = dateForWeekday(donor.dayIndex, containing: now, calendar: calendar)
-        if case .workout(let ref) = liveScheduleDay(for: donorDate, dataVM: dataVM, calendar: calendar) {
+        return ids
+    }
+
+    private static func scheduledOrMovedWorkoutId(
+        for day: CoachActionMesocycleDayRecord,
+        date: Date,
+        previous: [CoachActionMesocycleDayRecord],
+        nextDays: [CoachActionMesocycleDayRecord],
+        previousWorkoutIds: [Int: UUID],
+        dataVM: DataManager,
+        calendar: Calendar
+    ) -> UUID? {
+        if case .workout(let ref) = liveScheduleDay(for: date, dataVM: dataVM, calendar: calendar) {
             return ref.libraryWorkoutId
         }
-        return nil
+        return matchingWorkoutId(
+            for: day,
+            previous: previous,
+            nextDays: nextDays,
+            previousWorkoutIds: previousWorkoutIds
+        )
+    }
+
+    private static func matchingWorkoutId(
+        for day: CoachActionMesocycleDayRecord,
+        previous: [CoachActionMesocycleDayRecord],
+        nextDays: [CoachActionMesocycleDayRecord],
+        previousWorkoutIds: [Int: UUID]
+    ) -> UUID? {
+        let candidates = previous.filter {
+            $0.dayIndex != day.dayIndex && !$0.isRestDay && $0.exercises == day.exercises
+        }
+        let donor = candidates.first { candidate in
+            nextDays.first(where: { $0.dayIndex == candidate.dayIndex })?.isRestDay == true
+        } ?? candidates.first
+        guard let donor else { return nil }
+        return previousWorkoutIds[donor.dayIndex]
     }
 
     private static func targetsChanged(from previous: CoachActionPrescription?, to row: CoachActionPrescription) -> Bool {

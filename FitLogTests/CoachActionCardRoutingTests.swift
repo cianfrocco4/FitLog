@@ -264,6 +264,59 @@ struct CoachActionCardRoutingTests {
         #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.loggedSets.isEmpty == false)
     }
 
+    @Test func earlierTrainingDaySwapPlacesWorkoutOnLaterRestDay() throws {
+        let fixture = try makeDynamicProgramFixture()
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+
+        let swapMessage = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(swapMessage)
+        viewModel.ingestAssistantReplyForTesting(
+            swapDaysReply(dayIndex: 1, swapWithDayIndex: 5),
+            messageID: swapMessage.id,
+            dataVM: fixture.dataVM
+        )
+        let swapId = try #require(viewModel.messages.first?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: swapId, messageID: swapMessage.id, dataVM: fixture.dataVM))
+
+        let swapped = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
+        #expect(swapped.mesocycleDays.first(where: { $0.dayIndex == 1 })?.isRestDay == true)
+        #expect(swapped.mesocycleDays.first(where: { $0.dayIndex == 5 })?.isRestDay == false)
+        #expect(swapped.mesocycleDays.first(where: { $0.dayIndex == 5 })?.exercises.first?.exerciseId == fixture.exerciseId)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == 3)
+    }
+
+    @Test func volumeEditPersistsOnOverrideWorkoutDay() throws {
+        let fixture = try makeDynamicProgramFixture()
+        let viewModel = CoachChatViewModel()
+        viewModel.bindLiveActionContext(currentVM: fixture.currentVM, displayUnit: .pounds)
+
+        let swapMessage = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(swapMessage)
+        viewModel.ingestAssistantReplyForTesting(
+            swapDaysReply(dayIndex: 1, swapWithDayIndex: 5),
+            messageID: swapMessage.id,
+            dataVM: fixture.dataVM
+        )
+        let swapId = try #require(viewModel.messages.last?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: swapId, messageID: swapMessage.id, dataVM: fixture.dataVM))
+
+        let volumeMessage = CoachChatMessage(role: .assistant, text: "")
+        viewModel.appendMessageForTesting(volumeMessage)
+        viewModel.ingestAssistantReplyForTesting(
+            volumeReply(dayIndex: 5, setDelta: -1),
+            messageID: volumeMessage.id,
+            dataVM: fixture.dataVM
+        )
+        #expect(viewModel.messages.last?.actionCards.first?.state == .ready)
+        let volumeId = try #require(viewModel.messages.last?.actionCards.first?.id)
+        #expect(viewModel.applyActionCard(actionID: volumeId, messageID: volumeMessage.id, dataVM: fixture.dataVM))
+
+        let updated = CoachActionLiveStateAdapter.mutableState(dataVM: fixture.dataVM, currentVM: fixture.currentVM)
+        #expect(updated.mesocycleDays.first(where: { $0.dayIndex == 5 })?.exercises.first?.sets == 2)
+        #expect(fixture.dataVM.workout(id: fixture.libraryId)?.exercises.first?.recommendedSets == 2)
+    }
+
     // MARK: - Fixtures
 
     private func readyContext() -> CoachActionValidationContext {
@@ -411,6 +464,56 @@ struct CoachActionCardRoutingTests {
         """
     }
 
+    private func swapDaysReply(dayIndex: Int, swapWithDayIndex: Int) -> String {
+        """
+        Move Monday to Friday.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Move Monday to Friday.",
+          "actions": [
+            {
+              "kind": "edit_mesocycle_day",
+              "title": "Swap training days",
+              "detail": "Train Friday instead.",
+              "payload": {
+                "dayIndex": \(dayIndex),
+                "operation": "swap_days",
+                "swapWithDayIndex": \(swapWithDayIndex)
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
+    private func volumeReply(dayIndex: Int, setDelta: Int) -> String {
+        """
+        Drop a set on the moved day.
+
+        ```json
+        {
+          "schemaVersion": 1,
+          "reply": "Drop a set on the moved day.",
+          "actions": [
+            {
+              "kind": "edit_mesocycle_day",
+              "title": "Reduce Friday volume",
+              "detail": "Keep the session shorter.",
+              "payload": {
+                "dayIndex": \(dayIndex),
+                "operation": "adjust_volume",
+                "setDelta": \(setDelta)
+              }
+            }
+          ]
+        }
+        ```
+        """
+    }
+
     private func liveAdjustmentReply(exerciseId: UUID, weight: Double, sets: Int) -> String {
         """
         Ease the working sets.
@@ -490,6 +593,81 @@ struct CoachActionCardRoutingTests {
             libraryId: libraryId,
             exerciseId: exercise.id,
             adjustedWeight: 110
+        )
+    }
+
+    private struct DynamicProgramFixture {
+        let dataVM: DataManager
+        let currentVM: CurrentWorkoutSessionViewModel
+        let libraryId: UUID
+        let exerciseId: UUID
+    }
+
+    private func makeDynamicProgramFixture() throws -> DynamicProgramFixture {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.eraseAllAppData(createSafetyBackup: false)
+
+        let exercise = try #require(dataVM.globalExercises.first)
+        let libraryId = dataVM.createWorkout(name: "Push A")
+        var workout = try #require(dataVM.workout(id: libraryId))
+        workout.exercises = [
+            WorkoutExercise(
+                id: UUID(),
+                exercise: exercise,
+                recommendedSets: 3,
+                recommendedReps: "8"
+            )
+        ]
+        dataVM.updateWorkout(workout)
+
+        let templateId = UUID()
+        let template = BlockWeeklyTemplate(
+            id: templateId,
+            dayName: "Push",
+            focus: "Push",
+            slots: [
+                SplitBuilderEditableSlot(
+                    label: "Main",
+                    targetMuscleNames: [MuscleGroup.chest.rawValue],
+                    sets: 3,
+                    reps: "8",
+                    suggestedExerciseName: exercise.name,
+                    suggestedExerciseOverrideId: exercise.id
+                )
+            ]
+        )
+        let calendar = Calendar.current
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? calendar.startOfDay(for: Date())
+        let program = DynamicProgram(
+            name: "Coach Test",
+            blocks: [
+                ProgramBlock(
+                    name: "Block",
+                    focus: BlockFocus(kind: .hypertrophy),
+                    durationWeeks: 8,
+                    weeklyTemplates: [template]
+                )
+            ],
+            defaultSessionsPerWeek: 1,
+            preferredWeekdays: [2],
+            busyDayPolicy: .skip
+        )
+        dataVM.setDynamicProgramState(
+            DynamicProgramState(
+                program: program,
+                anchorDate: weekStart,
+                materializedTemplateWorkoutIds: [templateId: libraryId]
+            )
+        )
+
+        return DynamicProgramFixture(
+            dataVM: dataVM,
+            currentVM: CurrentWorkoutSessionViewModel(dataManager: dataVM),
+            libraryId: libraryId,
+            exerciseId: exercise.id
         )
     }
 }
