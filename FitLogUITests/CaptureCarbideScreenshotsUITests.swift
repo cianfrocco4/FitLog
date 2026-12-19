@@ -446,12 +446,12 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func logWorkingSets(in app: XCUIApplication, count: Int, weight: String, reps: String) {
         for index in 0..<count {
             dismissPRBannerIfNeeded(in: app)
+            skipRestTimerIfNeeded(in: app)
             fillInlineDraft(in: app, weight: weight, reps: reps)
-            let logSet = app.buttons.matching(
-                NSPredicate(format: "label BEGINSWITH 'Log set'")
-            ).firstMatch
+            var logSet = hittableLogSetButton(in: app)
             if !logSet.waitForExistence(timeout: 4) {
                 scrollWorkoutLogger(in: app, revealBelow: true)
+                logSet = hittableLogSetButton(in: app)
             }
             XCTAssertTrue(
                 logSet.waitForExistence(timeout: 8),
@@ -459,9 +459,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             )
             if !FitLogUITestSupport.isSafelyHittable(logSet, in: app) {
                 scrollWorkoutLogger(in: app, revealBelow: true)
+                logSet = hittableLogSetButton(in: app)
             }
             if !logSet.isEnabled {
                 fillInlineDraft(in: app, weight: weight, reps: reps)
+                logSet = hittableLogSetButton(in: app)
             }
             XCTAssertTrue(logSet.isEnabled, "Log set should enable after weight and reps are entered")
             tapElement(logSet)
@@ -472,12 +474,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func fillInlineDraft(in app: XCUIApplication, weight: String, reps: String) {
-        let weightField = app.textFields["Wt"].firstMatch
+        skipRestTimerIfNeeded(in: app)
+        var weightField = hittableDraftField(in: app, placeholder: "Wt")
         if !weightField.waitForExistence(timeout: 4) {
             scrollWorkoutLogger(in: app, revealBelow: true)
+            weightField = hittableDraftField(in: app, placeholder: "Wt")
         }
         if weightField.exists, !FitLogUITestSupport.isSafelyHittable(weightField, in: app) {
             scrollWorkoutLogger(in: app, revealBelow: true)
+            weightField = hittableDraftField(in: app, placeholder: "Wt")
         }
         XCTAssertTrue(weightField.waitForExistence(timeout: 4), "Weight field should exist")
         replaceText(in: weightField, with: weight)
@@ -485,7 +490,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             fieldShows(weightField, value: weight),
             "Weight field should show \(weight) before logging, not a concatenated clamp value"
         )
-        let repsField = app.textFields["Reps"].firstMatch
+        let repsField = hittableDraftField(in: app, placeholder: "Reps")
         XCTAssertTrue(repsField.waitForExistence(timeout: 3), "Reps field should exist")
         replaceText(in: repsField, with: reps)
         XCTAssertTrue(
@@ -495,32 +500,124 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         dismissKeyboard(in: app)
     }
 
-    /// Clears any prefilled last-session load before typing. Appending onto a
-    /// leftover `135` (or a stray `1`) can concatenate and clamp to 1100 lb.
+    /// Prefer the on-screen draft field. iOS 26 can keep an off-screen exercise's
+    /// `Wt` / `Reps` field in the tree, so `firstMatch` is not always the focused logger row.
+    @MainActor
+    private func hittableDraftField(in app: XCUIApplication, placeholder: String) -> XCUIElement {
+        let query = app.textFields[placeholder]
+        let limit = min(query.count, 8)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            if FitLogUITestSupport.isSafelyHittable(element, in: app) {
+                return element
+            }
+        }
+        return query.firstMatch
+    }
+
+    @MainActor
+    private func hittableLogSetButton(in app: XCUIApplication) -> XCUIElement {
+        let query = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Log set'")
+        )
+        let limit = min(query.count, 8)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            if FitLogUITestSupport.isSafelyHittable(element, in: app) {
+                return element
+            }
+        }
+        return query.firstMatch
+    }
+
+    /// Clears any prefilled last-session load before typing. After a set is logged the
+    /// next draft is prefilled with that same load (`85` after Incline `85 lb × 8`), so
+    /// an already-correct field must short-circuit. A center `tap()` leaves the caret
+    /// inside the string; backspace then only deletes the prefix and the next type
+    /// concatenates (`85` + `85` → `8585`, or `225225225`).
     @MainActor
     private func replaceText(in field: XCUIElement, with value: String) {
-        for _ in 0..<3 {
-            field.tap()
-            let current = (field.value as? String) ?? ""
-            let placeholder = field.placeholderValue ?? ""
-            if !current.isEmpty, current != placeholder {
-                let deleteCount = max(current.count + 4, 12)
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleteCount))
-            } else {
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+        if fieldShows(field, value: value) {
+            return
+        }
+        for _ in 0..<4 {
+            focusFieldAtTrailingEdge(field)
+            if fieldShows(field, value: value) {
+                return
+            }
+            clearFieldFromTrailingEdge(field)
+            if fieldHasEditableText(field) {
+                selectAllAndDelete(in: field)
+            }
+            if fieldHasEditableText(field) {
+                focusFieldAtTrailingEdge(field)
+                clearFieldFromTrailingEdge(field)
             }
             field.typeText(value)
             if fieldShows(field, value: value) {
                 return
             }
         }
-        XCTAssertTrue(fieldShows(field, value: value), "Failed to replace field text with \(value)")
+        XCTAssertTrue(
+            fieldShows(field, value: value),
+            "Failed to replace field text with \(value); field showed '\(normalizedFieldValue(field))'"
+        )
+    }
+
+    @MainActor
+    private func focusFieldAtTrailingEdge(_ field: XCUIElement) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    @MainActor
+    private func clearFieldFromTrailingEdge(_ field: XCUIElement) {
+        focusFieldAtTrailingEdge(field)
+        let current = normalizedFieldValue(field)
+        let deleteCount = max(current.count + 8, 16)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleteCount))
+    }
+
+    @MainActor
+    private func selectAllAndDelete(in field: XCUIElement) {
+        field.press(forDuration: 1.0)
+        let selectAll = XCUIApplication().menuItems["Select All"].firstMatch
+        if selectAll.waitForExistence(timeout: 1.0) {
+            selectAll.tap()
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            return
+        }
+        field.doubleTap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16))
+    }
+
+    private func fieldHasEditableText(_ field: XCUIElement) -> Bool {
+        !normalizedFieldValue(field).isEmpty
     }
 
     private func fieldShows(_ field: XCUIElement, value: String) -> Bool {
+        normalizedFieldValue(field) == normalizedNumericText(value)
+    }
+
+    /// Empty fields often expose the placeholder (`Wt` / `Reps`) as `value`.
+    /// Whole-number loads format as `85`, but normalize `85.0` if a field ever shows it.
+    private func normalizedFieldValue(_ field: XCUIElement) -> String {
         let current = ((field.value as? String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return current == value
+        let placeholder = (field.placeholderValue ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if current.isEmpty || current == placeholder {
+            return ""
+        }
+        return normalizedNumericText(current)
+    }
+
+    private func normalizedNumericText(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let number = Double(trimmed) else { return trimmed }
+        if number == floor(number) {
+            return String(Int(number))
+        }
+        return trimmed
     }
 
     /// iOS 26 Lists omit off-screen rows from the accessibility tree. After the
