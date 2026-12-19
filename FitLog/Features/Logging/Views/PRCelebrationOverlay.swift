@@ -93,7 +93,9 @@ struct PRCelebrationOverlay: View {
             }
             .buttonStyle(.plain)
             .padding(4)
+            .accessibilityIdentifier(FitLogA11yID.prDismiss)
             .accessibilityLabel("Dismiss PR notification")
+            .accessibilityHint("Hides the personal record banner")
         }
     }
 

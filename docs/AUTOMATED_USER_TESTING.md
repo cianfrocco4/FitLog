@@ -264,6 +264,7 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.quickStart.pushA` | Quick-start template **Push A** |
 | `fitlog.startLibrary.{name}` | Start-sheet row for a saved workout |
 | `fitlog.completion.imageShare` | Completion toolbar **Image** |
+| `fitlog.pr.dismiss` | Personal-record banner dismiss control |
 | `fitlog.share.preview` | Share-card preview sheet |
 | `fitlog.share.card` | Rendered Carbide share card |
 | `fitlog.share.variant.summary` / `.pr` / `.milestone` | Card variant chips |
