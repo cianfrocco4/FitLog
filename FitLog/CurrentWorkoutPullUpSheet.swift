@@ -3368,26 +3368,29 @@ struct CurrentWorkoutPullUpSheet: View {
                         unit: userPreferences.weightDisplayUnit
                     )
                 }
-                LoggedSetDropFooter(
-                    showQuickAdd: shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set),
-                    showMiniRow: inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex,
-                    unit: userPreferences.weightDisplayUnit,
-                    weightDisplay: $inlineDropWeightDisplay,
-                    reps: $inlineDropReps,
-                    onQuickAdd: {
-                        beginInlineDropDraft(
-                            exerciseIndex: exerciseIndex,
-                            logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
-                            setIndex: setIndex
-                        )
-                    },
-                    onConfirm: {
-                        if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
-                            confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
-                        }
-                    },
-                    onCancel: { inlineDropDraft = nil }
-                )
+                if shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set)
+                    || (inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex) {
+                    LoggedSetDropFooter(
+                        showQuickAdd: shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set),
+                        showMiniRow: inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex,
+                        unit: userPreferences.weightDisplayUnit,
+                        weightDisplay: $inlineDropWeightDisplay,
+                        reps: $inlineDropReps,
+                        onQuickAdd: {
+                            beginInlineDropDraft(
+                                exerciseIndex: exerciseIndex,
+                                logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
+                                setIndex: setIndex
+                            )
+                        },
+                        onConfirm: {
+                            if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
+                                confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
+                            }
+                        },
+                        onCancel: { inlineDropDraft = nil }
+                    )
+                }
             }
             .padding(6)
             .background(

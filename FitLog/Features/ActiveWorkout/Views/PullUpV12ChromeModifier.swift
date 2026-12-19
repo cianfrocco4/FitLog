@@ -61,21 +61,23 @@ struct LoggedSetDropFooter: View {
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if showQuickAdd {
-                HStack {
-                    InlineDropSetQuickAddButton(onTap: onQuickAdd)
-                    Spacer()
+        if showQuickAdd || showMiniRow {
+            VStack(alignment: .leading, spacing: 6) {
+                if showQuickAdd {
+                    HStack {
+                        InlineDropSetQuickAddButton(onTap: onQuickAdd)
+                        Spacer()
+                    }
                 }
-            }
-            if showMiniRow {
-                InlineDropSetMiniRow(
-                    unit: unit,
-                    weightDisplay: $weightDisplay,
-                    reps: $reps,
-                    onConfirm: onConfirm,
-                    onCancel: onCancel
-                )
+                if showMiniRow {
+                    InlineDropSetMiniRow(
+                        unit: unit,
+                        weightDisplay: $weightDisplay,
+                        reps: $reps,
+                        onConfirm: onConfirm,
+                        onCancel: onCancel
+                    )
+                }
             }
         }
     }
