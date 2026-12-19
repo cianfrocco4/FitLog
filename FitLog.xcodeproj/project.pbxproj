@@ -13,6 +13,8 @@
 		A1B2C3D12F4DEC20006BE004 /* RestTimerActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE001 /* RestTimerActivityAttributes.swift */; };
 		D4E5F6A72F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */; };
 		D4E5F6A92F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */; };
+		A1B2C3D12F4DEC20006BE00B /* FitLogLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE005 /* FitLogLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D4E5F6AF2F4DEC20006BE04D /* FitLogWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D4E5F6A52F4DEC20006BE041 /* FitLogWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -45,6 +47,21 @@
 			remoteInfo = FitLogWidgets;
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1B2C3D12F4DEC20006BE00A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1B2C3D12F4DEC20006BE00B /* FitLogLiveActivityExtension.appex in Embed Foundation Extensions */,
+				D4E5F6AF2F4DEC20006BE04D /* FitLogWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		9226B5A02F4DEC1D006B04FE /* FitLog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FitLog.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -215,6 +232,7 @@
 				9226B59C2F4DEC1D006B04FE /* Sources */,
 				9226B59D2F4DEC1D006B04FE /* Frameworks */,
 				9226B59E2F4DEC1D006B04FE /* Resources */,
+				A1B2C3D12F4DEC20006BE00A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
