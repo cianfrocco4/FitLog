@@ -229,6 +229,10 @@ enum CoachActionValidator {
             if swapWith == dayIndex {
                 return reject(proposal, reason: .invalidField, message: "swapWithDayIndex must differ from dayIndex.")
             }
+            if context.hasActiveProgram,
+               context.mesocycleDays?.contains(where: { $0.dayIndex == swapWith }) != true {
+                return reject(proposal, reason: .invalidField, message: "swapWithDayIndex does not match an active mesocycle day.")
+            }
         }
 
         let resolved = resolveDay(payload, context: context)

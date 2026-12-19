@@ -208,6 +208,13 @@ struct CoachActionValidatorTests {
         #expect(rejectionReason(swapProposal(), context: context) == .exerciseNotInTarget)
     }
 
+    @Test func rejectsSwapDaysWhenDestinationDayIsMissing() {
+        let proposal = mesocycleProposal(
+            EditMesocycleDayPayload(dayIndex: 1, operation: .swapDays, swapWithDayIndex: 6)
+        )
+        #expect(rejectionReason(proposal) == .invalidField)
+    }
+
     @Test func rejectsUnsupportedSchemaVersion() {
         var proposal = swapProposal()
         proposal.schemaVersion = 2

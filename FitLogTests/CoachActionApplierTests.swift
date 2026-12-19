@@ -112,6 +112,26 @@ struct CoachActionApplierTests {
         #expect(undoAgain == original)
     }
 
+    @Test func undoOfEarlierCardDoesNotDiscardLaterApply() {
+        var applier = CoachActionApplier()
+        let original = baseState()
+        let swap = swapCard()
+        let adjust = adjustmentCard(applyToTemplate: false, weight: 165, sets: 2)
+
+        let afterSwap = applier.apply(swap, to: original)
+        let afterAdjust = applier.apply(adjust, to: afterSwap)
+        #expect(afterAdjust.activeSession?.exercises.first?.exerciseId == lateralId)
+        #expect(afterAdjust.activeSession?.exercises.first(where: { $0.exerciseId == benchId })?.targetWeightLb == 165)
+
+        let ignoredEarlierUndo = applier.undo(swap.id, in: afterAdjust)
+        #expect(ignoredEarlierUndo == afterAdjust)
+
+        let afterUndoAdjust = applier.undo(adjust.id, in: afterAdjust)
+        #expect(afterUndoAdjust == afterSwap)
+        let restored = applier.undo(swap.id, in: afterUndoAdjust)
+        #expect(restored == original)
+    }
+
     @Test func disabledCardDoesNotMutateStateOrCaptureSnapshot() {
         var applier = CoachActionApplier()
         let original = baseState()

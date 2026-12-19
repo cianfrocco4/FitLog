@@ -404,6 +404,8 @@ struct CoachActionProposal: Codable, Equatable, Sendable, Identifiable {
     var detail: String
     var payload: CoachActionPayload
     var applyToTemplate: Bool
+    /// Legacy Coach navigation notes, used by `openProgramBuilder`.
+    var prefill: String?
 
     init(
         id: UUID = UUID(),
@@ -411,7 +413,8 @@ struct CoachActionProposal: Codable, Equatable, Sendable, Identifiable {
         title: String,
         detail: String,
         payload: CoachActionPayload,
-        applyToTemplate: Bool? = nil
+        applyToTemplate: Bool? = nil,
+        prefill: String? = nil
     ) {
         self.id = id
         self.schemaVersion = schemaVersion
@@ -419,6 +422,7 @@ struct CoachActionProposal: Codable, Equatable, Sendable, Identifiable {
         self.detail = detail
         self.payload = payload
         self.applyToTemplate = applyToTemplate ?? payload.applyToTemplate
+        self.prefill = prefill
     }
 }
 
@@ -431,6 +435,7 @@ struct ValidatedCoachActionCard: Codable, Equatable, Sendable, Identifiable {
     var diff: CoachActionDiff?
     var state: CoachActionCardState
     var applyToTemplate: Bool
+    var prefill: String?
 
     init(
         id: UUID,
@@ -440,7 +445,8 @@ struct ValidatedCoachActionCard: Codable, Equatable, Sendable, Identifiable {
         payload: CoachActionPayload,
         diff: CoachActionDiff?,
         state: CoachActionCardState,
-        applyToTemplate: Bool
+        applyToTemplate: Bool,
+        prefill: String? = nil
     ) {
         self.id = id
         self.schemaVersion = schemaVersion
@@ -450,6 +456,7 @@ struct ValidatedCoachActionCard: Codable, Equatable, Sendable, Identifiable {
         self.diff = diff
         self.state = state
         self.applyToTemplate = applyToTemplate
+        self.prefill = prefill
     }
 
     init(proposal: CoachActionProposal, payload: CoachActionPayload, diff: CoachActionDiff?, state: CoachActionCardState) {
@@ -461,7 +468,8 @@ struct ValidatedCoachActionCard: Codable, Equatable, Sendable, Identifiable {
             payload: payload,
             diff: diff,
             state: state,
-            applyToTemplate: payload.applyToTemplate
+            applyToTemplate: payload.applyToTemplate,
+            prefill: proposal.prefill
         )
     }
 }
@@ -720,11 +728,22 @@ enum CoachActionDecoding {
         return false
     }
 
+    static func isAbsentOrNull(_ raw: Any?) -> Bool {
+        raw == nil || raw is NSNull
+    }
+
+    static func isJSONBoolean(_ raw: Any?) -> Bool {
+        guard let number = raw as? NSNumber else { return false }
+        // JSONSerialization bridges booleans as NSNumber. `as? Bool` also
+        // succeeds for numeric 0/1, so distinguish by Objective-C type encoding.
+        let encoding = String(cString: number.objCType)
+        return encoding == "c" || encoding == "B"
+    }
+
     static func boolValue(_ raw: Any?) -> Bool? {
+        if isAbsentOrNull(raw) { return nil }
         switch raw {
-        case let value as Bool:
-            return value
-        case let value as NSNumber:
+        case let value as NSNumber where isJSONBoolean(value):
             return value.boolValue
         case let value as String:
             switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -738,6 +757,7 @@ enum CoachActionDecoding {
     }
 
     static func intValue(_ raw: Any?) -> Int? {
+        if isAbsentOrNull(raw) || isJSONBoolean(raw) { return nil }
         switch raw {
         case let value as Int:
             return value
@@ -753,6 +773,7 @@ enum CoachActionDecoding {
     }
 
     static func doubleValue(_ raw: Any?) -> Double? {
+        if isAbsentOrNull(raw) || isJSONBoolean(raw) { return nil }
         switch raw {
         case let value as Double:
             return value
@@ -768,6 +789,7 @@ enum CoachActionDecoding {
     }
 
     static func stringValue(_ raw: Any?) -> String? {
+        if isAbsentOrNull(raw) || isJSONBoolean(raw) { return nil }
         switch raw {
         case let value as String:
             return value

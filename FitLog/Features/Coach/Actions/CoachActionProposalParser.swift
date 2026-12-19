@@ -221,6 +221,8 @@ enum CoachActionProposalParser {
 
         let detail = CoachActionDecoding.stringValue(dictionary["detail"])?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let prefill = CoachActionDecoding.stringValue(dictionary["prefill"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let id = CoachActionDecoding.uuidValue(dictionary["id"]) ?? UUID()
         let payloadSource = payloadDictionary(from: dictionary)
 
@@ -263,7 +265,8 @@ enum CoachActionProposalParser {
                 title: title,
                 detail: detail,
                 payload: payload,
-                applyToTemplate: payload.applyToTemplate
+                applyToTemplate: payload.applyToTemplate,
+                prefill: (prefill?.isEmpty == false) ? prefill : nil
             )
         )
     }
@@ -302,10 +305,10 @@ enum CoachActionProposalParser {
         }
 
         let preserve = CoachActionDecoding.boolValue(dictionary["preservePrescription"]) ?? true
-        let recommendedSets = dictionary.keys.contains("recommendedSets")
-            ? CoachActionDecoding.intValue(dictionary["recommendedSets"])
-            : nil
-        if dictionary.keys.contains("recommendedSets"), recommendedSets == nil, dictionary["recommendedSets"] != nil {
+        let recommendedSets = CoachActionDecoding.isAbsentOrNull(dictionary["recommendedSets"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["recommendedSets"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["recommendedSets"]), recommendedSets == nil {
             return .failure(invalid(index: index, kind: kind, field: "recommendedSets"))
         }
 
@@ -345,33 +348,33 @@ enum CoachActionProposalParser {
 
         let dayKey = CoachActionDecoding.stringValue(dictionary["dayKey"])?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let dayIndex = dictionary.keys.contains("dayIndex")
-            ? CoachActionDecoding.intValue(dictionary["dayIndex"])
-            : nil
-        if dictionary.keys.contains("dayIndex"), dayIndex == nil, dictionary["dayIndex"] != nil {
+        let dayIndex = CoachActionDecoding.isAbsentOrNull(dictionary["dayIndex"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["dayIndex"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["dayIndex"]), dayIndex == nil {
             return .failure(invalid(index: index, kind: kind, field: "dayIndex"))
         }
 
         let newFocusLabel = CoachActionDecoding.stringValue(dictionary["newFocusLabel"])
-        let swapWithDayIndex = dictionary.keys.contains("swapWithDayIndex")
-            ? CoachActionDecoding.intValue(dictionary["swapWithDayIndex"])
-            : nil
-        if dictionary.keys.contains("swapWithDayIndex"), swapWithDayIndex == nil, dictionary["swapWithDayIndex"] != nil {
+        let swapWithDayIndex = CoachActionDecoding.isAbsentOrNull(dictionary["swapWithDayIndex"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["swapWithDayIndex"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["swapWithDayIndex"]), swapWithDayIndex == nil {
             return .failure(invalid(index: index, kind: kind, field: "swapWithDayIndex"))
         }
 
         var volumeMultiplier: Double?
-        if dictionary.keys.contains("volumeMultiplier"), dictionary["volumeMultiplier"] != nil {
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["volumeMultiplier"]) {
             guard let value = CoachActionDecoding.doubleValue(dictionary["volumeMultiplier"]) else {
                 return .failure(invalid(index: index, kind: kind, field: "volumeMultiplier"))
             }
             volumeMultiplier = value
         }
 
-        let setDelta = dictionary.keys.contains("setDelta")
-            ? CoachActionDecoding.intValue(dictionary["setDelta"])
-            : nil
-        if dictionary.keys.contains("setDelta"), setDelta == nil, dictionary["setDelta"] != nil {
+        let setDelta = CoachActionDecoding.isAbsentOrNull(dictionary["setDelta"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["setDelta"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["setDelta"]), setDelta == nil {
             return .failure(invalid(index: index, kind: kind, field: "setDelta"))
         }
 
@@ -402,29 +405,29 @@ enum CoachActionProposalParser {
         }
 
         var targetWeightLb: Double?
-        if dictionary.keys.contains("targetWeightLb"), dictionary["targetWeightLb"] != nil {
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["targetWeightLb"]) {
             guard let value = CoachActionDecoding.doubleValue(dictionary["targetWeightLb"]) else {
                 return .failure(invalid(index: index, kind: kind, field: "targetWeightLb"))
             }
             targetWeightLb = value
         }
 
-        let targetReps = dictionary.keys.contains("targetReps")
-            ? CoachActionDecoding.intValue(dictionary["targetReps"])
-            : nil
-        if dictionary.keys.contains("targetReps"), targetReps == nil, dictionary["targetReps"] != nil {
+        let targetReps = CoachActionDecoding.isAbsentOrNull(dictionary["targetReps"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["targetReps"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["targetReps"]), targetReps == nil {
             return .failure(invalid(index: index, kind: kind, field: "targetReps"))
         }
 
-        let targetSets = dictionary.keys.contains("targetSets")
-            ? CoachActionDecoding.intValue(dictionary["targetSets"])
-            : nil
-        if dictionary.keys.contains("targetSets"), targetSets == nil, dictionary["targetSets"] != nil {
+        let targetSets = CoachActionDecoding.isAbsentOrNull(dictionary["targetSets"])
+            ? nil
+            : CoachActionDecoding.intValue(dictionary["targetSets"])
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["targetSets"]), targetSets == nil {
             return .failure(invalid(index: index, kind: kind, field: "targetSets"))
         }
 
         var targetRPE: Double?
-        if dictionary.keys.contains("targetRPE"), dictionary["targetRPE"] != nil {
+        if !CoachActionDecoding.isAbsentOrNull(dictionary["targetRPE"]) {
             guard let value = CoachActionDecoding.doubleValue(dictionary["targetRPE"]) else {
                 return .failure(invalid(index: index, kind: kind, field: "targetRPE"))
             }

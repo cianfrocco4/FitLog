@@ -10,9 +10,15 @@ import Foundation
 
 struct CoachActionApplier: Sendable {
     private(set) var snapshotsByActionId: [UUID: CoachActionUndoSnapshot]
+    /// Apply order so Undo is last-in, first-out and cannot clobber later cards.
+    private(set) var appliedActionIds: [UUID]
 
-    init(snapshotsByActionId: [UUID: CoachActionUndoSnapshot] = [:]) {
+    init(
+        snapshotsByActionId: [UUID: CoachActionUndoSnapshot] = [:],
+        appliedActionIds: [UUID] = []
+    ) {
         self.snapshotsByActionId = snapshotsByActionId
+        self.appliedActionIds = appliedActionIds
     }
 
     /// Applies a validated card after capturing an immutable undo snapshot keyed by `action.id`.
@@ -30,6 +36,7 @@ struct CoachActionApplier: Sendable {
         }
 
         snapshotsByActionId[card.id] = CoachActionUndoSnapshot(actionId: card.id, previousState: state)
+        appliedActionIds.append(card.id)
         var next = state
 
         switch card.payload {
@@ -46,15 +53,20 @@ struct CoachActionApplier: Sendable {
         return next
     }
 
-    /// Restores the exact prior state captured for `actionId`. Missing snapshots leave state unchanged.
+    /// Restores the exact prior state captured for `actionId`.
+    /// Only the most recently applied card can be undone, so later edits stay intact.
+    /// Missing snapshots or a non-latest id leave state unchanged.
     @discardableResult
     mutating func undo(
         _ actionId: UUID,
         in state: CoachActionMutableState
     ) -> CoachActionMutableState {
-        guard let snapshot = snapshotsByActionId.removeValue(forKey: actionId) else {
+        guard appliedActionIds.last == actionId,
+              let snapshot = snapshotsByActionId.removeValue(forKey: actionId)
+        else {
             return state
         }
+        appliedActionIds.removeLast()
         return snapshot.previousState
     }
 

@@ -225,6 +225,45 @@ struct CoachActionProposalParserTests {
         }
     }
 
+    @Test func navigationPrefillIsPreserved() {
+        let raw = """
+        {"schemaVersion":1,"reply":"Build a split.","actions":[{"kind":"openProgramBuilder","title":"Open program builder","detail":"Start here","prefill":"Upper/Lower 4x"}]}
+        """
+        let parsed = CoachActionProposalParser.parse(raw)
+        #expect(parsed.proposals.count == 1)
+        #expect(parsed.proposals[0].prefill == "Upper/Lower 4x")
+        guard case .navigation(.openProgramBuilder) = parsed.proposals[0].payload else {
+            Issue.record("Expected openProgramBuilder navigation")
+            return
+        }
+    }
+
+    @Test func nullOptionalFieldsAreTreatedAsOmitted() {
+        let raw = """
+        {"schemaVersion":1,"reply":"Ease the set.","actions":[{"kind":"apply_session_adjustment","title":"Ease","payload":{"exerciseId":"\(exerciseId.uuidString)","targetWeightLb":165,"targetReps":null,"targetSets":2,"targetRPE":null,"reason":"Last set ran hot"}}]}
+        """
+        let parsed = CoachActionProposalParser.parse(raw)
+        #expect(parsed.rejections.isEmpty)
+        #expect(parsed.proposals.count == 1)
+        guard case .applySessionAdjustment(let payload) = parsed.proposals[0].payload else {
+            Issue.record("Expected adjustment with null optionals omitted")
+            return
+        }
+        #expect(payload.targetWeightLb == 165)
+        #expect(payload.targetReps == nil)
+        #expect(payload.targetSets == 2)
+        #expect(payload.targetRPE == nil)
+    }
+
+    @Test func jsonBooleansAreNotDecodedAsNumbers() {
+        let raw = """
+        {"schemaVersion":1,"reply":"Edit Monday.","actions":[{"kind":"edit_mesocycle_day","title":"Edit","payload":{"dayIndex":true,"operation":"set_rest_day"}}]}
+        """
+        let parsed = CoachActionProposalParser.parse(raw)
+        #expect(parsed.proposals.isEmpty)
+        #expect(parsed.rejections.contains(where: { $0.reason == .invalidField }))
+    }
+
     @Test func trailingJSONObjectWithoutFenceStillParses() {
         let raw = """
         Use the plan tab.
