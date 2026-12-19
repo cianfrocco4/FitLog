@@ -1,20 +1,35 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 
 import {
   buildCheckReport,
+  characterCount,
   compareBuildNumbers,
+  discoverScreenshots,
   formatCheckReport,
+  formatMetadataPlan,
+  formatScreenshotPlan,
   isFirstAppStoreRelease,
+  md5Hex,
   normalizeBuild,
   normalizeBuilds,
   normalizeVersion,
+  parseAppStoreMetadata,
   parseWhatsNew,
+  planMetadataSync,
   planRelease,
+  planScreenshotSync,
   planSubmit,
   readOptions,
+  readPngDimensions,
+  resolveScreenshotDisplayType,
+  interpretScreenshotDeliveryState,
   selectBuild,
+  selectEditableAppInfo,
+  validateMetadataLimits,
 } from "./logic.mjs";
 
 function build(overrides = {}) {
@@ -591,6 +606,25 @@ describe("readOptions", () => {
     const options = readOptions({ ASC_ACTION: "check" }, { cwd: "/repo" });
     assert.equal(options.action, "check");
     assert.equal(options.dryRun, false);
+    assert.equal(options.syncMetadata, false);
+  });
+
+  it("defaults submit to metadata sync and accepts sync-metadata", () => {
+    const submit = readOptions({ ASC_ACTION: "submit", ASC_DRY_RUN: "1" }, { cwd: "/repo" });
+    assert.equal(submit.syncMetadata, true);
+    const skipped = readOptions({
+      ASC_ACTION: "submit",
+      ASC_DRY_RUN: "1",
+      ASC_SYNC_METADATA: "0",
+    }, { cwd: "/repo" });
+    assert.equal(skipped.syncMetadata, false);
+    assert.throws(
+      () => readOptions({ ASC_ACTION: "sync-metadata" }, { cwd: "/repo" }),
+      /ASC_DRY_RUN is unset/
+    );
+    const sync = readOptions({ ASC_ACTION: "sync-metadata", ASC_DRY_RUN: "1" }, { cwd: "/repo" });
+    assert.equal(sync.action, "sync");
+    assert.equal(sync.syncMetadata, true);
   });
 });
 
@@ -618,5 +652,261 @@ describe("buildCheckReport", () => {
     assert.match(text, /version=1\.0\.1 state=READY_FOR_DISTRIBUTION \(appStoreState READY_FOR_SALE\)/);
     assert.equal(report.versions[0].state, "READY_FOR_DISTRIBUTION");
     assert.equal(report.versions[0].appStoreState, "READY_FOR_SALE");
+  });
+});
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i += 1) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, "ascii");
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])));
+  return Buffer.concat([length, typeBuf, data, crc]);
+}
+
+/** Minimal valid PNG with a chosen IHDR size. Pixel data is a single filtered scanline. */
+function makePng(width, height) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const raw = Buffer.alloc(1 + width * 3);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", raw),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function withTempDir(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "asc-shots-"));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("parseAppStoreMetadata", () => {
+  const markdown = fs.readFileSync(new URL("../../APP_STORE_METADATA.md", import.meta.url), "utf8");
+
+  it("parses every Carbide listing field from the repository metadata file", () => {
+    const parsed = parseAppStoreMetadata(markdown, { marketingVersion: "1.1" });
+    assert.equal(parsed.ok, true, parsed.errors.join("; "));
+    assert.equal(parsed.fields.name, "Carbide: AI Workout & Gym Log");
+    assert.equal(characterCount(parsed.fields.name), 29);
+    assert.equal(parsed.fields.subtitle, "Strength, HRV & readiness");
+    assert.equal(characterCount(parsed.fields.subtitle), 25);
+    assert.equal(
+      parsed.fields.keywords,
+      "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps"
+    );
+    assert.equal(characterCount(parsed.fields.keywords), 99);
+    assert.equal(
+      parsed.fields.promotionalText,
+      "Now Carbide — the free iPhone lifting log, formerly Workout Log AI. Daily readiness from sleep, HRV, and RHR. Optional Premium AI coaching."
+    );
+    assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
+    assert.match(parsed.fields.description, /full workout history/);
+    assert.doesNotMatch(parsed.fields.description, /14-day history/);
+    assert.ok(characterCount(parsed.fields.description) <= 4000);
+    assert.equal(parsed.fields.supportUrl, "https://cianfrocco4.github.io/FitLog/support.html");
+    assert.equal(parsed.fields.marketingUrl, "https://cianfrocco4.github.io/FitLog/");
+    assert.equal(parsed.fields.privacyPolicyUrl, "https://cianfrocco4.github.io/FitLog/privacy-policy.html");
+    assert.match(parsed.fields.whatsNew, /Carbide 1\.1/);
+    assert.equal(parsed.fields.headingVersion, "1.1");
+    const notes101 = parseWhatsNew(markdown, { marketingVersion: "1.0.1" });
+    assert.match(notes101.text, /Delete your account from Settings/);
+  });
+
+  it("rejects fields that exceed Apple's character limits", () => {
+    const errors = validateMetadataLimits({
+      name: "N".repeat(31),
+      subtitle: "S".repeat(31),
+      keywords: "k".repeat(101),
+      promotionalText: "p".repeat(171),
+      description: "d".repeat(4001),
+      whatsNew: "w".repeat(4001),
+    });
+    assert.equal(errors.length, 6);
+    assert.match(errors.join("\n"), /name is 31 characters \(Apple's limit is 30\)/);
+    assert.match(errors.join("\n"), /subtitle is 31 characters/);
+    assert.match(errors.join("\n"), /keywords is 101 characters \(Apple's limit is 100\)/);
+    assert.match(errors.join("\n"), /promotionalText is 171 characters \(Apple's limit is 170\)/);
+    assert.match(errors.join("\n"), /description is 4001 characters \(Apple's limit is 4000\)/);
+    assert.match(errors.join("\n"), /whatsNew is 4001 characters \(Apple's limit is 4000\)/);
+
+    const tooLong = markdown.replace(
+      "```\nCarbide: AI Workout & Gym Log\n```",
+      "```\nCarbide: AI Workout & Gym Log!!!!\n```"
+    );
+    const parsed = parseAppStoreMetadata(tooLong, { marketingVersion: "1.1" });
+    assert.equal(parsed.ok, false);
+    assert.match(parsed.errors.join(" "), /name is 33 characters/);
+  });
+});
+
+describe("planMetadataSync", () => {
+  const desired = {
+    name: "Carbide: AI Workout & Gym Log",
+    subtitle: "Strength, HRV & readiness",
+    privacyPolicyUrl: "https://cianfrocco4.github.io/FitLog/privacy-policy.html",
+    description: "New description",
+    keywords: "tracker,hypertrophy",
+    promotionalText: "Promo",
+    supportUrl: "https://cianfrocco4.github.io/FitLog/support.html",
+    marketingUrl: "https://cianfrocco4.github.io/FitLog/",
+    whatsNew: "Carbide 1.1",
+  };
+
+  it("plans creates when localizations are missing", () => {
+    const planned = planMetadataSync({ desired, locale: "en-US" });
+    assert.equal(planned.ok, true);
+    assert.equal(planned.plan.appInfo.action, "create");
+    assert.equal(planned.plan.versionLocalization.action, "create");
+    const text = formatMetadataPlan(planned.plan);
+    assert.match(text, /POST \/v1\/appInfoLocalizations/);
+    assert.match(text, /POST \/v1\/appStoreVersionLocalizations/);
+    assert.match(text, /name: null -> "Carbide: AI Workout & Gym Log"/);
+  });
+
+  it("plans patches only for changed fields and stays quiet when unchanged", () => {
+    const planned = planMetadataSync({
+      desired,
+      locale: "en-US",
+      currentAppInfo: {
+        name: "Workout Log AI",
+        subtitle: "Strength, HRV & readiness",
+        privacyPolicyUrl: desired.privacyPolicyUrl,
+      },
+      currentVersion: {
+        description: "Old description",
+        keywords: desired.keywords,
+        promotionalText: desired.promotionalText,
+        supportUrl: desired.supportUrl,
+        marketingUrl: desired.marketingUrl,
+        whatsNew: "Old notes",
+      },
+    });
+    assert.equal(planned.plan.appInfo.action, "update");
+    assert.deepEqual(planned.plan.appInfo.changes.map((change) => change.field), ["name"]);
+    assert.deepEqual(
+      planned.plan.versionLocalization.changes.map((change) => change.field),
+      ["description", "whatsNew"]
+    );
+    const unchanged = planMetadataSync({
+      desired,
+      currentAppInfo: {
+        name: desired.name,
+        subtitle: desired.subtitle,
+        privacyPolicyUrl: desired.privacyPolicyUrl,
+      },
+      currentVersion: {
+        description: desired.description,
+        keywords: desired.keywords,
+        promotionalText: desired.promotionalText,
+        supportUrl: desired.supportUrl,
+        marketingUrl: desired.marketingUrl,
+        whatsNew: desired.whatsNew,
+      },
+    });
+    assert.equal(unchanged.plan.appInfo.action, "unchanged");
+    assert.equal(unchanged.plan.versionLocalization.action, "unchanged");
+    assert.deepEqual(unchanged.plan.intendedMutations, []);
+  });
+
+  it("picks the editable appInfo and ignores the live listing", () => {
+    const selected = selectEditableAppInfo([
+      { id: "live", attributes: { appStoreState: "READY_FOR_SALE" } },
+      { id: "draft", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION" } },
+    ]);
+    assert.equal(selected.ok, true);
+    assert.equal(selected.appInfo.id, "draft");
+  });
+});
+
+describe("screenshot planning", () => {
+  it("discovers PNGs in alphabetical order, including a nested artifact folder", () => {
+    withTempDir((dir) => {
+      const nested = path.join(dir, "carbide-screenshots");
+      fs.mkdirSync(nested);
+      fs.writeFileSync(path.join(nested, "02-active-workout.png"), makePng(1320, 2868));
+      fs.writeFileSync(path.join(nested, "01-readiness.png"), makePng(1320, 2868));
+      fs.writeFileSync(path.join(nested, "notes.txt"), "ignore");
+      const found = discoverScreenshots(dir);
+      assert.equal(found.ok, true);
+      assert.deepEqual(found.files.map((file) => path.basename(file)), [
+        "01-readiness.png",
+        "02-active-workout.png",
+      ]);
+    });
+  });
+
+  it("reads PNG IHDR dimensions and maps App Store display types", () => {
+    const png = makePng(1290, 2796);
+    assert.deepEqual(readPngDimensions(png), { width: 1290, height: 2796 });
+    assert.equal(resolveScreenshotDisplayType(1320, 2868), "APP_IPHONE_67");
+    assert.equal(resolveScreenshotDisplayType(1290, 2796), "APP_IPHONE_67");
+    assert.equal(resolveScreenshotDisplayType(1284, 2778), "APP_IPHONE_65");
+    assert.equal(resolveScreenshotDisplayType(100, 100, "APP_IPHONE_67"), "APP_IPHONE_67");
+    assert.throws(() => resolveScreenshotDisplayType(100, 100), /Cannot auto-detect/);
+    assert.throws(() => readPngDimensions(Buffer.from("not a png")), /not a PNG/);
+  });
+
+  it("builds a dry-run screenshot plan with checksums and no mutations executed", () => {
+    withTempDir((dir) => {
+      const first = makePng(1320, 2868);
+      const second = makePng(1320, 2868);
+      fs.writeFileSync(path.join(dir, "02-history.png"), second);
+      fs.writeFileSync(path.join(dir, "01-readiness.png"), first);
+      const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(planned.ok, true, planned.errors.join("; "));
+      assert.equal(planned.plan.displayType, "APP_IPHONE_67");
+      assert.deepEqual(planned.plan.screenshots.map((shot) => shot.fileName), [
+        "01-readiness.png",
+        "02-history.png",
+      ]);
+      assert.equal(planned.plan.screenshots[0].checksum, md5Hex(first));
+      assert.equal(planned.plan.screenshots[0].width, 1320);
+      assert.equal(planned.plan.screenshots[0].height, 2868);
+      const text = formatScreenshotPlan(planned.plan);
+      assert.match(text, /01-readiness\.png 1320x2868/);
+      assert.match(text, /APP_IPHONE_67/);
+      assert.match(text, /POST \/v1\/appScreenshots/);
+      assert.match(text, /PATCH \/v1\/appScreenshots\/\{id\}/);
+    });
+  });
+
+  it("treats COMPLETE as the only successful screenshot delivery state", () => {
+    assert.deepEqual(
+      interpretScreenshotDeliveryState({ assetDeliveryState: { state: "UPLOAD_COMPLETE", errors: [] } }),
+      { done: false, ok: false, state: "UPLOAD_COMPLETE", reason: null }
+    );
+    assert.deepEqual(
+      interpretScreenshotDeliveryState({ assetDeliveryState: { state: "COMPLETE", errors: [] } }),
+      { done: true, ok: true, state: "COMPLETE", reason: null }
+    );
+    const failed = interpretScreenshotDeliveryState({
+      assetDeliveryState: {
+        state: "FAILED",
+        errors: [{ code: "IMAGE_INCORRECT_DIMENSIONS", description: "The dimensions are invalid." }],
+      },
+    });
+    assert.equal(failed.done, true);
+    assert.equal(failed.ok, false);
+    assert.match(failed.reason, /dimensions are invalid/);
   });
 });

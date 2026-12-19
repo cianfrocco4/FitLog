@@ -63,7 +63,6 @@
 		9226B5C62F4DEC20006B04FE /* Exceptions for "FitLog" folder in "FitLog" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				FitLog.Release.entitlements,
 				Info.plist,
 			);
 			target = 9226B59F2F4DEC1D006B04FE /* FitLog */;
@@ -523,7 +522,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = FitLog/FitLog.Release.entitlements;
+				CODE_SIGN_ENTITLEMENTS = FitLog/FitLog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"FitLog/Preview Content\"";

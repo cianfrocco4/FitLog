@@ -16,6 +16,17 @@ private enum CoachChatLimits {
     static let streamPersistDebounce: TimeInterval = 0.5
 }
 
+/// Rollback flag for V2 snapshot compaction and cache-friendly Coach message ordering.
+enum CoachCompactSnapshotFlag {
+    static let userDefaultsKey = "fitlog.coach.compactSnapshotV2Enabled"
+
+    /// Defaults to enabled. Set the UserDefaults key to `false` to restore the legacy snapshot layout.
+    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        if defaults.object(forKey: userDefaultsKey) == nil { return true }
+        return defaults.bool(forKey: userDefaultsKey)
+    }
+}
+
 @Observable @MainActor
 final class CoachChatViewModel {
     private(set) var messages: [CoachChatMessage] = []
@@ -45,6 +56,7 @@ final class CoachChatViewModel {
 
     private var didBootstrap = false
     private var cachedContextSnapshot = ""
+    private var cachedContextPayload: CoachContextPayload?
     private var lastSendTime: Date?
     private var sendTask: Task<Void, Never>?
     private var lastFailedUserText: String?
@@ -73,11 +85,32 @@ final class CoachChatViewModel {
             currentConversationID = nil
             messages = []
         }
+        attachCarbideScreenshotCoachActionsIfNeeded()
+    }
+
+    /// Action cards are not persisted on Coach messages. Reattach the screenshot
+    /// suggestion in memory after the seeded thread loads. UI-test only.
+    private func attachCarbideScreenshotCoachActionsIfNeeded() {
+        guard FitLogUITestLaunch.shouldSeedCarbideScreenshotCoach else { return }
+        guard let index = messages.lastIndex(where: { $0.role == .assistant }) else { return }
+        guard messages[index].actions.isEmpty else { return }
+        messages[index].actions = [
+            CoachChatAction(
+                kind: .openPlanTab,
+                title: "Review Push A",
+                detail: "Keep bench at 225 lb until the last sets stay crisp."
+            )
+        ]
     }
 
     func refreshContext(dataVM: DataManager) {
         contextSummary = CoachContextSummaryBuilder.build(dataVM: dataVM)
         cachedContextSnapshot = dataVM.coachDataContextSnapshot()
+        if CoachCompactSnapshotFlag.isEnabled() {
+            cachedContextPayload = dataVM.coachDataContextSnapshotV2()
+        } else {
+            cachedContextPayload = nil
+        }
         starterPrompts = CoachStarterPromptGenerator.prompts(dataVM: dataVM)
     }
 
@@ -205,15 +238,26 @@ final class CoachChatViewModel {
 
         let apiTurns = buildAPITurns()
         lastFailedUserText = trimmed
+        let useCompactOrdering = CoachCompactSnapshotFlag.isEnabled()
         let snapshot = cachedContextSnapshot.isEmpty
             ? dataVM.coachDataContextSnapshot()
             : cachedContextSnapshot
+        let payload: CoachContextPayload?
+        if useCompactOrdering {
+            if cachedContextPayload == nil {
+                cachedContextPayload = dataVM.coachDataContextSnapshotV2()
+            }
+            payload = cachedContextPayload
+        } else {
+            payload = nil
+        }
 
         streamingAssistantPersisted = false
         sendTask = Task {
             await performSend(
                 apiTurns: apiTurns,
                 snapshot: snapshot,
+                payload: payload,
                 conversationID: conversationID,
                 dataVM: dataVM,
                 aiService: aiService,
@@ -384,6 +428,7 @@ final class CoachChatViewModel {
     private func performSend(
         apiTurns: [(role: String, content: String)],
         snapshot: String,
+        payload: CoachContextPayload?,
         conversationID: UUID,
         dataVM: DataManager,
         aiService: AIService,
@@ -392,6 +437,15 @@ final class CoachChatViewModel {
         var assistant = CoachChatMessage(role: .assistant, text: "", status: .streaming)
         var assistantCreated = false
         var accumulated = ""
+        let onDeviceSnapshot: String = {
+            if let payload {
+                let parts = [payload.stablePrefix, payload.volatileTail]
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                return parts.joined(separator: "\n")
+            }
+            return snapshot
+        }()
 
         // Short single-turn prompts prefer on-device Apple Intelligence when available.
         if apiTurns.count == 1,
@@ -400,7 +454,7 @@ final class CoachChatViewModel {
            only.content.count <= 400,
            AIRoutingService.shared.onDeviceAvailability.isAvailable {
             do {
-                let system = "You are \(AppBrand.name) Coach. Be concise. Not medical advice. Use the snapshot as ground truth.\n\n\(snapshot)"
+                let system = "You are \(AppBrand.name) Coach. Be concise. Not medical advice. Use the snapshot as ground truth.\n\n\(onDeviceSnapshot)"
                 let routed = try await AIRoutingService.shared.shortCoachReply(
                     system: system,
                     user: only.content,
@@ -408,10 +462,15 @@ final class CoachChatViewModel {
                     preferOnDevice: true,
                     aiService: aiService,
                     cloudFallback: {
-                        try await aiService.coachChat(conversation: apiTurns, contextSnapshot: snapshot)
+                        if let payload {
+                            return try await aiService.coachChat(conversation: apiTurns, payload: payload)
+                        }
+                        return try await aiService.coachChat(conversation: apiTurns, contextSnapshot: snapshot)
                     }
                 )
-                assistant.text = routed.text
+                let parsed = AIService.parseStructuredCoachResponse(routed.text)
+                assistant.text = parsed.reply
+                assistant.actions = parsed.actions
                 assistant.status = .sent
                 messages.append(assistant)
                 persistAssistantMessage(assistant, conversationID: conversationID, dataVM: dataVM, alreadyPersisted: false)
@@ -427,7 +486,12 @@ final class CoachChatViewModel {
         }
 
         do {
-            let stream = aiService.coachChatStream(conversation: apiTurns, contextSnapshot: snapshot)
+            let stream: AsyncThrowingStream<String, Error>
+            if let payload {
+                stream = aiService.coachChatStream(conversation: apiTurns, payload: payload)
+            } else {
+                stream = aiService.coachChatStream(conversation: apiTurns, contextSnapshot: snapshot)
+            }
             for try await chunk in stream {
                 try Task.checkCancellation()
                 accumulated += chunk
@@ -447,7 +511,12 @@ final class CoachChatViewModel {
             }
 
             if accumulated.isEmpty {
-                let structured = try await aiService.coachChatStructured(conversation: apiTurns, contextSnapshot: snapshot)
+                let structured: CoachChatStructuredResponse
+                if let payload {
+                    structured = try await aiService.coachChatStructured(conversation: apiTurns, payload: payload)
+                } else {
+                    structured = try await aiService.coachChatStructured(conversation: apiTurns, contextSnapshot: snapshot)
+                }
                 accumulated = structured.reply
                 assistant.text = structured.reply
                 assistant.actions = structured.actions

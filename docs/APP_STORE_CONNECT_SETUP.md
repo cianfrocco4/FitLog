@@ -20,7 +20,7 @@ Use this when creating the app record in [App Store Connect](https://appstorecon
 | Support | `https://cianfrocco4.github.io/FitLog/support.html` |
 | Terms of Use (EULA) in **App Description** | `https://www.apple.com/legal/internet-services/itunes/dev/stdeula/` |
 | License Agreement (App Information) | Apple Standard EULA (do not attach a custom EULA) |
-| Marketing | Optional — same support URL or GitHub repo |
+| Marketing | `https://cianfrocco4.github.io/FitLog/` |
 
 Replace `cianfrocco4` with your GitHub username if different.
 

@@ -8,6 +8,7 @@
  *   ASC_ACTION=check node scripts/asc-release/run.mjs
  *   ASC_ACTION=submit ASC_DRY_RUN=1 node scripts/asc-release/run.mjs
  *   ASC_ACTION=submit ASC_DRY_RUN=0 node scripts/asc-release/run.mjs
+ *   ASC_ACTION=sync ASC_DRY_RUN=1 node scripts/asc-release/run.mjs
  *   ASC_ACTION=release ASC_DRY_RUN=0 node scripts/asc-release/run.mjs
  *
  * Required env: APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_ID,
@@ -20,17 +21,29 @@ import fs from "node:fs";
 import { ascGetAll, ascRequest, AscApiError } from "../asc/client.mjs";
 import { makeAscToken } from "../asc/jwt.mjs";
 import {
+  APP_INFO_FIELDS,
+  VERSION_LOCALIZATION_FIELDS,
   buildCheckReport,
+  findLocalization,
   formatCheckReport,
+  formatMetadataPlan,
+  formatScreenshotPlan,
   EDITABLE_STATES,
+  interpretScreenshotDeliveryState,
+  localizationAttributes,
   normalizeApp,
   normalizeBuilds,
   normalizeReviewSubmission,
   normalizeVersions,
+  parseAppStoreMetadata,
+  planMetadataSync,
   planRelease,
+  planScreenshotSync,
   planSubmit,
   readOptions,
   selectBuild,
+  selectEditableAppInfo,
+  selectSyncVersion,
 } from "./logic.mjs";
 
 function required(name) {
@@ -120,16 +133,36 @@ async function fetchVersions(token, appId) {
   );
 }
 
-async function readWhatsNew(token, versionId, locale) {
+async function readVersionLocalizations(token, versionId) {
   const body = await ascRequest(
     token,
     `/v1/appStoreVersions/${encodeURIComponent(versionId)}/appStoreVersionLocalizations?limit=200`
   );
-  const localizations = body?.data || [];
-  const match = localizations.find((item) => item.attributes?.locale === locale)
-    || localizations.find((item) => item.attributes?.locale?.toLowerCase() === locale.toLowerCase());
+  return body?.data || [];
+}
+
+async function readWhatsNew(token, versionId, locale) {
+  const localizations = await readVersionLocalizations(token, versionId);
+  const match = findLocalization(localizations, locale);
   const text = match?.attributes?.whatsNew;
   return text && String(text).trim() ? String(text).trim() : null;
+}
+
+async function fetchAppInfos(token, appId) {
+  const page = await ascGetAll(
+    token,
+    `/v1/apps/${encodeURIComponent(appId)}/appInfos?limit=50`,
+    { maxPages: 1 }
+  );
+  return page.data;
+}
+
+async function fetchAppInfoLocalizations(token, appInfoId) {
+  const body = await ascRequest(
+    token,
+    `/v1/appInfos/${encodeURIComponent(appInfoId)}/appInfoLocalizations?limit=50`
+  );
+  return body?.data || [];
 }
 
 async function readOpenSubmissions(token, appId) {
@@ -327,7 +360,308 @@ async function upsertWhatsNew(token, versionId, locale, text) {
   return { action: "created", id };
 }
 
-async function executeSubmit(token, appId, plan) {
+function desiredMetadata(options, marketingVersion) {
+  const metadata = readMetadata(options.metadataPath);
+  if (!metadata.markdown) {
+    return { ok: false, errors: [metadata.error || "Metadata file is missing."], fields: null };
+  }
+  const parsed = parseAppStoreMetadata(metadata.markdown, { marketingVersion });
+  if (!parsed.ok) return parsed;
+  const fields = { ...parsed.fields };
+  if (options.whatsNew) fields.whatsNew = options.whatsNew;
+  return { ok: true, errors: [], fields };
+}
+
+async function loadMetadataContext(token, appId, versionId, locale, { allowMissingAppInfo = false } = {}) {
+  const appInfos = await fetchAppInfos(token, appId);
+  const selected = selectEditableAppInfo(appInfos);
+  if (!selected.ok) {
+    if (!allowMissingAppInfo) {
+      return { ok: false, errors: [selected.reason] };
+    }
+    const versionLocalizations = versionId ? await readVersionLocalizations(token, versionId) : [];
+    return {
+      ok: true,
+      errors: [],
+      warning: selected.reason,
+      appInfo: null,
+      appInfoLocalization: null,
+      versionLocalization: versionId ? findLocalization(versionLocalizations, locale) : null,
+    };
+  }
+  const appInfoLocalizations = await fetchAppInfoLocalizations(token, selected.appInfo.id);
+  const versionLocalizations = versionId ? await readVersionLocalizations(token, versionId) : [];
+  return {
+    ok: true,
+    errors: [],
+    warning: null,
+    appInfo: selected.appInfo,
+    appInfoLocalization: findLocalization(appInfoLocalizations, locale),
+    versionLocalization: versionId ? findLocalization(versionLocalizations, locale) : null,
+  };
+}
+
+function attributesForCreate(fields, keys) {
+  const attributes = {};
+  for (const key of keys) {
+    if (fields[key] != null && fields[key] !== "") attributes[key] = fields[key];
+  }
+  return attributes;
+}
+
+function attributesForPatch(changes) {
+  const attributes = {};
+  for (const change of changes) attributes[change.field] = change.to;
+  return attributes;
+}
+
+async function applyMetadataSync(token, { appInfoId, versionId, locale, desired, plan, appInfoLocalization, versionLocalization }) {
+  const results = { appInfo: null, versionLocalization: null };
+
+  if (plan.appInfo.action === "create") {
+    const created = await ascRequest(token, "/v1/appInfoLocalizations", {
+      method: "POST",
+      body: {
+        data: {
+          type: "appInfoLocalizations",
+          attributes: { locale, ...attributesForCreate(desired, APP_INFO_FIELDS) },
+          relationships: {
+            appInfo: { data: { type: "appInfos", id: appInfoId } },
+          },
+        },
+      },
+    });
+    const id = created?.data?.id;
+    if (!id) throw new Error(`App Store Connect did not return an appInfoLocalization id for ${locale}.`);
+    results.appInfo = { action: "created", id };
+    console.log(`created ${locale} appInfoLocalization (${id})`);
+  } else if (plan.appInfo.action === "update") {
+    await ascRequest(token, `/v1/appInfoLocalizations/${encodeURIComponent(appInfoLocalization.id)}`, {
+      method: "PATCH",
+      body: {
+        data: {
+          type: "appInfoLocalizations",
+          id: appInfoLocalization.id,
+          attributes: attributesForPatch(plan.appInfo.changes),
+        },
+      },
+    });
+    results.appInfo = { action: "updated", id: appInfoLocalization.id };
+    console.log(`updated ${locale} appInfoLocalization (${appInfoLocalization.id})`);
+  } else {
+    results.appInfo = { action: "unchanged", id: appInfoLocalization?.id || null };
+  }
+
+  if (plan.versionLocalization.action === "create") {
+    const created = await ascRequest(token, "/v1/appStoreVersionLocalizations", {
+      method: "POST",
+      body: {
+        data: {
+          type: "appStoreVersionLocalizations",
+          attributes: { locale, ...attributesForCreate(desired, VERSION_LOCALIZATION_FIELDS) },
+          relationships: {
+            appStoreVersion: { data: { type: "appStoreVersions", id: versionId } },
+          },
+        },
+      },
+    });
+    const id = created?.data?.id;
+    if (!id) throw new Error(`App Store Connect did not return a localization id for ${locale}.`);
+    results.versionLocalization = { action: "created", id };
+    console.log(`created ${locale} appStoreVersionLocalization (${id})`);
+  } else if (plan.versionLocalization.action === "update") {
+    await ascRequest(token, `/v1/appStoreVersionLocalizations/${encodeURIComponent(versionLocalization.id)}`, {
+      method: "PATCH",
+      body: {
+        data: {
+          type: "appStoreVersionLocalizations",
+          id: versionLocalization.id,
+          attributes: attributesForPatch(plan.versionLocalization.changes),
+        },
+      },
+    });
+    results.versionLocalization = { action: "updated", id: versionLocalization.id };
+    console.log(`updated ${locale} appStoreVersionLocalization (${versionLocalization.id})`);
+  } else {
+    results.versionLocalization = { action: "unchanged", id: versionLocalization?.id || null };
+  }
+
+  return results;
+}
+
+async function prepareMetadataPlan(token, appId, { versionId, locale, desired, includeWhatsNew, allowMissingAppInfo = false }) {
+  const context = await loadMetadataContext(token, appId, versionId, locale, { allowMissingAppInfo });
+  if (!context.ok) return context;
+  const planned = planMetadataSync({
+    desired,
+    currentAppInfo: context.appInfoLocalization
+      ? localizationAttributes(context.appInfoLocalization, APP_INFO_FIELDS)
+      : null,
+    currentVersion: context.versionLocalization
+      ? localizationAttributes(context.versionLocalization, VERSION_LOCALIZATION_FIELDS)
+      : null,
+    locale,
+    includeWhatsNew,
+  });
+  if (!planned.ok) return planned;
+  return {
+    ok: true,
+    errors: [],
+    context,
+    plan: planned.plan,
+  };
+}
+
+function headerMap(requestHeaders = []) {
+  const headers = {};
+  for (const header of requestHeaders) {
+    if (header?.name) headers[header.name] = header.value;
+  }
+  return headers;
+}
+
+async function uploadScreenshotBytes(filePath, operations) {
+  const bytes = fs.readFileSync(filePath);
+  for (const operation of operations || []) {
+    const offset = Number(operation.offset || 0);
+    const length = Number(operation.length || 0);
+    const slice = bytes.subarray(offset, offset + length);
+    const method = operation.method || "PUT";
+    const response = await fetch(operation.url, {
+      method,
+      headers: headerMap(operation.requestHeaders),
+      body: slice,
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(
+        `Screenshot upload ${method} failed (${response.status}) for ${pathBasename(filePath)}: ${text.slice(0, 300)}`
+      );
+    }
+  }
+}
+
+function pathBasename(filePath) {
+  return filePath.split(/[\\/]/).pop();
+}
+
+async function findOrCreateScreenshotSet(token, localizationId, displayType) {
+  const body = await ascRequest(
+    token,
+    `/v1/appStoreVersionLocalizations/${encodeURIComponent(localizationId)}/appScreenshotSets?limit=50`
+  );
+  const existing = (body?.data || []).find(
+    (item) => item.attributes?.screenshotDisplayType === displayType
+  );
+  if (existing) return existing.id;
+  const created = await ascRequest(token, "/v1/appScreenshotSets", {
+    method: "POST",
+    body: {
+      data: {
+        type: "appScreenshotSets",
+        attributes: { screenshotDisplayType: displayType },
+        relationships: {
+          appStoreVersionLocalization: {
+            data: { type: "appStoreVersionLocalizations", id: localizationId },
+          },
+        },
+      },
+    },
+  });
+  const id = created?.data?.id;
+  if (!id) throw new Error(`App Store Connect did not return an appScreenshotSet id for ${displayType}.`);
+  return id;
+}
+
+async function deleteExistingScreenshots(token, setId) {
+  const body = await ascRequest(
+    token,
+    `/v1/appScreenshotSets/${encodeURIComponent(setId)}/appScreenshots?limit=50`
+  );
+  for (const shot of body?.data || []) {
+    await ascRequest(token, `/v1/appScreenshots/${encodeURIComponent(shot.id)}`, { method: "DELETE" });
+    console.log(`deleted existing screenshot ${shot.id}`);
+  }
+}
+
+async function uploadOneScreenshot(token, setId, shot) {
+  const reserved = await ascRequest(token, "/v1/appScreenshots", {
+    method: "POST",
+    body: {
+      data: {
+        type: "appScreenshots",
+        attributes: {
+          fileName: shot.fileName,
+          fileSize: shot.fileSize,
+        },
+        relationships: {
+          appScreenshotSet: { data: { type: "appScreenshotSets", id: setId } },
+        },
+      },
+    },
+  });
+  const id = reserved?.data?.id;
+  if (!id) throw new Error(`App Store Connect did not return an appScreenshot id for ${shot.fileName}.`);
+  const operations = reserved?.data?.attributes?.uploadOperations || [];
+  if (operations.length === 0) {
+    throw new Error(`App Store Connect returned no uploadOperations for ${shot.fileName}.`);
+  }
+  await uploadScreenshotBytes(shot.filePath, operations);
+  await ascRequest(token, `/v1/appScreenshots/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: {
+      data: {
+        type: "appScreenshots",
+        id,
+        attributes: {
+          uploaded: true,
+          sourceFileChecksum: shot.checksum,
+        },
+      },
+    },
+  });
+  await waitForScreenshotProcessing(token, id, shot.fileName);
+  console.log(`uploaded ${shot.fileName} (${id}) md5=${shot.checksum}`);
+  return id;
+}
+
+async function waitForScreenshotProcessing(token, screenshotId, fileName, {
+  timeoutMs = 180_000,
+  intervalMs = 2_000,
+} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastState = "UNKNOWN";
+  while (Date.now() <= deadline) {
+    const body = await ascRequest(token, `/v1/appScreenshots/${encodeURIComponent(screenshotId)}`);
+    const outcome = interpretScreenshotDeliveryState(body?.data?.attributes || {});
+    lastState = outcome.state;
+    if (outcome.done && outcome.ok) {
+      console.log(`processed ${fileName} (${screenshotId}) assetDeliveryState=COMPLETE`);
+      return outcome;
+    }
+    if (outcome.done && !outcome.ok) {
+      throw new Error(
+        `Screenshot ${fileName} (${screenshotId}) failed processing: ${outcome.reason}`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(
+    `Screenshot ${fileName} (${screenshotId}) stayed ${lastState} after ${Math.round(timeoutMs / 1000)}s. Refusing to continue until App Store Connect reports COMPLETE.`
+  );
+}
+
+async function applyScreenshotSync(token, localizationId, plan) {
+  const setId = await findOrCreateScreenshotSet(token, localizationId, plan.displayType);
+  await deleteExistingScreenshots(token, setId);
+  const uploaded = [];
+  for (const shot of plan.screenshots) {
+    uploaded.push(await uploadOneScreenshot(token, setId, shot));
+  }
+  return { setId, uploaded };
+}
+
+async function executeSubmit(token, appId, plan, options = {}) {
   let versionId = plan.version.id;
   if (plan.version.action === "create") {
     const created = await ascRequest(token, "/v1/appStoreVersions", {
@@ -349,6 +683,12 @@ async function executeSubmit(token, appId, plan) {
     versionId = created?.data?.id;
     if (!versionId) throw new Error("App Store Connect did not return a new appStoreVersion id.");
     console.log(`created iOS version ${plan.marketingVersion} (${versionId})`);
+    // Apple creates the editable appInfo with the new version; give it a moment to appear.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const selected = selectEditableAppInfo(await fetchAppInfos(token, appId));
+      if (selected.ok) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
   } else if (plan.version.releaseType && plan.version.releaseType !== plan.releaseType && plan.version.action === "reuse") {
     await ascRequest(token, `/v1/appStoreVersions/${encodeURIComponent(versionId)}`, {
       method: "PATCH",
@@ -379,9 +719,49 @@ async function executeSubmit(token, appId, plan) {
   }
 
   let whatsNewResult = null;
-  if (canEdit && plan.whatsNew.text && plan.whatsNew.source !== "existing") {
+  let metadataResult = null;
+  let screenshotResult = null;
+  if (canEdit && options.syncMetadata) {
+    const desired = desiredMetadata(options, plan.marketingVersion);
+    if (!desired.ok) throw new Error(desired.errors.join(" "));
+    if (plan.whatsNew.text) desired.fields.whatsNew = plan.whatsNew.text;
+    const prepared = await prepareMetadataPlan(token, appId, {
+      versionId,
+      locale: plan.locale,
+      desired: desired.fields,
+      includeWhatsNew: Boolean(plan.whatsNew.text),
+    });
+    if (!prepared.ok) throw new Error(prepared.errors.join(" "));
+    if (!prepared.context.appInfo?.id) {
+      throw new Error("No editable appInfo is available to sync name, subtitle, and privacy policy URL.");
+    }
+    metadataResult = await applyMetadataSync(token, {
+      appInfoId: prepared.context.appInfo.id,
+      versionId,
+      locale: plan.locale,
+      desired: desired.fields,
+      plan: prepared.plan,
+      appInfoLocalization: prepared.context.appInfoLocalization,
+      versionLocalization: prepared.context.versionLocalization,
+    });
+    whatsNewResult = metadataResult.versionLocalization;
+  } else if (canEdit && plan.whatsNew.text && plan.whatsNew.source !== "existing") {
     whatsNewResult = await upsertWhatsNew(token, versionId, plan.locale, plan.whatsNew.text);
     console.log(`${whatsNewResult.action} ${plan.locale} whatsNew (${whatsNewResult.id})`);
+  }
+
+  if (canEdit && options.screenshotsDir) {
+    const screenshotPlan = planScreenshotSync({
+      directory: options.screenshotsDir,
+      displayType: options.screenshotDisplayType,
+    });
+    if (!screenshotPlan.ok) throw new Error(screenshotPlan.errors.join(" "));
+    const localizationId = metadataResult?.versionLocalization?.id
+      || (await readVersionLocalizations(token, versionId).then((items) => findLocalization(items, plan.locale)?.id));
+    if (!localizationId) {
+      throw new Error(`No ${plan.locale} version localization exists to attach screenshots.`);
+    }
+    screenshotResult = await applyScreenshotSync(token, localizationId, screenshotPlan.plan);
   }
 
   if (plan.version.action === "create" || plan.version.buildId !== plan.build.id) {
@@ -427,7 +807,47 @@ async function executeSubmit(token, appId, plan) {
     appVersionState: attributes.appVersionState || null,
     appStoreState: attributes.appStoreState || null,
     whatsNew: whatsNewResult,
+    metadata: metadataResult,
+    screenshots: screenshotResult,
   };
+}
+
+async function previewSync(token, appId, options, { marketingVersion, versionId, includeWhatsNew }) {
+  const preview = { metadata: null, screenshots: null, errors: [] };
+  if (options.syncMetadata) {
+    const desired = desiredMetadata(options, marketingVersion);
+    if (!desired.ok) {
+      preview.errors.push(...desired.errors);
+    } else {
+      const prepared = await prepareMetadataPlan(token, appId, {
+        versionId,
+        locale: options.locale,
+        desired: desired.fields,
+        includeWhatsNew,
+        allowMissingAppInfo: true,
+      });
+      if (!prepared.ok) preview.errors.push(...prepared.errors);
+      else {
+        preview.metadata = prepared.plan;
+        if (prepared.context.warning) console.log(`WARN: ${prepared.context.warning}`);
+        console.log(formatMetadataPlan(prepared.plan));
+        console.log("");
+      }
+    }
+  }
+  if (options.screenshotsDir) {
+    const screenshotPlan = planScreenshotSync({
+      directory: options.screenshotsDir,
+      displayType: options.screenshotDisplayType,
+    });
+    if (!screenshotPlan.ok) preview.errors.push(...screenshotPlan.errors);
+    else {
+      preview.screenshots = screenshotPlan.plan;
+      console.log(formatScreenshotPlan(screenshotPlan.plan));
+      console.log("");
+    }
+  }
+  return preview;
 }
 
 async function commandSubmit(token, appId, options) {
@@ -451,6 +871,36 @@ async function commandSubmit(token, appId, options) {
     failResult(result);
     return;
   }
+
+  const canPreviewSync = result.plan.action !== "already-submitted"
+    && (result.plan.version.action === "create" || result.plan.version.action === "reuse");
+  let preview = { metadata: null, screenshots: null, errors: [] };
+  if (canPreviewSync && (options.syncMetadata || options.screenshotsDir)) {
+    preview = await previewSync(token, appId, options, {
+      marketingVersion: result.plan.marketingVersion,
+      versionId: result.plan.version.id,
+      includeWhatsNew: Boolean(result.plan.whatsNew.text),
+    });
+    if (preview.errors.length > 0) {
+      failResult({ ok: false, errors: preview.errors, warnings: result.warnings });
+      return;
+    }
+    if (preview.metadata) result.plan.metadataSync = preview.metadata;
+    if (preview.screenshots) result.plan.screenshotSync = preview.screenshots;
+    if (preview.metadata) {
+      result.plan.intendedMutations = [
+        ...preview.metadata.intendedMutations,
+        ...(preview.screenshots?.intendedMutations || []),
+        ...result.plan.intendedMutations.filter((mutation) => mutation.path !== "/v1/appStoreVersionLocalizations"),
+      ];
+    } else if (preview.screenshots) {
+      result.plan.intendedMutations = [
+        ...preview.screenshots.intendedMutations,
+        ...result.plan.intendedMutations,
+      ];
+    }
+  }
+
   if (options.dryRun || result.plan.action === "already-submitted") {
     printResult({
       ok: true,
@@ -460,8 +910,81 @@ async function commandSubmit(token, appId, options) {
     });
     return;
   }
-  const executed = await executeSubmit(token, appId, result.plan);
+  const executed = await executeSubmit(token, appId, result.plan, options);
   printResult({ ...executed, warnings: result.warnings });
+}
+
+async function commandSync(token, appId, options) {
+  const versionsPage = await fetchVersions(token, appId);
+  const selected = selectSyncVersion(normalizeVersions(versionsPage.data), options.version);
+  if (!selected.ok) {
+    failResult({ ok: false, errors: [selected.reason], warnings: [] });
+    return;
+  }
+  const preview = await previewSync(token, appId, { ...options, syncMetadata: true }, {
+    marketingVersion: selected.version.versionString,
+    versionId: selected.version.id,
+    includeWhatsNew: true,
+  });
+  if (preview.errors.length > 0) {
+    failResult({ ok: false, errors: preview.errors, warnings: [] });
+    return;
+  }
+  if (options.dryRun) {
+    printResult({
+      ok: true,
+      action: "sync",
+      dryRun: true,
+      wrote: false,
+      version: {
+        id: selected.version.id,
+        versionString: selected.version.versionString,
+        state: selected.version.state,
+      },
+      metadata: preview.metadata,
+      screenshots: preview.screenshots,
+    });
+    return;
+  }
+
+  const desired = desiredMetadata(options, selected.version.versionString);
+  const prepared = await prepareMetadataPlan(token, appId, {
+    versionId: selected.version.id,
+    locale: options.locale,
+    desired: desired.fields,
+    includeWhatsNew: true,
+  });
+  if (!prepared.ok) {
+    failResult({ ok: false, errors: prepared.errors, warnings: [] });
+    return;
+  }
+  const metadata = await applyMetadataSync(token, {
+    appInfoId: prepared.context.appInfo.id,
+    versionId: selected.version.id,
+    locale: options.locale,
+    desired: desired.fields,
+    plan: prepared.plan,
+    appInfoLocalization: prepared.context.appInfoLocalization,
+    versionLocalization: prepared.context.versionLocalization,
+  });
+  let screenshots = null;
+  if (options.screenshotsDir) {
+    const localizationId = metadata.versionLocalization?.id || prepared.context.versionLocalization?.id;
+    if (!localizationId) {
+      throw new Error(`No ${options.locale} version localization exists to attach screenshots.`);
+    }
+    screenshots = await applyScreenshotSync(token, localizationId, preview.screenshots);
+  }
+  printResult({
+    ok: true,
+    action: "sync",
+    dryRun: false,
+    wrote: true,
+    versionId: selected.version.id,
+    versionString: selected.version.versionString,
+    metadata,
+    screenshots,
+  });
 }
 
 async function executeRelease(token, plan) {
@@ -521,6 +1044,10 @@ async function main() {
   }
   if (options.action === "submit") {
     await commandSubmit(token, appId, options);
+    return;
+  }
+  if (options.action === "sync") {
+    await commandSync(token, appId, options);
     return;
   }
   await commandRelease(token, appId, options);
