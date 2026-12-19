@@ -9,16 +9,32 @@
  *   FITLOG_PROXY_SHARED_SECRET  (required in production / when REQUIRE_PROXY_SECRET=1)
  *   REQUIRE_PROXY_SECRET        (optional) "1" to fail closed without secret even outside production
  *   CHAT_RATE_LIMIT_PER_MIN     (optional) default 10
- *   CHAT_RATE_LIMIT_PER_DAY     (optional) default 100
+ *   CHAT_RATE_LIMIT_PER_DAY     (optional) alias of RATE_LIMIT_CHAT_PER_DAY
+ *   RATE_LIMIT_CHAT_PER_DAY     (optional) default 300 (legacy IP daily backstop)
  *   FORM_GUIDE_RATE_LIMIT_PER_MIN / `_PER_DAY` (optional) default 30 / 300
  *   FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN (optional) default 300 (AVPlayer Range requests)
  *   MAX_CHAT_TOKENS             (optional) default 2048
- *   MAX_CHAT_MESSAGES           (optional) default 25 (24 Coach turns + 1 system message)
+ *   MAX_CHAT_MESSAGES           (optional) default 28
  *   MAX_CHAT_CHARS              (optional) default 40000
  *   ALLOW_FORM_GUIDE_STREAM     (optional) "0" to disable branded video proxy (default enabled)
+ *   ATTEST_MODE                 (optional) off | report | enforce. Default: off
+ *   LEGACY_CHAT_UNTIL           (optional) ISO-8601 grace window for unattested chat in enforce
+ *   APPLE_TEAM_ID               (required for App Attest verify/session)
+ *   ATTEST_SESSION_SECRET       (required to issue/verify session JWTs)
+ *   INSTALL_HASH_SALT           (required to HMAC install / subscriber ids)
+ *   QUOTA_COACH_PER_DAY         (optional) default 40
+ *   QUOTA_PROGRAM_PER_DAY       (optional) default 12
+ *   QUOTA_OTHER_PER_DAY         (optional) default 40
+ *   QUOTA_INSTALL_CHAT_PER_DAY  (optional) default 80
+ *   ATTEST_ALLOW_DEV            (optional) "1" to accept appattestdevelop AAGUID
+ *   ALLOW_DEV_ATTEST_BYPASS     (optional) "1" to accept X-FitLog-Debug-Attest outside production
+ *   DEV_ATTEST_BYPASS_TOKEN     (required when ALLOW_DEV_ATTEST_BYPASS=1)
  *
  * GET  /health
  * POST /v1/chat/completions
+ * POST /v1/attest/challenge
+ * POST /v1/attest/verify
+ * POST /v1/attest/session
  * GET  /v1/form-guide/search?q=&limit=
  * GET  /v1/form-guide/exercises/:id
  * GET  /v1/form-guide/stream/videos/branded/:filename
@@ -26,14 +42,46 @@
 
 const http = require('http');
 const crypto = require('crypto');
+const {
+  createMemoryQuotaStore,
+  dayKey,
+  nextUtcMidnightIso,
+  secondsUntilUtcMidnight,
+} = require('./quotaStore');
+const {
+  parseUsageFromJsonBody,
+  createSseUsageTracker,
+  logAiUsage,
+  logAiReject,
+} = require('./usageLog');
+const {
+  installHashFromKeyId,
+  subscriberHashFromRcUser,
+  verifySessionJwt,
+  readBearerToken,
+  timingSafeEqualStr,
+} = require('./session');
+const attest = require('./attest');
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const MUSCLEWIKI_BASE = 'https://api.musclewiki.com';
 const DEFAULT_MODEL = 'gpt-6-luna';
-/** Coach history is 24 turns; AIService prepends one system message (25 total). */
-const DEFAULT_MAX_CHAT_MESSAGES = 25;
+/** Coach history plus system / extra tool turns. */
+const DEFAULT_MAX_CHAT_MESSAGES = 28;
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ALLOWED_ROLES = new Set(['system', 'user', 'assistant']);
+const ALLOWED_KINDS = new Set(['coachChat', 'programGeneration', 'other']);
+const CORS_ALLOW_HEADERS = [
+  'Content-Type',
+  'Range',
+  'Authorization',
+  'X-FitLog-Proxy-Secret',
+  'X-FitLog-AI-Kind',
+  'X-FitLog-Client-Version',
+  'X-FitLog-RC-User',
+  'X-FitLog-Debug-Attest',
+].join(', ');
 
 function envInt(name, fallback) {
   const raw = process.env[name];
@@ -42,15 +90,27 @@ function envInt(name, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+function envIntAny(names, fallback) {
+  for (const name of names) {
+    const raw = process.env[name];
+    if (raw == null || !String(raw).trim()) continue;
+    const n = Number.parseInt(String(raw).trim(), 10);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return fallback;
+}
+
 const MAX_CHAT_TOKENS = envInt('MAX_CHAT_TOKENS', 2048);
 const MAX_CHAT_MESSAGES = envInt('MAX_CHAT_MESSAGES', DEFAULT_MAX_CHAT_MESSAGES);
 const MAX_CHAT_CHARS = envInt('MAX_CHAT_CHARS', 40_000);
 const CHAT_RATE_LIMIT_PER_MIN = envInt('CHAT_RATE_LIMIT_PER_MIN', 10);
-const CHAT_RATE_LIMIT_PER_DAY = envInt('CHAT_RATE_LIMIT_PER_DAY', 100);
+const CHAT_RATE_LIMIT_PER_DAY = envIntAny(['RATE_LIMIT_CHAT_PER_DAY', 'CHAT_RATE_LIMIT_PER_DAY'], 300);
 const FORM_GUIDE_RATE_LIMIT_PER_MIN = envInt('FORM_GUIDE_RATE_LIMIT_PER_MIN', 30);
 const FORM_GUIDE_RATE_LIMIT_PER_DAY = envInt('FORM_GUIDE_RATE_LIMIT_PER_DAY', 300);
 const FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN = envInt('FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN', 300);
 const ALLOW_FORM_GUIDE_STREAM = process.env.ALLOW_FORM_GUIDE_STREAM !== '0';
+
+const quotaStore = createMemoryQuotaStore();
 
 function getModel() {
   const v = process.env.OPENAI_MODEL;
@@ -97,6 +157,7 @@ function requestedTokenCap(body) {
  * gpt-6-luna uses max_completion_tokens and reasoning_effort "none" so the
  * existing token budget stays on visible text and forwarded temperature is accepted.
  * Other OPENAI_MODEL overrides keep max_tokens and do not send reasoning_effort.
+ * Streaming requests ask OpenAI to include the final usage chunk.
  */
 function buildChatPayload(body) {
   const model = getModel();
@@ -115,7 +176,10 @@ function buildChatPayload(body) {
   if (temperature != null) payload.temperature = temperature;
   const responseFormat = sanitizeResponseFormat(body.response_format);
   if (responseFormat) payload.response_format = responseFormat;
-  if (sanitizeStream(body.stream)) payload.stream = true;
+  if (sanitizeStream(body.stream)) {
+    payload.stream = true;
+    payload.stream_options = { include_usage: true };
+  }
   return { payload, maxTokens, stream: payload.stream === true };
 }
 
@@ -135,6 +199,12 @@ function requiresProxySecret() {
   return process.env.NODE_ENV === 'production';
 }
 
+function attestMode() {
+  const raw = (process.env.ATTEST_MODE || 'off').trim().toLowerCase();
+  if (raw === 'report' || raw === 'enforce') return raw;
+  return 'off';
+}
+
 function pathOnly(url) {
   if (!url) return '';
   const q = url.indexOf('?');
@@ -147,8 +217,8 @@ function queryString(url) {
   return q === -1 ? '' : url.slice(q);
 }
 
-function sendJSON(res, status, payload) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
+function sendJSON(res, status, payload, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json', ...extraHeaders });
   res.end(JSON.stringify(payload));
 }
 
@@ -196,16 +266,134 @@ function verifyProxyAuth(req, res) {
 function enforceRateLimits(req, res, { perMin, perDay, kind }) {
   const ip = clientKey(req);
   const minKey = `${kind}:min:${ip}`;
-  const dayKey = `${kind}:day:${ip}`;
+  const dayKeyName = `${kind}:day:${ip}`;
   if (!consumeRateLimit(minKey, perMin, MINUTE_MS)) {
     sendJSON(res, 429, { error: 'Rate limit exceeded' });
     return false;
   }
-  if (!consumeRateLimit(dayKey, perDay, DAY_MS)) {
+  if (perDay != null && !consumeRateLimit(dayKeyName, perDay, DAY_MS)) {
     sendJSON(res, 429, { error: 'Daily rate limit exceeded' });
     return false;
   }
   return true;
+}
+
+function headerValue(req, name) {
+  const raw = req.headers[name];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
+function readAiKind(req) {
+  const raw = headerValue(req, 'x-fitlog-ai-kind');
+  if (raw && ALLOWED_KINDS.has(raw)) return raw;
+  return 'other';
+}
+
+function readClientVersion(req) {
+  return headerValue(req, 'x-fitlog-client-version');
+}
+
+function readRcUser(req) {
+  return headerValue(req, 'x-fitlog-rc-user');
+}
+
+function kindQuotaLimit(kind) {
+  if (kind === 'coachChat') return envInt('QUOTA_COACH_PER_DAY', 40);
+  if (kind === 'programGeneration') return envInt('QUOTA_PROGRAM_PER_DAY', 12);
+  return envInt('QUOTA_OTHER_PER_DAY', 40);
+}
+
+function installChatLimit() {
+  return envInt('QUOTA_INSTALL_CHAT_PER_DAY', 80);
+}
+
+function hashedInstallFromKeyId(keyId) {
+  const salt = getOptionalEnv('INSTALL_HASH_SALT');
+  if (!salt) return null;
+  return installHashFromKeyId(keyId, salt);
+}
+
+function resolveChatAuth(req) {
+  const bypassEnabled = process.env.ALLOW_DEV_ATTEST_BYPASS === '1'
+    && process.env.NODE_ENV !== 'production';
+  const bypassHeader = headerValue(req, 'x-fitlog-debug-attest');
+  const bypassToken = getOptionalEnv('DEV_ATTEST_BYPASS_TOKEN');
+  if (bypassEnabled && bypassHeader && bypassToken && timingSafeEqualStr(bypassHeader, bypassToken)) {
+    const salt = getOptionalEnv('INSTALL_HASH_SALT') || 'dev-attest-bypass';
+    return {
+      auth: 'attested',
+      install: crypto.createHmac('sha256', salt).update('dev-attest-bypass').digest('hex').slice(0, 16),
+    };
+  }
+
+  const token = readBearerToken(req);
+  if (token) {
+    const payload = verifySessionJwt(token);
+    if (payload && payload.sub) {
+      return { auth: 'attested', install: payload.sub };
+    }
+  }
+  return { auth: 'legacy', install: hashIP(clientKey(req)) };
+}
+
+function legacyChatAllowed() {
+  const until = getOptionalEnv('LEGACY_CHAT_UNTIL');
+  if (!until) return false;
+  const ts = Date.parse(until);
+  return Number.isFinite(ts) && Date.now() < ts;
+}
+
+function rejectChat(res, { status, reason, kind, auth, body, extraHeaders }) {
+  logAiReject({ reason, status, kind, auth });
+  sendJSON(res, status, body, extraHeaders);
+}
+
+async function reserveQuotaBuckets(buckets) {
+  const reserved = [];
+  for (const bucket of buckets) {
+    const next = await quotaStore.increment(bucket.key);
+    reserved.push(bucket.key);
+    if (next > bucket.limit) {
+      for (const key of reserved) await quotaStore.decrement(key);
+      return { ok: false, reserved: [] };
+    }
+  }
+  return { ok: true, reserved };
+}
+
+async function refundQuota(keys) {
+  if (!keys || keys.length === 0) return;
+  for (const key of keys) await quotaStore.decrement(key);
+}
+
+async function reserveAttestedQuota({ install, kind, rcUser }) {
+  const kindLimit = kindQuotaLimit(kind);
+  const totalLimit = installChatLimit();
+  const buckets = [
+    { key: dayKey(`install:${install}:${kind}`), limit: kindLimit },
+    { key: dayKey(`install:${install}:total`), limit: totalLimit },
+  ];
+  if (rcUser && getOptionalEnv('INSTALL_HASH_SALT')) {
+    const sub = subscriberHashFromRcUser(rcUser);
+    buckets.push({ key: dayKey(`sub:${sub}:${kind}`), limit: kindLimit });
+    buckets.push({ key: dayKey(`sub:${sub}:total`), limit: totalLimit });
+  }
+  return reserveQuotaBuckets(buckets);
+}
+
+function sendQuotaExceeded(res, { kind, auth }) {
+  const resetAt = nextUtcMidnightIso();
+  const retryAfter = String(secondsUntilUtcMidnight());
+  rejectChat(res, {
+    status: 429,
+    reason: 'quota',
+    kind,
+    auth,
+    extraHeaders: { 'Retry-After': retryAfter },
+    body: { error: { code: 'quota_exceeded', kind, resetAt } },
+  });
 }
 
 function validateChatBody(body) {
@@ -219,6 +407,9 @@ function validateChatBody(body) {
   for (const msg of body.messages) {
     if (!msg || typeof msg !== 'object') {
       return { ok: false, error: 'Invalid message entry' };
+    }
+    if (!ALLOWED_ROLES.has(msg.role)) {
+      return { ok: false, error: 'Invalid message role' };
     }
     const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content ?? '');
     totalChars += content.length;
@@ -245,6 +436,7 @@ async function forwardToOpenAI(apiKey, body, signal) {
     upstream,
     maxTokens: built.maxTokens,
     stream: built.stream,
+    model: built.payload.model,
   };
 }
 
@@ -269,7 +461,7 @@ function waitForDrainOrClose(res) {
 }
 
 /** Pipe an upstream body without buffering the whole SSE response. */
-async function pipeUpstream(upstream, res) {
+async function pipeUpstream(upstream, res, hooks = {}) {
   const headers = {};
   const contentType = upstream.headers.get('content-type');
   headers['Content-Type'] = contentType || 'text/event-stream';
@@ -285,6 +477,7 @@ async function pipeUpstream(upstream, res) {
   }
   const reader = upstream.body.getReader();
   let clientClosed = false;
+  let sawFirstByte = false;
   const onClientClose = () => {
     clientClosed = true;
     reader.cancel().catch(() => {});
@@ -295,6 +488,11 @@ async function pipeUpstream(upstream, res) {
       const { done, value } = await reader.read();
       if (done || clientClosed || !responseStillWritable(res)) break;
       if (!value || value.byteLength === 0) continue;
+      if (!sawFirstByte) {
+        sawFirstByte = true;
+        if (typeof hooks.onFirstByte === 'function') hooks.onFirstByte();
+      }
+      if (typeof hooks.onChunk === 'function') hooks.onChunk(value);
       let accepted = true;
       try {
         accepted = res.write(Buffer.from(value));
@@ -383,19 +581,45 @@ async function forwardMuscleWikiGET(upstreamPath, reqQuery, req, res, options = 
   }
 }
 
-function logProxyCall({ kind, req, status, approxTokens }) {
+function logProxyCall({ kind, req, status }) {
   const ipHash = hashIP(clientKey(req));
-  const tokenPart = approxTokens != null ? ` tokens≈${approxTokens}` : '';
-  console.log(`[proxy] kind=${kind} status=${status} ip=${ipHash}${tokenPart}`);
+  console.log(`[proxy] kind=${kind} status=${status} ip=${ipHash}`);
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString());
 }
 
 async function handleChatCompletions(req, res) {
+  const kind = readAiKind(req);
+  const clientVer = readClientVersion(req);
+  const rcUser = readRcUser(req);
+  const mode = attestMode();
+  const resolved = resolveChatAuth(req);
+
   if (!verifyProxyAuth(req, res)) return;
+
+  if (mode === 'enforce' && resolved.auth !== 'attested' && !legacyChatAllowed()) {
+    rejectChat(res, {
+      status: 401,
+      reason: 'attest',
+      kind,
+      auth: resolved.auth,
+      body: { error: { code: 'attest_required', message: 'App Attest session required' } },
+    });
+    return;
+  }
+
   if (!enforceRateLimits(req, res, {
     perMin: CHAT_RATE_LIMIT_PER_MIN,
-    perDay: CHAT_RATE_LIMIT_PER_DAY,
+    perDay: resolved.auth === 'legacy' ? CHAT_RATE_LIMIT_PER_DAY : null,
     kind: 'chat',
-  })) return;
+  })) {
+    logAiReject({ reason: 'ratelimit', status: 429, kind, auth: resolved.auth });
+    return;
+  }
 
   let apiKey;
   try {
@@ -407,18 +631,42 @@ async function handleChatCompletions(req, res) {
 
   let body;
   try {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    body = JSON.parse(Buffer.concat(chunks).toString());
+    body = await readJsonBody(req);
   } catch {
-    sendJSON(res, 400, { error: 'Invalid JSON' });
+    rejectChat(res, {
+      status: 400,
+      reason: 'validation',
+      kind,
+      auth: resolved.auth,
+      body: { error: 'Invalid JSON' },
+    });
     return;
   }
 
   const validation = validateChatBody(body);
   if (!validation.ok) {
-    sendJSON(res, 400, { error: validation.error });
+    rejectChat(res, {
+      status: 400,
+      reason: 'validation',
+      kind,
+      auth: resolved.auth,
+      body: { error: validation.error },
+    });
     return;
+  }
+
+  let reservedKeys = [];
+  if (resolved.auth === 'attested') {
+    const reserved = await reserveAttestedQuota({
+      install: resolved.install,
+      kind,
+      rcUser,
+    });
+    if (!reserved.ok) {
+      sendQuotaExceeded(res, { kind, auth: resolved.auth });
+      return;
+    }
+    reservedKeys = reserved.reserved;
   }
 
   const abortController = new AbortController();
@@ -429,25 +677,61 @@ async function handleChatCompletions(req, res) {
   };
   res.once('close', onClientClose);
 
+  const started = Date.now();
+  let ttfbMs = null;
   try {
     if (!responseStillWritable(res)) return;
     const forwarded = await forwardToOpenAI(apiKey, body, abortController.signal);
-    logProxyCall({
-      kind: forwarded.stream ? 'chat-stream' : 'chat',
-      req,
-      status: forwarded.status,
-      approxTokens: forwarded.maxTokens,
-    });
+    if (forwarded.status >= 500) {
+      await refundQuota(reservedKeys);
+      reservedKeys = [];
+    }
     if (forwarded.stream) {
-      await pipeUpstream(forwarded.upstream, res);
+      const tracker = createSseUsageTracker();
+      await pipeUpstream(forwarded.upstream, res, {
+        onFirstByte: () => {
+          if (ttfbMs == null) ttfbMs = Date.now() - started;
+        },
+        onChunk: (chunk) => tracker.push(chunk),
+      });
+      const usage = tracker.finish();
+      logAiUsage({
+        kind,
+        stream: true,
+        model: forwarded.model,
+        status: forwarded.status,
+        latency_ms: Date.now() - started,
+        ttfb_ms: ttfbMs,
+        usage,
+        install: resolved.install,
+        auth: resolved.auth,
+        quota_store: quotaStore.kind,
+        client_ver: clientVer,
+      });
       return;
     }
     const openaiBody = await forwarded.upstream.text();
+    ttfbMs = Date.now() - started;
     if (!responseStillWritable(res)) return;
     const contentType = forwarded.upstream.headers.get('content-type') || 'application/json';
     res.writeHead(forwarded.status, { 'Content-Type': contentType });
     res.end(openaiBody);
+    logAiUsage({
+      kind,
+      stream: false,
+      model: forwarded.model,
+      status: forwarded.status,
+      latency_ms: Date.now() - started,
+      ttfb_ms: ttfbMs,
+      usage: parseUsageFromJsonBody(openaiBody),
+      install: resolved.install,
+      auth: resolved.auth,
+      quota_store: quotaStore.kind,
+      client_ver: clientVer,
+    });
   } catch (e) {
+    await refundQuota(reservedKeys);
+    reservedKeys = [];
     if (abortController.signal.aborted || !responseStillWritable(res)) {
       return;
     }
@@ -455,10 +739,81 @@ async function handleChatCompletions(req, res) {
       res.destroy(e);
       return;
     }
-    logProxyCall({ kind: 'chat', req, status: 502 });
+    logAiUsage({
+      kind,
+      stream: false,
+      model: getModel(),
+      status: 502,
+      latency_ms: Date.now() - started,
+      ttfb_ms: ttfbMs,
+      usage: null,
+      install: resolved.install,
+      auth: resolved.auth,
+      quota_store: quotaStore.kind,
+      client_ver: clientVer,
+    });
     sendJSON(res, 502, { error: 'Proxy error: ' + (e.message || 'Unknown') });
   } finally {
     res.off('close', onClientClose);
+  }
+}
+
+async function handleAttestChallenge(req, res) {
+  if (!verifyProxyAuth(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    sendJSON(res, 400, { error: 'Invalid JSON' });
+    return;
+  }
+  try {
+    const issued = attest.issueChallenge(body && body.purpose);
+    sendJSON(res, 200, issued);
+  } catch (e) {
+    sendJSON(res, e.status || 400, { error: e.message || 'Invalid challenge request' });
+  }
+}
+
+async function handleAttestVerify(req, res) {
+  if (!verifyProxyAuth(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    sendJSON(res, 400, { error: 'Invalid JSON' });
+    return;
+  }
+  try {
+    const result = attest.verifyAttestation({
+      keyId: body && body.keyId,
+      attestation: body && body.attestation,
+      challenge: body && body.challenge,
+    });
+    sendJSON(res, 200, { ok: true, keyId: result.keyId });
+  } catch (e) {
+    sendJSON(res, e.status || 400, { error: e.message || 'Attestation verification failed' });
+  }
+}
+
+async function handleAttestSession(req, res) {
+  if (!verifyProxyAuth(req, res)) return;
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    sendJSON(res, 400, { error: 'Invalid JSON' });
+    return;
+  }
+  try {
+    const result = attest.verifySession({
+      keyId: body && body.keyId,
+      assertion: body && body.assertion,
+      challenge: body && body.challenge,
+    });
+    sendJSON(res, 200, result);
+  } catch (e) {
+    sendJSON(res, e.status || 400, { error: e.message || 'Assertion verification failed' });
   }
 }
 
@@ -524,7 +879,7 @@ function createServer() {
   return http.createServer(async (req, res) => {
     // iOS clients do not need browser CORS; keep preflight minimal without wide-open *.
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, X-FitLog-Proxy-Secret');
+    res.setHeader('Access-Control-Allow-Headers', CORS_ALLOW_HEADERS);
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
@@ -564,6 +919,19 @@ function createServer() {
       return;
     }
 
+    if (req.method === 'POST' && path === '/v1/attest/challenge') {
+      await handleAttestChallenge(req, res);
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/attest/verify') {
+      await handleAttestVerify(req, res);
+      return;
+    }
+    if (req.method === 'POST' && path === '/v1/attest/session') {
+      await handleAttestSession(req, res);
+      return;
+    }
+
     sendJSON(res, 404, { error: 'Not found' });
   });
 }
@@ -586,4 +954,6 @@ module.exports = {
   getModel,
   DEFAULT_MODEL,
   DEFAULT_MAX_CHAT_MESSAGES,
+  quotaStore,
+  hashedInstallFromKeyId,
 };

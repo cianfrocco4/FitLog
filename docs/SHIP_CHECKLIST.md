@@ -124,7 +124,26 @@ Optional: `ALLOW_FORM_GUIDE_STREAM=0` to disable branded video proxying (cuts Mu
 
 Optional `OPENAI_MODEL`: leave **unset** so the proxy uses its code default `gpt-6-luna`. This repo has no `render.yaml`. A value saved in the Render dashboard overrides that default. If the dashboard still has `gpt-4o-mini`, set `OPENAI_MODEL` to `gpt-6-luna` or delete the variable before the January 14, 2027 shutdown.
 
-Optional `MAX_CHAT_MESSAGES`: code default is **25** (24 Coach turns + 1 system message). Remove a dashboard pin of `24`, or full Coach histories return HTTP 400.
+Optional `MAX_CHAT_MESSAGES`: code default is **28**. Remove a dashboard pin of `24` or `25`, or longer Coach histories return HTTP 400.
+
+Sprint 2 AI proxy hardening (backend only; **$0 extra infra**). Leave these unset until you are ready to roll out App Attest. Quota storage is in-memory (`quota_store: "memory"`) — do **not** add Redis, Upstash, or Render Key Value. Do **not** add a server-side RevenueCat API check.
+
+| Variable | Default | Notes |
+| -------- | ------- | ----- |
+| `ATTEST_MODE` | `off` | `off` → `report` → `enforce` |
+| `LEGACY_CHAT_UNTIL` | unset | ISO-8601 grace window used only in `enforce` |
+| `APPLE_TEAM_ID` | — | Required before verify/session can succeed |
+| `ATTEST_SESSION_SECRET` | — | HS256 JWT secret; never commit |
+| `INSTALL_HASH_SALT` | — | HMAC salt for install / subscriber ids; never commit |
+| `QUOTA_COACH_PER_DAY` | `40` | Attested coachChat / UTC day |
+| `QUOTA_PROGRAM_PER_DAY` | `12` | Attested programGeneration / UTC day |
+| `QUOTA_OTHER_PER_DAY` | `40` | Attested other / UTC day |
+| `QUOTA_INSTALL_CHAT_PER_DAY` | `80` | Attested total chat / install / UTC day |
+| `RATE_LIMIT_CHAT_PER_DAY` | `300` | Legacy unattested IP daily backstop |
+| `ATTEST_ALLOW_DEV` | unset | `1` only for development AAGUID |
+| `ALLOW_DEV_ATTEST_BYPASS` | unset | `1` only outside `NODE_ENV=production` |
+
+**Rollout:** deploy `ATTEST_MODE=off` → ship attest-capable iOS → `report` (log only) → set `LEGACY_CHAT_UNTIL` (~30 days) and `enforce`. **Rollback:** set `ATTEST_MODE=report` or `off`.
 
 Redeploy, then:
 
@@ -250,7 +269,7 @@ curl -i 'https://the-workout-log.onrender.com/v1/form-guide/search?q=bench&limit
 
 ### 7. Burst chat → **429**; oversized body → **400**
 
-Defaults: **10 chat / min / IP**, **100 / day / IP**.
+Defaults: **10 chat / min / IP**, **300 / day / IP** for legacy (unattested) chat.
 
 ```bash
 SECRET='your-secret-here'
@@ -266,7 +285,7 @@ done
 
 Expect mostly **200**, then **429** after the per-minute cap.
 
-Oversized body (e.g. >25 messages) → **400**. Defaults: `MAX_CHAT_MESSAGES=25`, `MAX_CHAT_CHARS=40000`, `MAX_CHAT_TOKENS=2048`.
+Oversized body (e.g. >28 messages) → **400**. Defaults: `MAX_CHAT_MESSAGES=28`, `MAX_CHAT_CHARS=40000`, `MAX_CHAT_TOKENS=2048`. Invalid message roles also return **400**.
 
 ### 8. Release / TestFlight AI works **with** secret
 

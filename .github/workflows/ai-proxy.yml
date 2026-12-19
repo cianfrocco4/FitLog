@@ -24,6 +24,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install proxy dependencies
+        working-directory: backend
+        run: npm ci
+
       - name: Run proxy tests
         working-directory: backend
         run: npm test
