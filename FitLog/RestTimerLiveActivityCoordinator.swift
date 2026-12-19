@@ -48,7 +48,9 @@ final class RestTimerLiveActivityCoordinator {
     private var activity: Activity<RestTimerActivityAttributes>?
     /// Activity IDs that have been asked to end but may still appear in `Activity.activities`.
     private var endingActivityIDs: Set<String> = []
-    private var completedDismissalTask: Task<Void, Never>?
+    /// Completed activities waiting on ActivityKit's delayed dismissal.
+    private var dismissingCompletedIDs: Set<String> = []
+    private var contentGeneration: UInt64 = 0
     #endif
 
     func startOrUpdate(_ snapshot: RestTimerLiveActivitySnapshot) {
@@ -60,7 +62,9 @@ final class RestTimerLiveActivityCoordinator {
             return
         }
 
-        cancelCompletedDismissal()
+        contentGeneration &+= 1
+        let generation = contentGeneration
+        endCompletedActivitiesImmediately()
         cleanupOrphanedActivities()
 
         let state = RestTimerActivityAttributes.ContentState(
@@ -79,6 +83,7 @@ final class RestTimerLiveActivityCoordinator {
         if let existing = resolvedActivity() {
             activity = existing
             Task { @MainActor in
+                guard generation == self.contentGeneration else { return }
                 await existing.update(content)
             }
             return
@@ -104,6 +109,8 @@ final class RestTimerLiveActivityCoordinator {
         cleanupOrphanedActivities()
         guard let existing = resolvedActivity() else { return }
 
+        contentGeneration &+= 1
+        let generation = contentGeneration
         let state = RestTimerActivityAttributes.ContentState(
             startedAt: snapshot.startedAt,
             endDate: endDate,
@@ -113,22 +120,15 @@ final class RestTimerLiveActivityCoordinator {
             isCompleted: true
         )
         let content = ActivityContent(state: state, staleDate: nil)
-        activity = existing
-        cancelCompletedDismissal()
+        activity = nil
+        dismissingCompletedIDs.insert(existing.id)
         Task { @MainActor in
-            await existing.update(content)
-        }
-        let activityID = existing.id
-        let dismissalDate = RestTimerLiveActivityClock.completedDismissalDate(for: endDate)
-        completedDismissalTask = Task { @MainActor in
-            let delay = max(0, dismissalDate.timeIntervalSinceNow)
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            guard self.activity?.id == activityID else { return }
-            self.activity = nil
-            self.endingActivityIDs.insert(activityID)
-            await existing.end(content, dismissalPolicy: .immediate)
-            self.endingActivityIDs.remove(activityID)
+            guard generation == self.contentGeneration else { return }
+            await existing.end(
+                content,
+                dismissalPolicy: .after(RestTimerLiveActivityClock.completedDismissalDate(for: endDate))
+            )
+            self.dismissingCompletedIDs.remove(existing.id)
         }
         #endif
     }
@@ -136,9 +136,10 @@ final class RestTimerLiveActivityCoordinator {
     func endRestActivity() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
-        cancelCompletedDismissal()
+        contentGeneration &+= 1
         let running = Activity<RestTimerActivityAttributes>.activities
         activity = nil
+        dismissingCompletedIDs.removeAll()
         guard !running.isEmpty else { return }
         let ids = Set(running.map(\.id))
         endingActivityIDs.formUnion(ids)
@@ -151,10 +152,23 @@ final class RestTimerLiveActivityCoordinator {
         #endif
     }
 
-    private func cancelCompletedDismissal() {
+    private func endCompletedActivitiesImmediately() {
         #if canImport(ActivityKit)
-        completedDismissalTask?.cancel()
-        completedDismissalTask = nil
+        guard #available(iOS 16.2, *) else { return }
+        let completed = Activity<RestTimerActivityAttributes>.activities.filter {
+            dismissingCompletedIDs.contains($0.id) || $0.content.state.isCompleted
+        }
+        guard !completed.isEmpty else { return }
+        activity = nil
+        let ids = Set(completed.map(\.id))
+        dismissingCompletedIDs.subtract(ids)
+        endingActivityIDs.formUnion(ids)
+        Task { @MainActor in
+            for act in completed {
+                await act.end(nil, dismissalPolicy: .immediate)
+                endingActivityIDs.remove(act.id)
+            }
+        }
         #endif
     }
 
@@ -189,7 +203,9 @@ final class RestTimerLiveActivityCoordinator {
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
     private func liveActivities() -> [Activity<RestTimerActivityAttributes>] {
-        Activity<RestTimerActivityAttributes>.activities.filter { !endingActivityIDs.contains($0.id) }
+        Activity<RestTimerActivityAttributes>.activities.filter {
+            !endingActivityIDs.contains($0.id) && !dismissingCompletedIDs.contains($0.id)
+        }
     }
 
     @available(iOS 16.2, *)
