@@ -196,6 +196,52 @@ struct LimitationExerciseMatcherTests {
         #expect(LimitationExerciseMatcher.normalize("Pull-Up (Wide)") == "pull up wide")
     }
 
+    @Test func catalogFalsePositivesStayUnflagged() {
+        let calf = catalogExercise("Standing Calf Raise")
+        let seatedCalf = catalogExercise("Seated Calf Raise")
+        let legCurl = catalogExercise("Lying Leg Curl")
+        let shrug = catalogExercise("Barbell Shrug")
+        let pushPress = catalogExercise("Barbell Push Press")
+        #expect(LimitationExerciseMatcher.match(exercise: calf, limitations: [limitation(region: .knee, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: seatedCalf, limitations: [limitation(region: .knee, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: legCurl, limitations: [limitation(region: .elbow, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: legCurl, limitations: [limitation(region: .wrist, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: shrug, limitations: [limitation(region: .hip, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: shrug, limitations: [limitation(region: .lowerBack, mode: .avoid)]) == .none)
+        #expect(LimitationExerciseMatcher.match(exercise: pushPress, limitations: [limitation(region: .knee, mode: .avoid)]) == .none)
+    }
+
+    @Test func pluralCustomNamesMatchSingularKeywords() {
+        let lunges = Exercise(
+            id: UUID(),
+            name: "Reverse Lunges",
+            description: "",
+            targetedMuscles: [.other],
+            exerciseRole: .accessory,
+            movementPattern: nil
+        )
+        let curls = Exercise(
+            id: UUID(),
+            name: "Bicep Curls",
+            description: "",
+            targetedMuscles: [.other],
+            exerciseRole: .isolation,
+            movementPattern: nil
+        )
+        #expect(
+            LimitationExerciseMatcher.match(
+                exercise: lunges,
+                limitations: [limitation(region: .knee, mode: .avoid)]
+            ) == .avoid(regions: [.knee])
+        )
+        #expect(
+            LimitationExerciseMatcher.match(
+                exercise: curls,
+                limitations: [limitation(region: .elbow, mode: .avoid)]
+            ) == .avoid(regions: [.elbow])
+        )
+    }
+
     @Test func m18_builtInCatalogSweepIsDeterministicAndDoesNotCrash() {
         let catalog = StrengthExerciseSeed.allExercises()
         #expect(!catalog.isEmpty)

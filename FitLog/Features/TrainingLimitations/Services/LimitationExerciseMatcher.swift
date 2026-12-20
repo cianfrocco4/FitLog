@@ -177,7 +177,7 @@ enum LimitationExerciseMatcher {
 
         case .wrist:
             if muscles.contains(.forearms) { return true }
-            return namesContainAny(names, wristKeywords)
+            return namesContainAny(names, wristKeywords, excluding: wristNegativeKeywords)
 
         case .neck:
             if namesContainAny(names, neckKeywords) { return true }
@@ -193,7 +193,9 @@ enum LimitationExerciseMatcher {
             return namesContainAny(names, upperBackKeywords)
 
         case .lowerBack:
-            if pattern == .hinge && role != .isolation { return true }
+            if pattern == .hinge && role != .isolation && !isTrapShrug(muscles: muscles, names: names) {
+                return true
+            }
             if pattern == .squat,
                role == .compound,
                namesContainAny(names, lowerBackSquatKeywords) {
@@ -204,15 +206,19 @@ enum LimitationExerciseMatcher {
         case .hip:
             if let pattern,
                (pattern == .hinge || pattern == .lunge),
-               role != .isolation {
+               role != .isolation,
+               !isTrapShrug(muscles: muscles, names: names) {
                 return true
             }
             if !muscles.isDisjoint(with: hipMuscles) { return true }
             return namesContainAny(names, hipKeywords)
 
         case .knee:
+            if isCalfIsolation(muscles: muscles, role: role, names: names) {
+                return false
+            }
             if pattern == .squat || pattern == .lunge { return true }
-            if muscles.contains(.quads) { return true }
+            if exercise.targetedMuscles.first == .quads { return true }
             return namesContainAny(names, kneeKeywords)
 
         case .ankle:
@@ -246,7 +252,10 @@ enum LimitationExerciseMatcher {
         "curl", "pushdown", "skull", "kickback", "extension", "dip", "dips",
         "jm press", "close grip", "chin up"
     ]
-    private static let elbowNegativeKeywords = ["leg extension", "back extension"]
+    private static let elbowNegativeKeywords = [
+        "leg extension", "back extension", "leg curl", "hamstring curl", "nordic hamstring"
+    ]
+    private static let wristNegativeKeywords = ["leg curl", "hamstring curl", "nordic hamstring"]
     private static let wristKeywords = [
         "wrist", "curl", "reverse curl", "farmer", "carry", "suitcase",
         "front squat", "zercher", "clean", "snatch", "push up", "pushup", "plank"
@@ -288,6 +297,20 @@ enum LimitationExerciseMatcher {
         pattern == .verticalPush || namesContainAny(names, ["overhead"])
     }
 
+    private static func isTrapShrug(muscles: Set<MuscleGroup>, names: [String]) -> Bool {
+        namesContainAny(names, ["shrug"]) && (muscles.isEmpty || muscles.isSubset(of: [.traps]))
+    }
+
+    private static func isCalfIsolation(
+        muscles: Set<MuscleGroup>,
+        role: ExerciseRole,
+        names: [String]
+    ) -> Bool {
+        guard role == .isolation else { return false }
+        let calfOnly = !muscles.isEmpty && muscles.isSubset(of: ankleMuscles)
+        return calfOnly || namesContainAny(names, ["calf"])
+    }
+
     private static func namesContainAny(
         _ names: [String],
         _ keywords: [String],
@@ -296,9 +319,10 @@ enum LimitationExerciseMatcher {
         for name in names {
             if negatives.contains(where: { containsKeyword(name, $0) }) {
                 let remaining = keywords.filter { keyword in
-                    !negatives.contains { negative in
-                        containsKeyword(negative, keyword) || keyword == "extension"
+                    let blockedByNegative = negatives.contains { negative in
+                        containsKeyword(negative, keyword)
                     }
+                    return !blockedByNegative && keyword != "extension" && keyword != "curl"
                 }
                 if remaining.contains(where: { containsKeyword(name, $0) }) {
                     return true
@@ -316,8 +340,17 @@ enum LimitationExerciseMatcher {
         let needle = normalize(keyword)
         guard !needle.isEmpty, !haystack.isEmpty else { return false }
         let paddedHaystack = " \(haystack) "
-        let paddedNeedle = " \(needle) "
-        return paddedHaystack.contains(paddedNeedle)
+        if paddedHaystack.contains(" \(needle) ") {
+            return true
+        }
+        // Whole-word plurals: "lunges" matches "lunge", "curls" matches "curl".
+        if !needle.contains(" ") {
+            if paddedHaystack.contains(" \(needle)s ") { return true }
+            if paddedHaystack.contains(" \(needle)es ") { return true }
+        } else if paddedHaystack.contains(" \(needle)s ") {
+            return true
+        }
+        return false
     }
 
     private static func collapseWhitespace(_ text: String) -> String {

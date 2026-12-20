@@ -25,6 +25,8 @@ struct TrainingLimitationEditorSheet: View {
     @State private var showExercisePicker = false
     @State private var showFlagsPreview = false
     @State private var showClinicianNotice = false
+    @State private var hydratedReviewInterval: LimitationReviewInterval = .none
+    @State private var storedReviewDate: Date?
 
     private var isEditing: Bool { existing != nil }
 
@@ -41,7 +43,7 @@ struct TrainingLimitationEditorSheet: View {
             status: existing?.status ?? .active,
             createdAt: existing?.createdAt ?? Date(),
             updatedAt: Date(),
-            reviewDate: reviewDate(for: reviewInterval),
+            reviewDate: resolvedReviewDate(),
             reviewSnoozedUntil: existing?.reviewSnoozedUntil,
             resolvedAt: existing?.resolvedAt
         )
@@ -62,7 +64,7 @@ struct TrainingLimitationEditorSheet: View {
     }
 
     private var wouldExceedLimit: Bool {
-        if let existing, existing.status != .resolved {
+        if existing != nil {
             return false
         }
         return nonResolvedCount >= TrainingLimitation.maxNonResolved
@@ -317,6 +319,8 @@ struct TrainingLimitationEditorSheet: View {
             allowedIDs = Set(existing.allowedExerciseIDs)
             note = existing.note ?? ""
             reviewInterval = interval(for: existing.reviewDate)
+            hydratedReviewInterval = reviewInterval
+            storedReviewDate = existing.reviewDate
         } else if let prefilledNote, let cleaned = LimitationNoteSanitizer.clean(prefilledNote) {
             note = cleaned
         }
@@ -369,6 +373,13 @@ struct TrainingLimitationEditorSheet: View {
                 }
             }
         )
+    }
+
+    private func resolvedReviewDate() -> Date? {
+        if existing != nil, reviewInterval == hydratedReviewInterval {
+            return storedReviewDate
+        }
+        return reviewDate(for: reviewInterval)
     }
 
     private func reviewDate(for interval: LimitationReviewInterval) -> Date? {

@@ -103,6 +103,38 @@ struct UserDefaultsLimitationStoreTests {
         #expect(limitation.allowedExerciseIDs.isEmpty)
     }
 
+    @Test func oneCorruptRecordDoesNotDropSiblingLimitations() throws {
+        let json = """
+        {
+          "schemaVersion": 1,
+          "legacyNotesPromptDismissed": false,
+          "limitations": [
+            {
+              "id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+              "region": "knee",
+              "movementPatterns": [],
+              "mode": "avoid",
+              "excludedExerciseIDs": [],
+              "excludedExerciseNames": [],
+              "status": "active",
+              "createdAt": 0,
+              "updatedAt": 0
+            },
+            {
+              "region": "shoulder",
+              "mode": "avoid"
+            }
+          ]
+        }
+        """
+        let decoded = try JSONDecoder().decode(
+            TrainingLimitationEnvelopeV1.self,
+            from: Data(json.utf8)
+        )
+        #expect(decoded.limitations.count == 1)
+        #expect(decoded.limitations.first?.region == .knee)
+    }
+
     @Test @MainActor func st4_eraseAllAppDataRemovesLimitationsKey() throws {
         let defaults = UserDefaults.standard
         let payload = try JSONEncoder().encode(TrainingLimitationEnvelopeV1.empty)

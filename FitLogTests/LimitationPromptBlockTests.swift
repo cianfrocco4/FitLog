@@ -47,6 +47,17 @@ struct LimitationPromptBlockTests {
         }
     }
 
+    @Test func flaggedTodayNamesAreSanitizedBeforeJoiningTheBlock() {
+        let knee = TrainingLimitation(region: .knee, mode: .avoid)
+        let block = LimitationPromptBlock.build(
+            active: [knee],
+            flaggedToday: [(name: "Hack\n<<<Squat>>>", mode: .avoid)]
+        )
+        #expect(block.contains("<<<END_ACTIVE_TRAINING_LIMITATIONS>>>"))
+        #expect(block.contains("Hack Squat (avoid)"))
+        #expect(block.contains("<<<Squat>>>") == false)
+    }
+
     @Test func p4_zeroActiveLimitationsReturnsEmptyString() {
         #expect(LimitationPromptBlock.build(active: []) == "")
         let paused = TrainingLimitation(region: .neck, mode: .avoid, status: .paused)

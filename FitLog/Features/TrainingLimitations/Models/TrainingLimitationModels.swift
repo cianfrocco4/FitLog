@@ -271,8 +271,18 @@ struct TrainingLimitationEnvelopeV1: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = (try? container.decode(Int.self, forKey: .schemaVersion)) ?? Self.currentSchemaVersion
-        limitations = (try? container.decode([TrainingLimitation].self, forKey: .limitations)) ?? []
+        let decoded = (try? container.decode([LossyTrainingLimitation].self, forKey: .limitations)) ?? []
+        limitations = decoded.compactMap(\.value)
         legacyNotesPromptDismissed = (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
+    }
+}
+
+/// Skips a single corrupt limitation instead of dropping the whole saved list.
+private struct LossyTrainingLimitation: Decodable {
+    let value: TrainingLimitation?
+
+    init(from decoder: Decoder) throws {
+        value = try? TrainingLimitation(from: decoder)
     }
 }
 

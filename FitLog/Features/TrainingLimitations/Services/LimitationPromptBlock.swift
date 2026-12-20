@@ -28,11 +28,12 @@ enum LimitationPromptBlock {
         for limitation in usable {
             lines.append(line(for: limitation))
         }
-        if !flaggedToday.isEmpty {
-            let flagged = flaggedToday.map { item in
-                "\(item.name) (\(modePhrase(item.mode)))"
-            }.joined(separator: ", ")
-            lines.append("Flagged in today's workout: \(flagged)")
+        let flagged = flaggedToday.compactMap { item -> String? in
+            guard let name = LimitationNoteSanitizer.clean(item.name) else { return nil }
+            return "\(name) (\(modePhrase(item.mode)))"
+        }
+        if !flagged.isEmpty {
+            lines.append("Flagged in today's workout: \(flagged.joined(separator: ", "))")
         }
         lines.append(closingDelimiter)
 
