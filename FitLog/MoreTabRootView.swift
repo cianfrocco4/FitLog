@@ -13,6 +13,7 @@ struct MoreTabRootView: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @EnvironmentObject var authVM: AuthViewModel
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
 
     @State private var showEraseDataConfirm = false
     @State private var showDeleteAccountConfirm = false
@@ -34,6 +35,15 @@ struct MoreTabRootView: View {
                 } label: {
                     Label("Body measurements", systemImage: "figure.stand")
                 }
+                NavigationLink {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                } label: {
+                    Label(LimitationCopy.settingsRowTitle, systemImage: "figure.flexibility")
+                }
+                .badge(trainingLimitationsModel.active.count)
+                .accessibilityLabel(LimitationCopy.settingsRowTitle)
+                .accessibilityHint("Opens saved training limitations and movement preferences")
+                .accessibilityAddTraits(.isButton)
                 NavigationLink {
                     ProgressPhotosView()
                         .environment(dataVM)
