@@ -63,7 +63,7 @@ To have **all users** use the same API key (you pay for usage):
 
 ## Switching the model
 
-- **App (direct OpenAI only):** Set `FITLOG_AI_MODEL` in the Xcode scheme (Environment Variables) or in Info.plist. Examples: `gpt-6-luna`, `gpt-4o-mini`. Default if unset: `gpt-4o-mini`. Production builds set `FITLOG_AI_BASE_URL`, and the proxy ignores this client model.
+- **App (direct OpenAI only):** Set `FITLOG_AI_MODEL` in the Xcode scheme (Environment Variables) or in Info.plist. Examples: `gpt-6-luna`, `gpt-4o-mini`. Default if unset: `gpt-6-luna`. Direct OpenAI calls to `gpt-6-luna` send `max_completion_tokens` and `reasoning_effort: none` (same mapping as the proxy). Production builds set `FITLOG_AI_BASE_URL`, and the proxy ignores this client model.
 - **Proxy (Render/Railway/etc.):** Optional `OPENAI_MODEL` on the host. Default: `gpt-6-luna`. A non-empty value overrides that default. See **backend/README.md**. There is no `render.yaml`; if the Render dashboard still pins `OPENAI_MODEL` to `gpt-4o-mini`, change it to `gpt-6-luna` or delete it.
 - **Usage:** Form tips and suggestions are cached per exercise/workout, so repeated views don’t call the API again in the same session.
 

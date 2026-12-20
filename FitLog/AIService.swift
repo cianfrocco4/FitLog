@@ -1144,12 +1144,13 @@ final class AIService: ObservableObject {
         }
 
         let messagePayload: [[String: Any]] = messages.map { ["role": $0.role, "content": $0.content] }
-        let body: [String: Any] = [
-            "model": model,
-            "messages": messagePayload,
-            "max_tokens": maxTokens,
-            "stream": true,
-        ]
+        let body = Self.chatCompletionsRequestBody(
+            model: model,
+            messages: messagePayload,
+            maxTokens: maxTokens,
+            stream: true,
+            useProxy: useProxy
+        )
         let bodyData = try JSONSerialization.data(withJSONObject: body)
         let timeout: TimeInterval = maxTokens >= 2000 ? 120 : 60
 
@@ -1616,17 +1617,14 @@ final class AIService: ObservableObject {
         }
         let resolvedKind = aiKind ?? Self.telemetryKind(for: usageKind)
         let messagePayload: [[String: Any]] = messages.map { ["role": $0.role, "content": $0.content] }
-        var body: [String: Any] = [
-            "model": model,
-            "messages": messagePayload,
-            "max_tokens": maxTokens
-        ]
-        if let temperature {
-            body["temperature"] = temperature
-        }
-        if jsonObject {
-            body["response_format"] = ["type": "json_object"]
-        }
+        let body = Self.chatCompletionsRequestBody(
+            model: model,
+            messages: messagePayload,
+            maxTokens: maxTokens,
+            temperature: temperature,
+            jsonObject: jsonObject,
+            useProxy: useProxy
+        )
         let bodyData = try JSONSerialization.data(withJSONObject: body)
         let timeout: TimeInterval = maxTokens >= 2000 ? 120 : 30
 
@@ -1692,6 +1690,40 @@ final class AIService: ObservableObject {
             authorizationHeaders: attestHeaders,
             rcUserID: rcUserIDProvider() ?? ""
         )
+    }
+
+    /// Chat Completions JSON body. Proxy calls keep `max_tokens` so the server can remap.
+    /// Direct OpenAI calls to `gpt-6-luna` / `gpt-6-luna-*` send `max_completion_tokens` and
+    /// `reasoning_effort: "none"` so `temperature` is accepted and the budget stays on visible text.
+    static func chatCompletionsRequestBody(
+        model: String,
+        messages: [[String: Any]],
+        maxTokens: Int,
+        temperature: Double? = nil,
+        jsonObject: Bool = false,
+        stream: Bool = false,
+        useProxy: Bool
+    ) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": model,
+            "messages": messages,
+        ]
+        if !useProxy, OpenAIConfig.modelUsesLunaChatParams(model) {
+            body["max_completion_tokens"] = maxTokens
+            body["reasoning_effort"] = "none"
+        } else {
+            body["max_tokens"] = maxTokens
+        }
+        if let temperature {
+            body["temperature"] = temperature
+        }
+        if jsonObject {
+            body["response_format"] = ["type": "json_object"]
+        }
+        if stream {
+            body["stream"] = true
+        }
+        return body
     }
 
     static func telemetryKind(for usageKind: CloudAIUsageKind) -> FitLogProxyConfig.AIKind {
