@@ -65,6 +65,7 @@ enum LimitationCoachSnapshot {
         return "\n\n" + block + "\n" + LimitationPromptBlock.guardrailInstruction
     }
 
+    @MainActor
     private static func todaysWorkout(
         dataVM: DataManager,
         now: Date,
@@ -78,6 +79,7 @@ enum LimitationCoachSnapshot {
         return dataVM.workout(id: ref.libraryWorkoutId)
     }
 
+    @MainActor
     private static func resolvedExercise(_ row: WorkoutExercise, dataVM: DataManager) -> Exercise? {
         if let snapshot = row.snapshot {
             return dataVM.resolveExercise(for: snapshot)
