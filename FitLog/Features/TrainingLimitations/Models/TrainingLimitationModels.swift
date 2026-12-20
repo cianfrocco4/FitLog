@@ -275,6 +275,50 @@ struct TrainingLimitationEnvelopeV1: Codable, Equatable, Sendable {
         limitations = decoded.compactMap(\.value)
         legacyNotesPromptDismissed = (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
     }
+
+    /// Backup import requires a real `limitations` array. Missing or mistyped
+    /// values throw so restore can preserve the on-device store.
+    static func decodeBackupEnvelope(from decoder: Decoder) throws -> TrainingLimitationEnvelopeV1 {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.contains(.limitations) else {
+            throw DecodingError.keyNotFound(
+                CodingKeys.limitations,
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Backup trainingLimitations envelope is missing limitations."
+                )
+            )
+        }
+        let decoded = try container.decode([LossyTrainingLimitation].self, forKey: .limitations)
+        return TrainingLimitationEnvelopeV1(
+            schemaVersion: (try? container.decode(Int.self, forKey: .schemaVersion)) ?? Self.currentSchemaVersion,
+            limitations: try readableBackupLimitations(from: decoded, codingPath: decoder.codingPath),
+            legacyNotesPromptDismissed: (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
+        )
+    }
+
+    static func decodeBackupLimitationList(from decoder: Decoder) throws -> [TrainingLimitation] {
+        let decoded = try [LossyTrainingLimitation](from: decoder)
+        return try readableBackupLimitations(from: decoded, codingPath: decoder.codingPath)
+    }
+
+    /// A non-empty array whose records are all unreadable is hostile/corrupt, not
+    /// an intentional empty backup. Mixed arrays still keep the readable rows.
+    private static func readableBackupLimitations(
+        from decoded: [LossyTrainingLimitation],
+        codingPath: [CodingKey]
+    ) throws -> [TrainingLimitation] {
+        let values = decoded.compactMap(\.value)
+        if !decoded.isEmpty && values.isEmpty {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: codingPath,
+                    debugDescription: "Backup limitations array contained no readable records."
+                )
+            )
+        }
+        return values
+    }
 }
 
 /// Skips a single corrupt limitation instead of dropping the whole saved list.

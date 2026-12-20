@@ -46,6 +46,7 @@ final class DataManager {
     private var lastNotifiedDynamicBlockId: UUID?
 
     let storeContainer: StoreContainer
+    let limitationStore: any LimitationStoring
     private let exerciseLibraryService: ExerciseLibraryService
     private let trainingProgramService: TrainingProgramService
 
@@ -73,8 +74,12 @@ final class DataManager {
 
     // MARK: - Lifecycle
 
-    init(storeContainer: StoreContainer) {
+    init(
+        storeContainer: StoreContainer,
+        limitationStore: any LimitationStoring = UserDefaultsLimitationStore()
+    ) {
         self.storeContainer = storeContainer
+        self.limitationStore = limitationStore
         self.exerciseLibraryService = ExerciseLibraryService(
             store: storeContainer.exerciseStore,
             failureReporter: storeContainer.persistenceFailureReporter
@@ -94,6 +99,13 @@ final class DataManager {
 
     convenience init(modelContainer: ModelContainer) {
         self.init(storeContainer: StoreContainer(modelContainer: modelContainer))
+    }
+
+    convenience init(modelContainer: ModelContainer, limitationStore: any LimitationStoring) {
+        self.init(
+            storeContainer: StoreContainer(modelContainer: modelContainer),
+            limitationStore: limitationStore
+        )
     }
 
     func loadAll() {
@@ -2033,8 +2045,17 @@ final class DataManager {
             displayNames: exerciseLocalDisplayNames,
             dynamicProgram: dynamicProgramState,
             splitPresets: MigrationSnapshotExtras.splitPresets(from: splitPresetStore.loadPresets()),
-            personalRecords: prStore.loadAllForBackup()
+            personalRecords: prStore.loadAllForBackup(),
+            trainingLimitations: limitationStore.loadEnvelope()
         )
+    }
+
+    /// Applies Training Limitations from a backup snapshot.
+    /// Missing `trainingLimitations` (legacy backups) leaves the current store unchanged.
+    func restoreTrainingLimitations(from snapshot: BackupSnapshot) {
+        guard let envelope = snapshot.trainingLimitations else { return }
+        try? limitationStore.saveEnvelope(TrainingLimitationBackupSanitizer.sanitize(envelope))
+        NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
     }
 
     func overwriteWithImportedSnapshot(_ snapshot: BackupSnapshot) {
@@ -2065,6 +2086,7 @@ final class DataManager {
         saveExerciseLocalDisplayNames()
         splitPresetStore.replaceAllFromBackup(snapshot.splitPresets)
         prStore.replaceAllFromBackup(snapshot.personalRecords)
+        restoreTrainingLimitations(from: snapshot)
         reconcileSkippedCycleTrainingDays()
         publishIntentExerciseLibrary()
     }
@@ -2248,6 +2270,11 @@ final class DataManager {
         WidgetSnapshotStore.clear()
         Self.clearActiveWorkoutSessionUserDefaults()
         Self.clearUserContentUserDefaults()
+        if let defaultsStore = limitationStore as? UserDefaultsLimitationStore {
+            defaultsStore.clear()
+        } else {
+            try? limitationStore.saveEnvelope(.empty)
+        }
 
         preloadFullExerciseLibrary()
         preloadCardioExerciseLibraryIfNeeded()

@@ -46,7 +46,12 @@ enum DataManagerTestSupport {
 
     @MainActor
     static func makeManager(container: ModelContainer) -> DataManager {
-        DataManager(modelContainer: container)
+        let suite = "fitlog.tests.dm.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        return DataManager(
+            modelContainer: container,
+            limitationStore: UserDefaultsLimitationStore(defaults: defaults)
+        )
     }
 
     /// Body metrics and progress photos live in Application Support, shared across tests.

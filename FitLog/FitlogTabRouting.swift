@@ -48,6 +48,8 @@ extension Notification.Name {
     static let fitlogStartPendingSpotlight = Notification.Name("fitlogStartPendingSpotlight")
     /// Posted after `DataManager.eraseAllAppData` so first-run flags and spotlight can reset.
     static let fitlogDidEraseUserData = Notification.Name("fitlogDidEraseUserData")
+    /// Posted after a JSON / `.fitlog` backup restore writes Training Limitations.
+    static let fitlogDidRestoreUserBackup = Notification.Name("fitlogDidRestoreUserBackup")
     /// Posted when the calendar “today” moves into a new dynamic program block (multi-block programs).
     static let fitlogDynamicProgramBlockChanged = Notification.Name("fitlogDynamicProgramBlockChanged")
     /// Posted after a workout session is saved to history (readiness/widget refresh).
