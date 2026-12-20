@@ -2767,8 +2767,6 @@ struct CurrentWorkoutPullUpSheet: View {
     private func handleSwapSheetDismissed() {
         if lastDisappearedSwapGeneration == swapSheetGeneration {
             dismissSwapSheet(generation: swapSheetGeneration)
-        } else if let lastDisappearedSwapGeneration, lastDisappearedSwapGeneration < swapSheetGeneration {
-            restoreIntendedSwapSheetIfNeeded()
         }
         schedulePendingSwapRetry()
     }
