@@ -1,0 +1,95 @@
+# List TestFlight beta groups or add a tester by email.
+# Reuses ASC JWT helpers in scripts/asc/. Does not upload a binary.
+name: ASC TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "list-groups is read-only. add-tester creates or assigns a tester and sends a TestFlight invite when applicable."
+        required: true
+        type: choice
+        options:
+          - list-groups
+          - add-tester
+        default: list-groups
+      email:
+        description: "Tester email. Required when action=add-tester."
+        required: false
+        type: string
+      first_name:
+        description: "Optional tester first name. Used only when creating a new tester."
+        required: false
+        type: string
+      last_name:
+        description: "Optional tester last name. Used only when creating a new tester."
+        required: false
+        type: string
+      group_name:
+        description: "Exact beta group name (case-insensitive). Empty add-tester prefers the external group with the most testers, then the first external group, then the first internal group."
+        required: false
+        type: string
+      dry_run:
+        description: "Print the plan without creating testers, assigning groups, or sending invitations."
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - scripts/asc/**
+      - scripts/asc-testflight/**
+      - .github/workflows/asc-testflight.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-testflight-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run ASC unit tests
+        run: node --test scripts/asc/*.test.mjs scripts/asc-testflight/*.test.mjs
+
+  app-store-connect:
+    name: App Store Connect
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run TestFlight tester action
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_APP_ID: ${{ secrets.APP_STORE_CONNECT_APP_ID }}
+          # Short-circuit so pull_request runs never read the workflow_dispatch inputs context.
+          ASC_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'list-groups' }}
+          ASC_EMAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.email || '' }}
+          ASC_FIRST_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.first_name || '' }}
+          ASC_LAST_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.last_name || '' }}
+          ASC_GROUP_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.group_name || '' }}
+          ASC_DRY_RUN: ${{ github.event_name != 'workflow_dispatch' && '1' || (inputs.dry_run && '1' || '0') }}
+        run: node scripts/asc-testflight/run.mjs
