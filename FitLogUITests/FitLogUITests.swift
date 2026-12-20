@@ -35,15 +35,18 @@ final class FitLogUITests: XCTestCase {
         XCTAssertTrue(moreTab.waitForExistence(timeout: 10), "More tab should exist")
         moreTab.tap()
 
-        let deleteAccount = app.buttons["Delete Account"]
+        let deleteAccount = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "Delete Account")
+        ).firstMatch
         for _ in 0..<6 {
-            if deleteAccount.exists && deleteAccount.isHittable {
+            if FitLogUITestSupport.isSafelyHittable(deleteAccount, in: app) {
                 break
             }
             app.swipeUp()
         }
         XCTAssertTrue(
-            deleteAccount.waitForExistence(timeout: 10) && deleteAccount.isHittable,
+            deleteAccount.waitForExistence(timeout: 10)
+                && FitLogUITestSupport.isSafelyHittable(deleteAccount, in: app),
             "Guideline 5.1.1(v): signed-in users must see Delete Account on More."
         )
         deleteAccount.tap()
