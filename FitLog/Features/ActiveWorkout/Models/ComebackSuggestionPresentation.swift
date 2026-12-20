@@ -35,6 +35,19 @@ enum ComebackSuggestionPresentation {
         return displayedFirstSetWeightLb
     }
 
+    /// Chip "Last" reps. Pair with `chipLastWeightLb` so the label is a set that was logged.
+    static func chipLastReps(
+        displayedFirstSetReps: Int?,
+        topSetReps: Int?,
+        comebackTier: AdaptiveOverloadEngine.ComebackTier,
+        isScheduledDeload: Bool
+    ) -> Int? {
+        if comebackTier != .none || isScheduledDeload {
+            return topSetReps ?? displayedFirstSetReps
+        }
+        return displayedFirstSetReps
+    }
+
     /// Replace a linear increase with the engine comeback (or deload) target.
     /// Assisted / negative net-load stays on the advisor suggestion.
     static func adjustedSuggestion(

@@ -142,6 +142,38 @@ struct ComebackSuggestionPresentationTests {
         #expect(last == 95)
     }
 
+    @Test func chipLastRepsUsesTopSetDuringComebackRamp() {
+        let snapshot = ExerciseSessionSnapshot(
+            date: Self.fixedNow,
+            workingSets: [
+                LoggedSet(id: UUID(), weight: 95, reps: 12, restTime: 90, timestamp: Self.fixedNow, setType: .working),
+                LoggedSet(id: UUID(), weight: 115, reps: 10, restTime: 90, timestamp: Self.fixedNow, setType: .working),
+                LoggedSet(id: UUID(), weight: 135, reps: 8, restTime: 90, timestamp: Self.fixedNow, setType: .working),
+                LoggedSet(id: UUID(), weight: 135, reps: 6, restTime: 90, timestamp: Self.fixedNow, setType: .working),
+                LoggedSet(id: UUID(), weight: 125, reps: 8, restTime: 90, timestamp: Self.fixedNow, setType: .working),
+                LoggedSet(id: UUID(), weight: 145, reps: 5, restTime: 90, timestamp: Self.fixedNow, setType: .working)
+            ]
+        )
+        #expect(snapshot.topWeightLb == 145)
+        #expect(snapshot.lastReps == 5)
+        #expect(
+            ComebackSuggestionPresentation.chipLastReps(
+                displayedFirstSetReps: 12,
+                topSetReps: snapshot.lastReps,
+                comebackTier: .short,
+                isScheduledDeload: false
+            ) == 5
+        )
+        #expect(
+            ComebackSuggestionPresentation.chipLastReps(
+                displayedFirstSetReps: 12,
+                topSetReps: snapshot.lastReps,
+                comebackTier: .none,
+                isScheduledDeload: false
+            ) == 12
+        )
+    }
+
     private static var utcCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt

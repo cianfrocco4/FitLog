@@ -2711,7 +2711,7 @@ struct CurrentWorkoutPullUpSheet: View {
             )
         }
         let recommendation: AdaptiveOverloadRecommendation?
-        if let exercise = libraryExercise(for: log) {
+        if let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) {
             let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
             let readiness = dataVM.readinessStore.load(dayKey: dayKey)
             let input = AdaptiveOverloadSessionLookup.makeInput(
@@ -2730,6 +2730,18 @@ struct CurrentWorkoutPullUpSheet: View {
             recommendation = nil
         }
         return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload)
+    }
+
+    /// Keep engine recommendations available when a logged exercise is missing from the library.
+    private func fallbackOverloadExercise(for log: ExerciseLog) -> Exercise? {
+        guard let exerciseId = log.workoutExercise.exerciseId
+            ?? log.workoutExercise.snapshot?.exerciseId else { return nil }
+        return Exercise(
+            id: exerciseId,
+            name: dataVM.displayName(for: log.workoutExercise),
+            description: "",
+            targetedMuscles: []
+        )
     }
 
     private func siblingSuggestion(for log: ExerciseLog) -> (
@@ -2754,7 +2766,14 @@ struct CurrentWorkoutPullUpSheet: View {
             blockContext: dataVM.activeBlockContext(),
             daysSinceLastPerformed: context.days
         )
-        let topWorkingWeightLb = context.lastWorkingWeightLb ?? lastWorkingSets.map(\.weight).max()
+        let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
+            exerciseId: exId,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ).first(where: { !$0.workingSets.isEmpty })
+        let topWorkingWeightLb = context.lastWorkingWeightLb
+            ?? latestUsableSnapshot?.topWeightLb
+            ?? lastWorkingSets.map(\.weight).max()
         let suggestion = ComebackSuggestionPresentation.adjustedSuggestion(
             advisorSuggestion: advisor,
             comebackTier: context.tier,
@@ -2763,20 +2782,21 @@ struct CurrentWorkoutPullUpSheet: View {
             recommendation: context.recommendation,
             isScheduledDeload: context.isScheduledDeload
         )
+        // Only relabel Last from the top set when the engine target is actually applied.
+        let usesTopSetBaseline = context.recommendation != nil
+            && (context.tier != .none || context.isScheduledDeload)
         let chipLastWeightLb = ComebackSuggestionPresentation.chipLastWeightLb(
             displayedFirstSetWeightLb: lastWorkingSets.first?.weight,
             topWorkingWeightLb: topWorkingWeightLb,
-            comebackTier: context.tier,
-            isScheduledDeload: context.isScheduledDeload
+            comebackTier: usesTopSetBaseline ? context.tier : .none,
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
         )
-        let chipLastReps: Int? = {
-            if context.tier != .none || context.isScheduledDeload,
-               let top = chipLastWeightLb,
-               let match = lastWorkingSets.first(where: { abs($0.weight - top) < 0.000_1 }) {
-                return match.reps
-            }
-            return lastWorkingSets.first?.reps
-        }()
+        let chipLastReps = ComebackSuggestionPresentation.chipLastReps(
+            displayedFirstSetReps: lastWorkingSets.first?.reps,
+            topSetReps: latestUsableSnapshot?.lastReps,
+            comebackTier: usesTopSetBaseline ? context.tier : .none,
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
+        )
         return (lastWorkingSets, suggestion, chipLastWeightLb, chipLastReps)
     }
 
