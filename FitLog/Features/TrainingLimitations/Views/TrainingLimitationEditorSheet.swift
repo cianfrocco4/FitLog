@@ -27,6 +27,7 @@ struct TrainingLimitationEditorSheet: View {
     @State private var showClinicianNotice = false
     @State private var hydratedReviewInterval: LimitationReviewInterval = .none
     @State private var storedReviewDate: Date?
+    @State private var reviewIntervalChanged = false
 
     private var isEditing: Bool { existing != nil }
 
@@ -290,13 +291,26 @@ struct TrainingLimitationEditorSheet: View {
 
     private var reviewSection: some View {
         Section("Check back in") {
-            Picker("Check back in", selection: $reviewInterval) {
+            Picker("Check back in", selection: reviewIntervalBinding) {
                 ForEach(LimitationReviewInterval.allCases, id: \.self) { interval in
                     Text(interval.displayTitle).tag(interval)
                 }
             }
             .accessibilityLabel("Check back in")
             .accessibilityHint("Optional reminder to revisit this limitation")
+
+            if let storedReviewDate, reviewInterval == .none, !reviewIntervalChanged {
+                Text("Current check-in \(storedReviewDate.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.footnote)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                Button("Clear check-in") {
+                    self.storedReviewDate = nil
+                    reviewIntervalChanged = true
+                }
+                .accessibilityLabel("Clear check-in")
+                .accessibilityHint("Removes the saved check-in date")
+                .accessibilityAddTraits(.isButton)
+            }
         }
     }
 
@@ -321,6 +335,7 @@ struct TrainingLimitationEditorSheet: View {
             reviewInterval = interval(for: existing.reviewDate)
             hydratedReviewInterval = reviewInterval
             storedReviewDate = existing.reviewDate
+            reviewIntervalChanged = false
         } else if let prefilledNote, let cleaned = LimitationNoteSanitizer.clean(prefilledNote) {
             note = cleaned
         }
@@ -375,8 +390,20 @@ struct TrainingLimitationEditorSheet: View {
         )
     }
 
+    private var reviewIntervalBinding: Binding<LimitationReviewInterval> {
+        Binding(
+            get: { reviewInterval },
+            set: { newValue in
+                if newValue != reviewInterval {
+                    reviewIntervalChanged = true
+                }
+                reviewInterval = newValue
+            }
+        )
+    }
+
     private func resolvedReviewDate() -> Date? {
-        if existing != nil, reviewInterval == hydratedReviewInterval {
+        if existing != nil, !reviewIntervalChanged {
             return storedReviewDate
         }
         return reviewDate(for: reviewInterval)
