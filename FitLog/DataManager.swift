@@ -2203,14 +2203,6 @@ final class DataManager {
         NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
     }
 
-    /// Recovery-path helper used before a live `DataManager` exists.
-    nonisolated static func restoreTrainingLimitationsFromRecoverySnapshot(_ snapshot: BackupSnapshot) {
-        guard let envelope = snapshot.trainingLimitations else { return }
-        try? UserDefaultsLimitationStore().saveEnvelope(
-            TrainingLimitationBackupSanitizer.sanitize(envelope)
-        )
-    }
-
     func overwriteWithImportedSnapshot(_ snapshot: BackupSnapshot) {
         globalExercises = snapshot.exercises
         userWorkouts = snapshot.workouts

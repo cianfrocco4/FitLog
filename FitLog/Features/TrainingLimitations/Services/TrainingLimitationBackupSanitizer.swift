@@ -40,6 +40,12 @@ enum TrainingLimitationBackupSanitizer {
         )
     }
 
+    /// Recovery-path helper used before a live data manager exists.
+    static func restoreFromBackupSnapshot(_ snapshot: BackupSnapshot) {
+        guard let envelope = snapshot.trainingLimitations else { return }
+        try? UserDefaultsLimitationStore().saveEnvelope(sanitize(envelope))
+    }
+
     private static func sanitizedLimitation(_ limitation: TrainingLimitation) -> TrainingLimitation {
         TrainingLimitation(
             id: limitation.id,

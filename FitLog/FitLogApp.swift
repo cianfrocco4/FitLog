@@ -191,7 +191,7 @@ struct FitLogApp: App {
                 ) {
                     let ctx = ModelContext(fresh)
                     if (try? V2MigrationDecoder.decode(snapshot: snapshot, into: ctx)) != nil {
-                        DataManager.restoreTrainingLimitationsFromRecoverySnapshot(snapshot)
+                        TrainingLimitationBackupSanitizer.restoreFromBackupSnapshot(snapshot)
                         log.notice("Migration failed but auto-recovered from backup")
                         return (fresh, nil)
                     }
@@ -291,7 +291,7 @@ struct FitLogApp: App {
             return false
         }
 
-        DataManager.restoreTrainingLimitationsFromRecoverySnapshot(snapshot)
+        TrainingLimitationBackupSanitizer.restoreFromBackupSnapshot(snapshot)
         let freshDM = DataManager(modelContainer: freshContainer)
         trainingLimitationsModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
