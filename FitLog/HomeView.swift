@@ -876,7 +876,11 @@ struct HomeView: View {
                 )
                 .environment(entitlementStore)
             }
-            .sheet(isPresented: $showDailyAdjust) {
+            .sheet(isPresented: $showDailyAdjust, onDismiss: {
+                guard let item = pendingLimitationSwap else { return }
+                pendingLimitationSwap = nil
+                openLimitationSwap(for: item)
+            }) {
                 DailyAdjustSheet(
                     readinessScore: readinessVM.todayScore,
                     readinessInputs: readinessVM.latestInputs,
@@ -893,10 +897,6 @@ struct HomeView: View {
                 .environmentObject(aiService)
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
-            } onDismiss: {
-                guard let item = pendingLimitationSwap else { return }
-                pendingLimitationSwap = nil
-                openLimitationSwap(for: item)
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {

@@ -593,8 +593,8 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
     @State private var swapSheetGeneration = 0
-    @State private var swapSheetVisibleGeneration: Int?
     @State private var swapSheetDidAppear = false
+    @State private var swapSheetAppearAttempts = 0
     @State private var showTrainingLimitations = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
@@ -1226,17 +1226,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 set: { newItem in
-                    if let newItem {
-                        guard newItem.generation == swapSheetGeneration else { return }
-                        swapSheetExerciseIndex = newItem.index
-                    } else if swapSheetVisibleGeneration == swapSheetGeneration {
-                        dismissSwapSheet(generation: swapSheetGeneration)
-                    }
+                    guard let newItem, newItem.generation == swapSheetGeneration else { return }
+                    swapSheetExerciseIndex = newItem.index
                 }
             ), onDismiss: {
-                if swapSheetVisibleGeneration == swapSheetGeneration {
-                    dismissSwapSheet(generation: swapSheetGeneration)
-                }
                 schedulePendingSwapRetry()
             }) { sel in
                 Group {
@@ -1261,16 +1254,22 @@ struct CurrentWorkoutPullUpSheet: View {
                         }
                         .environment(dataVM)
                         .environment(trainingLimitationsModel)
+                        .onAppear {
+                            guard sel.generation == swapSheetGeneration,
+                                  swapSheetExerciseIndex == sel.index else { return }
+                            swapSheetDidAppear = true
+                            swapSheetAppearAttempts = 0
+                            if currentVM.pendingSwapExerciseIndex == sel.index {
+                                currentVM.pendingSwapExerciseIndex = nil
+                            }
+                        }
                     }
                 }
                 .onAppear {
-                    guard sel.generation == swapSheetGeneration,
-                          swapSheetExerciseIndex == sel.index else { return }
-                    swapSheetVisibleGeneration = sel.generation
-                    swapSheetDidAppear = true
-                    if currentVM.pendingSwapExerciseIndex == sel.index,
-                       currentVM.currentSession?.exerciseLogs.indices.contains(sel.index) == true {
-                        currentVM.pendingSwapExerciseIndex = nil
+                    guard sel.generation == swapSheetGeneration else { return }
+                    let rowMissing = currentVM.currentSession?.exerciseLogs.indices.contains(sel.index) != true
+                    if rowMissing {
+                        dismissSwapSheet(generation: sel.generation)
                     }
                 }
                 .onDisappear {
@@ -2731,13 +2730,14 @@ struct CurrentWorkoutPullUpSheet: View {
     private func presentSwapSheet(at index: Int) {
         swapSheetGeneration += 1
         swapSheetDidAppear = false
+        swapSheetAppearAttempts = 0
         swapSheetExerciseIndex = index
     }
 
     private func dismissSwapSheet(generation: Int) {
         guard generation == swapSheetGeneration else { return }
         swapSheetDidAppear = false
-        swapSheetVisibleGeneration = nil
+        swapSheetAppearAttempts = 0
         swapSheetExerciseIndex = nil
     }
 
@@ -2758,6 +2758,11 @@ struct CurrentWorkoutPullUpSheet: View {
                 if swapSheetDidAppear {
                     currentVM.pendingSwapExerciseIndex = nil
                     return
+                }
+                swapSheetAppearAttempts += 1
+                if swapSheetAppearAttempts >= 20 {
+                    // The requested picker never appeared; present it again with a new generation.
+                    presentSwapSheet(at: openIndex)
                 }
                 schedulePendingSwapRetry()
                 return
