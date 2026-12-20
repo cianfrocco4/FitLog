@@ -21,6 +21,20 @@ enum ComebackSuggestionPresentation {
         return true
     }
 
+    /// Chip "Last" weight. Comeback / deload reductions are based on the top
+    /// working set, so the label must use that same baseline.
+    static func chipLastWeightLb(
+        displayedFirstSetWeightLb: Double?,
+        topWorkingWeightLb: Double?,
+        comebackTier: AdaptiveOverloadEngine.ComebackTier,
+        isScheduledDeload: Bool
+    ) -> Double? {
+        if comebackTier != .none || isScheduledDeload {
+            return topWorkingWeightLb ?? displayedFirstSetWeightLb
+        }
+        return displayedFirstSetWeightLb
+    }
+
     /// Replace a linear increase with the engine comeback (or deload) target.
     /// Assisted / negative net-load stays on the advisor suggestion.
     static func adjustedSuggestion(

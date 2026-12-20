@@ -94,6 +94,54 @@ struct ComebackSuggestionPresentationTests {
         #expect(adjusted?.suggestsPRAttempt == false)
     }
 
+    @Test func chipLastWeightUsesTopSetDuringComebackRamp() {
+        let last = ComebackSuggestionPresentation.chipLastWeightLb(
+            displayedFirstSetWeightLb: 95,
+            topWorkingWeightLb: 135,
+            comebackTier: .short,
+            isScheduledDeload: false
+        )
+        #expect(last == 135)
+
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .holdOrReduce,
+            targetWeightLb: 121.5,
+            targetReps: 8,
+            targetSets: 2,
+            targetRPE: 7.0,
+            headline: "Welcome back — ease in with a lighter comeback load.",
+            factors: [AdaptiveFactor(source: .performance, summary: "Returning after 21-day break")],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        let adjusted = ComebackSuggestionPresentation.adjustedSuggestion(
+            advisorSuggestion: InlineProgressionTarget(
+                weight: 140,
+                reps: 8,
+                rpe: 8,
+                hint: "Linear +5 lb"
+            ),
+            comebackTier: .short,
+            daysSinceLastPerformed: 21,
+            lastWorkingWeightLb: last,
+            recommendation: recommendation,
+            isScheduledDeload: false
+        )
+        #expect(adjusted?.weight == 121.5)
+        #expect((adjusted?.weight ?? 999) <= (last ?? 0))
+        #expect((adjusted?.weight ?? 0) > 95)
+    }
+
+    @Test func chipLastWeightKeepsFirstSetWhenProgressingNormally() {
+        let last = ComebackSuggestionPresentation.chipLastWeightLb(
+            displayedFirstSetWeightLb: 95,
+            topWorkingWeightLb: 135,
+            comebackTier: .none,
+            isScheduledDeload: false
+        )
+        #expect(last == 95)
+    }
+
     private static var utcCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt

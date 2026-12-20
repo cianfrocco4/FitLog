@@ -2734,10 +2734,12 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func siblingSuggestion(for log: ExerciseLog) -> (
         lastWorkingSets: [LoggedSet],
-        suggestion: InlineProgressionTarget?
+        suggestion: InlineProgressionTarget?,
+        chipLastWeightLb: Double?,
+        chipLastReps: Int?
     ) {
         guard let exId = log.workoutExercise.exerciseId else {
-            return ([], nil)
+            return ([], nil, nil, nil)
         }
         let lastWorkingSets = ProgressionAdvisor.lastWorkingSets(
             forExerciseId: exId,
@@ -2752,15 +2754,30 @@ struct CurrentWorkoutPullUpSheet: View {
             blockContext: dataVM.activeBlockContext(),
             daysSinceLastPerformed: context.days
         )
+        let topWorkingWeightLb = context.lastWorkingWeightLb ?? lastWorkingSets.map(\.weight).max()
         let suggestion = ComebackSuggestionPresentation.adjustedSuggestion(
             advisorSuggestion: advisor,
             comebackTier: context.tier,
             daysSinceLastPerformed: context.days,
-            lastWorkingWeightLb: context.lastWorkingWeightLb ?? lastWorkingSets.first?.weight,
+            lastWorkingWeightLb: topWorkingWeightLb ?? lastWorkingSets.first?.weight,
             recommendation: context.recommendation,
             isScheduledDeload: context.isScheduledDeload
         )
-        return (lastWorkingSets, suggestion)
+        let chipLastWeightLb = ComebackSuggestionPresentation.chipLastWeightLb(
+            displayedFirstSetWeightLb: lastWorkingSets.first?.weight,
+            topWorkingWeightLb: topWorkingWeightLb,
+            comebackTier: context.tier,
+            isScheduledDeload: context.isScheduledDeload
+        )
+        let chipLastReps: Int? = {
+            if context.tier != .none || context.isScheduledDeload,
+               let top = chipLastWeightLb,
+               let match = lastWorkingSets.first(where: { abs($0.weight - top) < 0.000_1 }) {
+                return match.reps
+            }
+            return lastWorkingSets.first?.reps
+        }()
+        return (lastWorkingSets, suggestion, chipLastWeightLb, chipLastReps)
     }
 
     private func shouldSuggestBodyweightMode(for log: ExerciseLog) -> Bool {
@@ -2851,6 +2868,8 @@ struct CurrentWorkoutPullUpSheet: View {
         // Progression suggestion and previous-session strip
         let sibling = siblingSuggestion(for: log)
         let lastWorkingSets = sibling.lastWorkingSets
+        let chipLastWeightLb = sibling.chipLastWeightLb
+        let chipLastReps = sibling.chipLastReps
         let draftWeightStored = WeightStoreConversion.storedPounds(
             displayValue: inlineNetDisplayWeight(for: logId),
             unit: unit
@@ -2870,8 +2889,8 @@ struct CurrentWorkoutPullUpSheet: View {
             if let suggestion: InlineProgressionTarget = progressionSuggestion, !lastWorkingSets.isEmpty {
                 SuggestedTargetChip(
                     suggestion: suggestion,
-                    lastWeight: lastWorkingSets.first?.weight,
-                    lastReps: lastWorkingSets.first?.reps,
+                    lastWeight: chipLastWeightLb,
+                    lastReps: chipLastReps,
                     effortStyle: userPreferences.effortInputStyle,
                     unit: unit,
                     onTap: {
