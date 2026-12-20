@@ -37,8 +37,8 @@ enum OpenAIConfig {
         return resolved
     }
 
-    /// Model ID for Chat Completions (e.g. "gpt-4o-mini", "gpt-5-mini").
-    /// From env FITLOG_AI_MODEL or Info.plist FITLOG_AI_MODEL. Default: gpt-4o-mini.
+    /// Model ID for Chat Completions (e.g. "gpt-6-luna", "gpt-5-mini").
+    /// From env FITLOG_AI_MODEL or Info.plist FITLOG_AI_MODEL. Default: gpt-6-luna.
     static var aiModel: String {
         if let env = ProcessInfo.processInfo.environment["FITLOG_AI_MODEL"].flatMap(trimmed) {
             return env
@@ -46,7 +46,13 @@ enum OpenAIConfig {
         if let plist = (Bundle.main.object(forInfoDictionaryKey: "FITLOG_AI_MODEL") as? String).flatMap(trimmed) {
             return plist
         }
-        return "gpt-4o-mini"
+        return "gpt-6-luna"
+    }
+
+    /// gpt-6-luna (and dated snapshots) reject sampling params unless reasoning is off.
+    static func modelUsesLunaChatParams(_ model: String) -> Bool {
+        let id = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return id == "gpt-6-luna" || id.hasPrefix("gpt-6-luna-")
     }
 
     /// True if either proxy base URL or API key is set.
