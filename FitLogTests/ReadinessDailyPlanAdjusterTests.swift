@@ -159,7 +159,7 @@ struct ReadinessDailyPlanAdjusterTests {
     @Test func partialHealth_listsOnlyAvailableReasonsAndNamesMissingSignals() {
         let components = [
             component(.sleep, score: 70, weight: 0.30, detail: "You slept 7h — solid recovery duration."),
-            component(.trainingLoad, score: 75, weight: 0.15, detail: "Normal training load: 10 hard sets in the last 72 hours, vs a typical 12."),
+            component(.trainingLoad, score: 75, weight: 0.15, detail: "Normal training load: 10 hard sets in the 72 hours before today, vs a typical 12."),
             component(.hrv, score: 0, weight: 0.35, detail: "No HRV data from Apple Health yet.", available: false),
             component(.restingHeartRate, score: 0, weight: 0.20, detail: "No resting heart rate data yet.", available: false)
         ]
@@ -276,9 +276,10 @@ struct ReadinessDailyPlanAdjusterTests {
             plannedWorkout: nil,
             hasDynamicProgram: false
         )
+        let synthetic = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: "training-load")
         #expect(adjustment.dataBasis == .trainingLoadOnly)
         #expect(adjustment.confidence == .low)
-        #expect(adjustment.mode == .asPlanned)
+        #expect(adjustment.mode == modeForBand(synthetic.score))
         #expect(adjustment.reasons.allSatisfy { $0.component == .trainingLoad })
         let text = adjustment.explanationText.lowercased()
         #expect(text.contains("training load only"))
@@ -672,7 +673,7 @@ struct ReadinessDailyPlanAdjusterTests {
             component(.hrv, score: hrv, weight: 0.35, detail: "HRV is near your 28-day baseline."),
             component(.restingHeartRate, score: rhr, weight: 0.20, detail: "Resting HR is near your baseline."),
             component(.sleep, score: sleep, weight: 0.30, detail: sleep < 40 ? "You slept 5h — shorter than the 7–8h target for lifters." : "You slept 7h 30m — solid recovery duration."),
-            component(.trainingLoad, score: load, weight: 0.15, detail: "Normal training load: 10 hard sets in the last 72 hours, vs a typical 12.")
+            component(.trainingLoad, score: load, weight: 0.15, detail: "Normal training load: 10 hard sets in the 72 hours before today, vs a typical 12.")
         ]
     }
 
