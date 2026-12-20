@@ -6,16 +6,15 @@
 //
 
 import SwiftUI
-import SwiftData
 
 struct SplitPresetBrowser: View {
     @Environment(DataManager.self) var dataVM
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
 
     let onSelect: (_ name: String, _ days: [SplitBuilderEditableDay], _ sessionsPerWeek: Int, _ preferredWeekdays: [Int]) -> Void
 
-    @Query(sort: \SDSplitPresetV2.createdAt, order: .reverse) private var presets: [SDSplitPresetV2]
+    @State private var presets: [SDSplitPresetV2] = []
+    @State private var revision = 0
     @State private var presetToDelete: SDSplitPresetV2?
     @State private var showDeleteConfirm = false
 
@@ -45,6 +44,9 @@ struct SplitPresetBrowser: View {
                     }
                 }
             }
+        }
+        .task(id: revision) {
+            presets = dataVM.loadSplitPresets()
         }
         .confirmationDialog("Delete Preset", isPresented: $showDeleteConfirm, presenting: presetToDelete) { preset in
             Button("Delete", role: .destructive) {
@@ -95,8 +97,7 @@ struct SplitPresetBrowser: View {
     }
 
     private func selectPreset(_ preset: SDSplitPresetV2) {
-        let store = SplitPresetStore(modelContext: modelContext)
-        let domain = store.toDomain(preset)
+        let domain = dataVM.splitPresetDomain(preset)
         onSelect(domain.name, domain.days, domain.sessionsPerWeek, domain.preferredWeekdays)
         dismiss()
     }
@@ -109,8 +110,8 @@ struct SplitPresetBrowser: View {
     }
 
     private func performDelete(_ preset: SDSplitPresetV2) {
-        modelContext.delete(preset)
-        try? modelContext.save()
+        _ = dataVM.deleteSplitPreset(id: preset.presetId)
+        revision += 1
     }
 }
 

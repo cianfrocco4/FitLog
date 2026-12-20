@@ -87,7 +87,6 @@ struct DynamicProgramBuilderView: View {
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @State private var confirmClearDynamicProgram = false
@@ -226,7 +225,6 @@ struct DynamicProgramBuilderView: View {
                 showSavedPresetBrowser = false
             }
             .environment(dataManager)
-            .environment(\.modelContext, modelContext)
         }
         .sheet(isPresented: $showPaywall) {
             PaywallView(triggerFeature: .aiProgramGeneration, analyticsSource: PaywallSource.programBuilder.rawValue)

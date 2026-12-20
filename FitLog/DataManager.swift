@@ -45,46 +45,41 @@ final class DataManager {
     private var lastNotifiedDynamicProgramId: UUID?
     private var lastNotifiedDynamicBlockId: UUID?
 
-    let workoutStore: WorkoutStore
-    let sessionStore: SessionStore
-    let exerciseStore: ExerciseStore
-    let programStore: TrainingProgramStore
-    let dynamicProgramStore: DynamicProgramStore
-    let splitPresetStore: SplitPresetStore
-    let prStore: PersonalRecordStore
-    let coachChatStore: CoachChatStore
-    let readinessStore: ReadinessStore
+    let storeContainer: StoreContainer
+
+    var workoutStore: WorkoutStore { storeContainer.workoutStore }
+    var sessionStore: SessionStore { storeContainer.sessionStore }
+    var exerciseStore: ExerciseStore { storeContainer.exerciseStore }
+    var programStore: TrainingProgramStore { storeContainer.programStore }
+    var dynamicProgramStore: DynamicProgramStore { storeContainer.dynamicProgramStore }
+    var splitPresetStore: SplitPresetStore { storeContainer.splitPresetStore }
+    var prStore: PersonalRecordStore { storeContainer.prStore }
+    var coachChatStore: CoachChatStore { storeContainer.coachChatStore }
+    var readinessStore: ReadinessStore { storeContainer.readinessStore }
     let healthSyncService: HealthKitSyncService
     let dataTransferService: DataTransferServiceClient
     var healthSyncEnabled: Bool = false
     var healthSyncStatusMessage: String?
-    var persistenceFailureReporter: PersistenceFailureReporter
+    var persistenceFailureReporter: PersistenceFailureReporter { storeContainer.persistenceFailureReporter }
 
-    private let bodyMetricsStore = BodyMetricsStore()
+    private var bodyMetricsStore: BodyMetricsStore { storeContainer.bodyMetricsStore }
     var bodyMetricEntries: [BodyMetricEntry] = []
     var progressPhotoRecords: [ProgressPhotoRecord] = []
 
     // MARK: - Lifecycle
 
-    init(modelContainer: ModelContainer) {
-        let ctx = ModelContext(modelContainer)
-        let failureReporter = PersistenceFailureReporter()
-        self.workoutStore = WorkoutStore(modelContext: ctx)
-        self.sessionStore = SessionStore(modelContext: ctx)
-        self.exerciseStore = ExerciseStore(modelContext: ctx)
-        self.programStore = TrainingProgramStore(modelContext: ctx)
-        self.dynamicProgramStore = DynamicProgramStore(modelContext: ctx)
-        self.splitPresetStore = SplitPresetStore(modelContext: ctx)
-        self.prStore = PersonalRecordStore(modelContext: ctx)
-        self.coachChatStore = CoachChatStore(modelContext: ctx, failureReporter: failureReporter)
-        self.readinessStore = ReadinessStore(modelContext: ctx)
+    init(storeContainer: StoreContainer) {
+        self.storeContainer = storeContainer
         self.healthSyncService = HealthKitSyncService()
         self.dataTransferService = DataTransferServiceClient(dataManagerProvider: { nil })
-        self.persistenceFailureReporter = failureReporter
         loadAll()
         self.dataTransferService.attachDataManager(self)
         healthSyncEnabled = healthSyncService.syncEnabled
         healthSyncStatusMessage = healthSyncService.statusMessage
+    }
+
+    convenience init(modelContainer: ModelContainer) {
+        self.init(storeContainer: StoreContainer(modelContainer: modelContainer))
     }
 
     func loadAll() {
@@ -2563,6 +2558,21 @@ final class DataManager {
             preferredWeekdays: preferredWeekdays.filter { (1...7).contains($0) }.sorted(),
             days: days
         )
+        return true
+    }
+
+    func loadSplitPresets() -> [SDSplitPresetV2] {
+        splitPresetStore.loadPresets()
+    }
+
+    func splitPresetDomain(_ preset: SDSplitPresetV2) -> (name: String, days: [SplitBuilderEditableDay], sessionsPerWeek: Int, preferredWeekdays: [Int]) {
+        splitPresetStore.toDomain(preset)
+    }
+
+    @discardableResult
+    func deleteSplitPreset(id: UUID) -> Bool {
+        guard let preset = splitPresetStore.preset(byId: id) else { return false }
+        splitPresetStore.deletePreset(preset)
         return true
     }
 
