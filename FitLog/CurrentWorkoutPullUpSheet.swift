@@ -1218,7 +1218,9 @@ struct CurrentWorkoutPullUpSheet: View {
             .sheet(item: Binding(
                 get: { swapSheetExerciseIndex.map { idx in SwapSheetIndex(index: idx) } },
                 set: { swapSheetExerciseIndex = $0?.index }
-            )) { sel in
+            ), onDismiss: {
+                schedulePendingSwapRetry()
+            }) { sel in
                 if let logs = currentVM.currentSession?.exerciseLogs,
                    sel.index < logs.count {
                     let log = logs[sel.index]
@@ -2701,11 +2703,16 @@ struct CurrentWorkoutPullUpSheet: View {
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
         if resolveSlotSelection != nil || showTrainingLimitations { return }
+        if let openIndex = swapSheetExerciseIndex, openIndex != index { return }
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else {
             currentVM.pendingSwapExerciseIndex = nil
             return
         }
         expandedExerciseIndex = index
+        if swapSheetExerciseIndex == index {
+            currentVM.pendingSwapExerciseIndex = nil
+            return
+        }
         swapSheetExerciseIndex = index
     }
 
