@@ -12,6 +12,7 @@ import {
   invitationPayload,
   isAlreadyInGroupError,
   isAlreadyInvitedError,
+  isExistingTesterError,
   normalizeBetaGroup,
   planAddTester,
   readOptions,
@@ -106,6 +107,13 @@ describe("beta group selection", () => {
     ];
     assert.equal(selectDefaultBetaGroup(uncounted).group.id, "ext-a");
     assert.equal(selectDefaultBetaGroup(uncounted).rule, "first-external");
+
+    const partial = [
+      group({ id: "small", name: "Friends", isInternalGroup: false, testerCount: 2 }),
+      group({ id: "unknown", name: "Public Beta", isInternalGroup: false, testerCount: null }),
+    ];
+    assert.equal(selectDefaultBetaGroup(partial).group.id, "small");
+    assert.equal(selectDefaultBetaGroup(partial).rule, "first-external");
 
     const internalOnly = [
       group({ id: "int-1", name: "Internal", isInternalGroup: true, testerCount: 1 }),
@@ -251,6 +259,10 @@ describe("payloads and invite helpers", () => {
       status: 409,
       message: "ASC 409 POST /v1/betaGroups/g/relationships/betaTesters: ENTITY_ERROR: already associated",
     }), true);
+    assert.equal(isAlreadyInGroupError({
+      status: 409,
+      body: { errors: [{ detail: "The tester is not associated with this group and does not exist." }] },
+    }), false);
     assert.equal(isAlreadyInvitedError({
       status: 409,
       message: "The tester has already been invited.",
@@ -267,6 +279,14 @@ describe("payloads and invite helpers", () => {
       status: 400,
       message: "The invitation email is invalid.",
     }), false);
+    assert.equal(isAlreadyInvitedError({
+      status: 409,
+      message: "ASC 409 POST /v1/betaTesterInvitations: ENTITY_ERROR.CONFLICT: The app already has a pending review.",
+    }), false);
+    assert.equal(isExistingTesterError({
+      status: 409,
+      body: { errors: [{ detail: "A beta tester with this email already exists." }] },
+    }), true);
     assert.equal(isAlreadyInGroupError({ status: 403, message: "already" }), false);
   });
 

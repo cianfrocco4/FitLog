@@ -25,6 +25,7 @@ import {
   invitationPayload,
   isAlreadyInGroupError,
   isAlreadyInvitedError,
+  isExistingTesterError,
   normalizeBetaGroups,
   normalizeBetaTester,
   planAddTester,
@@ -127,19 +128,35 @@ async function fetchTesterGroups(token, testerId) {
 }
 
 async function testerIsInGroup(token, groupId, tester) {
-  if (tester?.groupIds?.includes(groupId)) return true;
-  if (!tester?.id || !groupId) return false;
+  const result = await confirmTesterMembership(token, groupId, tester);
+  return result.inGroup;
+}
+
+async function confirmTesterMembership(token, groupId, tester) {
+  if (tester?.groupIds?.includes(groupId)) return { inGroup: true, checked: true };
+  if (!tester?.id || !groupId) return { inGroup: false, checked: false };
   try {
+    const groupIds = await fetchTesterGroups(token, tester.id);
+    if (groupIds.includes(groupId)) return { inGroup: true, checked: true };
     const page = await ascGetAll(
       token,
       `/v1/betaGroups/${encodeURIComponent(groupId)}/betaTesters?limit=200`,
       { maxPages: 10 }
     );
-    return page.data.some((item) => item.id === tester.id);
+    return { inGroup: page.data.some((item) => item.id === tester.id), checked: true };
   } catch (err) {
     console.log(`WARN: could not confirm membership in group ${groupId}: ${err.message || err}`);
-    return false;
+    return { inGroup: false, checked: false };
   }
+}
+
+async function hydrateTester(token, tester) {
+  try {
+    tester.groupIds = await fetchTesterGroups(token, tester.id);
+  } catch (err) {
+    console.log(`WARN: could not read groups for tester ${tester.id}: ${err.message || err}`);
+  }
+  return tester;
 }
 
 async function lookupTester(token, appId, email) {
@@ -150,13 +167,12 @@ async function lookupTester(token, appId, email) {
       const page = await ascGetAll(token, paths[i], { maxPages: 2 });
       const testers = page.data.map(normalizeBetaTester);
       const match = findTesterByEmail(testers, email);
-      if (!match) return null;
-      try {
-        match.groupIds = await fetchTesterGroups(token, match.id);
-      } catch (err) {
-        console.log(`WARN: could not read groups for tester ${match.id}: ${err.message || err}`);
+      if (match) return hydrateTester(token, match);
+      if (i === 0) {
+        console.log("App-scoped tester lookup found no match; retrying by email only.");
+        continue;
       }
-      return match;
+      return null;
     } catch (err) {
       lastError = err;
       const canFallback = err instanceof AscApiError && err.status === 400 && i === 0;
@@ -189,9 +205,13 @@ async function addExistingTesterToGroup(token, groupId, testerId) {
     console.log(`added tester ${testerId} to beta group ${groupId}`);
     return "added";
   } catch (err) {
-    const tester = await readTester(token, testerId).catch(() => null);
-    if (tester?.groupIds?.includes(groupId) || isAlreadyInGroupError(err)) {
+    const membership = await confirmTesterMembership(token, groupId, { id: testerId, groupIds: [] });
+    if (membership.inGroup) {
       console.log(`tester ${testerId} is already in beta group ${groupId}; continuing`);
+      return "already-in-group";
+    }
+    if (!membership.checked && isAlreadyInGroupError(err)) {
+      console.log(`tester ${testerId} assignment reported an existing membership; continuing`);
       return "already-in-group";
     }
     throw err;
@@ -298,20 +318,37 @@ async function commandAddTester(token, appId, options) {
   let current = tester;
 
   if (!testerId) {
-    const created = await ascRequest(token, "/v1/betaTesters", {
-      method: "POST",
-      body: createTesterPayload({
-        email: options.email,
-        firstName: options.firstName,
-        lastName: options.lastName,
-        groupId: planned.plan.groupId,
-      }),
-    });
-    testerId = created?.data?.id;
-    if (!testerId) throw new Error("App Store Connect did not return a beta tester id.");
-    console.log(`created tester ${options.email} (${testerId}) in group ${planned.plan.groupId}`);
-    current = await readTester(token, testerId);
-    status = "created";
+    try {
+      const created = await ascRequest(token, "/v1/betaTesters", {
+        method: "POST",
+        body: createTesterPayload({
+          email: options.email,
+          firstName: options.firstName,
+          lastName: options.lastName,
+          groupId: planned.plan.groupId,
+        }),
+      });
+      testerId = created?.data?.id;
+      if (!testerId) throw new Error("App Store Connect did not return a beta tester id.");
+      console.log(`created tester ${options.email} (${testerId}) in group ${planned.plan.groupId}`);
+      current = await readTester(token, testerId);
+      status = "created";
+    } catch (err) {
+      if (!isExistingTesterError(err) && !(err instanceof AscApiError && err.status === 409)) {
+        throw err;
+      }
+      const existing = await lookupTester(token, appId, options.email);
+      if (!existing?.id) throw err;
+      console.log(`tester ${options.email} already exists (${existing.id}); assigning to the selected group`);
+      testerId = existing.id;
+      current = existing;
+      if (await testerIsInGroup(token, planned.plan.groupId, existing)) {
+        status = "already-in-group";
+      } else {
+        status = await addExistingTesterToGroup(token, planned.plan.groupId, testerId);
+        current = await readTester(token, testerId);
+      }
+    }
   } else if (!planned.plan.alreadyInGroup) {
     status = await addExistingTesterToGroup(token, planned.plan.groupId, testerId);
     current = await readTester(token, testerId);

@@ -143,10 +143,10 @@ export function selectDefaultBetaGroup(groups = []) {
   }
   const external = list.filter((group) => group.isInternalGroup !== true);
   if (external.length > 0) {
-    const counted = external.filter((group) => Number.isFinite(group.testerCount));
-    if (counted.length > 0) {
-      let best = counted[0];
-      for (const group of counted.slice(1)) {
+    const allCounted = external.every((group) => Number.isFinite(group.testerCount));
+    if (allCounted) {
+      let best = external[0];
+      for (const group of external.slice(1)) {
         if (group.testerCount > best.testerCount) best = group;
       }
       return { ok: true, group: best, reason: null, rule: "external-most-testers" };
@@ -241,29 +241,50 @@ export function invitationPayload({ appId, testerId }) {
   };
 }
 
-export function errorText(err) {
+/** Apple error details only. Never include the request path, which can contain invit/exists. */
+export function errorDetailText(err) {
   if (!err) return "";
   if (typeof err === "string") return err;
-  const parts = [err.message || ""];
   const errors = err.body?.errors;
-  if (Array.isArray(errors)) {
-    for (const item of errors) {
-      parts.push(item?.code || "", item?.title || "", item?.detail || "");
-    }
+  if (Array.isArray(errors) && errors.length > 0) {
+    return errors
+      .map((item) => [item?.code, item?.title, item?.detail].filter(Boolean).join(" "))
+      .filter(Boolean)
+      .join(" ");
   }
-  return parts.filter(Boolean).join(" ");
+  const message = String(err.message || "");
+  const prefixed = message.match(/^ASC \d+ \S+ \S+:\s*(.*)$/);
+  return prefixed ? prefixed[1] : message;
+}
+
+function isClientConflict(err) {
+  const status = err?.status;
+  return status === 409 || status === 400 || status === 422;
 }
 
 export function isAlreadyInGroupError(err) {
-  const status = err?.status;
-  if (status !== 409 && status !== 400 && status !== 422) return false;
-  return /already|duplicate|exists|associated/i.test(errorText(err));
+  if (!isClientConflict(err)) return false;
+  const text = errorDetailText(err);
+  if (/\b(does not exist|not associated|not a member|not found|cannot find)\b/i.test(text)) {
+    return false;
+  }
+  return /\balready (associated|a member|in (the |this )?group)\b|\bduplicate\b/i.test(text);
 }
 
 export function isAlreadyInvitedError(err) {
-  const status = err?.status;
-  if (status !== 409 && status !== 400 && status !== 422) return false;
-  return /already.{0,40}(invit|accept)|(invit|accept).{0,40}already/i.test(errorText(err));
+  if (!isClientConflict(err)) return false;
+  const text = errorDetailText(err);
+  if (/\b(not invited|cannot invite|unable to invite|invalid invitation)\b/i.test(text)) {
+    return false;
+  }
+  return /\balready.{0,40}(invited|accepted)\b|\b(invited|accepted).{0,40}already\b/i.test(text);
+}
+
+export function isExistingTesterError(err) {
+  if (!isClientConflict(err)) return false;
+  const text = errorDetailText(err);
+  if (/\b(does not exist|not found)\b/i.test(text)) return false;
+  return /\balready exists\b|\bduplicate\b|\bemail.{0,40}(taken|in use|already)\b/i.test(text);
 }
 
 export function testerAlreadyInGroup(tester, groupId) {
