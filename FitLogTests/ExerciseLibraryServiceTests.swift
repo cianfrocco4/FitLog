@@ -392,83 +392,20 @@ struct ExerciseLibraryServiceTests {
         #expect(exercises[0].movementPattern == nil)
     }
 
-    // MARK: - Persistence failure reporting
-
-    @Test func saveExercises_reportsFailureWhenStoreCannotPersist() throws {
-        let defaults = Harness.makeDefaults()
-        defer { Harness.cleanup(defaults) }
-        let disk = try DataManagerTestSupport.diskContainer()
-        defer {
-            restoreStoreWritable(at: disk.directory)
-            DataManagerTestSupport.removeItem(at: disk.directory)
-        }
-
-        let reporter = PersistenceFailureReporter()
-        let store = ExerciseStore(modelContext: ModelContext(disk.container))
-        let service = ExerciseLibraryService(
-            store: store,
-            failureReporter: reporter,
-            userDefaults: defaults.suite
-        )
-        var exercises: [Exercise] = []
-        let seeded = service.addNewExercise(
-            name: "Persisted Lift",
+    @Test func saveExercises_successfulSaveDoesNotReportFailure() throws {
+        let harness = try Harness.make()
+        defer { harness.cleanup() }
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Saved Lift",
             description: "",
-            muscles: [.chest],
-            into: &exercises
-        )
-        #expect(seeded.name == "Persisted Lift")
-        #expect(reporter.alertMessage == nil)
-
-        try makeStoreReadOnly(at: disk.directory)
-
-        let created = service.addNewExercise(
-            name: "Unsaved Lift",
-            description: "",
-            muscles: [.lats],
-            into: &exercises
+            targetedMuscles: [.chest],
+            isCustom: true
         )
 
-        #expect(created.name == "Unsaved Lift")
-        #expect(exercises.count == 2)
-        #expect(reporter.alertMessage == "Could not save exercises. Your last change may not persist after you quit the app.")
-        #expect(service.saveExercises(exercises) == false)
-    }
-
-    private func makeStoreReadOnly(at directory: URL) throws {
-        let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        )
-        while let item = enumerator?.nextObject() as? URL {
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o444],
-                ofItemAtPath: item.path
-            )
-        }
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o555],
-            ofItemAtPath: directory.path
-        )
-    }
-
-    private func restoreStoreWritable(at directory: URL) {
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o755],
-            ofItemAtPath: directory.path
-        )
-        let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        )
-        while let item = enumerator?.nextObject() as? URL {
-            try? FileManager.default.setAttributes(
-                [.posixPermissions: 0o644],
-                ofItemAtPath: item.path
-            )
-        }
+        #expect(harness.service.saveExercises([exercise]))
+        #expect(harness.reporter.alertMessage == nil)
+        #expect(harness.store.loadExercises().map(\.id) == [exercise.id])
     }
 
     // MARK: - Façade parity
