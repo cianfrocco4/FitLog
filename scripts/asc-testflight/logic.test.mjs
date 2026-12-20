@@ -20,6 +20,7 @@ import {
   selectBetaGroup,
   selectDefaultBetaGroup,
   shouldSendInvite,
+  testerGroupMembershipPath,
   testerLookupPaths,
   validateEmail,
 } from "./logic.mjs";
@@ -258,6 +259,10 @@ describe("payloads and invite helpers", () => {
     assert.equal(findTesterByEmail([otherApp, thisApp], "a@b.co", { appId: "app-1" }).id, "mine");
     assert.equal(findTesterByEmail([otherApp], "a@b.co", { appId: "app-1" }), null);
     assert.equal(testerBelongsToApp(thisApp, "app-1"), true);
+    assert.equal(
+      testerGroupMembershipPath("a@b.co", "group 1"),
+      "/v1/betaTesters?filter[email]=a%40b.co&filter[betaGroups]=group%201&limit=50"
+    );
   });
 
   it("treats already-in-group and already-invited Apple errors as idempotent", () => {

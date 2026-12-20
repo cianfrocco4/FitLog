@@ -218,6 +218,12 @@ export function testerLookupPaths(email, appId) {
   ];
 }
 
+export function testerGroupMembershipPath(email, groupId) {
+  const encodedEmail = encodeURIComponent(normalizeEmail(email));
+  const encodedGroup = encodeURIComponent(String(groupId || "").trim());
+  return `/v1/betaTesters?filter[email]=${encodedEmail}&filter[betaGroups]=${encodedGroup}&limit=50`;
+}
+
 export function createTesterPayload({ email, firstName, lastName, groupId }) {
   const attributes = { email };
   if (firstName) attributes.firstName = firstName;

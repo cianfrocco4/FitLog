@@ -33,6 +33,7 @@ import {
   readOptions,
   selectBetaGroup,
   shouldSendInvite,
+  testerGroupMembershipPath,
   testerLookupPaths,
 } from "./logic.mjs";
 
@@ -123,9 +124,12 @@ async function fetchTesterGroups(token, testerId) {
   const page = await ascGetAll(
     token,
     `/v1/betaTesters/${encodeURIComponent(testerId)}/betaGroups?limit=200`,
-    { maxPages: 3 }
+    { maxPages: 5 }
   );
-  return page.data.map((item) => item.id).filter(Boolean);
+  return {
+    ids: page.data.map((item) => item.id).filter(Boolean),
+    truncated: Boolean(page.truncated),
+  };
 }
 
 async function testerIsInGroup(token, groupId, tester) {
@@ -139,20 +143,43 @@ async function confirmTesterMembership(token, groupId, tester) {
 
   let checked = false;
   try {
-    const groupIds = await fetchTesterGroups(token, tester.id);
-    checked = true;
-    if (groupIds.includes(groupId)) return { inGroup: true, checked: true };
+    const groups = await fetchTesterGroups(token, tester.id);
+    if (groups.ids.includes(groupId)) return { inGroup: true, checked: true };
+    if (groups.truncated) {
+      console.log(`WARN: beta group list for tester ${tester.id} was truncated.`);
+    } else {
+      return { inGroup: false, checked: true };
+    }
   } catch (err) {
     console.log(`WARN: could not read groups for tester ${tester.id}: ${err.message || err}`);
+  }
+
+  if (tester.email) {
+    try {
+      const page = await ascGetAll(token, testerGroupMembershipPath(tester.email, groupId), { maxPages: 2 });
+      return {
+        inGroup: page.data.some((item) => item.id === tester.id),
+        checked: true,
+      };
+    } catch (err) {
+      console.log(`WARN: could not confirm group membership by email for tester ${tester.id}: ${err.message || err}`);
+    }
   }
 
   try {
     const page = await ascGetAll(
       token,
       `/v1/betaGroups/${encodeURIComponent(groupId)}/betaTesters?limit=200`,
-      { maxPages: 10 }
+      { maxPages: 50 }
     );
-    return { inGroup: page.data.some((item) => item.id === tester.id), checked: true };
+    if (page.data.some((item) => item.id === tester.id)) {
+      return { inGroup: true, checked: true };
+    }
+    if (page.truncated) {
+      console.log(`WARN: tester list for group ${groupId} was truncated; membership is unconfirmed.`);
+      return { inGroup: false, checked: false };
+    }
+    return { inGroup: false, checked: true };
   } catch (err) {
     console.log(`WARN: could not list testers for group ${groupId}: ${err.message || err}`);
     return { inGroup: false, checked };
@@ -161,7 +188,8 @@ async function confirmTesterMembership(token, groupId, tester) {
 
 async function hydrateTester(token, tester) {
   try {
-    tester.groupIds = await fetchTesterGroups(token, tester.id);
+    const groups = await fetchTesterGroups(token, tester.id);
+    tester.groupIds = groups.ids;
   } catch (err) {
     console.log(`WARN: could not read groups for tester ${tester.id}: ${err.message || err}`);
   }
@@ -225,7 +253,8 @@ async function readTester(token, testerId) {
   const body = await ascRequest(token, `/v1/betaTesters/${encodeURIComponent(testerId)}`);
   const tester = normalizeBetaTester(body?.data);
   try {
-    tester.groupIds = await fetchTesterGroups(token, testerId);
+    const groups = await fetchTesterGroups(token, testerId);
+    tester.groupIds = groups.ids;
   } catch (err) {
     console.log(`WARN: could not read groups for tester ${testerId}: ${err.message || err}`);
   }
@@ -242,7 +271,8 @@ async function addExistingTesterToGroup(token, groupId, testerId) {
     console.log(`added tester ${testerId} to beta group ${groupId}`);
     return "added";
   } catch (err) {
-    const membership = await confirmTesterMembership(token, groupId, { id: testerId, groupIds: [] });
+    const current = await readTester(token, testerId).catch(() => ({ id: testerId, groupIds: [] }));
+    const membership = await confirmTesterMembership(token, groupId, current);
     if (membership.inGroup) {
       console.log(`tester ${testerId} is already in beta group ${groupId}; continuing`);
       return "already-in-group";
