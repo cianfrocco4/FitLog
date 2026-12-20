@@ -1206,7 +1206,9 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 }
             }
-            .sheet(isPresented: $showTrainingLimitations) {
+            .sheet(isPresented: $showTrainingLimitations, onDismiss: {
+                schedulePendingSwapRetry()
+            }) {
                 NavigationStack {
                     TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
                 }
@@ -1239,7 +1241,9 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(dataVM)
                     .environment(trainingLimitationsModel)
                     .onAppear {
-                        currentVM.pendingSwapExerciseIndex = nil
+                        if currentVM.pendingSwapExerciseIndex == sel.index {
+                            currentVM.pendingSwapExerciseIndex = nil
+                        }
                     }
                 }
             }
