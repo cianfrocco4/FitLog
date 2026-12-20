@@ -298,6 +298,52 @@ struct TrainingLimitationBackupTests {
         #expect(decoded.trainingLimitations == nil)
         dm.overwriteWithImportedSnapshot(decoded)
         #expect(suite.store.load().map(\.id) == [existing.id])
+
+        object["trainingLimitations"] = ["schemaVersion": 1]
+        let missingList = try JSONSerialization.data(withJSONObject: object)
+        let decodedMissing = try DataTransferService.importSnapshot(from: missingList, format: .json)
+        #expect(decodedMissing.trainingLimitations == nil)
+        dm.overwriteWithImportedSnapshot(decodedMissing)
+        #expect(suite.store.load().map(\.id) == [existing.id])
+
+        object["trainingLimitations"] = ["limitations": "nope"]
+        let wrongType = try JSONSerialization.data(withJSONObject: object)
+        let decodedWrongType = try DataTransferService.importSnapshot(from: wrongType, format: .json)
+        #expect(decodedWrongType.trainingLimitations == nil)
+        dm.overwriteWithImportedSnapshot(decodedWrongType)
+        #expect(suite.store.load().map(\.id) == [existing.id])
+    }
+
+    @Test func jsonBackup_roundTripPreservesResolvedHistoryBeyondFormerCap() throws {
+        let source = IsolatedLimitationSuite()
+        defer { source.cleanup() }
+        let destination = IsolatedLimitationSuite()
+        defer { destination.cleanup() }
+
+        let resolved = (0..<50).map { index in
+            TrainingLimitation(
+                id: UUID(uuidString: String(format: "AAAAAAAA-BBBB-CCCC-DDDD-%012d", index))!,
+                region: .knee,
+                mode: .avoid,
+                status: .resolved,
+                createdAt: Date(timeIntervalSince1970: 1_766_000_000 + Double(index)),
+                updatedAt: Date(timeIntervalSince1970: 1_766_000_000 + Double(index)),
+                resolvedAt: Date(timeIntervalSince1970: 1_766_100_000 + Double(index))
+            )
+        }
+        try source.store.save(resolved)
+
+        let sourceContainer = try DataManagerTestSupport.inMemoryContainer()
+        let dm1 = DataManager(modelContainer: sourceContainer, limitationStore: source.store)
+        let exported = try DataTransferService.makeExportData(format: .json, snapshot: dm1.backupSnapshot())
+        let imported = try DataTransferService.importSnapshot(from: exported, format: .json)
+
+        let destinationContainer = try DataManagerTestSupport.inMemoryContainer()
+        let dm2 = DataManager(modelContainer: destinationContainer, limitationStore: destination.store)
+        dm2.overwriteWithImportedSnapshot(imported)
+
+        #expect(destination.store.load().count == 50)
+        #expect(Set(destination.store.load().map(\.id)) == Set(resolved.map(\.id)))
     }
 
     @Test func thirdPartyMergeLeavesTrainingLimitationsUnchanged() throws {

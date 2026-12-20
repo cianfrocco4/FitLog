@@ -275,6 +275,32 @@ struct TrainingLimitationEnvelopeV1: Codable, Equatable, Sendable {
         limitations = decoded.compactMap(\.value)
         legacyNotesPromptDismissed = (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
     }
+
+    /// Backup import requires a real `limitations` array. Missing or mistyped
+    /// values throw so restore can preserve the on-device store.
+    static func decodeBackupEnvelope(from decoder: Decoder) throws -> TrainingLimitationEnvelopeV1 {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.contains(.limitations) else {
+            throw DecodingError.keyNotFound(
+                CodingKeys.limitations,
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Backup trainingLimitations envelope is missing limitations."
+                )
+            )
+        }
+        let decoded = try container.decode([LossyTrainingLimitation].self, forKey: .limitations)
+        return TrainingLimitationEnvelopeV1(
+            schemaVersion: (try? container.decode(Int.self, forKey: .schemaVersion)) ?? Self.currentSchemaVersion,
+            limitations: decoded.compactMap(\.value),
+            legacyNotesPromptDismissed: (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
+        )
+    }
+
+    static func decodeBackupLimitationList(from decoder: Decoder) throws -> [TrainingLimitation] {
+        let decoded = try [LossyTrainingLimitation](from: decoder)
+        return decoded.compactMap(\.value)
+    }
 }
 
 /// Skips a single corrupt limitation instead of dropping the whole saved list.

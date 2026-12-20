@@ -291,8 +291,8 @@ struct FitLogApp: App {
             return false
         }
 
+        DataManager.restoreTrainingLimitationsFromRecoverySnapshot(snapshot)
         let freshDM = DataManager(modelContainer: freshContainer)
-        freshDM.restoreTrainingLimitations(from: snapshot)
         trainingLimitationsModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
         activeModelContainer = freshContainer

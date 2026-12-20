@@ -9,15 +9,10 @@
 import Foundation
 
 enum TrainingLimitationBackupSanitizer {
-    /// Upper bound on resolved rows kept from a backup. Non-resolved rows still
-    /// use `TrainingLimitation.maxNonResolved`.
-    static let maxResolved = 48
-
     static func sanitize(_ envelope: TrainingLimitationEnvelopeV1) -> TrainingLimitationEnvelopeV1 {
         var seen = Set<UUID>()
         var cleaned: [TrainingLimitation] = []
         var nonResolvedCount = 0
-        var resolvedCount = 0
 
         let ordered = envelope.limitations.sorted { lhs, rhs in
             if lhs.createdAt != rhs.createdAt {
@@ -34,9 +29,6 @@ enum TrainingLimitationBackupSanitizer {
             if sanitized.isNonResolved {
                 guard nonResolvedCount < TrainingLimitation.maxNonResolved else { continue }
                 nonResolvedCount += 1
-            } else {
-                guard resolvedCount < maxResolved else { continue }
-                resolvedCount += 1
             }
             cleaned.append(sanitized)
         }

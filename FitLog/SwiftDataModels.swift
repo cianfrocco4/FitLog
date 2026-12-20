@@ -99,7 +99,7 @@ struct BackupSnapshot: Codable {
         self.dynamicProgram = dynamicProgram
         self.splitPresets = splitPresets
         self.personalRecords = personalRecords
-        self.trainingLimitations = trainingLimitations.map(TrainingLimitationBackupSanitizer.sanitize)
+        self.trainingLimitations = trainingLimitations
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -125,9 +125,13 @@ struct BackupSnapshot: Codable {
         splitPresets = try c.decodeIfPresent([BackupSplitPreset].self, forKey: .splitPresets) ?? []
         personalRecords = try c.decodeIfPresent([BackupPersonalRecord].self, forKey: .personalRecords) ?? []
         if c.contains(.trainingLimitations) {
-            if let envelope = try? c.decode(TrainingLimitationEnvelopeV1.self, forKey: .trainingLimitations) {
+            if let envelope = try? TrainingLimitationEnvelopeV1.decodeBackupEnvelope(
+                from: c.superDecoder(forKey: .trainingLimitations)
+            ) {
                 trainingLimitations = TrainingLimitationBackupSanitizer.sanitize(envelope)
-            } else if let limitations = try? c.decode([TrainingLimitation].self, forKey: .trainingLimitations) {
+            } else if let limitations = try? TrainingLimitationEnvelopeV1.decodeBackupLimitationList(
+                from: c.superDecoder(forKey: .trainingLimitations)
+            ) {
                 trainingLimitations = TrainingLimitationBackupSanitizer.sanitize(
                     TrainingLimitationEnvelopeV1(
                         limitations: limitations,
