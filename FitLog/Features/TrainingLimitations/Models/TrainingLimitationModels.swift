@@ -292,14 +292,32 @@ struct TrainingLimitationEnvelopeV1: Codable, Equatable, Sendable {
         let decoded = try container.decode([LossyTrainingLimitation].self, forKey: .limitations)
         return TrainingLimitationEnvelopeV1(
             schemaVersion: (try? container.decode(Int.self, forKey: .schemaVersion)) ?? Self.currentSchemaVersion,
-            limitations: decoded.compactMap(\.value),
+            limitations: try readableBackupLimitations(from: decoded, codingPath: decoder.codingPath),
             legacyNotesPromptDismissed: (try? container.decode(Bool.self, forKey: .legacyNotesPromptDismissed)) ?? false
         )
     }
 
     static func decodeBackupLimitationList(from decoder: Decoder) throws -> [TrainingLimitation] {
         let decoded = try [LossyTrainingLimitation](from: decoder)
-        return decoded.compactMap(\.value)
+        return try readableBackupLimitations(from: decoded, codingPath: decoder.codingPath)
+    }
+
+    /// A non-empty array whose records are all unreadable is hostile/corrupt, not
+    /// an intentional empty backup. Mixed arrays still keep the readable rows.
+    private static func readableBackupLimitations(
+        from decoded: [LossyTrainingLimitation],
+        codingPath: [CodingKey]
+    ) throws -> [TrainingLimitation] {
+        let values = decoded.compactMap(\.value)
+        if !decoded.isEmpty && values.isEmpty {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: codingPath,
+                    debugDescription: "Backup limitations array contained no readable records."
+                )
+            )
+        }
+        return values
     }
 }
 

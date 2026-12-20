@@ -312,6 +312,22 @@ struct TrainingLimitationBackupTests {
         #expect(decodedWrongType.trainingLimitations == nil)
         dm.overwriteWithImportedSnapshot(decodedWrongType)
         #expect(suite.store.load().map(\.id) == [existing.id])
+
+        object["trainingLimitations"] = [["region": "shoulder", "mode": "avoid"]]
+        let unreadableArray = try JSONSerialization.data(withJSONObject: object)
+        let decodedArray = try DataTransferService.importSnapshot(from: unreadableArray, format: .json)
+        #expect(decodedArray.trainingLimitations == nil)
+        dm.overwriteWithImportedSnapshot(decodedArray)
+        #expect(suite.store.load().map(\.id) == [existing.id])
+
+        object["trainingLimitations"] = [
+            "limitations": [["region": "shoulder", "mode": "avoid"]]
+        ]
+        let unreadableEnvelope = try JSONSerialization.data(withJSONObject: object)
+        let decodedEnvelope = try DataTransferService.importSnapshot(from: unreadableEnvelope, format: .json)
+        #expect(decodedEnvelope.trainingLimitations == nil)
+        dm.overwriteWithImportedSnapshot(decodedEnvelope)
+        #expect(suite.store.load().map(\.id) == [existing.id])
     }
 
     @Test func jsonBackup_roundTripPreservesResolvedHistoryBeyondFormerCap() throws {
