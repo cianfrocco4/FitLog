@@ -35,12 +35,14 @@ enum ProgressionAdvisor {
     ///   - exerciseRole: Compound vs accessory changes the increment strategy.
     ///   - consecutiveMissed: Number of consecutive scheduled sessions skipped before today.
     ///   - blockContext: When set (dynamic program), scales targets with block volume and deload flags.
+    ///   - daysSinceLastPerformed: Calendar days since this exercise was last trained. `nil` keeps prior linear / double-progression behavior.
     static func suggest(
         for exerciseLog: ExerciseLog,
         lastWorkingSets: [LoggedSet],
         exerciseRole: ExerciseRole = .accessory,
         consecutiveMissed: Int = 0,
-        blockContext: BlockContext? = nil
+        blockContext: BlockContext? = nil,
+        daysSinceLastPerformed: Int? = nil
     ) -> InlineProgressionTarget? {
         let lastWorking = lastWorkingSets.filter { $0.countsTowardLoadPRMetrics }
         guard !lastWorking.isEmpty else { return nil }
@@ -62,6 +64,20 @@ enum ProgressionAdvisor {
                 ),
                 blockContext: blockContext,
                 lastBaselineWeight: lastWeight
+            )
+        }
+
+        // Assisted / negative net-load stays on the existing path (already returned above).
+        if let days = daysSinceLastPerformed, days >= 14 {
+            let longBreak = days >= 28
+            let multiplier = longBreak ? 0.85 : 0.90
+            let comebackWeight = conservativeComebackWeight(lastWeight: lastWeight, multiplier: multiplier)
+            return InlineProgressionTarget(
+                weight: comebackWeight,
+                reps: lastReps,
+                rpe: longBreak ? 6.5 : 7.0,
+                hint: "Comeback — returning after \(days)-day break",
+                suggestsPRAttempt: false
             )
         }
 
@@ -172,6 +188,13 @@ enum ProgressionAdvisor {
         case .deload:
             return max(6, base.lowerBound) ... min(15, base.upperBound)
         }
+    }
+
+    /// Floor to the advisor's 5 lb step so a comeback target never exceeds `lastWeight * multiplier`.
+    private static func conservativeComebackWeight(lastWeight: Double, multiplier: Double) -> Double {
+        let raw = lastWeight * multiplier
+        let floored = floor(raw / 5.0) * 5.0
+        return min(lastWeight, max(0, floored))
     }
 
     private static func shouldSuggestPRAttempt(blockContext: BlockContext?) -> Bool {

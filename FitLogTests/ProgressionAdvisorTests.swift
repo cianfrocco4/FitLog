@@ -108,4 +108,75 @@ final class ProgressionAdvisorTests: XCTestCase {
         XCTAssertNotNil(suggestion)
         XCTAssertLessThan(suggestion!.weight, 185.0, "Should deload after 2 misses")
     }
+
+    func testComebackSuppressesLinearIncreaseForCompound() {
+        let suggestion = ProgressionAdvisor.suggest(
+            for: compoundLog(name: "Barbell Bench Press", reps: "8-12"),
+            lastWorkingSets: compoundSets(weight: 135, reps: 12),
+            exerciseRole: .compound,
+            consecutiveMissed: 0,
+            daysSinceLastPerformed: 21
+        )
+
+        XCTAssertNotNil(suggestion)
+        XCTAssertLessThanOrEqual(suggestion!.weight, 135.0 * 0.90)
+        XCTAssertNotEqual(suggestion!.weight, 140.0)
+        XCTAssertLessThanOrEqual(suggestion!.weight, 135.0)
+        XCTAssertEqual(suggestion!.rpe, 7.0)
+        XCTAssertFalse(suggestion!.suggestsPRAttempt)
+    }
+
+    func testComebackDeepReductionAt28Days() {
+        let suggestion = ProgressionAdvisor.suggest(
+            for: compoundLog(name: "Barbell Bench Press", reps: "8-12"),
+            lastWorkingSets: compoundSets(weight: 135, reps: 12),
+            exerciseRole: .compound,
+            consecutiveMissed: 0,
+            daysSinceLastPerformed: 28
+        )
+
+        XCTAssertNotNil(suggestion)
+        XCTAssertLessThanOrEqual(suggestion!.weight, 135.0 * 0.85)
+        XCTAssertLessThanOrEqual(suggestion!.weight, 135.0)
+        XCTAssertEqual(suggestion!.rpe, 6.5)
+        XCTAssertFalse(suggestion!.suggestsPRAttempt)
+    }
+
+    func testThirteenDayGapStillProgressesNormally() {
+        let suggestion = ProgressionAdvisor.suggest(
+            for: compoundLog(name: "Barbell Bench Press", reps: "8-12"),
+            lastWorkingSets: compoundSets(weight: 135, reps: 12),
+            exerciseRole: .compound,
+            consecutiveMissed: 0,
+            daysSinceLastPerformed: 13
+        )
+
+        XCTAssertNotNil(suggestion)
+        XCTAssertEqual(suggestion?.weight, 140.0)
+    }
+
+    private func compoundLog(name: String, reps: String) -> ExerciseLog {
+        ExerciseLog(
+            id: UUID(),
+            workoutExercise: WorkoutExercise(
+                id: UUID(),
+                resolution: .concrete(ExerciseSnapshot(
+                    exerciseId: UUID(),
+                    nameAtTimeOfLog: name
+                )),
+                defaultRestTime: 180,
+                recommendedSets: 3,
+                recommendedReps: reps
+            ),
+            loggedSets: []
+        )
+    }
+
+    private func compoundSets(weight: Double, reps: Int) -> [LoggedSet] {
+        [
+            LoggedSet(id: UUID(), weight: weight, reps: reps, restTime: 180, timestamp: Date(), setType: .working, rpe: 7.5),
+            LoggedSet(id: UUID(), weight: weight, reps: reps, restTime: 180, timestamp: Date(), setType: .working, rpe: 7.5),
+            LoggedSet(id: UUID(), weight: weight, reps: reps, restTime: 180, timestamp: Date(), setType: .working, rpe: 8.0)
+        ]
+    }
 }

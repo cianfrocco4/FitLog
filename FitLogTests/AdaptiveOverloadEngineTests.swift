@@ -422,6 +422,35 @@ struct AdaptiveOverloadEngineTests {
         #expect(result.factors.contains { $0.summary == "Returning after 28-day break" })
     }
 
+    @Test func comebackTierBoundaries() {
+        #expect(tier(daysAgo: 13) == .none)
+        #expect(tier(daysAgo: 14) == .short)
+        #expect(tier(daysAgo: 27) == .short)
+        #expect(tier(daysAgo: 28) == .long)
+    }
+
+    @Test func comebackTierIgnoresMissingRPEAndReadiness() {
+        let sessions = [topRangeSession(daysAgo: 21, rpe: nil)]
+        let withoutSignals = AdaptiveOverloadEngine.comebackTier(
+            recentSessions: sessions,
+            now: now,
+            calendar: calendar
+        )
+        let withSignals = AdaptiveOverloadEngine.comebackTier(
+            recentSessions: [topRangeSession(daysAgo: 21, rpe: 7.5)],
+            now: now,
+            calendar: calendar
+        )
+        #expect(withoutSignals == .short)
+        #expect(withoutSignals == withSignals)
+
+        let input = makeInput(sessions: sessions, readiness: nil)
+        let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        #expect(result.kind == .holdOrReduce)
+        #expect(result.kind != .increaseLoad)
+        #expect(result.factors.contains { $0.summary == "Returning after 21-day break" })
+    }
+
     @Test func thirteenDayGapStillProgressesNormally() {
         let latest = calendar.date(byAdding: .day, value: -13, to: now) ?? now.addingTimeInterval(-13 * 86_400)
         let input = makeInput(
@@ -491,6 +520,14 @@ struct AdaptiveOverloadEngineTests {
     }
 
     // MARK: - Fixtures
+
+    private func tier(daysAgo: Int) -> AdaptiveOverloadEngine.ComebackTier {
+        AdaptiveOverloadEngine.comebackTier(
+            recentSessions: [topRangeSession(daysAgo: daysAgo, rpe: 7.5)],
+            now: now,
+            calendar: calendar
+        )
+    }
 
     private func makeInput(
         sessions: [ExerciseSessionSnapshot],
