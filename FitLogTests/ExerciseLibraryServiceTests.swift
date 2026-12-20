@@ -397,29 +397,78 @@ struct ExerciseLibraryServiceTests {
     @Test func saveExercises_reportsFailureWhenStoreCannotPersist() throws {
         let defaults = Harness.makeDefaults()
         defer { Harness.cleanup(defaults) }
+        let disk = try DataManagerTestSupport.diskContainer()
+        defer {
+            restoreStoreWritable(at: disk.directory)
+            DataManagerTestSupport.removeItem(at: disk.directory)
+        }
+
         let reporter = PersistenceFailureReporter()
-        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        // SDReadinessSnapshotV6 has no relationship path to SDExerciseV2, so the store cannot persist exercises.
-        let container = try ModelContainer(for: SDReadinessSnapshotV6.self, configurations: config)
-        let store = ExerciseStore(modelContext: ModelContext(container))
+        let store = ExerciseStore(modelContext: ModelContext(disk.container))
         let service = ExerciseLibraryService(
             store: store,
             failureReporter: reporter,
             userDefaults: defaults.suite
         )
         var exercises: [Exercise] = []
-
-        let created = service.addNewExercise(
-            name: "Unsaved Lift",
+        let seeded = service.addNewExercise(
+            name: "Persisted Lift",
             description: "",
             muscles: [.chest],
             into: &exercises
         )
+        #expect(seeded.name == "Persisted Lift")
+        #expect(reporter.alertMessage == nil)
+
+        try makeStoreReadOnly(at: disk.directory)
+
+        let created = service.addNewExercise(
+            name: "Unsaved Lift",
+            description: "",
+            muscles: [.lats],
+            into: &exercises
+        )
 
         #expect(created.name == "Unsaved Lift")
-        #expect(exercises.count == 1)
+        #expect(exercises.count == 2)
         #expect(reporter.alertMessage == "Could not save exercises. Your last change may not persist after you quit the app.")
         #expect(service.saveExercises(exercises) == false)
+    }
+
+    private func makeStoreReadOnly(at directory: URL) throws {
+        let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        while let item = enumerator?.nextObject() as? URL {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o444],
+                ofItemAtPath: item.path
+            )
+        }
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o555],
+            ofItemAtPath: directory.path
+        )
+    }
+
+    private func restoreStoreWritable(at directory: URL) {
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: directory.path
+        )
+        let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        while let item = enumerator?.nextObject() as? URL {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644],
+                ofItemAtPath: item.path
+            )
+        }
     }
 
     // MARK: - Façade parity
