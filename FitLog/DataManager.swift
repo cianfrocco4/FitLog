@@ -49,6 +49,7 @@ final class DataManager {
     let limitationStore: any LimitationStoring
     private let exerciseLibraryService: ExerciseLibraryService
     private let trainingProgramService: TrainingProgramService
+    private let workoutLibraryService: WorkoutLibraryService
 
     /// Nested alias so existing `DataManager.OutstandingMissedMakeup` call sites stay unchanged.
     typealias OutstandingMissedMakeup = TrainingProgramService.OutstandingMissedMakeup
@@ -87,6 +88,10 @@ final class DataManager {
         self.trainingProgramService = TrainingProgramService(
             programPersistence: storeContainer.programStore,
             dynamicPersistence: storeContainer.dynamicProgramStore,
+            failureReporter: storeContainer.persistenceFailureReporter
+        )
+        self.workoutLibraryService = WorkoutLibraryService(
+            store: storeContainer.workoutStore,
             failureReporter: storeContainer.persistenceFailureReporter
         )
         self.healthSyncService = HealthKitSyncService()
@@ -452,43 +457,60 @@ final class DataManager {
 
     @discardableResult
     func createWorkout(name: String) -> UUID {
-        let newWorkout = Workout(id: UUID(), name: name, exercises: [])
-        userWorkouts.append(newWorkout)
-        saveWorkouts()
-        return newWorkout.id
+        var workouts = userWorkouts
+        let id = workoutLibraryService.createWorkout(
+            name: name,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
+        return id
     }
 
     @discardableResult
     func createCardioWorkout(name: String, kind: WorkoutKind = .cardio) -> UUID {
-        let newWorkout = Workout(id: UUID(), name: name, exercises: [], workoutKind: kind)
-        userWorkouts.append(newWorkout)
-        saveWorkouts()
-        return newWorkout.id
+        var workouts = userWorkouts
+        let id = workoutLibraryService.createCardioWorkout(
+            name: name,
+            kind: kind,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
+        return id
     }
 
     func workout(id: UUID) -> Workout? {
-        userWorkouts.first { $0.id == id }
+        workoutLibraryService.workout(id: id, in: userWorkouts)
     }
 
     func setWorkoutKind(_ workout: Workout, kind: WorkoutKind) {
-        guard let index = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return }
-        userWorkouts[index].workoutKind = kind
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.setWorkoutKind(
+            workout,
+            kind: kind,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     func refreshWorkoutKind(workoutId: UUID) {
-        guard let index = userWorkouts.firstIndex(where: { $0.id == workoutId }) else { return }
-        userWorkouts[index].workoutKind = WorkoutKind.derived(from: userWorkouts[index], exercises: globalExercises)
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.refreshWorkoutKind(
+            workoutId: workoutId,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     func uniqueWorkoutName(_ base: String, excludingWorkoutId: UUID? = nil) -> String {
-        let names = Set(
-            userWorkouts
-                .filter { $0.id != excludingWorkoutId }
-                .map(\.name)
+        workoutLibraryService.uniqueWorkoutName(
+            base,
+            excludingWorkoutId: excludingWorkoutId,
+            userWorkouts: userWorkouts
         )
-        return workoutStore.uniqueName(base, existingWorkoutNames: names, existingTemplateNames: names)
     }
 
     func applySplitBuilderTemplates(
@@ -498,28 +520,13 @@ final class DataManager {
         updateTrainingProgram: Bool,
         anchorDate: Date = Date()
     ) {
-        var newIds: [UUID] = []
-        for w in workouts {
-            let name = uniqueWorkoutName(w.templateName)
-            let id = createWorkout(name: name)
-            newIds.append(id)
-            for ex in w.exercises {
-                guard let fresh = userWorkouts.first(where: { $0.id == id }) else { break }
-                let sets = min(max(1, ex.sets), 10)
-                let reps = ex.reps.trimmingCharacters(in: .whitespacesAndNewlines)
-                let repsFinal = reps.isEmpty ? "8-12" : reps
-                _ = addExercise(
-                    to: fresh,
-                    exercise: ex.exercise,
-                    recommendedSets: sets,
-                    recommendedReps: repsFinal,
-                    configurationFields: [],
-                    recommendedConfigBySet: Array(repeating: [:], count: sets)
-                )
-            }
-        }
-        reorderWorkoutsPlacingIdsFirst(newIds)
-        saveWorkouts()
+        var library = userWorkouts
+        let newIds = workoutLibraryService.applySplitBuilderTemplates(
+            workouts: workouts,
+            userWorkouts: &library,
+            globalExercises: globalExercises
+        )
+        userWorkouts = library
         if updateTrainingProgram, !newIds.isEmpty {
             applyTrainingProgramSuggestion(
                 cycleEntries: newIds.map { .workout($0) },
@@ -531,95 +538,91 @@ final class DataManager {
     }
 
     func deleteWorkout(_ workout: Workout) {
-        userWorkouts.removeAll { $0.id == workout.id }
-        var p = trainingProgram
-        mergeFrozenPastDays(from: p, into: &p.frozenCalendarDays, calendar: .current)
-        p.cycleEntries.removeAll { $0.libraryWorkoutId == workout.id }
-        trainingProgram = p
-        saveWorkouts()
+        var workouts = userWorkouts
+        var program = trainingProgram
+        let sessions = completedSessions
+        workoutLibraryService.deleteWorkout(
+            workout,
+            userWorkouts: &workouts,
+            trainingProgram: &program,
+            globalExercises: globalExercises,
+            completedSessions: sessions
+        )
+        userWorkouts = workouts
+        trainingProgram = program
         saveTrainingProgram()
     }
 
     func renameWorkout(_ workout: Workout, newName: String) {
-        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        guard let index = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return }
-        let unique = uniqueWorkoutName(trimmed, excludingWorkoutId: workout.id)
-        userWorkouts[index].name = unique
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.renameWorkout(
+            workout,
+            newName: newName,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     /// Slot blueprints in list order (flexible rows only).
     func flexibleSlots(from workout: Workout) -> [TemplateSlot] {
-        workout.exercises.compactMap { we in
-            guard case .flexible(let b) = we.resolution else { return nil }
-            return b.asTemplateSlot()
-        }
+        workoutLibraryService.flexibleSlots(from: workout)
     }
 
     /// Appends a new flexible slot to a library workout. Returns the slot blueprint id, or nil if the workout was not found.
     @discardableResult
     func appendFlexibleSlot(toWorkoutId workoutId: UUID, slot: TemplateSlot) -> UUID? {
-        guard let idx = userWorkouts.firstIndex(where: { $0.id == workoutId }) else { return nil }
-        var w = userWorkouts[idx]
-        let weId = UUID()
-        w.exercises.append(
-            WorkoutExercise(
-                id: weId,
-                resolution: .flexible(slot.asSlotBlueprint()),
-                defaultRestTime: slot.defaultRestTime,
-                recommendedSets: slot.recommendedSets,
-                recommendedReps: slot.recommendedReps
-            )
+        var workouts = userWorkouts
+        let slotId = workoutLibraryService.appendFlexibleSlot(
+            toWorkoutId: workoutId,
+            slot: slot,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
         )
-        w.templateSlotIdByWorkoutExerciseId[weId] = slot.id
-        userWorkouts[idx] = w
-        saveWorkouts()
-        return slot.id
+        userWorkouts = workouts
+        return slotId
     }
 
     /// Removes a flexible slot from the library workout by stable slot blueprint id.
     func removeFlexibleSlot(fromWorkoutId workoutId: UUID, slotId: UUID) {
-        guard let idx = userWorkouts.firstIndex(where: { $0.id == workoutId }) else { return }
-        var w = userWorkouts[idx]
-        let rowsToRemove = w.exercises.filter { $0.templateSlotId == slotId }.map(\.id)
-        w.exercises.removeAll { $0.templateSlotId == slotId }
-        for rid in rowsToRemove {
-            w.templateSlotIdByWorkoutExerciseId.removeValue(forKey: rid)
-        }
-        userWorkouts[idx] = w
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.removeFlexibleSlot(
+            fromWorkoutId: workoutId,
+            slotId: slotId,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     /// Updates one flexible row’s blueprint (stable slot id).
     func updateFlexibleSlot(workoutId: UUID, slot: TemplateSlot) {
-        guard let widx = userWorkouts.firstIndex(where: { $0.id == workoutId }) else { return }
-        var w = userWorkouts[widx]
-        guard let eidx = w.exercises.firstIndex(where: { $0.templateSlotId == slot.id }) else { return }
-        var we = w.exercises[eidx]
-        we.resolution = .flexible(slot.asSlotBlueprint())
-        we.defaultRestTime = slot.defaultRestTime
-        we.recommendedSets = slot.recommendedSets
-        we.recommendedReps = slot.recommendedReps
-        w.exercises[eidx] = we
-        userWorkouts[widx] = w
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.updateFlexibleSlot(
+            workoutId: workoutId,
+            slot: slot,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     func moveWorkout(from source: IndexSet, to destination: Int) {
-        userWorkouts.move(fromOffsets: source, toOffset: destination)
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.moveWorkout(
+            from: source,
+            to: destination,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     @discardableResult
     func saveWorkouts() -> Bool {
-        for i in userWorkouts.indices {
-            userWorkouts[i].workoutKind = WorkoutKind.derived(from: userWorkouts[i], exercises: globalExercises)
-        }
-        let ok = workoutStore.saveWorkouts(userWorkouts)
-        if !ok {
-            persistenceFailureReporter.report("Could not save workouts. Your last change may not persist after you quit the app.")
-        }
+        var workouts = userWorkouts
+        let ok = workoutLibraryService.saveWorkouts(&workouts, globalExercises: globalExercises)
+        userWorkouts = workouts
         return ok
     }
 
@@ -639,21 +642,9 @@ final class DataManager {
     /// prefix of the library when the list is long, so users only saw older workouts. Move new ids
     /// to the front in proposal order, then persist.
     private func reorderWorkoutsPlacingIdsFirst(_ orderedLibraryIds: [UUID]) {
-        guard !orderedLibraryIds.isEmpty else { return }
-        let idSet = Set(orderedLibraryIds)
-        var byId: [UUID: Workout] = [:]
-        byId.reserveCapacity(userWorkouts.count)
-        for w in userWorkouts { byId[w.id] = w }
-        var head: [Workout] = []
-        head.reserveCapacity(orderedLibraryIds.count)
-        var placed = Set<UUID>()
-        for id in orderedLibraryIds {
-            guard !placed.contains(id), let w = byId[id] else { continue }
-            placed.insert(id)
-            head.append(w)
-        }
-        let tail = userWorkouts.filter { !idSet.contains($0.id) }
-        userWorkouts = head + tail
+        var workouts = userWorkouts
+        workoutLibraryService.reorderWorkoutsPlacingIdsFirst(orderedLibraryIds, userWorkouts: &workouts)
+        userWorkouts = workouts
     }
 
     func applyWorkoutSplitProposal(
@@ -1512,56 +1503,48 @@ final class DataManager {
     /// Removes a row and returns a snapshot for Undo. Returns `nil` if nothing was removed.
     @discardableResult
     func deleteExerciseReturningSnapshot(from workout: Workout, exerciseId: UUID) -> WorkoutExerciseDeletionSnapshot? {
-        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return nil }
-        guard let exIndex = userWorkouts[wIndex].exercises.firstIndex(where: { $0.id == exerciseId }) else { return nil }
-        let we = userWorkouts[wIndex].exercises[exIndex]
-        let tid = userWorkouts[wIndex].templateSlotIdByWorkoutExerciseId[exerciseId]
-        userWorkouts[wIndex].exercises.remove(at: exIndex)
-        userWorkouts[wIndex].templateSlotIdByWorkoutExerciseId.removeValue(forKey: exerciseId)
-        saveWorkouts()
-        return WorkoutExerciseDeletionSnapshot(
-            workoutId: workout.id,
-            insertionIndex: exIndex,
-            workoutExercise: we,
-            templateSlotId: tid
+        var workouts = userWorkouts
+        let snapshot = workoutLibraryService.deleteExerciseReturningSnapshot(
+            from: workout,
+            exerciseId: exerciseId,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
         )
+        userWorkouts = workouts
+        return snapshot
     }
 
     func restoreWorkoutExercise(_ snapshot: WorkoutExerciseDeletionSnapshot) {
-        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == snapshot.workoutId }) else { return }
-        var w = userWorkouts[wIndex]
-        guard !w.exercises.contains(where: { $0.id == snapshot.workoutExercise.id }) else { return }
-        let i = min(snapshot.insertionIndex, w.exercises.count)
-        w.exercises.insert(snapshot.workoutExercise, at: i)
-        if let tid = snapshot.templateSlotId {
-            w.templateSlotIdByWorkoutExerciseId[snapshot.workoutExercise.id] = tid
-        }
-        userWorkouts[wIndex] = w
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.restoreWorkoutExercise(
+            snapshot,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     func deleteExercise(from workout: Workout, exerciseId: UUID) {
-        _ = deleteExerciseReturningSnapshot(from: workout, exerciseId: exerciseId)
+        var workouts = userWorkouts
+        workoutLibraryService.deleteExercise(
+            from: workout,
+            exerciseId: exerciseId,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     func moveExercise(in workout: Workout, from source: IndexSet, to destination: Int) {
-        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return }
-        let count = userWorkouts[wIndex].exercises.count
-        guard count > 0 else { return }
-
-        let safeSource = IndexSet(source.filter { $0 >= 0 && $0 < count })
-        guard !safeSource.isEmpty else { return }
-        // SwiftUI `onMove` destinations can be unstable at boundaries (especially top insert).
-        // Normalize to a legal insertion target and avoid no-op move traps.
-        let safeDestination = min(max(0, destination), count)
-        if safeSource.count == 1,
-           let from = safeSource.first,
-           (from == safeDestination || from + 1 == safeDestination) {
-            return
-        }
-
-        userWorkouts[wIndex].exercises.move(fromOffsets: safeSource, toOffset: safeDestination)
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.moveExercise(
+            in: workout,
+            from: source,
+            to: destination,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     @discardableResult
@@ -1573,33 +1556,19 @@ final class DataManager {
         configurationFields: [String],
         recommendedConfigBySet: [[String: String]]
     ) -> WorkoutExercise? {
-        guard let index = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return nil }
-        let weId = UUID()
-        let slotId = UUID()
-        let blueprint = SlotBlueprint(
-            id: slotId,
-            label: exercise.name,
-            targetedMuscles: exercise.targetedMuscles.isEmpty ? [.other] : exercise.targetedMuscles,
-            exerciseRole: exercise.exerciseRole,
-            movementPattern: exercise.movementPattern,
-            defaultExerciseId: exercise.id,
-            defaultRestTime: 90,
-            recommendedSets: recommendedSets,
-            recommendedReps: recommendedReps
-        )
-        let we = WorkoutExercise(
-            id: weId,
-            resolution: .flexible(blueprint),
-            defaultRestTime: 90,
+        var workouts = userWorkouts
+        let added = workoutLibraryService.addExercise(
+            to: workout,
+            exercise: exercise,
             recommendedSets: recommendedSets,
             recommendedReps: recommendedReps,
             configurationFields: configurationFields,
-            recommendedConfigBySet: recommendedConfigBySet
+            recommendedConfigBySet: recommendedConfigBySet,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
         )
-        userWorkouts[index].exercises.append(we)
-        userWorkouts[index].templateSlotIdByWorkoutExerciseId[weId] = slotId
-        saveWorkouts()
-        return we
+        userWorkouts = workouts
+        return added
     }
 
     @discardableResult
@@ -1608,51 +1577,16 @@ final class DataManager {
         exercise: Exercise,
         prescription: CardioPrescription
     ) -> WorkoutExercise? {
-        guard let index = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return nil }
-        let recommendedSets: Int = {
-            switch prescription.kind {
-            case .intervals:
-                return max(1, prescription.intervals.reduce(0) { $0 + max(1, $1.repeatCount) })
-            default:
-                return 1
-            }
-        }()
-        let recommendedReps: String = {
-            switch prescription.kind {
-            case .intervals: return "intervals"
-            case .steadyState: return "steady"
-            case .circuit: return "circuit"
-            case .custom: return "cardio"
-            }
-        }()
-        let weId = UUID()
-        let slotId = UUID()
-        let blueprint = SlotBlueprint(
-            id: slotId,
-            label: exercise.name,
-            targetedMuscles: exercise.targetedMuscles.isEmpty ? [.other] : exercise.targetedMuscles,
-            exerciseRole: exercise.exerciseRole,
-            movementPattern: exercise.movementPattern,
-            defaultExerciseId: exercise.id,
-            defaultRestTime: 90,
-            recommendedSets: recommendedSets,
-            recommendedReps: recommendedReps,
-            cardioPrescription: prescription
+        var workouts = userWorkouts
+        let added = workoutLibraryService.addCardioExercise(
+            to: workout,
+            exercise: exercise,
+            prescription: prescription,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
         )
-        let we = WorkoutExercise(
-            id: weId,
-            resolution: .flexible(blueprint),
-            defaultRestTime: 90,
-            recommendedSets: recommendedSets,
-            recommendedReps: recommendedReps,
-            configurationFields: [],
-            recommendedConfigBySet: [],
-            cardioPrescription: prescription
-        )
-        userWorkouts[index].exercises.append(we)
-        userWorkouts[index].templateSlotIdByWorkoutExerciseId[weId] = slotId
-        saveWorkouts()
-        return we
+        userWorkouts = workouts
+        return added
     }
 
     func updateCardioPrescription(
@@ -1660,33 +1594,15 @@ final class DataManager {
         workoutExerciseId: UUID,
         prescription: CardioPrescription
     ) {
-        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == workoutId }),
-              let eIndex = userWorkouts[wIndex].exercises.firstIndex(where: { $0.id == workoutExerciseId })
-        else { return }
-
-        userWorkouts[wIndex].exercises[eIndex].cardioPrescription = prescription
-        if case .flexible(var blueprint) = userWorkouts[wIndex].exercises[eIndex].resolution {
-            blueprint.cardioPrescription = prescription
-            userWorkouts[wIndex].exercises[eIndex].resolution = .flexible(blueprint)
-        }
-
-        switch prescription.kind {
-        case .intervals:
-            let count = max(1, prescription.intervals.reduce(0) { $0 + max(1, $1.repeatCount) })
-            userWorkouts[wIndex].exercises[eIndex].recommendedSets = count
-            userWorkouts[wIndex].exercises[eIndex].recommendedReps = "intervals"
-        case .steadyState:
-            userWorkouts[wIndex].exercises[eIndex].recommendedSets = 1
-            userWorkouts[wIndex].exercises[eIndex].recommendedReps = "steady"
-        case .circuit:
-            userWorkouts[wIndex].exercises[eIndex].recommendedSets = 1
-            userWorkouts[wIndex].exercises[eIndex].recommendedReps = "circuit"
-        case .custom:
-            userWorkouts[wIndex].exercises[eIndex].recommendedSets = 1
-            userWorkouts[wIndex].exercises[eIndex].recommendedReps = "cardio"
-        }
-
-        saveWorkouts()
+        var workouts = userWorkouts
+        workoutLibraryService.updateCardioPrescription(
+            workoutId: workoutId,
+            workoutExerciseId: workoutExerciseId,
+            prescription: prescription,
+            userWorkouts: &workouts,
+            globalExercises: globalExercises
+        )
+        userWorkouts = workouts
     }
 
     // MARK: - Training program
