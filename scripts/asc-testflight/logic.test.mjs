@@ -7,6 +7,7 @@ import {
   createTesterPayload,
   findGroupByName,
   findTesterByEmail,
+  testerBelongsToApp,
   formatAddTesterPlan,
   formatBetaGroups,
   invitationPayload,
@@ -246,12 +247,17 @@ describe("payloads and invite helpers", () => {
   it("looks up testers by email with and without the app filter", () => {
     assert.deepEqual(testerLookupPaths("a@b.co", "app 1"), [
       "/v1/betaTesters?filter[email]=a%40b.co&filter[apps]=app%201&limit=50",
-      "/v1/betaTesters?filter[email]=a%40b.co&limit=50",
+      "/v1/betaTesters?filter[email]=a%40b.co&include=apps&limit=50",
     ]);
     assert.equal(
       findTesterByEmail([{ email: "A@B.co", id: "t1" }], "a@b.co").id,
       "t1"
     );
+    const otherApp = { email: "a@b.co", id: "other", appIds: ["app-2"] };
+    const thisApp = { email: "a@b.co", id: "mine", appIds: ["app-1"] };
+    assert.equal(findTesterByEmail([otherApp, thisApp], "a@b.co", { appId: "app-1" }).id, "mine");
+    assert.equal(findTesterByEmail([otherApp], "a@b.co", { appId: "app-1" }), null);
+    assert.equal(testerBelongsToApp(thisApp, "app-1"), true);
   });
 
   it("treats already-in-group and already-invited Apple errors as idempotent", () => {

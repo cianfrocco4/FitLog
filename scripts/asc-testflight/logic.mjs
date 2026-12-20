@@ -179,6 +179,9 @@ export function normalizeBetaTester(resource) {
   const groupIds = (resource?.relationships?.betaGroups?.data || [])
     .map((item) => item?.id)
     .filter(Boolean);
+  const appIds = (resource?.relationships?.apps?.data || [])
+    .map((item) => item?.id)
+    .filter(Boolean);
   return {
     id: resource?.id || "",
     email: attributes.email || "",
@@ -187,14 +190,23 @@ export function normalizeBetaTester(resource) {
     inviteType: attributes.inviteType || "",
     state: attributes.state || "",
     groupIds,
+    appIds,
   };
 }
 
-export function findTesterByEmail(testers, email) {
+export function testerBelongsToApp(tester, appId) {
+  const wanted = String(appId || "").trim();
+  if (!wanted) return false;
+  return (tester?.appIds || []).includes(wanted);
+}
+
+export function findTesterByEmail(testers, email, { appId = null } = {}) {
   const wanted = normalizeEmail(email).toLowerCase();
   if (!wanted) return null;
   const list = Array.isArray(testers) ? testers : [];
-  return list.find((tester) => normalizeEmail(tester.email).toLowerCase() === wanted) || null;
+  const matches = list.filter((tester) => normalizeEmail(tester.email).toLowerCase() === wanted);
+  if (!appId) return matches[0] || null;
+  return matches.find((tester) => testerBelongsToApp(tester, appId)) || null;
 }
 
 export function testerLookupPaths(email, appId) {
@@ -202,7 +214,7 @@ export function testerLookupPaths(email, appId) {
   const encodedApp = encodeURIComponent(String(appId || "").trim());
   return [
     `/v1/betaTesters?filter[email]=${encodedEmail}&filter[apps]=${encodedApp}&limit=50`,
-    `/v1/betaTesters?filter[email]=${encodedEmail}&limit=50`,
+    `/v1/betaTesters?filter[email]=${encodedEmail}&include=apps&limit=50`,
   ];
 }
 

@@ -23,6 +23,7 @@ import {
   formatAddTesterPlan,
   formatBetaGroups,
   invitationPayload,
+  testerBelongsToApp,
   isAlreadyInGroupError,
   isAlreadyInvitedError,
   isExistingTesterError,
@@ -135,9 +136,17 @@ async function testerIsInGroup(token, groupId, tester) {
 async function confirmTesterMembership(token, groupId, tester) {
   if (tester?.groupIds?.includes(groupId)) return { inGroup: true, checked: true };
   if (!tester?.id || !groupId) return { inGroup: false, checked: false };
+
+  let checked = false;
   try {
     const groupIds = await fetchTesterGroups(token, tester.id);
+    checked = true;
     if (groupIds.includes(groupId)) return { inGroup: true, checked: true };
+  } catch (err) {
+    console.log(`WARN: could not read groups for tester ${tester.id}: ${err.message || err}`);
+  }
+
+  try {
     const page = await ascGetAll(
       token,
       `/v1/betaGroups/${encodeURIComponent(groupId)}/betaTesters?limit=200`,
@@ -145,8 +154,8 @@ async function confirmTesterMembership(token, groupId, tester) {
     );
     return { inGroup: page.data.some((item) => item.id === tester.id), checked: true };
   } catch (err) {
-    console.log(`WARN: could not confirm membership in group ${groupId}: ${err.message || err}`);
-    return { inGroup: false, checked: false };
+    console.log(`WARN: could not list testers for group ${groupId}: ${err.message || err}`);
+    return { inGroup: false, checked };
   }
 }
 
@@ -159,6 +168,15 @@ async function hydrateTester(token, tester) {
   return tester;
 }
 
+async function testerApps(token, testerId) {
+  const page = await ascGetAll(
+    token,
+    `/v1/betaTesters/${encodeURIComponent(testerId)}/apps?limit=50`,
+    { maxPages: 2 }
+  );
+  return page.data.map((item) => item.id).filter(Boolean);
+}
+
 async function lookupTester(token, appId, email) {
   const paths = testerLookupPaths(email, appId);
   let lastError = null;
@@ -166,11 +184,30 @@ async function lookupTester(token, appId, email) {
     try {
       const page = await ascGetAll(token, paths[i], { maxPages: 2 });
       const testers = page.data.map(normalizeBetaTester);
-      const match = findTesterByEmail(testers, email);
-      if (match) return hydrateTester(token, match);
       if (i === 0) {
+        const match = findTesterByEmail(testers, email);
+        if (match) return hydrateTester(token, match);
         console.log("App-scoped tester lookup found no match; retrying by email only.");
         continue;
+      }
+
+      const emailMatches = testers.filter(
+        (tester) => tester.email && tester.email.trim().toLowerCase() === email.trim().toLowerCase()
+      );
+      for (const candidate of emailMatches) {
+        if (!testerBelongsToApp(candidate, appId)) {
+          try {
+            candidate.appIds = await testerApps(token, candidate.id);
+          } catch (err) {
+            console.log(`WARN: could not read apps for tester ${candidate.id}: ${err.message || err}`);
+          }
+        }
+        if (testerBelongsToApp(candidate, appId)) {
+          return hydrateTester(token, candidate);
+        }
+      }
+      if (emailMatches.length > 0) {
+        console.log(`Email ${email} matched tester records for other apps; treating as missing for app ${appId}.`);
       }
       return null;
     } catch (err) {
