@@ -591,6 +591,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var dropPromptExerciseIndex: Int?
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
+    @State private var swapSheetDidAppear = false
     @State private var showTrainingLimitations = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
@@ -1219,6 +1220,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 get: { swapSheetExerciseIndex.map { idx in SwapSheetIndex(index: idx) } },
                 set: { swapSheetExerciseIndex = $0?.index }
             ), onDismiss: {
+                swapSheetDidAppear = false
                 schedulePendingSwapRetry()
             }) { sel in
                 if let logs = currentVM.currentSession?.exerciseLogs,
@@ -1243,6 +1245,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(dataVM)
                     .environment(trainingLimitationsModel)
                     .onAppear {
+                        swapSheetDidAppear = true
                         if currentVM.pendingSwapExerciseIndex == sel.index {
                             currentVM.pendingSwapExerciseIndex = nil
                         }
