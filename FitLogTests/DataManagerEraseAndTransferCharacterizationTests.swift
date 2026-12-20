@@ -96,17 +96,19 @@ struct DataManagerEraseAndTransferCharacterizationTests {
             return
         }
 
-        let before = Set(DataManagerTestSupport.rotatingBackupFileNames())
+        let before = DataManagerTestSupport.rotatingBackupFingerprints()
         dm.eraseAllAppData(createSafetyBackup: true)
-        let after = Set(DataManagerTestSupport.rotatingBackupFileNames())
+        let after = DataManagerTestSupport.rotatingBackupFingerprints()
 
         #expect(!after.isEmpty)
-        if before.count < 7 {
-            #expect(after.count >= before.count)
-            #expect(!after.subtracting(before).isEmpty || after.count == 7)
-        } else {
-            #expect(after.count <= 7)
-        }
+        #expect(after.count <= 7)
+        // `rotateBackup()` names files by second, so erase can overwrite the init backup.
+        #expect(before != after)
+        #expect(
+            DataManagerTestSupport.decodeRotatingBackups().contains { snapshot in
+                snapshot.workouts.contains { $0.name == "Backup Me" }
+            }
+        )
     }
 
     @Test func backupSnapshot_encodeDecode_overwrite_roundTrips() throws {

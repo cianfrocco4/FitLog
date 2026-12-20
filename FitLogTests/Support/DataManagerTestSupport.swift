@@ -63,16 +63,36 @@ enum DataManagerTestSupport {
     }
 
     static func rotatingBackupFileNames() -> [String] {
+        rotatingBackupFileURLs().map(\.lastPathComponent).sorted()
+    }
+
+    static func rotatingBackupFileURLs() -> [URL] {
         let dir = rotatingBackupDirectory()
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: dir,
-            includingPropertiesForKeys: nil,
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
             options: [.skipsHiddenFiles]
         )) ?? []
-        return urls
-            .map(\.lastPathComponent)
-            .filter { $0.hasPrefix("backup_") && $0.lowercased().hasSuffix(".json") }
-            .sorted()
+        return urls.filter { $0.lastPathComponent.hasPrefix("backup_") && $0.pathExtension.lowercased() == "json" }
+    }
+
+    /// Name + mtime + size so a same-second overwrite is still visible.
+    static func rotatingBackupFingerprints() -> [String: String] {
+        var fingerprints: [String: String] = [:]
+        for url in rotatingBackupFileURLs() {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            let mtime = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+            let size = values?.fileSize ?? -1
+            fingerprints[url.lastPathComponent] = "\(mtime)|\(size)"
+        }
+        return fingerprints
+    }
+
+    static func decodeRotatingBackups() -> [BackupSnapshot] {
+        rotatingBackupFileURLs().compactMap { url in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? JSONDecoder().decode(BackupSnapshot.self, from: data)
+        }
     }
 
     static func sampleSplitDays() -> [SplitBuilderEditableDay] {
