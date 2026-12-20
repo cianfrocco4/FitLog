@@ -27,13 +27,16 @@ final class StoreContainer {
 
     init(
         modelContainer: ModelContainer,
-        persistenceFailureReporter: PersistenceFailureReporter = PersistenceFailureReporter(),
+        persistenceFailureReporter: PersistenceFailureReporter? = nil,
         bodyMetricsStore: BodyMetricsStore = BodyMetricsStore()
     ) {
+        // Default arguments are evaluated at the call site, which may be nonisolated.
+        // Create the MainActor reporter inside this initializer instead.
+        let reporter = persistenceFailureReporter ?? PersistenceFailureReporter()
         let ctx = ModelContext(modelContainer)
         self.modelContainer = modelContainer
         self.modelContext = ctx
-        self.persistenceFailureReporter = persistenceFailureReporter
+        self.persistenceFailureReporter = reporter
         self.bodyMetricsStore = bodyMetricsStore
 
         workoutStore = WorkoutStore(modelContext: ctx)
@@ -43,7 +46,7 @@ final class StoreContainer {
         dynamicProgramStore = DynamicProgramStore(modelContext: ctx)
         splitPresetStore = SplitPresetStore(modelContext: ctx)
         prStore = PersonalRecordStore(modelContext: ctx)
-        coachChatStore = CoachChatStore(modelContext: ctx, failureReporter: persistenceFailureReporter)
+        coachChatStore = CoachChatStore(modelContext: ctx, failureReporter: reporter)
         readinessStore = ReadinessStore(modelContext: ctx)
     }
 }
