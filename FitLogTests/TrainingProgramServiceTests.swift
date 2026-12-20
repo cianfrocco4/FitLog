@@ -311,14 +311,7 @@ struct TrainingProgramServiceTests {
         #expect(preview != nil)
 
         let before = harness.program.cyclePhaseOffset
-        harness.service.skipPlannedWorkoutAndAdvanceRotation(
-            on: today,
-            trainingProgram: &harness.program,
-            dynamicProgramState: &harness.dynamic,
-            planLabel: harness.planLabel,
-            resolvedScheduleDay: harness.resolvedScheduleDay,
-            applyAfterFreezingPast: harness.freeze
-        )
+        harness.skipAdvance(on: today)
         #expect(harness.program.cyclePhaseOffset == (before + 1) % 2)
         let after = harness.skipPreview(on: today)
         #expect(after?.currentName == preview?.nextName)
@@ -366,14 +359,7 @@ struct TrainingProgramServiceTests {
 
         let preview = harness.skipPreview(on: Date())
         #expect(preview != nil)
-        harness.service.skipPlannedWorkoutAndAdvanceRotation(
-            on: Date(),
-            trainingProgram: &harness.program,
-            dynamicProgramState: &harness.dynamic,
-            planLabel: harness.planLabel,
-            resolvedScheduleDay: harness.resolvedScheduleDay,
-            applyAfterFreezingPast: harness.freeze
-        )
+        harness.skipAdvance(on: Date())
         #expect(harness.dynamic?.rotationPhaseOffset == 1)
         #expect(harness.skipPreview(on: Date())?.currentName == preview?.nextName)
     }
@@ -477,36 +463,62 @@ struct TrainingProgramServiceTests {
         harness.program.dayOverrides = [:]
 
         var posted: [(PeriodizationEngine, DynamicProgramState)] = []
+        var programState = harness.program
+        var dynamicState = harness.dynamic
+        let programSnapshot = programState
+        let dynamicSnapshot = dynamicState
         harness.service.reconcileSkippedCycleTrainingDays(
             calendar: calendar,
-            trainingProgram: &harness.program,
-            dynamicProgramState: &harness.dynamic,
+            trainingProgram: &programState,
+            dynamicProgramState: &dynamicState,
             completedSessions: [],
-            resolvedScheduleDay: harness.resolvedScheduleDay,
+            resolvedScheduleDay: { date, cal in
+                Harness.resolveScheduleDay(
+                    date: date,
+                    calendar: cal,
+                    program: programSnapshot,
+                    dynamic: dynamicSnapshot
+                )
+            },
             primaryCompletedSession: { _, _ in nil },
             applyAfterFreezingPast: harness.freeze,
             postBlockTransitionIfNeeded: { engine, state, _ in
                 posted.append((engine, state))
             }
         )
+        harness.program = programState
+        harness.dynamic = dynamicState
 
         #expect(harness.dynamic?.completedBlockIds.contains(fixture.state.program.blocks[0].id) == true)
         #expect(!(harness.dynamic?.skippedProgramTrainingDayKeys.isEmpty ?? true))
         #expect(posted.count == 1)
         #expect(harness.dynamicStore.loadActiveState()?.completedBlockIds.contains(fixture.state.program.blocks[0].id) == true)
 
+        programState = harness.program
+        dynamicState = harness.dynamic
+        let programSnapshotAfterFirst = programState
+        let dynamicSnapshotAfterFirst = dynamicState
         harness.service.reconcileSkippedCycleTrainingDays(
             calendar: calendar,
-            trainingProgram: &harness.program,
-            dynamicProgramState: &harness.dynamic,
+            trainingProgram: &programState,
+            dynamicProgramState: &dynamicState,
             completedSessions: [],
-            resolvedScheduleDay: harness.resolvedScheduleDay,
+            resolvedScheduleDay: { date, cal in
+                Harness.resolveScheduleDay(
+                    date: date,
+                    calendar: cal,
+                    program: programSnapshotAfterFirst,
+                    dynamic: dynamicSnapshotAfterFirst
+                )
+            },
             primaryCompletedSession: { _, _ in nil },
             applyAfterFreezingPast: harness.freeze,
             postBlockTransitionIfNeeded: { engine, state, _ in
                 posted.append((engine, state))
             }
         )
+        harness.program = programState
+        harness.dynamic = dynamicState
         #expect(posted.count == 2)
     }
 
@@ -854,30 +866,72 @@ private final class Harness {
 
     var resolvedScheduleDay: (Date, Calendar) -> ResolvedScheduleDay {
         { date, calendar in
-            let todayStart = calendar.startOfDay(for: Date())
-            let dateStart = calendar.startOfDay(for: date)
-            if dateStart < todayStart {
+            Self.resolveScheduleDay(
+                date: date,
+                calendar: calendar,
+                program: self.program,
+                dynamic: self.dynamic
+            )
+        }
+    }
+
+    /// Snapshot closures so skip/reconcile can take `inout` program state without overlapping access.
+    func skipAdvance(on date: Date) {
+        var programState = program
+        var dynamicState = dynamic
+        let workoutsSnapshot = workouts
+        let programSnapshot = programState
+        let dynamicSnapshot = dynamicState
+        service.skipPlannedWorkoutAndAdvanceRotation(
+            on: date,
+            trainingProgram: &programState,
+            dynamicProgramState: &dynamicState,
+            planLabel: { ref in
+                workoutsSnapshot.first(where: { $0.id == ref.libraryWorkoutId })?.name ?? "Missing workout"
+            },
+            resolvedScheduleDay: { date, calendar in
+                Self.resolveScheduleDay(
+                    date: date,
+                    calendar: calendar,
+                    program: programSnapshot,
+                    dynamic: dynamicSnapshot
+                )
+            },
+            applyAfterFreezingPast: freeze
+        )
+        program = programState
+        dynamic = dynamicState
+    }
+
+    static func resolveScheduleDay(
+        date: Date,
+        calendar: Calendar,
+        program: TrainingProgramState,
+        dynamic: DynamicProgramState?
+    ) -> ResolvedScheduleDay {
+        let todayStart = calendar.startOfDay(for: Date())
+        let dateStart = calendar.startOfDay(for: date)
+        if dateStart < todayStart {
+            return .unscheduled
+        }
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        if let overridden = engine.resolveOverriddenDay(date: date, program: program) {
+            return overridden
+        }
+        if let dyn = dynamic {
+            switch PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dyn) {
+            case .rest:
+                return .rest
+            case .unscheduled:
+                return .unscheduled
+            case .training(let template), .flex(let template):
+                if let workoutId = dyn.materializedTemplateWorkoutIds[template.id] {
+                    return .workout(.workout(workoutId))
+                }
                 return .unscheduled
             }
-            let engine = TrainingScheduleEngine(calendar: calendar)
-            if let overridden = engine.resolveOverriddenDay(date: date, program: self.program) {
-                return overridden
-            }
-            if let dyn = self.dynamic {
-                switch PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dyn) {
-                case .rest:
-                    return .rest
-                case .unscheduled:
-                    return .unscheduled
-                case .training(let template), .flex(let template):
-                    if let workoutId = dyn.materializedTemplateWorkoutIds[template.id] {
-                        return .workout(.workout(workoutId))
-                    }
-                    return .unscheduled
-                }
-            }
-            return engine.defaultPlan(for: date, program: self.program)
         }
+        return engine.defaultPlan(for: date, program: program)
     }
 
     func saveDynamic() {
@@ -899,15 +953,29 @@ private final class Harness {
     }
 
     func reconcile() {
+        var programState = program
+        var dynamicState = dynamic
+        let programSnapshot = programState
+        let dynamicSnapshot = dynamicState
+        let completed = sessions
         service.reconcileSkippedCycleTrainingDays(
-            trainingProgram: &program,
-            dynamicProgramState: &dynamic,
-            completedSessions: sessions,
-            resolvedScheduleDay: resolvedScheduleDay,
+            trainingProgram: &programState,
+            dynamicProgramState: &dynamicState,
+            completedSessions: completed,
+            resolvedScheduleDay: { date, calendar in
+                Self.resolveScheduleDay(
+                    date: date,
+                    calendar: calendar,
+                    program: programSnapshot,
+                    dynamic: dynamicSnapshot
+                )
+            },
             primaryCompletedSession: { _, _ in nil },
             applyAfterFreezingPast: freeze,
             postBlockTransitionIfNeeded: { _, _, _ in }
         )
+        program = programState
+        dynamic = dynamicState
     }
 
     func configureDailyCycle(ids: [UUID]) {
