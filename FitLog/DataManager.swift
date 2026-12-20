@@ -1455,6 +1455,79 @@ final class DataManager {
         return (recentHardSets, typicalHardSets72h)
     }
 
+    /// Morning readiness training load: completed sessions that ended before `dayStart`.
+    /// Today's finished work feeds tomorrow's score. Cold-start history blends toward an 18-set 72h prior.
+    func trainingLoadMetrics(
+        forMorningOf day: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (recentHardSets: Int, typicalHardSets72h: Double) {
+        let dayStart = calendar.startOfDay(for: day)
+        let recentStart = dayStart.addingTimeInterval(-72 * 60 * 60)
+        let baselineStart = calendar.date(byAdding: .day, value: -28, to: dayStart)
+            ?? dayStart.addingTimeInterval(-28 * 24 * 60 * 60)
+
+        func hardSets(in session: WorkoutSession) -> Int {
+            session.exerciseLogs.flatMap(\.loggedSets).filter(\.countsTowardVolumeTotals).count
+        }
+
+        func endedBeforeMorning(_ session: WorkoutSession) -> Date? {
+            guard let endTime = session.endTime, endTime < dayStart else { return nil }
+            return endTime
+        }
+
+        let recentHardSets = completedSessions
+            .filter { session in
+                guard let endTime = endedBeforeMorning(session) else { return false }
+                return endTime >= recentStart
+            }
+            .reduce(0) { $0 + hardSets(in: $1) }
+
+        let baselineSessions = completedSessions.filter { session in
+            guard let endTime = endedBeforeMorning(session) else { return false }
+            return endTime >= baselineStart
+        }
+        let totalBaselineHardSets = baselineSessions.reduce(0) { $0 + hardSets(in: $1) }
+
+        let historyDays: Int
+        if let earliestEnd = completedSessions.compactMap({ endedBeforeMorning($0) }).min() {
+            let earliestDay = calendar.startOfDay(for: earliestEnd)
+            let days = calendar.dateComponents([.day], from: earliestDay, to: dayStart).day ?? 0
+            historyDays = min(28, max(0, days))
+        } else {
+            historyDays = 0
+        }
+
+        let prior72h = 18.0
+        let observedDaily = Double(totalBaselineHardSets) / Double(max(historyDays, 1))
+        let observedTypical = observedDaily * 3.0
+        let weight = Double(historyDays) / 28.0
+        let typical = weight * observedTypical + (1.0 - weight) * prior72h
+        let typicalHardSets72h = max(typical, 6.0)
+
+        return (recentHardSets, typicalHardSets72h)
+    }
+
+    /// Earliest `startTime` of today's completed sessions, plus the in-progress session when present.
+    /// Only starts in `[dayStart, now)` are considered.
+    func firstWorkoutStart(
+        on day: Date,
+        calendar: Calendar = .current,
+        now: Date = Date(),
+        activeSessionStart: Date? = nil
+    ) -> Date? {
+        let dayStart = calendar.startOfDay(for: day)
+        var starts = completedSessions.compactMap { session -> Date? in
+            guard session.startTime >= dayStart, session.startTime < now else { return nil }
+            return session.startTime
+        }
+        let persistedActiveStart = sessionStore.loadActiveSession()?.startTime
+        for candidate in [activeSessionStart, persistedActiveStart] {
+            guard let start = candidate, start >= dayStart, start < now else { continue }
+            starts.append(start)
+        }
+        return starts.min()
+    }
+
     struct WeekAtAGlance: Equatable {
         let isoWeekKey: String
         let days: [(date: Date, weekday: Int, hasWorkout: Bool)]

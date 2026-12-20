@@ -244,7 +244,7 @@ private struct ReadinessComponentRow: View {
                 kind: .trainingLoad,
                 score: 75,
                 weight: 0.15,
-                detail: "Normal training load: 10 hard sets in the last 72 hours, vs a typical 12.",
+                detail: "Normal training load: 10 hard sets in the 72 hours before today, vs a typical 12.",
                 isAvailable: true
             )
         )
@@ -258,7 +258,7 @@ private struct ReadinessComponentRow: View {
                 kind: .trainingLoad,
                 score: 35,
                 weight: 0.15,
-                detail: "High training load: 28 hard sets in the last 72 hours, vs a typical 12 — prioritize recovery.",
+                detail: "High training load: 28 hard sets in the 72 hours before today, vs a typical 12 — prioritize recovery.",
                 isAvailable: true
             )
         )

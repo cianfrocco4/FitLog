@@ -58,6 +58,29 @@ struct ReadinessStoreTests {
         #expect(trend.map(\.dayKey) == ["2026-06-26", "2026-06-27"])
     }
 
+    @Test @MainActor func upsert_preservesComponentAvailabilityForMorningLock() throws {
+        let container = try makeInMemoryContainer()
+        let context = ModelContext(container)
+        let store = ReadinessStore(modelContext: context)
+        let score = ReadinessScore(
+            id: UUID(),
+            dayKey: "2026-06-28",
+            computedAt: Date(),
+            score: 87,
+            band: .optimal,
+            summary: "Optimal readiness",
+            components: [
+                ReadinessComponent(kind: .hrv, score: 88, weight: 0.35, detail: "HRV 74 ms", isAvailable: true, compactValue: "74 ms"),
+                ReadinessComponent(kind: .trainingLoad, score: 78, weight: 0.15, detail: "Normal training load", isAvailable: true)
+            ]
+        )
+        try store.upsert(score)
+        let loaded = store.load(dayKey: "2026-06-28")
+        #expect(loaded?.score == 87)
+        #expect(loaded?.components.first { $0.kind == .hrv }?.isAvailable == true)
+        #expect(ReadinessMorningLock.healthCoverage(loaded!) == 1)
+    }
+
     @MainActor
     private func makeInMemoryContainer() throws -> ModelContainer {
         let schema = Schema(versionedSchema: FitLogSchemaV6.self)

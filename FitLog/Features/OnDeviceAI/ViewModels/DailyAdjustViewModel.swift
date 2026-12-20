@@ -37,7 +37,7 @@ final class DailyAdjustViewModel {
             let names = plannedWorkout.exercises.prefix(8).map { dataVM.displayName(for: $0) }.joined(separator: ", ")
             return "\(plannedWorkout.exercises.count) exercises: \(names)"
         }()
-        let load = dataVM.trainingLoadMetrics()
+        let load = dataVM.trainingLoadMetrics(now: Date())
         let loadSummary = "72h hard sets \(load.recentHardSets); typical 72h \(Int(load.typicalHardSets72h))"
         let scoreValue: Int? = {
             guard let readinessScore else { return nil }

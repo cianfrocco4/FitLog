@@ -56,8 +56,9 @@ struct ReadinessScoreCalculatorTests {
         #expect(score.band != .low)
         let load = score.components.first { $0.kind == .trainingLoad }
         #expect(load?.isAvailable == true)
-        #expect(score.score == 75)
-        #expect(load?.detail.contains("10 hard sets in the last 72 hours") == true)
+        #expect(abs((load?.score ?? 0) - ReadinessScoreCalculator.trainingLoadScore(ratio: 10.0 / 12.0)) < 0.001)
+        #expect(score.score == Int(ReadinessScoreCalculator.trainingLoadScore(ratio: 10.0 / 12.0).rounded()))
+        #expect(load?.detail.contains("10 hard sets in the 72 hours before today") == true)
         #expect(load?.detail.contains("typical 12") == true)
     }
 
@@ -92,17 +93,17 @@ struct ReadinessScoreCalculatorTests {
         )
         let score = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: "2026-06-28")
         let load = score.components.first { $0.kind == .trainingLoad }
-        #expect(load?.score == 85)
+        #expect(abs((load?.score ?? 0) - ReadinessScoreCalculator.trainingLoadScore(ratio: 2.0 / 12.0)) < 0.001)
         #expect(load?.detail.contains("Light training load") == true)
         #expect(load?.detail.contains("vs a typical 12") == true)
     }
 
     @Test func trainingLoadKind_explainsWhatCounts() {
         let explanation = ReadinessComponentKind.trainingLoad.methodologyExplanation ?? ""
-        #expect(explanation.contains("72 hours"))
+        #expect(explanation.contains("72 hours before today"))
         #expect(explanation.contains("working"))
         #expect(explanation.contains("Warm-ups"))
-        #expect(explanation.contains("28 days"))
+        #expect(explanation.contains("28 days before today"))
         #expect(ReadinessComponentKind.sleep.methodologyExplanation == nil)
     }
 
@@ -146,5 +147,69 @@ struct ReadinessScoreCalculatorTests {
         #expect(sleep.tileMeasurement == "7h 48m")
         #expect(heart.tileMeasurement == "51 bpm")
         #expect(missing.tileMeasurement == nil)
+    }
+
+    @Test func loadCurve_controlPoints() {
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 0) == 85)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 0.8) == 82)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 1.0) == 78)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 1.3) == 68)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 1.6) == 58)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 2.0) == 50)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 2.5) == 45)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 3.0) == 45)
+    }
+
+    @Test func loadCurve_monotonicNonIncreasing() {
+        var previous = ReadinessScoreCalculator.trainingLoadScore(ratio: 0)
+        var ratio = 0.05
+        while ratio <= 3.0 {
+            let score = ReadinessScoreCalculator.trainingLoadScore(ratio: ratio)
+            #expect(score <= previous + 0.000_1)
+            previous = score
+            ratio += 0.05
+        }
+    }
+
+    @Test func loadCurve_noCliffJumps() {
+        var previous = ReadinessScoreCalculator.trainingLoadScore(ratio: 0)
+        var ratio = 0.05
+        while ratio <= 3.0 {
+            let score = ReadinessScoreCalculator.trainingLoadScore(ratio: ratio)
+            #expect(abs(score - previous) <= 2)
+            previous = score
+            ratio += 0.05
+        }
+    }
+
+    @Test func loadCurve_clampedBetween45And85() {
+        for ratio in stride(from: -0.5, through: 4.0, by: 0.05) {
+            let score = ReadinessScoreCalculator.trainingLoadScore(ratio: ratio)
+            #expect(score >= 45)
+            #expect(score <= 85)
+        }
+    }
+
+    @Test func loadCurve_floorIsModerateBand() {
+        #expect(ReadinessScoreCalculator.band(for: 45) == .moderate)
+        #expect(ReadinessScoreCalculator.trainingLoadScore(ratio: 10) == 45)
+    }
+
+    @Test func trainingLoadOnly_neverLow() {
+        for recent in [0, 6, 12, 18, 24, 36, 60, 120] {
+            let inputs = ReadinessInputs(
+                hrvSDNNMs: nil,
+                hrvBaselineMs: nil,
+                restingHeartRateBpm: nil,
+                restingHeartRateBaselineBpm: nil,
+                sleepHours: nil,
+                restorativeSleepFraction: nil,
+                recentHardSets: recent,
+                typicalHardSets72h: 12
+            )
+            let score = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: "2026-06-28")
+            #expect(score.score >= 45)
+            #expect(score.band != .low)
+        }
     }
 }

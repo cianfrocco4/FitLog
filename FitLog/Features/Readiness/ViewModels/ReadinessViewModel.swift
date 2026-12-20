@@ -17,10 +17,22 @@ final class ReadinessViewModel {
     /// Last inputs used to score today, including training-load-only when Health is unavailable.
     private(set) var latestInputs: ReadinessInputs = .empty
 
-    private let reader = HealthMetricsReader()
+    private let reader: any ReadinessHealthMetricsReading
+    private var latestInputsDayKey: String?
+
+    init(reader: any ReadinessHealthMetricsReading = HealthMetricsReader()) {
+        self.reader = reader
+    }
 
     /// Refreshes readiness without prompting for HealthKit permission.
-    func refresh(dataVM: DataManager, dayKey: String, userPreferences: UserPreferences) async {
+    func refresh(
+        dataVM: DataManager,
+        dayKey: String,
+        userPreferences: UserPreferences,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        activeWorkoutStart: Date? = nil
+    ) async {
         if FitLogUITestLaunch.readinessScore != nil,
            let cached = dataVM.readinessStore.load(dayKey: dayKey) {
             todayScore = cached
@@ -36,26 +48,55 @@ final class ReadinessViewModel {
             return
         }
 
-        let trainingLoad = dataVM.trainingLoadMetrics()
+        let morningOf = calendar.startOfDay(for: now)
+        let trainingLoad = dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar)
+        let firstWorkoutStart = dataVM.firstWorkoutStart(
+            on: morningOf,
+            calendar: calendar,
+            now: now,
+            activeSessionStart: activeWorkoutStart
+        )
         do {
             let inputs = try await fetchInputsRespectingConsent(
                 trainingLoad: trainingLoad,
+                morningOf: morningOf,
+                firstWorkoutStart: firstWorkoutStart,
+                calendar: calendar,
                 userPreferences: userPreferences
             )
-            latestInputs = inputs
 
-            let score = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: dayKey)
-            todayScore = score
-            errorMessage = nil
-            connectState = Self.resolveConnectState(
-                isHealthDataAvailable: isHealthDataAvailable,
-                hasMetrics: inputs.hasAnyHealthKitMetric,
-                authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
-            )
-            try? dataVM.readinessStore.upsert(score)
-            NotificationCenter.default.post(name: .fitlogReadinessDidUpdate, object: nil)
-            dataVM.publishWidgetSnapshot(readiness: score)
-            AnalyticsService.shared.track(.readinessViewed, properties: ["band": score.band.rawValue])
+            let candidate = ReadinessScoreCalculator.calculate(inputs: inputs, dayKey: dayKey, now: now)
+            let stored = dataVM.readinessStore.load(dayKey: dayKey)
+            if ReadinessMorningLock.shouldReplace(stored: stored, with: candidate) {
+                latestInputs = inputs
+                latestInputsDayKey = dayKey
+                todayScore = candidate
+                errorMessage = nil
+                connectState = Self.resolveConnectState(
+                    isHealthDataAvailable: isHealthDataAvailable,
+                    hasMetrics: inputs.hasAnyHealthKitMetric,
+                    authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
+                )
+                try? dataVM.readinessStore.upsert(candidate)
+                NotificationCenter.default.post(name: .fitlogReadinessDidUpdate, object: nil)
+                dataVM.publishWidgetSnapshot(readiness: candidate)
+                AnalyticsService.shared.track(.readinessViewed, properties: ["band": candidate.band.rawValue])
+            } else if let stored {
+                todayScore = stored
+                errorMessage = nil
+                connectState = Self.resolveConnectState(
+                    isHealthDataAvailable: isHealthDataAvailable,
+                    hasMetrics: stored.components.contains { $0.isAvailable && $0.kind != .trainingLoad },
+                    authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
+                )
+                if latestInputsDayKey == dayKey {
+                    // Keep the inputs that produced the locked morning score.
+                } else {
+                    latestInputs = trainingLoadOnlyInputs(trainingLoad)
+                    latestInputsDayKey = dayKey
+                }
+                dataVM.publishWidgetSnapshot(readiness: stored)
+            }
         } catch {
             errorMessage = error.localizedDescription
             if let cached = dataVM.readinessStore.load(dayKey: dayKey) {
@@ -65,10 +106,12 @@ final class ReadinessViewModel {
                 let cachedHasHealth = cached.components.contains { $0.isAvailable && $0.kind != .trainingLoad }
                 if !cachedHasHealth {
                     latestInputs = trainingLoadOnlyInputs(trainingLoad)
+                    latestInputsDayKey = dayKey
                 }
                 dataVM.publishWidgetSnapshot(readiness: cached)
             } else {
                 latestInputs = trainingLoadOnlyInputs(trainingLoad)
+                latestInputsDayKey = dayKey
                 todayScore = ReadinessScore.placeholder(dayKey: dayKey)
             }
             connectState = Self.resolveConnectState(
@@ -80,7 +123,14 @@ final class ReadinessViewModel {
     }
 
     /// User-initiated Apple Health connection — only path that requests read authorization.
-    func connectAppleHealth(dataVM: DataManager, dayKey: String, userPreferences: UserPreferences) async {
+    func connectAppleHealth(
+        dataVM: DataManager,
+        dayKey: String,
+        userPreferences: UserPreferences,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        activeWorkoutStart: Date? = nil
+    ) async {
         guard reader.isHealthDataAvailable else {
             errorMessage = HealthMetricsReaderError.unavailable.localizedDescription
             return
@@ -94,7 +144,14 @@ final class ReadinessViewModel {
                 userPreferences.healthKitAuthorizationAttempted = true
                 AnalyticsService.shared.track(.readinessAuthorized)
             }
-            await refresh(dataVM: dataVM, dayKey: dayKey, userPreferences: userPreferences)
+            await refresh(
+                dataVM: dataVM,
+                dayKey: dayKey,
+                userPreferences: userPreferences,
+                now: now,
+                calendar: calendar,
+                activeWorkoutStart: activeWorkoutStart
+            )
         } catch {
             errorMessage = error.localizedDescription
             connectState = userPreferences.healthKitAuthorizationAttempted ? .noData : .connect
@@ -130,6 +187,9 @@ final class ReadinessViewModel {
 
     private func fetchInputsRespectingConsent(
         trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
+        morningOf: Date,
+        firstWorkoutStart: Date?,
+        calendar: Calendar,
         userPreferences: UserPreferences
     ) async throws -> ReadinessInputs {
         guard reader.isHealthDataAvailable else {
@@ -137,7 +197,12 @@ final class ReadinessViewModel {
         }
 
         if userPreferences.healthKitAuthorizationAttempted {
-            return try await reader.fetchInputs(trainingLoad: trainingLoad)
+            return try await reader.fetchInputs(
+                trainingLoad: trainingLoad,
+                morningOf: morningOf,
+                firstWorkoutStart: firstWorkoutStart,
+                calendar: calendar
+            )
         }
 
         return trainingLoadOnlyInputs(trainingLoad)
@@ -152,6 +217,7 @@ final class ReadinessViewModel {
         )
         todayScore = measured
         latestInputs = ReadinessScore.uiTestMeasuredInputs
+        latestInputsDayKey = dayKey
         errorMessage = nil
         connectState = .hidden
         isHealthDataAvailable = true

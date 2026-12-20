@@ -184,7 +184,7 @@ struct ReadinessDailyPlanSection: View {
                 reasons: [
                     AdjustmentReason(
                         component: .trainingLoad,
-                        signalText: "Normal training load: 10 hard sets in the last 72 hours, vs a typical 12.",
+                        signalText: "Normal training load: 10 hard sets in the 72 hours before today, vs a typical 12.",
                         direction: .support
                     )
                 ],
