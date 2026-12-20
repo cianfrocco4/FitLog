@@ -112,7 +112,9 @@ struct DataManagerLoadAndRoundTripCharacterizationTests {
 
         dm.loadAll()
 
-        #expect(dm.globalExercises.map(\.id) == exerciseIds)
+        // ExerciseStore.loadExercises() has no sort descriptor, so compare identity sets.
+        #expect(Set(dm.globalExercises.map(\.id)) == Set(exerciseIds))
+        #expect(dm.globalExercises.count == exerciseIds.count)
         #expect(dm.userWorkouts.map(\.id) == [workoutId])
         #expect(dm.completedSessions.count == sessionCount)
         #expect(Set(dm.globalExercises.map(\.id)).count == dm.globalExercises.count)
