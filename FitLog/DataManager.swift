@@ -2638,6 +2638,8 @@ final class DataManager {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: ExercisePickerPersistence.favoritesKey)
         defaults.removeObject(forKey: ExercisePickerPersistence.recentKey)
+        defaults.removeObject(forKey: UserDefaultsLimitationStore.storageKey)
+        defaults.removeObject(forKey: LimitationCopy.firstSaveNoticeShownKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }

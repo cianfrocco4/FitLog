@@ -25,6 +25,7 @@ struct FitLogApp: App {
     @StateObject private var dayMonitor = CalendarDayMonitor()
     @StateObject private var userPreferences = UserPreferences()
     @State private var entitlementStore = EntitlementStore()
+    @State private var trainingLimitationsModel = TrainingLimitationsModel()
 
     /// Live container backing `dataVM`; replaced after a successful disk restore from backup.
     @State private var activeModelContainer: ModelContainer
@@ -76,10 +77,12 @@ struct FitLogApp: App {
                         .environment(entitlementStore)
                         .environmentObject(aiService)
                         .environment(formGuideService)
+                        .environment(trainingLimitationsModel)
                         .environmentObject(dayMonitor)
                         .environmentObject(userPreferences)
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
                             userPreferences.resetFirstRunExperience()
+                            trainingLimitationsModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
                             userPreferences.recordPurchaseFailure()
