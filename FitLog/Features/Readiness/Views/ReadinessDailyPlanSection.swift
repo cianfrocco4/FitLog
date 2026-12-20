@@ -19,7 +19,7 @@ struct ReadinessDailyPlanSection: View {
     var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
     var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
     var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
-    var unavailableSwapMessage: String = "Start this workout to swap"
+    var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
     var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
@@ -138,10 +138,10 @@ struct ReadinessDailyPlanSection: View {
                                     .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
                                     .accessibilityAddTraits(.isButton)
                                 } else {
-                                    Text(unavailableSwapMessage)
+                                    Text(unavailableSwapMessage(item))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                        .accessibilityLabel("\(unavailableSwapMessage) \(item.name)")
+                                        .accessibilityLabel("\(unavailableSwapMessage(item)) \(item.name)")
                                 }
                             }
                         }

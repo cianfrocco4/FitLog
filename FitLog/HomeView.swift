@@ -1941,7 +1941,13 @@ private struct TodayWorkoutCard: View {
                         canSwapFlaggedExercise: { item in
                             canOpenLimitationSwap(for: item)
                         },
-                        unavailableSwapMessage: LimitationSwapHandoff.unavailableSwapMessage(currentVM: currentVM),
+                        unavailableSwapMessage: { item in
+                            LimitationSwapHandoff.unavailableSwapMessage(
+                                for: item,
+                                currentVM: currentVM,
+                                dataVM: dataVM
+                            )
+                        },
                         onManageLimitations: { showTrainingLimitations = true }
                     )
                 }

@@ -592,6 +592,7 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
     @State private var showTrainingLimitations = false
+    @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
     /// Swipe-delete undo (brief window).
@@ -1177,10 +1178,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 .environmentObject(userPreferences)
             }
             .sheet(item: $resolveSlotSelection, onDismiss: {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    consumePendingSwapIfNeeded()
-                }
+                schedulePendingSwapRetry()
             }) { sel in
                 NavigationStack {
                     ResolveSlotExerciseSheet(
@@ -1240,6 +1238,9 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                     .environment(dataVM)
                     .environment(trainingLimitationsModel)
+                    .onAppear {
+                        currentVM.pendingSwapExerciseIndex = nil
+                    }
                 }
             }
             .sheet(isPresented: $showQuickAddExercise) {
@@ -1390,6 +1391,10 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
                 consumePendingSwapIfNeeded()
+            }
+            .onDisappear {
+                pendingSwapRetryTask?.cancel()
+                pendingSwapRetryTask = nil
             }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in
                 guard isShowing else { return }
@@ -2680,11 +2685,22 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private func schedulePendingSwapRetry() {
+        pendingSwapRetryTask?.cancel()
+        pendingSwapRetryTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            consumePendingSwapIfNeeded()
+        }
+    }
+
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
-        if resolveSlotSelection != nil { return }
-        currentVM.pendingSwapExerciseIndex = nil
-        guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else { return }
+        if resolveSlotSelection != nil || showTrainingLimitations { return }
+        guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else {
+            currentVM.pendingSwapExerciseIndex = nil
+            return
+        }
         expandedExerciseIndex = index
         swapSheetExerciseIndex = index
     }

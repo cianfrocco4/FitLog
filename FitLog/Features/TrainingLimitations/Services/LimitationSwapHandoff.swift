@@ -28,12 +28,23 @@ enum LimitationSwapHandoff {
     }
 
     static func unavailableSwapMessage(
-        currentVM: CurrentWorkoutSessionViewModel
+        for item: FlaggedPlannedExercise,
+        currentVM: CurrentWorkoutSessionViewModel,
+        dataVM: DataManager
     ) -> String {
-        if currentVM.isInProgress {
-            return "This exercise is not in the current workout"
+        guard currentVM.isInProgress, let logs = currentVM.currentSession?.exerciseLogs else {
+            return "Start this workout to swap"
         }
-        return "Start this workout to swap"
+        let stillPresent: Bool = {
+            if let exerciseId = item.exerciseId {
+                return logs.contains { $0.workoutExercise.exerciseId == exerciseId }
+            }
+            return logs.contains { dataVM.displayName(for: $0.workoutExercise) == item.name }
+        }()
+        if stillPresent {
+            return "That planned row is no longer in the current workout"
+        }
+        return "This exercise is not in the current workout"
     }
 
     static func canOpenSwap(
