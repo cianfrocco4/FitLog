@@ -11,29 +11,49 @@ Use this when filling out App Store Connect questionnaires for **Workout Log AI*
 
 ### Data collection summary
 
+Declare these five types as **Collected** and **Linked to You**. Do **not** declare Email Address, Name, or Photos or Videos: those stay on-device and are Data Not Collected.
+
 | Category | Collected | Linked to identity | Used for tracking | Purpose |
 |----------|-----------|-------------------|-------------------|---------|
-| Health & Fitness (Health + Fitness) | Yes | Yes | No | App Functionality |
-| Photos or Videos | Yes (optional) | Yes | No | App Functionality |
-| Other User Content (workout text for AI) | Yes (optional, Premium) | No | No | App Functionality |
-| User ID | Yes (optional SIWA; RevenueCat App User ID) | Yes | No | App Functionality |
-| Name / Email Address | Yes (optional, only if shared via SIWA) | Yes | No | App Functionality |
-| Purchases (Purchase History) | Yes | Yes | No | App Functionality |
+| User ID | Yes (RevenueCat App User ID; Sign in with Apple `credential.user` when signed in) | Yes | No | App Functionality |
+| Purchase History | Yes | Yes | No | App Functionality, Analytics |
+| Fitness | Yes (optional AI / cloud fallback) | Yes | No | App Functionality |
+| Health | Yes (optional cloud-fallback readiness summaries) | Yes | No | App Functionality |
+| Other User Content | Yes (optional AI coach chat and program notes) | Yes | No | App Functionality |
 
 Operator click-path: [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md) §3.4.
 
-### Health & Fitness — detail
-- Workout sessions, sets, reps, weight (on device)
-- **Readiness reads (optional):** sleep analysis, HRV (SDNN), resting heart rate — computed on device
-- Apple Health workout write **only when user enables** sync
+### User ID — detail
+- Sign in with Apple is optional. When signed in, `credential.user` is passed to `Purchases.shared.logIn` and used as the RevenueCat App User ID.
+- Unsigned-in users keep RevenueCat’s anonymous `$RCAnonymousID`.
+- AI chat requests attach `X-FitLog-RC-User` with that App User ID. The Render proxy HMAC-hashes it for per-subscriber fair-use quotas.
+- Email and name from Sign in with Apple stay in on-device `@AppStorage` and are not sent to RevenueCat, the proxy, OpenAI, or iCloud.
 
 ### Purchases — detail
 - Auto-renewable subscriptions and optional lifetime unlock via RevenueCat / StoreKit
 - Managed by Apple; restore available in-app
+- Purchase History is Linked because signed-in users use `credential.user` as their RevenueCat App User ID
+- Purposes follow RevenueCat’s Apple App Privacy guide: App Functionality and Analytics
 
-### Other Data (AI features) — detail
-- Exercise names, muscle groups, program structure sent to proxy when Premium user invokes AI Coach or form guides
-- Not linked to Apple ID or email in proxy requests
+### Fitness — detail
+- Workout sessions, sets, reps, weight, programs, and history are stored on device (SwiftData with `cloudKitDatabase: .none`)
+- When Premium AI Coach, program generation, or cloud fallback runs, a workout/training snapshot and coach chat history are sent to the Render AI proxy → OpenAI with `X-FitLog-RC-User`
+
+### Health — detail
+- **Readiness reads (optional):** sleep analysis, HRV (SDNN), resting heart rate — scores computed on device
+- Raw Apple Health records stay on device
+- On cloud fallback, an Apple Health-derived readiness score and summary text (which can reference HRV/sleep signals) are sent to the Render AI proxy → OpenAI with `X-FitLog-RC-User`
+- Apple Health workout write **only when user enables** sync
+
+### Other User Content — detail
+- Free-text coach chat messages and program notes (`limitationsNotes`, `additionalNotes`, `priorityMusclesOrLiftsNotes`, `recoveryContextNotes`) are sent to the Render AI proxy → OpenAI with `X-FitLog-RC-User`
+- Linked for signed-in users because that header carries the Sign in with Apple user identifier as the RevenueCat App User ID
+- MuscleWiki form guide requests send mapped exercise names with no user header
+
+### Data Not Collected (on-device only)
+- **Email Address** and **Name:** stored only in on-device `@AppStorage`, shown only in local UI
+- **Photos or Videos:** progress photos selected via `PhotosPicker` and saved only under local `ProgressPhotos/`; share cards use the system share sheet
+- **Diagnostics / Search History:** no crash/perf SDK or MetricKit
 
 ---
 
@@ -91,7 +111,7 @@ Declared usage strings in Info.plist:
 - **Read (readiness, user-initiated):** sleep analysis, heart rate variability (SDNN), resting heart rate
 - **Write (optional sync):** completed workouts, distance, active energy, heart rate
 
-Nutrition labels should document readiness reads separately from workout logging. All readiness scoring is on-device.
+Nutrition labels should document readiness reads separately from workout logging. Readiness scoring is on-device. Cloud-fallback AI may send a readiness score and summary off device; declare that under Health, Linked, App Functionality.
 
 ---
 
@@ -158,7 +178,7 @@ Complete in ASC (also tracked in [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md) §3–4)
 
 1. App Information: Privacy Policy + Support URLs (GitHub Pages `/docs`)
 2. Version **Description** includes Terms of Use (EULA) URL — [APP_STORE_METADATA.md](../APP_STORE_METADATA.md)
-3. Privacy Nutrition Labels: **Purchases**, **Health & Fitness** (sleep, HRV, RHR), **Photos**, **User ID**, **Other** (workout text for optional AI) — match the table above; Tracking = No
+3. Privacy Nutrition Labels: **User ID**, **Purchase History**, **Fitness**, **Health**, **Other User Content** — all Linked; Tracking = No. Do **not** declare Email Address, Name, or Photos or Videos. Match the table above.
 4. Screenshots: Home+readiness, paywall, Coach, History, widget
 5. Attach subscription products / IAP group to this version (Review Information screenshot on each SKU)
 6. Paste **App Review notes** (section above), including the Delete Account path

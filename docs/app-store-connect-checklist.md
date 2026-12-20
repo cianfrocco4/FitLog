@@ -19,8 +19,10 @@ Confirm privacy, support, and terms HTML pages are live and say **Carbide** (for
 Match [APP_STORE_COMPLIANCE.md](APP_STORE_COMPLIANCE.md) / [PRIVACY_POLICY.md](../PRIVACY_POLICY.md):
 
 - **Data used to track you:** None
-- **Data linked to you:** Health & Fitness (workouts; readiness reads: sleep, HRV, resting HR; optional sync), Purchases (subscriptions), User Content (notes, photos), Identifiers (optional SIWA + RevenueCat App User ID), Other Data (AI proxy when Premium)
-- **Data not linked to you:** None required unless a third-party analytics SDK is added later
+- **Data linked to you:** User ID (RevenueCat App User ID; Sign in with Apple user identifier when signed in), Purchase History (subscriptions; purposes App Functionality and Analytics), Fitness (workout/training snapshot and coach context sent for optional AI), Health (cloud-fallback readiness score and summary), Other User Content (coach chat messages and program notes sent for optional AI)
+- **Data not linked to you:** None
+- **Data not collected:** Email Address, Name, and Photos or Videos (on-device only). Do not declare these as collected or linked.
+- Signed-in AI proxy requests are linked via `X-FitLog-RC-User` (Sign in with Apple user identifier used as the RevenueCat App User ID). Unsigned-in requests use anonymous `$RCAnonymousID`. Email and name are not sent.
 
 ## Subscriptions
 
