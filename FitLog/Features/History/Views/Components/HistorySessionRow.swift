@@ -9,12 +9,24 @@ struct HistorySessionRow: View {
     let session: WorkoutSession
     let summary: HistorySessionSummary
     let volumeUnit: WeightDisplayUnit
+    var showsYesterdayBadge = false
 
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.workout.name)
-                    .font(.headline)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(session.workout.name)
+                        .font(.headline)
+                    if showsYesterdayBadge {
+                        Text(HistoryRepeatYesterdaySummary.caption)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(FitlogPalette.accent.opacity(0.15), in: Capsule())
+                            .accessibilityLabel(HistoryRepeatYesterdaySummary.caption)
+                    }
+                }
                 Text(HistoryFormatters.formatDateTime(session.endTime ?? session.startTime))
                     .font(.caption)
                     .foregroundStyle(.secondary)

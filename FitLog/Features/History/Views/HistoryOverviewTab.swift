@@ -8,8 +8,11 @@ import Charts
 
 struct HistoryOverviewTab: View {
     @Environment(DataManager.self) private var dataVM
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var userPreferences: UserPreferences
     @Bindable var viewModel: HistoryViewModel
@@ -17,6 +20,7 @@ struct HistoryOverviewTab: View {
     @State private var showVolumeInfo = false
     @State private var showPaywall = false
     @State private var paywallTrigger: PremiumFeature = .advancedAnalytics
+    @State private var pendingRepeatYesterdayReplace: PendingWorkoutReplace?
 
     private var volumeUnit: String {
         HistoryFormatters.volumeUnitLabel(weightUnit: userPreferences.weightDisplayUnit)
@@ -31,6 +35,7 @@ struct HistoryOverviewTab: View {
 
     var body: some View {
         Group {
+            repeatYesterdaySection
             kpiSection
             muscleVolumeRecoverySection
             if entitlementStore.hasAccess(to: .unlimitedHistory) {
@@ -59,6 +64,31 @@ struct HistoryOverviewTab: View {
                 .font(.subheadline)
                 .padding()
                 .presentationCompactAdaptation(.popover)
+        }
+        .workoutReplaceConflictConfirmation(
+            currentVM: currentVM,
+            pending: $pendingRepeatYesterdayReplace,
+            onAfterReplace: { openCurrentWorkoutSheet?() }
+        )
+    }
+
+    @ViewBuilder
+    private var repeatYesterdaySection: some View {
+        if let yesterday = HistoryRepeatYesterdaySummary.matchingSession(in: dataVM.completedSessions) {
+            Section {
+                HistoryRepeatYesterdayCard(session: yesterday) {
+                    repeatWorkoutFromCompletedSession(
+                        yesterday,
+                        currentVM: currentVM,
+                        openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                        dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
+                        setPendingReplace: { pendingRepeatYesterdayReplace = $0 }
+                    )
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
         }
     }
 

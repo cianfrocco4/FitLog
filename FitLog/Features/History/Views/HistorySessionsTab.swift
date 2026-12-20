@@ -24,6 +24,23 @@ struct HistorySessionsTab: View {
             : [HistorySessionSection(id: "search", title: "Results", sessions: sessions)]
 
         Group {
+            if let yesterday = HistoryRepeatYesterdaySummary.matchingSession(in: dataVM.completedSessions),
+               viewModel.sessionsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    HistoryRepeatYesterdayCard(session: yesterday) {
+                        repeatWorkoutFromCompletedSession(
+                            yesterday,
+                            currentVM: currentVM,
+                            openCurrentWorkoutSheet: openCurrentWorkoutSheet,
+                            dismissCurrentWorkoutSheet: dismissCurrentWorkoutSheet,
+                            setPendingReplace: { pendingStartAgainReplace = $0 }
+                        )
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
             if sessions.isEmpty {
                 Section {
                     emptySessionsContent
@@ -86,7 +103,8 @@ struct HistorySessionsTab: View {
             HistorySessionRow(
                 session: session,
                 summary: viewModel.sessionSummary(for: session, dataVM: dataVM),
-                volumeUnit: userPreferences.weightDisplayUnit
+                volumeUnit: userPreferences.weightDisplayUnit,
+                showsYesterdayBadge: HistoryRepeatYesterdaySummary.isYesterday(session)
             )
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -114,10 +132,17 @@ struct HistorySessionsTab: View {
                         setPendingReplace: { pendingStartAgainReplace = $0 }
                     )
                 } label: {
-                    Label("Repeat workout", systemImage: "arrow.counterclockwise")
+                    Label(
+                        HistoryRepeatYesterdaySummary.repeatActionTitle(for: session),
+                        systemImage: "arrow.counterclockwise"
+                    )
                 }
                 .tint(FitlogPalette.accent)
-                .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
+                .accessibilityHint(
+                    HistoryRepeatYesterdaySummary.isYesterday(session)
+                        ? HistoryRepeatYesterdaySummary.accessibilityHint
+                        : "Starts a new workout today with these exercises and last sets. This history entry stays unchanged."
+                )
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {

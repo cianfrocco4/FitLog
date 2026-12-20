@@ -74,7 +74,7 @@ enum RepeatWorkoutLookup {
         }
     }
 
-    /// Completed session to offer as “Repeat yesterday” from the quick-log deep link.
+    /// Completed session to offer as “Repeat yesterday” from History and the quick-log deep link.
     /// Returns nil when yesterday has no completed session.
     static func mostRecentCompletedSessionYesterday(
         in sessions: [WorkoutSession],

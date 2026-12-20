@@ -47,7 +47,7 @@ struct QuickLogRepeatYesterdaySheet: View {
 
     private var sessionCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Yesterday")
+            Text(HistoryRepeatYesterdaySummary.caption)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(FitlogPalette.accent)
                 .accessibilityAddTraits(.isHeader)
@@ -55,7 +55,7 @@ struct QuickLogRepeatYesterdaySheet: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(FitlogPalette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(detailLine)
+            Text(HistoryRepeatYesterdaySummary.detailLine(for: session))
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -75,7 +75,7 @@ struct QuickLogRepeatYesterdaySheet: View {
             repeatTick += 1
             onRepeat()
         } label: {
-            Text("Repeat yesterday")
+            Text(HistoryRepeatYesterdaySummary.buttonTitle)
                 .font(.headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
@@ -83,8 +83,8 @@ struct QuickLogRepeatYesterdaySheet: View {
                 .background(FitlogPalette.ice, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Repeat yesterday")
-        .accessibilityHint("Starts a new workout today from yesterday’s session. Yesterday’s log stays unchanged.")
+        .accessibilityLabel(HistoryRepeatYesterdaySummary.buttonTitle)
+        .accessibilityHint(HistoryRepeatYesterdaySummary.accessibilityHint)
     }
 
     private var otherButton: some View {
@@ -106,18 +106,6 @@ struct QuickLogRepeatYesterdaySheet: View {
                 ? "Opens the workout that is already in progress"
                 : "Opens the new workout screen"
         )
-    }
-
-    private var detailLine: String {
-        let exercises = session.exerciseLogs.count
-        let sets = session.exerciseLogs.reduce(0) { $0 + $1.loggedSets.count }
-        let when = (session.endTime ?? session.startTime).formatted(date: .omitted, time: .shortened)
-        if exercises == 0 {
-            return "No exercises logged · \(when)"
-        }
-        let exerciseWord = exercises == 1 ? "exercise" : "exercises"
-        let setWord = sets == 1 ? "set" : "sets"
-        return "\(exercises) \(exerciseWord) · \(sets) \(setWord) · \(when)"
     }
 }
 
