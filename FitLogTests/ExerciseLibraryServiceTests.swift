@@ -399,7 +399,8 @@ struct ExerciseLibraryServiceTests {
         defer { Harness.cleanup(defaults) }
         let reporter = PersistenceFailureReporter()
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: SDWorkoutV2.self, configurations: config)
+        // SDReadinessSnapshotV6 has no relationship path to SDExerciseV2, so the store cannot persist exercises.
+        let container = try ModelContainer(for: SDReadinessSnapshotV6.self, configurations: config)
         let store = ExerciseStore(modelContext: ModelContext(container))
         let service = ExerciseLibraryService(
             store: store,
