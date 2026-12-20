@@ -362,7 +362,8 @@ struct HomeView: View {
             await readinessVM.connectAppleHealth(
                 dataVM: dataVM,
                 dayKey: dayMonitor.currentDayKey,
-                userPreferences: userPreferences
+                userPreferences: userPreferences,
+                activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
             )
         }
     }
@@ -371,7 +372,8 @@ struct HomeView: View {
         await readinessVM.refresh(
             dataVM: dataVM,
             dayKey: dayMonitor.currentDayKey,
-            userPreferences: userPreferences
+            userPreferences: userPreferences,
+            activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
         )
         if readinessVM.todayScore != nil, readinessVM.todayScore?.score ?? 0 > 0 {
             userPreferences.hasTriggeredReadinessInsight = true

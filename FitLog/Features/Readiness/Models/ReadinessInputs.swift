@@ -6,24 +6,24 @@
 import Foundation
 
 struct ReadinessInputs: Equatable, Sendable {
-    /// Most recent overnight HRV SDNN (ms).
+    /// Overnight/morning-anchored HRV SDNN (ms).
     var hrvSDNNMs: Double?
-    /// 28-day rolling median HRV (ms).
+    /// Overnight/morning-anchored 28-day median HRV (ms), excluding today.
     var hrvBaselineMs: Double?
 
-    /// Most recent resting heart rate (bpm).
+    /// Overnight/morning-anchored resting heart rate (bpm).
     var restingHeartRateBpm: Double?
-    /// 28-day rolling median resting HR (bpm).
+    /// Overnight/morning-anchored 28-day median resting HR (bpm), excluding today.
     var restingHeartRateBaselineBpm: Double?
 
-    /// Last night's total sleep duration (hours).
+    /// Overnight/morning-anchored sleep duration (hours) from last night's main session.
     var sleepHours: Double?
     /// Fraction of sleep in deep + REM (0...1) when available.
     var restorativeSleepFraction: Double?
 
-    /// Hard sets logged in the last 72 hours (working / drop / failure / AMRAP with reps).
+    /// Hard sets from workouts finished in the 72 hours before today (working / drop / failure / AMRAP with reps).
     var recentHardSets: Int
-    /// Typical hard sets in a 72h window from the last 28 days.
+    /// Typical hard sets in a 72h window from the 28 days before today.
     var typicalHardSets72h: Double
 
     static let empty = ReadinessInputs(

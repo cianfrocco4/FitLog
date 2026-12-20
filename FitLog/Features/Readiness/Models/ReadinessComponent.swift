@@ -33,7 +33,7 @@ enum ReadinessComponentKind: String, Codable, CaseIterable, Sendable {
     var methodologyExplanation: String? {
         switch self {
         case .trainingLoad:
-            return "Hard sets are working, drop, failure, and AMRAP sets with logged reps from workouts you finished in the last 72 hours. Warm-ups, timed holds, and cardio do not count. That total is compared with your typical 72-hour load from the last 28 days. Well below typical is light; near typical is normal; well above typical is elevated or high."
+            return "Hard sets are working, drop, failure, and AMRAP sets with logged reps from workouts you finished in the 72 hours before today. Warm-ups, timed holds, and cardio do not count. That total is compared with your typical 72-hour load from the 28 days before today. Well below typical is light; near typical is normal; well above typical is elevated or high."
         case .hrv, .restingHeartRate, .sleep:
             return nil
         }

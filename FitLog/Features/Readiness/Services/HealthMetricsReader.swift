@@ -23,7 +23,18 @@ enum HealthMetricsReaderError: LocalizedError {
     }
 }
 
-final class HealthMetricsReader {
+protocol ReadinessHealthMetricsReading: AnyObject {
+    var isHealthDataAvailable: Bool { get }
+    func requestAuthorization() async throws
+    func fetchInputs(
+        trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
+        morningOf: Date?,
+        firstWorkoutStart: Date?,
+        calendar: Calendar
+    ) async throws -> ReadinessInputs
+}
+
+final class HealthMetricsReader: ReadinessHealthMetricsReading {
 #if canImport(HealthKit)
     private let healthStore = HKHealthStore()
 #endif
@@ -50,43 +61,70 @@ final class HealthMetricsReader {
 #endif
     }
 
-    func fetchInputs(trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double)) async throws -> ReadinessInputs {
+    func fetchInputs(
+        trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
+        morningOf: Date? = nil,
+        firstWorkoutStart: Date? = nil,
+        calendar: Calendar = .current
+    ) async throws -> ReadinessInputs {
 #if canImport(HealthKit)
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthMetricsReaderError.unavailable }
         let now = Date()
-        let start = Calendar.current.date(byAdding: .day, value: -28, to: now) ?? now
+        let morning = morningOf ?? calendar.startOfDay(for: now)
+        let dayStart = calendar.startOfDay(for: morning)
+        let historyStart = calendar.date(byAdding: .day, value: -29, to: dayStart) ?? dayStart
 
-        async let hrvRecent = latestQuantity(
+        async let sleep = latestSleepSummary(morningOf: dayStart, now: now, calendar: calendar)
+        async let hrvSamples = quantitySamples(
             identifier: .heartRateVariabilitySDNN,
             unit: HKUnit.secondUnit(with: .milli),
-            since: Calendar.current.date(byAdding: .day, value: -2, to: now) ?? now
-        )
-        async let hrvBaseline = medianQuantity(
-            identifier: .heartRateVariabilitySDNN,
-            unit: HKUnit.secondUnit(with: .milli),
-            from: start,
+            from: historyStart,
             to: now
         )
-        async let rhrRecent = latestQuantity(
+        async let rhrSamples = quantitySamples(
             identifier: .restingHeartRate,
             unit: HKUnit.count().unitDivided(by: .minute()),
-            since: Calendar.current.date(byAdding: .day, value: -2, to: now) ?? now
-        )
-        async let rhrBaseline = medianQuantity(
-            identifier: .restingHeartRate,
-            unit: HKUnit.count().unitDivided(by: .minute()),
-            from: start,
+            from: historyStart,
             to: now
         )
-        async let sleep = latestSleepSummary()
+
+        let sleepSummary = try await sleep
+        let sleepWindow = sleepSummary.map { SleepWindow(start: $0.sessionStart, end: $0.sessionEnd) }
+        let hrv = try await hrvSamples
+        let rhr = try await rhrSamples
 
         return ReadinessInputs(
-            hrvSDNNMs: try await hrvRecent,
-            hrvBaselineMs: try await hrvBaseline,
-            restingHeartRateBpm: try await rhrRecent,
-            restingHeartRateBaselineBpm: try await rhrBaseline,
-            sleepHours: try await sleep?.hours,
-            restorativeSleepFraction: try await sleep?.restorativeFraction,
+            hrvSDNNMs: ReadinessBiometricAnchor.anchoredHRV(
+                samples: hrv,
+                day: dayStart,
+                sleep: sleepWindow,
+                firstWorkoutStart: firstWorkoutStart,
+                now: now,
+                calendar: calendar
+            ),
+            hrvBaselineMs: ReadinessBiometricAnchor.baselineMedian(
+                dailyValues: ReadinessBiometricAnchor.dailyAnchoredHRVValues(
+                    samples: hrv,
+                    morningOf: dayStart,
+                    calendar: calendar
+                )
+            ),
+            restingHeartRateBpm: ReadinessBiometricAnchor.anchoredRestingHR(
+                samples: rhr,
+                day: dayStart,
+                firstWorkoutStart: firstWorkoutStart,
+                now: now,
+                calendar: calendar
+            ),
+            restingHeartRateBaselineBpm: ReadinessBiometricAnchor.baselineMedian(
+                dailyValues: ReadinessBiometricAnchor.dailyAnchoredRestingHRValues(
+                    samples: rhr,
+                    morningOf: dayStart,
+                    calendar: calendar
+                )
+            ),
+            sleepHours: sleepSummary?.hours,
+            restorativeSleepFraction: sleepSummary?.restorativeFraction,
             recentHardSets: trainingLoad.recentHardSets,
             typicalHardSets72h: trainingLoad.typicalHardSets72h
         )
@@ -99,64 +137,66 @@ final class HealthMetricsReader {
     private struct SleepSummary {
         let hours: Double
         let restorativeFraction: Double
+        let sessionStart: Date
+        let sessionEnd: Date
     }
 
-    private func latestQuantity(identifier: HKQuantityTypeIdentifier, unit: HKUnit, since: Date) async throws -> Double? {
-        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return nil }
-        return try await withCheckedThrowingContinuation { continuation in
-            let predicate = HKQuery.predicateForSamples(withStart: since, end: Date())
-            let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
-            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: 1, sortDescriptors: [sort]) { _, samples, error in
-                if let error {
-                    continuation.resume(throwing: HealthMetricsReaderError.queryFailed(error.localizedDescription))
-                    return
-                }
-                let value = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit)
-                continuation.resume(returning: value)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    private func medianQuantity(identifier: HKQuantityTypeIdentifier, unit: HKUnit, from: Date, to: Date) async throws -> Double? {
-        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return nil }
+    private func quantitySamples(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        from: Date,
+        to: Date
+    ) async throws -> [ReadinessTimedValue] {
+        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return [] }
         return try await withCheckedThrowingContinuation { continuation in
             let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
-            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, error in
+            let query = HKSampleQuery(
+                sampleType: type,
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: nil
+            ) { _, samples, error in
                 if let error {
                     continuation.resume(throwing: HealthMetricsReaderError.queryFailed(error.localizedDescription))
                     return
                 }
-                let values = (samples as? [HKQuantitySample] ?? []).map { $0.quantity.doubleValue(for: unit) }.sorted()
-                guard !values.isEmpty else {
-                    continuation.resume(returning: nil)
-                    return
+                let values = (samples as? [HKQuantitySample] ?? []).map { sample in
+                    ReadinessTimedValue(
+                        start: sample.startDate,
+                        end: sample.endDate,
+                        value: sample.quantity.doubleValue(for: unit)
+                    )
                 }
-                let mid = values.count / 2
-                if values.count.isMultiple(of: 2) {
-                    continuation.resume(returning: (values[mid - 1] + values[mid]) / 2)
-                } else {
-                    continuation.resume(returning: values[mid])
-                }
+                continuation.resume(returning: values)
             }
             healthStore.execute(query)
         }
     }
 
-    private func latestSleepSummary() async throws -> SleepSummary? {
+    private func latestSleepSummary(morningOf day: Date, now: Date, calendar: Calendar) async throws -> SleepSummary? {
         guard let sleepType = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return nil }
-        let end = Date()
-        let start = Calendar.current.date(byAdding: .hour, value: -36, to: end) ?? end
-        let categories = try await sleepSamples(from: sleepType, start: start, end: end)
+        let start = calendar.date(byAdding: .hour, value: -36, to: now) ?? now.addingTimeInterval(-36 * 3600)
+        let categories = try await sleepSamples(from: sleepType, start: start, end: now)
         let asleepSamples = categories.filter { Self.isAsleep($0.value) }
         guard !asleepSamples.isEmpty else { return nil }
 
-        let metrics = Self.mostRecentSleepSessionMetrics(from: asleepSamples)
-        guard metrics.asleepSeconds > 0 else { return nil }
+        let sessions = ReadinessBiometricAnchor.sleepSessions(
+            fromAsleepIntervals: asleepSamples.map { (start: $0.startDate, end: $0.endDate) },
+            restorativeIntervals: categories
+                .filter { Self.isRestorative($0.value) }
+                .map { (start: $0.startDate, end: $0.endDate) }
+        )
+        guard let overnight = ReadinessBiometricAnchor.mainOvernightSession(
+            sessions: sessions,
+            forMorningOf: day,
+            calendar: calendar
+        ) else { return nil }
 
         return SleepSummary(
-            hours: metrics.asleepSeconds / 3600,
-            restorativeFraction: metrics.restorativeSeconds / metrics.asleepSeconds
+            hours: overnight.asleepSeconds / 3600,
+            restorativeFraction: overnight.restorativeSeconds / overnight.asleepSeconds,
+            sessionStart: overnight.start,
+            sessionEnd: overnight.end
         )
     }
 
@@ -173,69 +213,6 @@ final class HealthMetricsReader {
             }
             healthStore.execute(query)
         }
-    }
-
-    private struct SleepSessionMetrics {
-        let asleepSeconds: Double
-        let restorativeSeconds: Double
-    }
-
-    private struct SleepInterval {
-        let start: Date
-        let end: Date
-        var duration: TimeInterval { end.timeIntervalSince(start) }
-    }
-
-    private static func mostRecentSleepSessionMetrics(from samples: [HKCategorySample]) -> SleepSessionMetrics {
-        let sorted = samples.sorted { $0.startDate < $1.startDate }
-        var merged: [SleepInterval] = []
-        for sample in sorted {
-            let interval = SleepInterval(start: sample.startDate, end: sample.endDate)
-            if let last = merged.last, interval.start <= last.end {
-                merged[merged.count - 1] = SleepInterval(start: last.start, end: max(last.end, interval.end))
-            } else {
-                merged.append(interval)
-            }
-        }
-
-        let sessionGap: TimeInterval = 3 * 3600
-        var sessions: [[SleepInterval]] = []
-        var current: [SleepInterval] = []
-        for interval in merged {
-            if let last = current.last, interval.start.timeIntervalSince(last.end) > sessionGap {
-                sessions.append(current)
-                current = [interval]
-            } else {
-                current.append(interval)
-            }
-        }
-        if !current.isEmpty {
-            sessions.append(current)
-        }
-
-        guard !sessions.isEmpty else {
-            return SleepSessionMetrics(asleepSeconds: 0, restorativeSeconds: 0)
-        }
-
-        let longestSession = sessions.max { lhs, rhs in
-            let lhsDuration = lhs.reduce(0) { $0 + $1.duration }
-            let rhsDuration = rhs.reduce(0) { $0 + $1.duration }
-            return lhsDuration < rhsDuration
-        } ?? sessions[sessions.count - 1]
-
-        let sessionStart = longestSession.first?.start ?? .distantPast
-        let sessionEnd = longestSession.last?.end ?? .distantPast
-        let asleepSeconds = longestSession.reduce(0) { $0 + $1.duration }
-        var restorativeSeconds = 0.0
-
-        for sample in sorted where Self.isRestorative(sample.value) {
-            let overlapStart = max(sample.startDate, sessionStart)
-            let overlapEnd = min(sample.endDate, sessionEnd)
-            guard overlapEnd > overlapStart else { continue }
-            restorativeSeconds += overlapEnd.timeIntervalSince(overlapStart)
-        }
-
-        return SleepSessionMetrics(asleepSeconds: asleepSeconds, restorativeSeconds: restorativeSeconds)
     }
 
     private static func isAsleep(_ value: Int) -> Bool {

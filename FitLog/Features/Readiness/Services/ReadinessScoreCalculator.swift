@@ -150,26 +150,48 @@ enum ReadinessScoreCalculator {
         return ReadinessComponent(kind: .sleep, score: score, weight: weight, detail: detail, isAvailable: true, compactValue: formatHours(hours))
     }
 
+    /// Smooth training-load score from recent/typical hard-set ratio, clamped to `[45, 85]`.
+    static func trainingLoadScore(ratio: Double) -> Double {
+        let points: [(ratio: Double, score: Double)] = [
+            (0.0, 85),
+            (0.8, 82),
+            (1.0, 78),
+            (1.3, 68),
+            (1.6, 58),
+            (2.0, 50),
+            (2.5, 45)
+        ]
+        let clampedRatio = max(0, ratio)
+        if clampedRatio >= 2.5 { return 45 }
+        for index in 0..<(points.count - 1) {
+            let start = points[index]
+            let end = points[index + 1]
+            if clampedRatio <= end.ratio {
+                let span = end.ratio - start.ratio
+                let t = span > 0 ? (clampedRatio - start.ratio) / span : 0
+                let interpolated = start.score + t * (end.score - start.score)
+                return min(85, max(45, interpolated))
+            }
+        }
+        return 45
+    }
+
     private static func scoreTrainingLoad(recent: Int, typical: Double) -> ReadinessComponent? {
         let weight = componentWeights[.trainingLoad, default: 0]
         let typicalSafe = max(typical, 1)
         let typicalRounded = max(1, Int(typicalSafe.rounded()))
         let ratio = Double(recent) / typicalSafe
-        let comparison = "\(recent) hard sets in the last 72 hours, vs a typical \(typicalRounded)"
-        let score: Double
+        let comparison = "\(recent) hard sets in the 72 hours before today, vs a typical \(typicalRounded)"
+        let score = trainingLoadScore(ratio: ratio)
         let detail: String
         switch ratio {
         case ..<0.5:
-            score = 85
             detail = "Light training load: \(comparison)."
         case 0.5..<1.2:
-            score = 75
             detail = "Normal training load: \(comparison)."
         case 1.2..<1.8:
-            score = 55
             detail = "Elevated training load: \(comparison) — fatigue may linger."
         default:
-            score = 35
             detail = "High training load: \(comparison) — prioritize recovery."
         }
         return ReadinessComponent(kind: .trainingLoad, score: score, weight: weight, detail: detail, isAvailable: true)
