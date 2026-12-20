@@ -234,6 +234,50 @@ struct AdaptiveOverloadInput: Sendable {
     }
 }
 
+// MARK: - Comeback
+
+extension AdaptiveOverloadEngine {
+    /// Comeback ramp depends only on dates and logged working sets.
+    /// Missing RPE or Apple Health / readiness never changes the tier.
+    enum ComebackTier: Equatable, Sendable {
+        case none
+        case short // 14-27 days
+        case long  // 28+ days
+    }
+
+    /// Calendar days since the newest snapshot of any kind, or `nil` when no
+    /// usable working-set session exists. Matches `recommend`'s date basis.
+    static func comebackDays(
+        recentSessions: [ExerciseSessionSnapshot],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> Int? {
+        let usableSessions = Array(
+            recentSessions.filter { !$0.workingSets.isEmpty }.prefix(4)
+        )
+        guard usableSessions.first != nil else { return nil }
+        let mostRecentSessionDate = recentSessions.map(\.date).max()
+        return daysSince(mostRecentSessionDate, now: now, calendar: calendar)
+    }
+
+    static func comebackTier(
+        recentSessions: [ExerciseSessionSnapshot],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> ComebackTier {
+        guard let days = comebackDays(
+            recentSessions: recentSessions,
+            now: now,
+            calendar: calendar
+        ) else {
+            return .none
+        }
+        if days >= 28 { return .long }
+        if days >= 14 { return .short }
+        return .none
+    }
+}
+
 // MARK: - Engine
 
 enum AdaptiveOverloadEngine {
@@ -250,8 +294,16 @@ enum AdaptiveOverloadEngine {
         let latest = usableSessions.first
         // A recent failure-only, timed, or warm-up session still counts as training.
         // Measure the break from the newest snapshot date, not only load/PR working sets.
-        let mostRecentSessionDate = input.recentSessions.map(\.date).max()
-        let daysSinceLastSession = daysSince(mostRecentSessionDate, now: input.now, calendar: calendar)
+        let comeback = comebackTier(
+            recentSessions: input.recentSessions,
+            now: input.now,
+            calendar: calendar
+        )
+        let daysSinceLastSession = comebackDays(
+            recentSessions: input.recentSessions,
+            now: input.now,
+            calendar: calendar
+        ) ?? 0
         let range = input.targetRepRange
         let measuredReadiness = measuredScore(input.readiness)
         let band = measuredReadiness?.band
@@ -285,9 +337,9 @@ enum AdaptiveOverloadEngine {
             factors.append(
                 AdaptiveFactor(source: .periodization, summary: "Block deload week")
             )
-        } else if latest != nil, daysSinceLastSession >= 14 {
+        } else if comeback != .none {
             kind = .holdOrReduce
-            let longBreak = daysSinceLastSession >= 28
+            let longBreak = comeback == .long
             targetWeight = rounded(topWeight * (longBreak ? 0.85 : 0.90), unit: input.displayUnit)
             targetReps = range.lowerBound
             targetSets = reducedSets(lastSets)
@@ -521,7 +573,7 @@ enum AdaptiveOverloadEngine {
     }
 
     /// Calendar days from the latest usable session to `now`. Future timestamps clamp to 0.
-    private static func daysSince(_ date: Date?, now: Date, calendar: Calendar) -> Int {
+    fileprivate static func daysSince(_ date: Date?, now: Date, calendar: Calendar) -> Int {
         guard let date else { return 0 }
         let start = calendar.startOfDay(for: date)
         let end = calendar.startOfDay(for: now)

@@ -2666,18 +2666,138 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func inlineProgressionSuggestion(for log: ExerciseLog) -> InlineProgressionTarget? {
-        guard let exId = log.workoutExercise.exerciseId else { return nil }
+        siblingSuggestion(for: log).suggestion
+    }
+
+    /// Comeback / deload state for sibling logger surfaces. Thresholds come from
+    /// `AdaptiveOverloadEngine` via `AdaptiveOverloadSessionLookup.makeInput`.
+    private func siblingComebackContext(for log: ExerciseLog) -> (
+        tier: AdaptiveOverloadEngine.ComebackTier,
+        days: Int?,
+        lastWorkingWeightLb: Double?,
+        recommendation: AdaptiveOverloadRecommendation?,
+        isScheduledDeload: Bool
+    ) {
+        let now = Date()
+        let calendar = Calendar.current
+        let blockContext = dataVM.activeBlockContext()
+        let isScheduledDeload = blockContext?.isDeloadWeek == true
+        let exerciseId = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId
+        let sessions: [ExerciseSessionSnapshot]
+        if let exerciseId {
+            sessions = AdaptiveOverloadSessionLookup.recentSnapshots(
+                exerciseId: exerciseId,
+                completedSessions: dataVM.completedSessions,
+                currentSession: currentVM.currentSession
+            )
+        } else {
+            sessions = []
+        }
+        let tier = AdaptiveOverloadEngine.comebackTier(
+            recentSessions: sessions,
+            now: now,
+            calendar: calendar
+        )
+        let days = AdaptiveOverloadEngine.comebackDays(
+            recentSessions: sessions,
+            now: now,
+            calendar: calendar
+        )
+        let lastWorkingWeightLb = exerciseId.flatMap {
+            AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+                exerciseId: $0,
+                completedSessions: dataVM.completedSessions,
+                currentSession: currentVM.currentSession
+            )
+        }
+        let recommendation: AdaptiveOverloadRecommendation?
+        if let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) {
+            let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
+            let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+            let input = AdaptiveOverloadSessionLookup.makeInput(
+                exercise: exercise,
+                recommendedReps: log.workoutExercise.recommendedReps,
+                completedSessions: dataVM.completedSessions,
+                currentSession: currentVM.currentSession,
+                readiness: readiness,
+                readinessAdjustment: nil,
+                blockContext: blockContext,
+                displayUnit: userPreferences.weightDisplayUnit,
+                now: now
+            )
+            recommendation = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+        } else {
+            recommendation = nil
+        }
+        return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload)
+    }
+
+    /// Keep engine recommendations available when a logged exercise is missing from the library.
+    private func fallbackOverloadExercise(for log: ExerciseLog) -> Exercise? {
+        guard let exerciseId = log.workoutExercise.exerciseId
+            ?? log.workoutExercise.snapshot?.exerciseId else { return nil }
+        return Exercise(
+            id: exerciseId,
+            name: dataVM.displayName(for: log.workoutExercise),
+            description: "",
+            targetedMuscles: []
+        )
+    }
+
+    private func siblingSuggestion(for log: ExerciseLog) -> (
+        lastWorkingSets: [LoggedSet],
+        suggestion: InlineProgressionTarget?,
+        chipLastWeightLb: Double?,
+        chipLastReps: Int?
+    ) {
+        guard let exId = log.workoutExercise.exerciseId else {
+            return ([], nil, nil, nil)
+        }
         let lastWorkingSets = ProgressionAdvisor.lastWorkingSets(
             forExerciseId: exId,
             from: dataVM.completedSessions,
             limit: 5
         )
-        return ProgressionAdvisor.suggest(
+        let context = siblingComebackContext(for: log)
+        let advisor = ProgressionAdvisor.suggest(
             for: log,
             lastWorkingSets: lastWorkingSets,
             exerciseRole: dataVM.globalExercises.first(where: { $0.id == exId })?.exerciseRole ?? .accessory,
-            blockContext: dataVM.activeBlockContext()
+            blockContext: dataVM.activeBlockContext(),
+            daysSinceLastPerformed: context.days
         )
+        let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
+            exerciseId: exId,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ).first(where: { !$0.workingSets.isEmpty })
+        let topWorkingWeightLb = context.lastWorkingWeightLb
+            ?? latestUsableSnapshot?.topWeightLb
+            ?? lastWorkingSets.map(\.weight).max()
+        let suggestion = ComebackSuggestionPresentation.adjustedSuggestion(
+            advisorSuggestion: advisor,
+            comebackTier: context.tier,
+            daysSinceLastPerformed: context.days,
+            lastWorkingWeightLb: topWorkingWeightLb ?? lastWorkingSets.first?.weight,
+            recommendation: context.recommendation,
+            isScheduledDeload: context.isScheduledDeload
+        )
+        // Only relabel Last from the top set when the engine target is actually applied.
+        let usesTopSetBaseline = context.recommendation != nil
+            && (context.tier != .none || context.isScheduledDeload)
+        let chipLastWeightLb = ComebackSuggestionPresentation.chipLastWeightLb(
+            displayedFirstSetWeightLb: lastWorkingSets.first?.weight,
+            topWorkingWeightLb: topWorkingWeightLb,
+            comebackTier: usesTopSetBaseline ? context.tier : .none,
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
+        )
+        let chipLastReps = ComebackSuggestionPresentation.chipLastReps(
+            displayedFirstSetReps: lastWorkingSets.first?.reps,
+            topSetReps: latestUsableSnapshot?.lastReps,
+            comebackTier: usesTopSetBaseline ? context.tier : .none,
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
+        )
+        return (lastWorkingSets, suggestion, chipLastWeightLb, chipLastReps)
     }
 
     private func shouldSuggestBodyweightMode(for log: ExerciseLog) -> Bool {
@@ -2766,23 +2886,16 @@ struct CurrentWorkoutPullUpSheet: View {
         let fieldPadding = EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9)
 
         // Progression suggestion and previous-session strip
-        let exId = log.workoutExercise.exerciseId
-        let lastWorkingSets: [LoggedSet] = exId.map { id in
-            ProgressionAdvisor.lastWorkingSets(forExerciseId: id, from: dataVM.completedSessions, limit: 5)
-        } ?? []
+        let sibling = siblingSuggestion(for: log)
+        let lastWorkingSets = sibling.lastWorkingSets
+        let chipLastWeightLb = sibling.chipLastWeightLb
+        let chipLastReps = sibling.chipLastReps
         let draftWeightStored = WeightStoreConversion.storedPounds(
             displayValue: inlineNetDisplayWeight(for: logId),
             unit: unit
         )
         let draftReps = draftStore.repsByLogId[logId] ?? 0
-        let progressionSuggestion: InlineProgressionTarget? = exId.flatMap { id in
-            ProgressionAdvisor.suggest(
-                for: log,
-                lastWorkingSets: lastWorkingSets,
-                exerciseRole: dataVM.globalExercises.first(where: { $0.id == id })?.exerciseRole ?? .accessory,
-                blockContext: dataVM.activeBlockContext()
-            )
-        }
+        let progressionSuggestion = sibling.suggestion
         let prevSessionSets = lastWorkingSets.filter { $0.countsTowardLoadPRMetrics }.prefix(3).map { $0 }
         let effortValueSummary: String? = {
             guard let rpeVal = draftStore.rpeByLogId[logId] else { return nil }
@@ -2796,8 +2909,8 @@ struct CurrentWorkoutPullUpSheet: View {
             if let suggestion: InlineProgressionTarget = progressionSuggestion, !lastWorkingSets.isEmpty {
                 SuggestedTargetChip(
                     suggestion: suggestion,
-                    lastWeight: lastWorkingSets.first?.weight,
-                    lastReps: lastWorkingSets.first?.reps,
+                    lastWeight: chipLastWeightLb,
+                    lastReps: chipLastReps,
                     effortStyle: userPreferences.effortInputStyle,
                     unit: unit,
                     onTap: {
@@ -3924,12 +4037,18 @@ struct CurrentWorkoutPullUpSheet: View {
         previousSets: [LoggedSet],
         includeListRowInsets: Bool = true
     ) -> some View {
+        let comebackContext = siblingComebackContext(for: log)
         let content = HStack(spacing: 10) {
             Button("Match previous") {
                 applyMatchPrevious(log: log, exerciseIndex: exerciseIndex, previousSets: previousSets)
             }
             .buttonStyle(.bordered)
-            if let sug = dataVM.progressionSuggestion(for: log.workoutExercise), sug.direction == .increase {
+            if let sug = dataVM.progressionSuggestion(for: log.workoutExercise),
+               ComebackSuggestionPresentation.showsBeatPrevious(
+                comebackTier: comebackContext.tier,
+                isScheduledDeload: comebackContext.isScheduledDeload,
+                hasIncreaseSuggestion: sug.direction == .increase
+               ) {
                 Button("Beat previous") {
                     applyBeatPrevious(log: log, exerciseIndex: exerciseIndex, suggestion: sug)
                 }

@@ -55,6 +55,7 @@ final class FoundationModelsClient: OnDeviceLanguageModel {
             Readiness: \(context.readinessScore.map(String.init) ?? "unknown") — \(context.readinessSummary)
             Planned workout: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
             Recent load: \(context.recentLoadSummary)
+            Already trained today: \(context.trainedTodaySummary)
             Athlete note: \(context.userNote.isEmpty ? "(none)" : context.userNote)
             Has dynamic program busy-day support: \(context.hasDynamicProgram)
             """

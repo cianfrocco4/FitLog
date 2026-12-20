@@ -89,4 +89,12 @@ struct DailyAdjustContextPack: Equatable, Sendable {
     /// Component rows on the score. `0` with a score of `0` is the placeholder, not a real zero.
     var readinessComponentCount: Int = 0
     var busyDayPolicy: BusyDayPolicy? = nil
+    /// Completed sessions that ended today. Feeds tomorrow's readiness, not today's score.
+    var trainedTodaySessionCount: Int = 0
+    var trainedTodayHardSets: Int = 0
+
+    var trainedTodaySummary: String {
+        guard trainedTodaySessionCount > 0 else { return "none yet" }
+        return "\(trainedTodaySessionCount) workout\(trainedTodaySessionCount == 1 ? "" : "s") completed, \(trainedTodayHardSets) hard sets (counts toward tomorrow's readiness, not today's score)"
+    }
 }

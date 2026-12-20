@@ -195,6 +195,7 @@ final class AIRoutingService {
         Readiness \(context.readinessScore.map(String.init) ?? "?"): \(context.readinessSummary)
         Plan: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
         Load: \(context.recentLoadSummary)
+        Already trained today: \(context.trainedTodaySummary)
         Note: \(context.userNote)
         Dynamic busy-day available: \(context.hasDynamicProgram)
         """

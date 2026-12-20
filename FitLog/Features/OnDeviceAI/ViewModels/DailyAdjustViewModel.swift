@@ -29,16 +29,25 @@ final class DailyAdjustViewModel {
     func buildContext(
         dataVM: DataManager,
         readinessScore: ReadinessScore?,
-        plannedWorkout: Workout?
+        plannedWorkout: Workout?,
+        now: Date = Date(),
+        calendar: Calendar = .current
     ) -> DailyAdjustContextPack {
-        let dayKey = TrainingProgramState.dayKey(for: Date())
+        let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
         let detail: String = {
             guard let plannedWorkout else { return "No workout scheduled" }
             let names = plannedWorkout.exercises.prefix(8).map { dataVM.displayName(for: $0) }.joined(separator: ", ")
             return "\(plannedWorkout.exercises.count) exercises: \(names)"
         }()
-        let load = dataVM.trainingLoadMetrics(now: Date())
-        let loadSummary = "72h hard sets \(load.recentHardSets); typical 72h \(Int(load.typicalHardSets72h))"
+        let morningOf = calendar.startOfDay(for: now)
+        let load = dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar)
+        let loadSummary = "72h hard sets before today \(load.recentHardSets); typical 72h \(Int(load.typicalHardSets72h.rounded()))"
+        let todaySessions = dataVM.completedSessions.filter {
+            guard let end = $0.endTime else { return false }
+            return end >= morningOf && end <= now
+        }
+        let todayHardSets = todaySessions.flatMap(\.exerciseLogs).flatMap(\.loggedSets)
+            .filter(\.countsTowardVolumeTotals).count
         let scoreValue: Int? = {
             guard let readinessScore else { return nil }
             if readinessScore.score == 0, readinessScore.components.isEmpty { return nil }
@@ -54,7 +63,9 @@ final class DailyAdjustViewModel {
             userNote: userNote.trimmingCharacters(in: .whitespacesAndNewlines),
             hasDynamicProgram: dataVM.dynamicProgramState != nil,
             readinessComponentCount: readinessScore?.components.count ?? 0,
-            busyDayPolicy: dataVM.dynamicProgramState?.program.busyDayPolicy
+            busyDayPolicy: dataVM.dynamicProgramState?.program.busyDayPolicy,
+            trainedTodaySessionCount: todaySessions.count,
+            trainedTodayHardSets: todayHardSets
         )
     }
 
