@@ -528,7 +528,8 @@ private struct PlateCalculatorInlinePick: Identifiable {
 
 private struct SwapSheetIndex: Identifiable {
     let index: Int
-    var id: Int { index }
+    let generation: Int
+    var id: String { "\(generation)-\(index)" }
 }
 
 struct CurrentWorkoutPullUpSheet: View {
@@ -591,8 +592,9 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var dropPromptExerciseIndex: Int?
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
+    @State private var swapSheetGeneration = 0
+    @State private var swapSheetVisibleGeneration: Int?
     @State private var swapSheetDidAppear = false
-    @State private var swapSheetAppearWatchdog: Task<Void, Never>?
     @State private var showTrainingLimitations = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
@@ -1218,47 +1220,61 @@ struct CurrentWorkoutPullUpSheet: View {
                 .environment(dataVM)
             }
             .sheet(item: Binding(
-                get: { swapSheetExerciseIndex.map { idx in SwapSheetIndex(index: idx) } },
-                set: { newIndex in
-                    if let newIndex {
-                        swapSheetExerciseIndex = newIndex
-                    } else {
-                        clearSwapSheetPresentation()
+                get: {
+                    swapSheetExerciseIndex.map {
+                        SwapSheetIndex(index: $0, generation: swapSheetGeneration)
+                    }
+                },
+                set: { newItem in
+                    if let newItem {
+                        guard newItem.generation == swapSheetGeneration else { return }
+                        swapSheetExerciseIndex = newItem.index
+                    } else if swapSheetVisibleGeneration == swapSheetGeneration {
+                        dismissSwapSheet(generation: swapSheetGeneration)
                     }
                 }
             ), onDismiss: {
-                clearSwapSheetPresentation()
+                if swapSheetVisibleGeneration == swapSheetGeneration {
+                    dismissSwapSheet(generation: swapSheetGeneration)
+                }
                 schedulePendingSwapRetry()
             }) { sel in
-                if let logs = currentVM.currentSession?.exerciseLogs,
-                   sel.index < logs.count {
-                    let log = logs[sel.index]
-                    InlineSwapSheet(
-                        exerciseLog: log,
-                        allExercises: dataVM.globalExercises,
-                        displayNames: dataVM.exerciseLocalDisplayNames,
-                        baselineExercise: libraryExercise(for: log),
-                        setupFields: setupFields(for: log),
-                        setupValues: inlineConfiguration(for: log),
-                        onChangeSetup: { field, value in
-                            var draft = draftStore.configurationByLogId[log.id] ?? [:]
-                            draft[field] = value
-                            draftStore.configurationByLogId[log.id] = draft
-                        },
-                        priorSubstitution: priorSubstitution(for: log, exerciseIndex: sel.index)
-                    ) { newExercise in
-                        currentVM.swapExercise(atIndex: sel.index, to: newExercise)
-                    }
-                    .environment(dataVM)
-                    .environment(trainingLimitationsModel)
-                    .onAppear {
-                        swapSheetDidAppear = true
-                        swapSheetAppearWatchdog?.cancel()
-                        swapSheetAppearWatchdog = nil
-                        if currentVM.pendingSwapExerciseIndex == sel.index {
-                            currentVM.pendingSwapExerciseIndex = nil
+                Group {
+                    if let logs = currentVM.currentSession?.exerciseLogs,
+                       sel.index < logs.count {
+                        let log = logs[sel.index]
+                        InlineSwapSheet(
+                            exerciseLog: log,
+                            allExercises: dataVM.globalExercises,
+                            displayNames: dataVM.exerciseLocalDisplayNames,
+                            baselineExercise: libraryExercise(for: log),
+                            setupFields: setupFields(for: log),
+                            setupValues: inlineConfiguration(for: log),
+                            onChangeSetup: { field, value in
+                                var draft = draftStore.configurationByLogId[log.id] ?? [:]
+                                draft[field] = value
+                                draftStore.configurationByLogId[log.id] = draft
+                            },
+                            priorSubstitution: priorSubstitution(for: log, exerciseIndex: sel.index)
+                        ) { newExercise in
+                            currentVM.swapExercise(atIndex: sel.index, to: newExercise)
                         }
+                        .environment(dataVM)
+                        .environment(trainingLimitationsModel)
                     }
+                }
+                .onAppear {
+                    guard sel.generation == swapSheetGeneration,
+                          swapSheetExerciseIndex == sel.index else { return }
+                    swapSheetVisibleGeneration = sel.generation
+                    swapSheetDidAppear = true
+                    if currentVM.pendingSwapExerciseIndex == sel.index,
+                       currentVM.currentSession?.exerciseLogs.indices.contains(sel.index) == true {
+                        currentVM.pendingSwapExerciseIndex = nil
+                    }
+                }
+                .onDisappear {
+                    dismissSwapSheet(generation: sel.generation)
                 }
             }
             .sheet(isPresented: $showQuickAddExercise) {
@@ -1413,8 +1429,6 @@ struct CurrentWorkoutPullUpSheet: View {
             .onDisappear {
                 pendingSwapRetryTask?.cancel()
                 pendingSwapRetryTask = nil
-                swapSheetAppearWatchdog?.cancel()
-                swapSheetAppearWatchdog = nil
             }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in
                 guard isShowing else { return }
@@ -2715,45 +2729,39 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func presentSwapSheet(at index: Int) {
+        swapSheetGeneration += 1
         swapSheetDidAppear = false
         swapSheetExerciseIndex = index
-        armSwapSheetAppearWatchdog(for: index)
     }
 
-    private func clearSwapSheetPresentation() {
-        swapSheetAppearWatchdog?.cancel()
-        swapSheetAppearWatchdog = nil
+    private func dismissSwapSheet(generation: Int) {
+        guard generation == swapSheetGeneration else { return }
         swapSheetDidAppear = false
+        swapSheetVisibleGeneration = nil
         swapSheetExerciseIndex = nil
-    }
-
-    private func armSwapSheetAppearWatchdog(for index: Int) {
-        swapSheetAppearWatchdog?.cancel()
-        swapSheetAppearWatchdog = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            guard !Task.isCancelled else { return }
-            guard swapSheetExerciseIndex == index, !swapSheetDidAppear else { return }
-            // Presentation never became visible; drop the stuck index so a pending swap can open.
-            clearSwapSheetPresentation()
-            consumePendingSwapIfNeeded()
-        }
     }
 
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
         if resolveSlotSelection != nil || showTrainingLimitations { return }
         if let openIndex = swapSheetExerciseIndex {
-            if openIndex != index {
-                // Keep a picker the user already opened, including the window before onAppear.
+            let logs = currentVM.currentSession?.exerciseLogs
+            let rowMissing = logs?.indices.contains(openIndex) != true
+            if !swapSheetDidAppear, rowMissing {
+                dismissSwapSheet(generation: swapSheetGeneration)
+            } else {
+                if openIndex != index {
+                    // Keep a picker the user already opened, including the window before onAppear.
+                    schedulePendingSwapRetry()
+                    return
+                }
+                if swapSheetDidAppear {
+                    currentVM.pendingSwapExerciseIndex = nil
+                    return
+                }
                 schedulePendingSwapRetry()
                 return
             }
-            if swapSheetDidAppear {
-                currentVM.pendingSwapExerciseIndex = nil
-                return
-            }
-            schedulePendingSwapRetry()
-            return
         }
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else {
             currentVM.pendingSwapExerciseIndex = nil
