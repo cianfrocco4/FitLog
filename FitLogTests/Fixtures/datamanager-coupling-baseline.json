@@ -1,0 +1,10 @@
+{
+  "environmentDataManagerFiles": 58,
+  "filesMentioningDataManager": 99,
+  "dataManagerOccurrencesOutside": 242,
+  "leakedStoreRefsOutside": 40,
+  "filesUsingEnvironmentModelContext": [
+    "DynamicProgramBuilderView.swift",
+    "SplitPresetBrowser.swift"
+  ]
+}
