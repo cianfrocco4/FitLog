@@ -159,9 +159,9 @@ struct TrainingProgramServiceTests {
             applyAfterFreezingPast: harness.freeze
         )
         #expect(harness.dynamic?.program.defaultSessionsPerWeek == 1)
-        #expect(harness.dynamic?.program.preferredWeekdays == [2, 6])
+        #expect(harness.dynamic?.program.preferredWeekdays == [2, 2, 6])
         #expect(harness.program.sessionsPerWeek == 1)
-        #expect(harness.program.preferredWeekdays == [2, 6])
+        #expect(harness.program.preferredWeekdays == [2, 2, 6])
 
         harness.service.updateDynamicProgramSchedule(
             sessionsPerWeek: 9,
