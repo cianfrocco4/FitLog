@@ -74,6 +74,9 @@ struct BackupSnapshot: Codable {
     let dynamicProgram: DynamicProgramState?
     let splitPresets: [BackupSplitPreset]
     let personalRecords: [BackupPersonalRecord]
+    /// Optional so backups written before Training Limitations still decode.
+    /// `nil` means the key was absent; restore then preserves the on-device store.
+    let trainingLimitations: TrainingLimitationEnvelopeV1?
 
     init(
         schemaVersion: Int,
@@ -84,7 +87,8 @@ struct BackupSnapshot: Codable {
         displayNames: [UUID: String],
         dynamicProgram: DynamicProgramState? = nil,
         splitPresets: [BackupSplitPreset] = [],
-        personalRecords: [BackupPersonalRecord] = []
+        personalRecords: [BackupPersonalRecord] = [],
+        trainingLimitations: TrainingLimitationEnvelopeV1? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exercises = exercises
@@ -95,11 +99,12 @@ struct BackupSnapshot: Codable {
         self.dynamicProgram = dynamicProgram
         self.splitPresets = splitPresets
         self.personalRecords = personalRecords
+        self.trainingLimitations = trainingLimitations.map(TrainingLimitationBackupSanitizer.sanitize)
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, exercises, workouts, templates, sessions, program, displayNames
-        case dynamicProgram, splitPresets, personalRecords
+        case dynamicProgram, splitPresets, personalRecords, trainingLimitations
     }
 
     init(from decoder: Decoder) throws {
@@ -119,6 +124,24 @@ struct BackupSnapshot: Codable {
         dynamicProgram = try c.decodeIfPresent(DynamicProgramState.self, forKey: .dynamicProgram)
         splitPresets = try c.decodeIfPresent([BackupSplitPreset].self, forKey: .splitPresets) ?? []
         personalRecords = try c.decodeIfPresent([BackupPersonalRecord].self, forKey: .personalRecords) ?? []
+        if c.contains(.trainingLimitations) {
+            if let envelope = try? c.decode(TrainingLimitationEnvelopeV1.self, forKey: .trainingLimitations) {
+                trainingLimitations = TrainingLimitationBackupSanitizer.sanitize(envelope)
+            } else if let limitations = try? c.decode([TrainingLimitation].self, forKey: .trainingLimitations) {
+                trainingLimitations = TrainingLimitationBackupSanitizer.sanitize(
+                    TrainingLimitationEnvelopeV1(
+                        limitations: limitations,
+                        legacyNotesPromptDismissed: false
+                    )
+                )
+            } else {
+                // Present but unreadable: ignore the field so a hostile value
+                // cannot wipe or corrupt the on-device limitations store.
+                trainingLimitations = nil
+            }
+        } else {
+            trainingLimitations = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -136,6 +159,7 @@ struct BackupSnapshot: Codable {
         if !personalRecords.isEmpty {
             try c.encode(personalRecords, forKey: .personalRecords)
         }
+        try c.encodeIfPresent(trainingLimitations, forKey: .trainingLimitations)
     }
 }
 

@@ -25,7 +25,7 @@ struct FitLogApp: App {
     @StateObject private var dayMonitor = CalendarDayMonitor()
     @StateObject private var userPreferences = UserPreferences()
     @State private var entitlementStore = EntitlementStore()
-    @State private var trainingLimitationsModel = TrainingLimitationsModel()
+    @State private var trainingLimitationsModel: TrainingLimitationsModel
 
     /// Live container backing `dataVM`; replaced after a successful disk restore from backup.
     @State private var activeModelContainer: ModelContainer
@@ -57,6 +57,7 @@ struct FitLogApp: App {
         _dataVM = State(wrappedValue: dm)
         _currentVM = State(wrappedValue: vm)
         _migrationError = State(wrappedValue: migError)
+        _trainingLimitationsModel = State(initialValue: TrainingLimitationsModel())
     }
 
     var body: some Scene {
@@ -82,6 +83,9 @@ struct FitLogApp: App {
                         .environmentObject(userPreferences)
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
                             userPreferences.resetFirstRunExperience()
+                            trainingLimitationsModel.reload()
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogDidRestoreUserBackup)) { _ in
                             trainingLimitationsModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
@@ -187,6 +191,7 @@ struct FitLogApp: App {
                 ) {
                     let ctx = ModelContext(fresh)
                     if (try? V2MigrationDecoder.decode(snapshot: snapshot, into: ctx)) != nil {
+                        DataManager.restoreTrainingLimitationsFromRecoverySnapshot(snapshot)
                         log.notice("Migration failed but auto-recovered from backup")
                         return (fresh, nil)
                     }
@@ -287,6 +292,8 @@ struct FitLogApp: App {
         }
 
         let freshDM = DataManager(modelContainer: freshContainer)
+        freshDM.restoreTrainingLimitations(from: snapshot)
+        trainingLimitationsModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
         activeModelContainer = freshContainer
         dataVM = freshDM
