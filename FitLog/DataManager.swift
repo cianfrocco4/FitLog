@@ -47,6 +47,10 @@ final class DataManager {
 
     let storeContainer: StoreContainer
     private let exerciseLibraryService: ExerciseLibraryService
+    private let trainingProgramService: TrainingProgramService
+
+    /// Nested alias so existing `DataManager.OutstandingMissedMakeup` call sites stay unchanged.
+    typealias OutstandingMissedMakeup = TrainingProgramService.OutstandingMissedMakeup
 
     var workoutStore: WorkoutStore { storeContainer.workoutStore }
     var sessionStore: SessionStore { storeContainer.sessionStore }
@@ -73,6 +77,11 @@ final class DataManager {
         self.storeContainer = storeContainer
         self.exerciseLibraryService = ExerciseLibraryService(
             store: storeContainer.exerciseStore,
+            failureReporter: storeContainer.persistenceFailureReporter
+        )
+        self.trainingProgramService = TrainingProgramService(
+            programPersistence: storeContainer.programStore,
+            dynamicPersistence: storeContainer.dynamicProgramStore,
             failureReporter: storeContainer.persistenceFailureReporter
         )
         self.healthSyncService = HealthKitSyncService()
@@ -1671,157 +1680,128 @@ final class DataManager {
     // MARK: - Training program
 
     func saveTrainingProgram() {
-        if !programStore.saveProgram(trainingProgram) {
-            persistenceFailureReporter.report("Could not save your training program.")
-        }
+        trainingProgramService.saveTrainingProgram(trainingProgram)
     }
 
     /// Persists `dynamicProgramState` and syncs schedule + cycle (when materialized) into `trainingProgram`.
     func saveDynamicProgramState() {
-        if let s = dynamicProgramState {
-            if !dynamicProgramStore.saveActiveState(s) {
-                persistenceFailureReporter.report("Could not save your program.")
-            }
-        } else {
-            dynamicProgramStore.clearActiveState()
-        }
-        syncTrainingProgramFromDynamicProgram()
-        if dynamicProgramState != nil {
-            saveTrainingProgram()
-        }
+        var program = trainingProgram
+        trainingProgramService.saveDynamicProgramState(
+            dynamicProgramState: dynamicProgramState,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     /// Replaces the active dynamic program (or clears when `nil`).
     func setDynamicProgramState(_ state: DynamicProgramState?) {
         lastNotifiedDynamicProgramId = nil
         lastNotifiedDynamicBlockId = nil
-        dynamicProgramState = state
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.setDynamicProgramState(
+            state,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Marks a calendar day as busy for the active dynamic program (compress / shift / flex policies).
     func setDynamicProgramBusyDay(dayKey: String, isBusy: Bool, calendar: Calendar = .current) {
-        guard var dyn = dynamicProgramState else { return }
-        let adapter = ScheduleAdaptationService(calendar: calendar)
-        let engine = PeriodizationEngine(calendar: calendar)
-        adapter.setBusyDay(dayKey: dayKey, isBusy: isBusy, state: &dyn)
-        if isBusy, dyn.program.busyDayPolicy == .shift,
-           let d = TrainingProgramState.date(fromDayKey: dayKey, calendar: calendar),
-           let placement = engine.blockPlacement(on: d, state: dyn) {
-            adapter.extendBlockShift(blockId: placement.block.id, additionalDays: 1, state: &dyn)
-        }
-        dynamicProgramState = dyn
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.setDynamicProgramBusyDay(
+            dayKey: dayKey,
+            isBusy: isBusy,
+            calendar: calendar,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Updates the active dynamic program’s display name and persists.
     func updateDynamicProgramName(_ name: String) {
-        guard var dyn = dynamicProgramState else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        dyn.program.name = trimmed
-        dynamicProgramState = dyn
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.updateDynamicProgramName(
+            name,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Updates sessions per week and preferred weekdays on the embedded `DynamicProgram`.
     func updateDynamicProgramSchedule(sessionsPerWeek: Int, preferredWeekdays: [Int]) {
-        guard var dyn = dynamicProgramState else { return }
-        dyn.program.defaultSessionsPerWeek = min(max(1, sessionsPerWeek), 7)
-        dyn.program.preferredWeekdays = preferredWeekdays.filter { $0 >= 1 && $0 <= 7 }.sorted()
-        dynamicProgramState = dyn
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.updateDynamicProgramSchedule(
+            sessionsPerWeek: sessionsPerWeek,
+            preferredWeekdays: preferredWeekdays,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Updates busy-day policy on the active dynamic program.
     func updateDynamicProgramBusyDayPolicy(_ policy: BusyDayPolicy) {
-        guard var dyn = dynamicProgramState else { return }
-        dyn.program.busyDayPolicy = policy
-        dynamicProgramState = dyn
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.updateDynamicProgramBusyDayPolicy(
+            policy,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Updates the program timeline anchor (start of program in calendar terms).
     func updateDynamicProgramAnchorDate(_ date: Date, calendar: Calendar = .current) {
-        guard var dyn = dynamicProgramState else { return }
-        dyn.anchorDate = calendar.startOfDay(for: date)
-        dynamicProgramState = dyn
-        saveDynamicProgramState()
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.updateDynamicProgramAnchorDate(
+            date,
+            calendar: calendar,
+            dynamicProgramState: &dynamic,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Copies `DynamicProgram` schedule and optional materialized cycle into `trainingProgram`.
     private func syncTrainingProgramFromDynamicProgram(calendar: Calendar = .current) {
-        guard let s = dynamicProgramState else { return }
-        var p = trainingProgram
-        p.sessionsPerWeek = s.program.defaultSessionsPerWeek
-        p.preferredWeekdays = s.program.preferredWeekdays
-        p.anchorDayKey = TrainingProgramState.dayKey(for: s.anchorDate, calendar: calendar)
-        p.skippedCycleTrainingDayKeys = s.skippedProgramTrainingDayKeys.sorted()
-
-        let engine = PeriodizationEngine(calendar: calendar)
-        if let placement = engine.blockPlacement(on: Date(), state: s) {
-            let templates = placement.block.weeklyTemplates
-            let refs: [WorkoutPlanRef] = templates.compactMap { t in
-                guard let wid = s.materializedTemplateWorkoutIds[t.id] else { return nil }
-                return .workout(wid)
-            }
-            if !templates.isEmpty, refs.count == templates.count {
-                p.cycleEntries = refs
-                p.cyclePhaseOffset = s.rotationPhaseOffset
-            }
-        }
-        // When today falls before the anchor or after the program end, `blockPlacement` is nil and
-        // cycle entries would otherwise stay empty while the calendar still resolves from `dynamicProgramState`.
-        if p.cycleEntries.isEmpty, !s.program.blocks.isEmpty {
-            let anchorStart = calendar.startOfDay(for: s.anchorDate)
-            let todayStart = calendar.startOfDay(for: Date())
-            let fallbackBlock: ProgramBlock
-            if todayStart < anchorStart {
-                fallbackBlock = s.program.blocks[0]
-            } else {
-                fallbackBlock = s.program.blocks[s.program.blocks.count - 1]
-            }
-            let templates = fallbackBlock.weeklyTemplates
-            let refs: [WorkoutPlanRef] = templates.compactMap { t in
-                guard let wid = s.materializedTemplateWorkoutIds[t.id] else { return nil }
-                return .workout(wid)
-            }
-            if !templates.isEmpty, refs.count == templates.count {
-                p.cycleEntries = refs
-                p.cyclePhaseOffset = s.rotationPhaseOffset
-            }
-        }
-        if !p.cycleEntries.isEmpty {
-            normalizeCycleDerivedFields(&p)
-        } else {
-            p.cyclePhaseOffset = 0
-        }
-        applyTrainingProgramAfterFreezingPast(p)
-    }
-
-    /// Writes `dynamicProgramState` to SwiftData without re-running `syncTrainingProgramFromDynamicProgram` (avoids re-entrancy when caller already synced).
-    private func saveDynamicProgramStateBlobOnly() {
-        if let s = dynamicProgramState {
-            dynamicProgramStore.saveActiveState(s)
-        } else {
-            dynamicProgramStore.clearActiveState()
-        }
+        var program = trainingProgram
+        trainingProgramService.syncTrainingProgramFromDynamicProgram(
+            dynamicProgramState: dynamicProgramState,
+            trainingProgram: &program,
+            calendar: calendar,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     /// One line for AI split builder / Coach prefill from the current training program.
     func planCycleContextLineForCoach() -> String {
-        let p = trainingProgram
-        guard !p.cycleEntries.isEmpty else {
-            return "No workout rotation configured yet. Sessions per week: \(p.sessionsPerWeek)."
-        }
-        let names = p.cycleEntries.map { planLabel(for: $0) }.joined(separator: " → ")
-        let pool: String
-        if p.preferredWeekdays.isEmpty {
-            pool = "training day pool Mon–Fri (default)"
-        } else {
-            pool = "preferred weekdays: \(p.preferredWeekdays.sorted().map(String.init).joined(separator: ", "))"
-        }
-        return "Current rotation: \(names). Pattern: \(p.sessionsPerWeek)×/week, \(pool). Anchor: \(p.anchorDayKey)."
+        trainingProgramService.planCycleContextLineForCoach(
+            trainingProgram: trainingProgram,
+            planLabel: { self.planLabel(for: $0) }
+        )
     }
 
     func applyTrainingProgramSuggestion(
@@ -1830,12 +1810,16 @@ final class DataManager {
         preferredWeekdays: [Int],
         anchorDate: Date = Date()
     ) {
-        applyTrainingProgramSuggestion(
-            cycleEntries: cycleWorkoutIds.map { .workout($0) },
+        var program = trainingProgram
+        trainingProgramService.applyTrainingProgramSuggestion(
+            cycleWorkoutIds: cycleWorkoutIds,
             sessionsPerWeek: sessionsPerWeek,
             preferredWeekdays: preferredWeekdays,
-            anchorDate: anchorDate
+            anchorDate: anchorDate,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
         )
+        trainingProgram = program
     }
 
     func applyTrainingProgramSuggestion(
@@ -1844,317 +1828,188 @@ final class DataManager {
         preferredWeekdays: [Int],
         anchorDate: Date = Date()
     ) {
-        var p = trainingProgram
-        p.cycleEntries = cycleEntries
-        p.sessionsPerWeek = min(max(1, sessionsPerWeek), 7)
-        p.preferredWeekdays = preferredWeekdays
-        p.anchorDayKey = TrainingProgramState.dayKey(for: anchorDate)
-        p.cyclePhaseOffset = 0
-        p.skippedCycleTrainingDayKeys = []
-        applyTrainingProgramAfterFreezingPast(p)
+        var program = trainingProgram
+        trainingProgramService.applyTrainingProgramSuggestion(
+            cycleEntries: cycleEntries,
+            sessionsPerWeek: sessionsPerWeek,
+            preferredWeekdays: preferredWeekdays,
+            anchorDate: anchorDate,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     func setTrainingCycleWorkoutIds(_ ids: [UUID]) {
-        setTrainingCycleEntries(ids.map { .workout($0) })
+        var program = trainingProgram
+        trainingProgramService.setTrainingCycleWorkoutIds(
+            ids,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     func setTrainingCycleEntries(_ entries: [WorkoutPlanRef]) {
-        var p = trainingProgram
-        p.cycleEntries = entries
-        normalizeCycleDerivedFields(&p)
-        applyTrainingProgramAfterFreezingPast(p)
+        var program = trainingProgram
+        trainingProgramService.setTrainingCycleEntries(
+            entries,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     func setTrainingSessionsPerWeek(_ n: Int) {
-        var p = trainingProgram
-        p.sessionsPerWeek = min(max(1, n), 7)
-        applyTrainingProgramAfterFreezingPast(p)
+        var program = trainingProgram
+        trainingProgramService.setTrainingSessionsPerWeek(
+            n,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     func setTrainingPreferredWeekdays(_ days: [Int]) {
-        var p = trainingProgram
-        p.preferredWeekdays = days
-        applyTrainingProgramAfterFreezingPast(p)
+        var program = trainingProgram
+        trainingProgramService.setTrainingPreferredWeekdays(
+            days,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     func setTrainingAnchorDate(_ date: Date) {
-        var p = trainingProgram
-        p.anchorDayKey = TrainingProgramState.dayKey(for: date)
-        normalizeCycleDerivedFields(&p)
-        applyTrainingProgramAfterFreezingPast(p)
+        var program = trainingProgram
+        trainingProgramService.setTrainingAnchorDate(
+            date,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     /// The workout that would land on `date` after skipping the current planned one.
     /// Nil when today is pinned by a day or week override, the rotation has a single workout, or nothing is planned.
     func rotationSkipPreview(on date: Date = Date(), calendar: Calendar = .current) -> (currentName: String, nextName: String)? {
-        if TrainingScheduleEngine(calendar: calendar).resolveOverriddenDay(date: date, program: trainingProgram) != nil {
-            return nil
-        }
-        guard case .workout(let current) = resolvedScheduleDay(for: date, calendar: calendar) else { return nil }
-        let length = rotationLength(on: date, calendar: calendar)
-        guard length > 1, let next = nextRotationWorkout(on: date, calendar: calendar) else { return nil }
-        let currentName = planLabel(for: current)
-        let nextName = planLabel(for: next)
-        guard currentName != nextName else { return nil }
-        return (currentName, nextName)
+        trainingProgramService.rotationSkipPreview(
+            on: date,
+            calendar: calendar,
+            trainingProgram: trainingProgram,
+            dynamicProgramState: dynamicProgramState,
+            planLabel: { self.planLabel(for: $0) },
+            resolvedScheduleDay: { self.resolvedScheduleDay(for: $0, calendar: $1) }
+        )
     }
 
     /// Skips the planned workout on `date` by advancing the rotation one step and clearing a same-day override.
     func skipPlannedWorkoutAndAdvanceRotation(on date: Date = Date(), calendar: Calendar = .current) {
-        guard rotationSkipPreview(on: date, calendar: calendar) != nil else { return }
-        let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
-        if var dyn = dynamicProgramState {
-            let count = max(1, rotationLength(on: date, calendar: calendar))
-            dyn.rotationPhaseOffset = (dyn.rotationPhaseOffset + 1) % count
-            dynamicProgramState = dyn
-            var program = trainingProgram
-            program.dayOverrides.removeValue(forKey: key)
-            trainingProgram = program
-            saveDynamicProgramState()
-            return
-        }
         var program = trainingProgram
-        let count = program.cycleEntries.count
-        guard count > 1 else { return }
-        program.cyclePhaseOffset = (program.cyclePhaseOffset + 1) % count
-        program.dayOverrides.removeValue(forKey: key)
-        normalizeCycleDerivedFields(&program)
-        applyTrainingProgramAfterFreezingPast(program)
-    }
-
-    private func rotationLength(on date: Date, calendar: Calendar) -> Int {
-        if let dyn = dynamicProgramState {
-            return PeriodizationEngine(calendar: calendar)
-                .blockPlacement(on: date, state: dyn)?
-                .block.weeklyTemplates.count ?? 0
-        }
-        return trainingProgram.cycleEntries.count
-    }
-
-    private func nextRotationWorkout(on date: Date, calendar: Calendar) -> WorkoutPlanRef? {
-        if var dyn = dynamicProgramState {
-            dyn.rotationPhaseOffset += 1
-            let resolved = PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dyn)
-            let template: BlockWeeklyTemplate?
-            switch resolved {
-            case .training(let day), .flex(let day):
-                template = day
-            case .rest, .unscheduled:
-                template = nil
-            }
-            guard let template, let workoutId = dyn.materializedTemplateWorkoutIds[template.id] else { return nil }
-            return .workout(workoutId)
-        }
-        var program = trainingProgram
-        program.cyclePhaseOffset += 1
-        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(date: date, program: program)
-        guard case .workout(let ref) = resolved else { return nil }
-        return ref
+        var dynamic = dynamicProgramState
+        trainingProgramService.skipPlannedWorkoutAndAdvanceRotation(
+            on: date,
+            calendar: calendar,
+            trainingProgram: &program,
+            dynamicProgramState: &dynamic,
+            planLabel: { self.planLabel(for: $0) },
+            resolvedScheduleDay: { self.resolvedScheduleDay(for: $0, calendar: $1) },
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     /// Sets the rotation anchor to this calendar day and phase so the chosen workout is “day 1” of the cycle for future default assignments.
     func realignTrainingCycleAnchor(to date: Date, for ref: WorkoutPlanRef, calendar: Calendar = .current) {
-        guard let idx = trainingProgram.cycleEntries.firstIndex(of: ref) else { return }
-        var p = trainingProgram
-        p.anchorDayKey = TrainingProgramState.dayKey(for: date, calendar: calendar)
-        p.cyclePhaseOffset = idx
-        normalizeCycleDerivedFields(&p)
-        applyTrainingProgramAfterFreezingPast(p)
-    }
-
-    private func normalizeCycleDerivedFields(_ p: inout TrainingProgramState) {
-        let n = p.cycleEntries.count
-        if n == 0 {
-            p.cyclePhaseOffset = 0
-            p.skippedCycleTrainingDayKeys = []
-            return
-        }
-        p.cyclePhaseOffset = ((p.cyclePhaseOffset % n) + n) % n
-    }
-
-    /// Missed planned workouts still outstanding in rotation order (oldest first).
-    struct OutstandingMissedMakeup: Equatable, Identifiable, Sendable {
-        let dayKey: String
-        let missedDate: Date
-        let planRef: WorkoutPlanRef
-        let workout: Workout
-        let templateLabel: String
-
-        var id: String { dayKey }
+        var program = trainingProgram
+        trainingProgramService.realignTrainingCycleAnchor(
+            to: date,
+            for: ref,
+            calendar: calendar,
+            trainingProgram: &program,
+            applyAfterFreezingPast: freezePastAndApply
+        )
+        trainingProgram = program
     }
 
     /// Planned workouts the user missed that have not yet been credited (including via off-day makeup).
     func outstandingMissedMakeups(calendar: Calendar = .current, limit: Int = .max) -> [OutstandingMissedMakeup] {
-        guard let dyn = dynamicProgramState, limit > 0 else { return [] }
-        let cal = calendar
-        let pe = PeriodizationEngine(calendar: cal)
-        var results: [OutstandingMissedMakeup] = []
-
-        for dayKey in dyn.skippedProgramTrainingDayKeys.sorted() {
-            if results.count >= limit { break }
-            guard let date = TrainingProgramState.date(fromDayKey: dayKey, calendar: cal) else { continue }
-            var probe = dyn
-            probe.skippedProgramTrainingDayKeys.remove(dayKey)
-            let resolved = pe.resolvedTemplateDay(on: date, state: probe)
-            let template: BlockWeeklyTemplate?
-            switch resolved {
-            case .training(let t), .flex(let t):
-                template = t
-            case .rest, .unscheduled:
-                template = nil
-            }
-            guard let template,
-                  let workoutId = dyn.materializedTemplateWorkoutIds[template.id],
-                  let workout = userWorkouts.first(where: { $0.id == workoutId })
-            else { continue }
-            results.append(OutstandingMissedMakeup(
-                dayKey: dayKey,
-                missedDate: date,
-                planRef: .workout(workoutId),
-                workout: workout,
-                templateLabel: template.dayName
-            ))
-        }
-        return results
+        trainingProgramService.outstandingMissedMakeups(
+            calendar: calendar,
+            limit: limit,
+            dynamicProgramState: dynamicProgramState,
+            userWorkouts: userWorkouts
+        )
     }
 
     /// Marks past days where a workout was planned but nothing was logged so the rotation does not stay stuck on missed sessions.
     func reconcileSkippedCycleTrainingDays(calendar: Calendar = .current) {
-        let cal = calendar
-        if var dyn = dynamicProgramState {
-            let adapter = ScheduleAdaptationService(calendar: cal)
-            let engine = PeriodizationEngine(calendar: cal)
-            let todayStart = cal.startOfDay(for: Date())
-            let yesterday = cal.date(byAdding: .day, value: -1, to: todayStart)
-
-            let oldMissed = dyn.missedSessionDayKeys
-            if let y = yesterday {
-                adapter.mergeDetectedMisses(through: y, state: &dyn, completedSessions: completedSessions)
+        var program = trainingProgram
+        var dynamic = dynamicProgramState
+        trainingProgramService.reconcileSkippedCycleTrainingDays(
+            calendar: calendar,
+            trainingProgram: &program,
+            dynamicProgramState: &dynamic,
+            completedSessions: completedSessions,
+            resolvedScheduleDay: { self.resolvedScheduleDay(for: $0, calendar: $1) },
+            primaryCompletedSession: { self.primaryCompletedSession(on: $0, calendar: $1) },
+            applyAfterFreezingPast: freezePastAndApply,
+            postBlockTransitionIfNeeded: { engine, state, cal in
+                self.postDynamicProgramBlockTransitionIfNeeded(engine: engine, state: state, calendar: cal)
             }
-            let newMisses = dyn.missedSessionDayKeys.subtracting(oldMissed)
-            if dyn.program.busyDayPolicy == .shift {
-                for key in newMisses {
-                    if let d = TrainingProgramState.date(fromDayKey: key, calendar: cal),
-                       let placement = engine.blockPlacement(on: d, state: dyn) {
-                        adapter.extendBlockShift(blockId: placement.block.id, additionalDays: 1, state: &dyn)
-                    }
-                }
-            }
-
-            if let placement = engine.blockPlacement(on: todayStart, state: dyn), placement.index > 0 {
-                for i in 0 ..< placement.index {
-                    dyn.completedBlockIds.insert(dyn.program.blocks[i].id)
-                }
-            }
-
-            adapter.mergeSkippedRotationKeysThroughYesterday(
-                state: &dyn,
-                completedSessions: completedSessions,
-                dayOverrides: trainingProgram.dayOverrides,
-                weekOverrides: trainingProgram.weekOverrides,
-                frozenCalendarDays: trainingProgram.frozenCalendarDays
-            )
-            dynamicProgramState = dyn
-            syncTrainingProgramFromDynamicProgram(calendar: cal)
-            saveTrainingProgram()
-            saveDynamicProgramStateBlobOnly()
-            postDynamicProgramBlockTransitionIfNeeded(engine: engine, state: dyn, calendar: cal)
-            return
-        }
-        guard !trainingProgram.cycleEntries.isEmpty else {
-            if !trainingProgram.skippedCycleTrainingDayKeys.isEmpty {
-                var p = trainingProgram
-                p.skippedCycleTrainingDayKeys = []
-                trainingProgram = p
-                saveTrainingProgram()
-            }
-            return
-        }
-
-        // Legacy (non-dynamic) programs: same-calendar-day completion only; no off-day makeup crediting.
-        let todayStart = cal.startOfDay(for: Date())
-        guard let yesterday = cal.date(byAdding: .day, value: -1, to: todayStart) else { return }
-
-        var walkStart: Date
-        if let oldest = completedSessions.filter(\.isCompleted).map({ cal.startOfDay(for: $0.endTime ?? $0.startTime) }).min() {
-            walkStart = oldest
-        } else if let fallback = cal.date(byAdding: .day, value: -14, to: todayStart) {
-            walkStart = fallback
-        } else {
-            walkStart = yesterday
-        }
-
-        var newSkips = Set(trainingProgram.skippedCycleTrainingDayKeys)
-        var walk = walkStart
-        if walk > yesterday { return }
-
-        while walk <= yesterday {
-            let dk = TrainingProgramState.dayKey(for: walk, calendar: cal)
-            let planned = resolvedScheduleDay(for: walk, calendar: cal)
-            let done = primaryCompletedSession(on: walk, calendar: cal) != nil
-            switch planned {
-            case .workout:
-                if done {
-                    newSkips.remove(dk)
-                } else {
-                    newSkips.insert(dk)
-                }
-            case .rest, .unscheduled:
-                newSkips.remove(dk)
-            }
-            guard let nx = cal.date(byAdding: .day, value: 1, to: walk) else { break }
-            walk = nx
-        }
-
-        let newArr = newSkips.sorted()
-        if newSkips != Set(trainingProgram.skippedCycleTrainingDayKeys) {
-            var p = trainingProgram
-            p.skippedCycleTrainingDayKeys = newArr
-            trainingProgram = p
-            saveTrainingProgram()
-        }
+        )
+        dynamicProgramState = dynamic
+        trainingProgram = program
     }
 
     func clearTrainingDayOverride(dayKey: String) {
-        var p = trainingProgram
-        p.dayOverrides.removeValue(forKey: dayKey)
-        trainingProgram = p
-        saveTrainingProgram()
+        var program = trainingProgram
+        trainingProgramService.clearTrainingDayOverride(dayKey: dayKey, trainingProgram: &program)
+        trainingProgram = program
     }
 
     func setTrainingDayOverride(dayKey: String, intent: ScheduleDayIntent, planRef: WorkoutPlanRef? = nil) {
-        var p = trainingProgram
-        p.dayOverrides[dayKey] = ScheduleDayOverride(intent: intent, planRef: planRef)
-        trainingProgram = p
-        saveTrainingProgram()
+        var program = trainingProgram
+        trainingProgramService.setTrainingDayOverride(
+            dayKey: dayKey,
+            intent: intent,
+            planRef: planRef,
+            trainingProgram: &program
+        )
+        trainingProgram = program
     }
 
     func clearWeekOverride(weekKey: String) {
-        var p = trainingProgram
-        p.weekOverrides.removeValue(forKey: weekKey)
-        trainingProgram = p
-        saveTrainingProgram()
+        var program = trainingProgram
+        trainingProgramService.clearWeekOverride(weekKey: weekKey, trainingProgram: &program)
+        trainingProgram = program
     }
 
     func setWeekDayOverride(weekKey: String, weekday: Int, intent: ScheduleDayIntent, planRef: WorkoutPlanRef? = nil) {
-        var p = trainingProgram
-        var w = p.weekOverrides[weekKey] ?? ScheduleWeekOverride()
-        if intent == .inherit {
-            w.weekdayOverrides.removeValue(forKey: String(weekday))
-        } else {
-            w.weekdayOverrides[String(weekday)] = ScheduleDayOverride(intent: intent, planRef: planRef)
-        }
-        if w.weekdayOverrides.isEmpty {
-            p.weekOverrides.removeValue(forKey: weekKey)
-        } else {
-            p.weekOverrides[weekKey] = w
-        }
-        trainingProgram = p
-        saveTrainingProgram()
+        var program = trainingProgram
+        trainingProgramService.setWeekDayOverride(
+            weekKey: weekKey,
+            weekday: weekday,
+            intent: intent,
+            planRef: planRef,
+            trainingProgram: &program
+        )
+        trainingProgram = program
     }
 
     func workoutDisplayName(forWorkoutId id: UUID) -> String {
-        userWorkouts.first(where: { $0.id == id })?.name ?? "Missing workout"
+        trainingProgramService.workoutDisplayName(forWorkoutId: id, userWorkouts: userWorkouts)
+    }
+
+    /// Freezes past plan assignments, then returns the stored program so service copies stay in sync.
+    private func freezePastAndApply(
+        _ newProgram: TrainingProgramState,
+        current: TrainingProgramState
+    ) -> TrainingProgramState {
+        trainingProgram = current
+        applyTrainingProgramAfterFreezingPast(newProgram)
+        return trainingProgram
     }
 
     // MARK: - Integrations / data transfer
