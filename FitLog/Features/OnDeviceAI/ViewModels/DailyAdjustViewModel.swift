@@ -31,7 +31,8 @@ final class DailyAdjustViewModel {
         readinessScore: ReadinessScore?,
         plannedWorkout: Workout?,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        activeLimitations: [TrainingLimitation] = []
     ) -> DailyAdjustContextPack {
         let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
         let detail: String = {
@@ -65,8 +66,47 @@ final class DailyAdjustViewModel {
             readinessComponentCount: readinessScore?.components.count ?? 0,
             busyDayPolicy: dataVM.dynamicProgramState?.program.busyDayPolicy,
             trainedTodaySessionCount: todaySessions.count,
-            trainedTodayHardSets: todayHardSets
+            trainedTodayHardSets: todayHardSets,
+            activeLimitationsSummary: LimitationSummaryFormatter.activeLimitationsSummary(activeLimitations),
+            flaggedPlannedExercises: flaggedPlannedExercises(
+                plannedWorkout: plannedWorkout,
+                dataVM: dataVM,
+                limitations: activeLimitations
+            )
         )
+    }
+
+    private func flaggedPlannedExercises(
+        plannedWorkout: Workout?,
+        dataVM: DataManager,
+        limitations: [TrainingLimitation]
+    ) -> [FlaggedPlannedExercise] {
+        guard let plannedWorkout, !limitations.isEmpty else { return [] }
+        return plannedWorkout.exercises.compactMap { row in
+            let name = dataVM.displayName(for: row)
+            let exercise: Exercise? = {
+                if let snapshot = row.snapshot {
+                    return dataVM.resolveExercise(for: snapshot)
+                }
+                if let exerciseId = row.exerciseId {
+                    return dataVM.globalExercises.first { $0.id == exerciseId }
+                }
+                return nil
+            }()
+            guard let exercise else { return nil }
+            switch LimitationExerciseMatcher.match(
+                exercise: exercise,
+                displayName: name,
+                limitations: limitations
+            ) {
+            case .none:
+                return nil
+            case .avoid(let regions):
+                return FlaggedPlannedExercise(name: name, mode: .avoid, regions: regions)
+            case .modifyCapLoad(let regions):
+                return FlaggedPlannedExercise(name: name, mode: .modifyCapLoad, regions: regions)
+            }
+        }
     }
 
     func generate(
@@ -74,7 +114,8 @@ final class DailyAdjustViewModel {
         aiService: AIService,
         entitlementStore: EntitlementStore,
         readinessScore: ReadinessScore?,
-        plannedWorkout: Workout?
+        plannedWorkout: Workout?,
+        activeLimitations: [TrainingLimitation] = []
     ) async {
         guard entitlementStore.hasAccess(to: .aiCoach) else {
             showPaywall = true
@@ -85,7 +126,12 @@ final class DailyAdjustViewModel {
         errorMessage = nil
         applyResultMessage = nil
         defer { isLoading = false }
-        let context = buildContext(dataVM: dataVM, readinessScore: readinessScore, plannedWorkout: plannedWorkout)
+        let context = buildContext(
+            dataVM: dataVM,
+            readinessScore: readinessScore,
+            plannedWorkout: plannedWorkout,
+            activeLimitations: activeLimitations
+        )
         proposal = await router.proposeDailyAdjustment(
             context: context,
             isPremium: true,

@@ -15,6 +15,7 @@ enum CoachLocalTipKind: String, Equatable, Sendable, CaseIterable {
     case balance
     case progression
     case consistency
+    case limitationSwap
 }
 
 struct CoachLocalTip: Equatable, Sendable {
@@ -53,6 +54,8 @@ struct CoachLocalTipInput: Equatable, Sendable {
     var progressionCandidate: CoachTipProgression?
     var weightUnit: WeightDisplayUnit
     var hasSavedWorkoutsOrProgram: Bool
+    var flaggedAvoidExerciseName: String? = nil
+    var flaggedAvoidRegionTitle: String? = nil
 
     init(
         now: Date,
@@ -65,7 +68,9 @@ struct CoachLocalTipInput: Equatable, Sendable {
         bucketHardSets14d: [String: Int],
         progressionCandidate: CoachTipProgression?,
         weightUnit: WeightDisplayUnit,
-        hasSavedWorkoutsOrProgram: Bool
+        hasSavedWorkoutsOrProgram: Bool,
+        flaggedAvoidExerciseName: String? = nil,
+        flaggedAvoidRegionTitle: String? = nil
     ) {
         self.now = now
         self.calendar = calendar
@@ -78,5 +83,7 @@ struct CoachLocalTipInput: Equatable, Sendable {
         self.progressionCandidate = progressionCandidate
         self.weightUnit = weightUnit
         self.hasSavedWorkoutsOrProgram = hasSavedWorkoutsOrProgram
+        self.flaggedAvoidExerciseName = flaggedAvoidExerciseName
+        self.flaggedAvoidRegionTitle = flaggedAvoidRegionTitle
     }
 }

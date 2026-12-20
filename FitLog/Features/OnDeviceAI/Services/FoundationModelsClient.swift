@@ -50,15 +50,18 @@ final class FoundationModelsClient: OnDeviceLanguageModel {
                 Use change kinds exactly: makeLighter, markRest, keepAsPlanned, swapFocusNote.
                 """
             }
-            let prompt = """
-            Day: \(context.dayKey)
-            Readiness: \(context.readinessScore.map(String.init) ?? "unknown") — \(context.readinessSummary)
-            Planned workout: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
-            Recent load: \(context.recentLoadSummary)
-            Already trained today: \(context.trainedTodaySummary)
-            Athlete note: \(context.userNote.isEmpty ? "(none)" : context.userNote)
-            Has dynamic program busy-day support: \(context.hasDynamicProgram)
-            """
+            let prompt = DailyAdjustLimitationPrompt.appended(
+                to: """
+                Day: \(context.dayKey)
+                Readiness: \(context.readinessScore.map(String.init) ?? "unknown") — \(context.readinessSummary)
+                Planned workout: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
+                Recent load: \(context.recentLoadSummary)
+                Already trained today: \(context.trainedTodaySummary)
+                Athlete note: \(context.userNote.isEmpty ? "(none)" : context.userNote)
+                Has dynamic program busy-day support: \(context.hasDynamicProgram)
+                """,
+                context: context
+            )
             let response = try await session.respond(to: prompt, generating: GenerableDailyAdjustment.self)
             return GenerableMapping.dailyAdjustment(from: response.content)
         }

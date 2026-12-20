@@ -15,6 +15,16 @@ struct CoachLocalTipEngine: Sendable {
         if input.readiness?.band == .low, let readiness = input.readiness {
             return lowReadinessTip(readiness)
         }
+        if let name = input.flaggedAvoidExerciseName, !name.isEmpty {
+            let region = input.flaggedAvoidRegionTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let regionPhrase = (region?.isEmpty == false) ? region! : "saved"
+            return make(
+                kind: .limitationSwap,
+                title: "Swap a flagged exercise",
+                message: "Today's plan includes \(name), which matches your \(regionPhrase) limitation. You can swap it from the workout.",
+                systemImage: "arrow.left.arrow.right"
+            )
+        }
         if let lastSessionDate = input.lastSessionDate {
             let days = Self.calendarDays(from: lastSessionDate, to: input.now, calendar: input.calendar)
             if days >= 8 {

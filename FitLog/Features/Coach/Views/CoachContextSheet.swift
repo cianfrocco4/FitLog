@@ -10,12 +10,31 @@ import SwiftUI
 struct CoachContextSheet: View {
     let summary: CoachContextSummary
     @Environment(\.dismiss) private var dismiss
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(DataManager.self) private var dataVM
+    @State private var showTrainingLimitations = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section("Today's plan") {
                     Text(summary.todayPlan)
+                }
+                Section("Training limitations") {
+                    if summary.limitationsSummary.isEmpty {
+                        Text("None saved")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        LimitationsSummaryPill(text: summary.limitationsSummary) {
+                            showTrainingLimitations = true
+                        }
+                    }
+                    Button("Manage limitations") {
+                        showTrainingLimitations = true
+                    }
+                    .accessibilityLabel("Manage limitations")
+                    .accessibilityHint("Opens Training Limitations")
+                    .accessibilityAddTraits(.isButton)
                 }
                 Section("Training program") {
                     Text(summary.programSummary)
@@ -46,6 +65,13 @@ struct CoachContextSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
             }
         }
     }

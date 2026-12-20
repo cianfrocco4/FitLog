@@ -471,6 +471,7 @@ final class AIService: ObservableObject {
 
             Training safety: this is not medical advice. Favor balanced programming and avoid reckless volume; honor injuries/limitations in the JSON.
             """
+            + LimitationCoachSnapshot.programPromptAddendum()
         }()
 
         let balanceAddendum = Self.splitBuilderBalanceAddendum(
@@ -506,6 +507,7 @@ final class AIService: ObservableObject {
 
         Existing workout template names (JSON array — avoid accidental duplicate day names unless intentional):
         \(templatesJSON)
+        \(LimitationCoachSnapshot.programPromptAddendum())
         """
 
         let content = try await performChatCompletions(
@@ -1312,6 +1314,9 @@ final class AIService: ObservableObject {
     static func coachChatSystemContent(contextSnapshot: String, includeStructuredActions: Bool) -> String {
         let trimmedSnapshot = contextSnapshot.trimmingCharacters(in: .whitespacesAndNewlines)
         var systemContent = Self.fitLogCoachSystemPrompt + "\n\n--- User's \(AppBrand.name) data snapshot (ground truth; do not invent sessions or exercises not listed) ---\n" + (trimmedSnapshot.isEmpty ? "(no structured data yet)" : trimmedSnapshot)
+        if trimmedSnapshot.contains(LimitationPromptBlock.openingDelimiter) {
+            systemContent += "\n\n" + LimitationPromptBlock.guardrailInstruction
+        }
         if includeStructuredActions {
             systemContent += Self.coachChatStructuredSuffix
         }
@@ -1343,8 +1348,13 @@ final class AIService: ObservableObject {
         conversation: [(role: String, content: String)],
         payload: CoachContextPayload
     ) -> [(role: String, content: String)] {
+        var systemPrefix = coachChatStaticSystemPrefix
+        let snapshotText = payload.stablePrefix + "\n" + payload.volatileTail
+        if snapshotText.contains(LimitationPromptBlock.openingDelimiter) {
+            systemPrefix += "\n\n" + LimitationPromptBlock.guardrailInstruction
+        }
         var messages: [(role: String, content: String)] = [
-            ("system", coachChatStaticSystemPrefix)
+            ("system", systemPrefix)
         ]
 
         let stable = payload.stablePrefix.trimmingCharacters(in: .whitespacesAndNewlines)

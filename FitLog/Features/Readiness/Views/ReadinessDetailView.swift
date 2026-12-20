@@ -13,6 +13,10 @@ struct ReadinessDetailView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject private var userPreferences: UserPreferences
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
+    @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @State private var showTrainingLimitations = false
     @Bindable var viewModel: ReadinessViewModel
     let dayKey: String
 
@@ -130,7 +134,24 @@ struct ReadinessDetailView: View {
                         },
                         onUsePlannedTargets: {
                             ReadinessDailyPlanOverlayStore.shared.revert(dayKey: dayKey)
-                        }
+                        },
+                        flaggedPlannedExercises: DailyAdjustViewModel().buildContext(
+                            dataVM: dataVM,
+                            readinessScore: viewModel.todayScore,
+                            plannedWorkout: plannedWorkout,
+                            activeLimitations: trainingLimitationsModel.active
+                        ).flaggedPlannedExercises,
+                        onSwapFlaggedExercise: { item in
+                            guard currentVM.isInProgress,
+                                  let logs = currentVM.currentSession?.exerciseLogs,
+                                  let index = logs.firstIndex(where: {
+                                      dataVM.displayName(for: $0.workoutExercise) == item.name
+                                  })
+                            else { return }
+                            currentVM.pendingSwapExerciseIndex = index
+                            openCurrentWorkoutSheet?()
+                        },
+                        onManageLimitations: { showTrainingLimitations = true }
                     )
                 }
 
@@ -178,6 +199,13 @@ struct ReadinessDetailView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
+        }
+        .sheet(isPresented: $showTrainingLimitations) {
+            NavigationStack {
+                TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+            }
+            .environment(trainingLimitationsModel)
+            .environment(dataVM)
         }
     }
 }

@@ -16,6 +16,9 @@ struct ReadinessDailyPlanSection: View {
     var onConnectHealth: (() -> Void)?
     var onUseAdjustedTargets: () -> Void
     var onUsePlannedTargets: () -> Void
+    var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
+    var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
         adjustment.mode != .insufficientData
@@ -104,6 +107,44 @@ struct ReadinessDailyPlanSection: View {
                         ? "Restores today's planned set and effort targets"
                         : "Shows adjusted set and effort targets for today only. Does not change the saved workout."
                 )
+            }
+
+            if !flaggedPlannedExercises.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Training Limitations")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(flaggedPlannedExercises.enumerated()), id: \.offset) { _, item in
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.name)
+                                    .font(.subheadline)
+                                LimitationBadge(
+                                    model: item.mode == .avoid
+                                        ? .avoid(regions: item.regions)
+                                        : .modify(regions: item.regions)
+                                )
+                            }
+                            Spacer(minLength: 8)
+                            if item.mode == .avoid, let onSwapFlaggedExercise {
+                                Button("Swap") {
+                                    onSwapFlaggedExercise(item)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Swap \(item.name)")
+                                .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
+                                .accessibilityAddTraits(.isButton)
+                            }
+                        }
+                    }
+                    if let onManageLimitations {
+                        Button("Manage limitations", action: onManageLimitations)
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Manage limitations")
+                            .accessibilityHint("Opens Training Limitations")
+                            .accessibilityAddTraits(.isButton)
+                    }
+                }
             }
 
             if showsConnectHealth, let onConnectHealth {

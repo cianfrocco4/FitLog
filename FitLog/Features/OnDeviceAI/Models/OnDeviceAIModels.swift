@@ -77,6 +77,12 @@ struct FormCueResult: Equatable, Codable, Sendable {
     var routeUsed: AIRouteUsed
 }
 
+struct FlaggedPlannedExercise: Codable, Equatable, Sendable {
+    var name: String
+    var mode: LimitationMode
+    var regions: [LimitationBodyRegion]
+}
+
 struct DailyAdjustContextPack: Equatable, Sendable {
     var dayKey: String
     var readinessScore: Int?
@@ -92,6 +98,8 @@ struct DailyAdjustContextPack: Equatable, Sendable {
     /// Completed sessions that ended today. Feeds tomorrow's readiness, not today's score.
     var trainedTodaySessionCount: Int = 0
     var trainedTodayHardSets: Int = 0
+    var activeLimitationsSummary: String = ""
+    var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
 
     var trainedTodaySummary: String {
         guard trainedTodaySessionCount > 0 else { return "none yet" }

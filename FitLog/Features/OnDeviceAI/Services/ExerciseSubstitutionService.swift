@@ -12,7 +12,8 @@ enum ExerciseSubstitutionService {
     static func candidates(
         for source: Exercise,
         in library: [Exercise],
-        limit: Int = 8
+        limit: Int = 8,
+        limitations: [TrainingLimitation] = []
     ) -> [Exercise] {
         let sourceMuscles = Set(source.targetedMuscles)
         let scored: [(Exercise, Int)] = library.compactMap { candidate in
@@ -29,7 +30,17 @@ enum ExerciseSubstitutionService {
             }
             return (candidate, score)
         }
-        return scored
+        let allowed = scored.filter { candidate, _ in
+            if case .avoid = LimitationExerciseMatcher.match(
+                exercise: candidate,
+                displayName: candidate.name,
+                limitations: limitations
+            ) {
+                return false
+            }
+            return true
+        }
+        return allowed
             .sorted { $0.1 > $1.1 }
             .prefix(limit)
             .map(\.0)
@@ -40,9 +51,10 @@ enum ExerciseSubstitutionService {
         source: Exercise,
         library: [Exercise],
         isPremium: Bool,
-        router: AIRoutingService
+        router: AIRoutingService,
+        limitations: [TrainingLimitation] = []
     ) async -> [ExerciseSubstitutionCandidate] {
-        let filtered = candidates(for: source, in: library)
+        let filtered = candidates(for: source, in: library, limitations: limitations)
         guard !filtered.isEmpty else { return [] }
 
         let baseline = filtered.prefix(3).map { ex in

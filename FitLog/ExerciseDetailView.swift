@@ -13,6 +13,7 @@ struct ExerciseDetailView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(ExerciseFormGuideService.self) private var formGuideService
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.dismiss) var dismiss
     let exerciseId: UUID
     @State private var showEditSheet = false
@@ -166,6 +167,7 @@ struct ExerciseDetailView: View {
                     }
                     .environment(dataVM)
                     .environment(entitlementStore)
+                    .environment(trainingLimitationsModel)
                 }
             } else {
                 ContentUnavailableView(

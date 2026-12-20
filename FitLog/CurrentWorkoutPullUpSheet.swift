@@ -42,9 +42,12 @@ private struct ResolveSlotExerciseSheet: View {
     var isSwapExercise: Bool = false
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
+    @State private var flaggedLimitationsExpanded = false
+    @State private var showTrainingLimitations = false
 
     private var swappedWorkoutExercise: WorkoutExercise? {
         currentVM.currentSession?.exerciseLogs.first { $0.workoutExercise.id == workoutExerciseId }?.workoutExercise
@@ -127,10 +130,8 @@ private struct ResolveSlotExerciseSheet: View {
         let baseline = exerciseBeingSwapped
         let slot = templateSlot
         let excludeId = baseline?.id
-        let pinnedPriorId: UUID? = searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? priorSubstitution?.exerciseId
-            : nil
-        return dataVM.globalExercises
+        let searchActive = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let scored = dataVM.globalExercises
             .filter { matchesSearch($0) && $0.id != excludeId }
             .map { ex -> (exercise: Exercise, score: Int) in
                 let score: Int
@@ -152,7 +153,61 @@ private struct ResolveSlotExerciseSheet: View {
                 return (exercise: ex, score: score)
             }
             .sorted { $0.score > $1.score }
-            .filter { pinnedPriorId == nil || $0.exercise.id != pinnedPriorId }
+        let partitioned = LimitationSwapRanker.partition(
+            candidates: scored,
+            limitations: trainingLimitationsModel.active,
+            searchActive: searchActive,
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
+            priorSubstitutionID: priorSubstitution?.exerciseId
+        )
+        let pinnedPriorId: UUID? = (!searchActive && partitioned.shouldPinPriorSubstitution)
+            ? priorSubstitution?.exerciseId
+            : nil
+        return partitioned.recommended.filter { pinnedPriorId == nil || $0.exercise.id != pinnedPriorId }
+    }
+
+    private var swapPartition: LimitationSwapRanker.Result {
+        let baseline = exerciseBeingSwapped
+        let slot = templateSlot
+        let excludeId = baseline?.id
+        let searchActive = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let scored = dataVM.globalExercises
+            .filter { matchesSearch($0) && $0.id != excludeId }
+            .map { ex -> (exercise: Exercise, score: Int) in
+                let score: Int
+                if let b = baseline {
+                    score = ExerciseSwapSimilarity.score(
+                        candidate: ex,
+                        baseline: b,
+                        slotMuscleMatch: matchesSlot(ex)
+                    )
+                } else if let s = slot {
+                    score = ExerciseSwapSimilarity.scoreFromSlotOnly(
+                        candidate: ex,
+                        slot: s,
+                        slotMuscleMatch: matchesSlot(ex)
+                    )
+                } else {
+                    score = matchesSlot(ex) ? 40 : 0
+                }
+                return (exercise: ex, score: score)
+            }
+            .sorted { $0.score > $1.score }
+        return LimitationSwapRanker.partition(
+            candidates: scored,
+            limitations: trainingLimitationsModel.active,
+            searchActive: searchActive,
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
+            priorSubstitutionID: priorSubstitution?.exerciseId
+        )
+    }
+
+    private var swappedOutLimitationMatch: LimitationMatch {
+        LimitationActiveLookup.match(
+            exercise: exerciseBeingSwapped,
+            displayName: exerciseBeingSwapped.map { dataVM.resolvedDisplayName(for: $0) },
+            limitations: trainingLimitationsModel.active
+        )
     }
 
     /// Groups consecutive same-tier rows (list stays strongest → weakest within each tier).
@@ -175,9 +230,15 @@ private struct ResolveSlotExerciseSheet: View {
         List {
             if isSwapExercise {
                 swapContextSection
+                if LimitationActiveLookup.isConstrained(swappedOutLimitationMatch) {
+                    Section {
+                        LimitationSwapBanner(onManage: { showTrainingLimitations = true })
+                    }
+                }
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    let prior = priorSubstitution,
-                   priorSubstitutionMatchesEquipmentFilter {
+                   priorSubstitutionMatchesEquipmentFilter,
+                   swapPartition.shouldPinPriorSubstitution {
                     priorSubstitutionSection(prior)
                 }
 
@@ -207,6 +268,8 @@ private struct ResolveSlotExerciseSheet: View {
                         Text("Exercises")
                     }
                 }
+
+                limitationFlaggedSwapSections
             } else {
                 let suggested = suggestedExercises
                 if !suggested.isEmpty {
@@ -237,6 +300,54 @@ private struct ResolveSlotExerciseSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
+            }
+        }
+        .sheet(isPresented: $showTrainingLimitations) {
+            NavigationStack {
+                TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+            }
+            .environment(trainingLimitationsModel)
+            .environment(dataVM)
+        }
+    }
+
+    @ViewBuilder
+    private var limitationFlaggedSwapSections: some View {
+        let flagged = swapPartition.flaggedAvoid
+        let searchActive = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if swapPartition.isEmptyRecommended, !searchActive {
+            Section {
+                LimitationSwapEmptyState()
+            }
+        }
+        if !flagged.isEmpty {
+            if searchActive {
+                Section("Flagged by your limitations") {
+                    ForEach(flagged, id: \.exercise.id) { item in
+                        swapSuggestionButton(
+                            item.exercise,
+                            showsLastSwap: item.exercise.id == priorSubstitution?.exerciseId,
+                            badge: swapPartition.badges[item.exercise.id]
+                        )
+                    }
+                }
+            } else {
+                Section {
+                    LimitationFlaggedFooterRow(
+                        hiddenCount: flagged.count,
+                        isExpanded: flaggedLimitationsExpanded,
+                        onToggle: { flaggedLimitationsExpanded.toggle() }
+                    )
+                    if flaggedLimitationsExpanded {
+                        ForEach(flagged, id: \.exercise.id) { item in
+                            swapSuggestionButton(
+                                item.exercise,
+                                showsLastSwap: item.exercise.id == priorSubstitution?.exerciseId,
+                                badge: swapPartition.badges[item.exercise.id]
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -355,8 +466,13 @@ private struct ResolveSlotExerciseSheet: View {
         }
     }
 
-    private func swapSuggestionButton(_ ex: Exercise, showsLastSwap: Bool = false) -> some View {
-        Button {
+    private func swapSuggestionButton(
+        _ ex: Exercise,
+        showsLastSwap: Bool = false,
+        badge: LimitationBadgeModel? = nil
+    ) -> some View {
+        let resolvedBadge = badge ?? swapPartition.badges[ex.id]
+        return Button {
             currentVM.resolveSlotPlaceholder(workoutExerciseId: workoutExerciseId, exercise: ex)
             dismiss()
         } label: {
@@ -376,6 +492,9 @@ private struct ResolveSlotExerciseSheet: View {
                         Text(ex.targetedMuscles.map(\.rawValue).joined(separator: ", "))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
+                    }
+                    if let resolvedBadge {
+                        LimitationBadge(model: resolvedBadge)
                     }
                 }
                 Spacer(minLength: 8)
@@ -424,6 +543,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @EnvironmentObject var aiService: AIService
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(ExerciseFormGuideService.self) private var formGuideService
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
 
@@ -471,6 +591,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var dropPromptExerciseIndex: Int?
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
+    @State private var showTrainingLimitations = false
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
     /// Swipe-delete undo (brief window).
@@ -768,6 +889,14 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowBackground(FitlogPalette.success.opacity(0.04))
 
+                                            if let limitationNotice = limitationNotice(for: log) {
+                                                limitationNoticeRow(notice: limitationNotice, log: log, exerciseIndex: focusIndex)
+                                                    .moveDisabled(true)
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                    .listRowSeparator(.hidden)
+                                                    .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                            }
+
                                             if let overloadChip = adaptiveOverloadChipModel(for: log) {
                                                 AdaptiveOverloadChipView(model: overloadChip) {
                                                     applyAdaptiveOverloadChip(overloadChip, log: log)
@@ -1056,6 +1185,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                     .environment(dataVM)
                     .environment(currentVM)
+                    .environment(trainingLimitationsModel)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -1072,6 +1202,13 @@ struct CurrentWorkoutPullUpSheet: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
             }
             .sheet(item: Binding(
                 get: { swapSheetExerciseIndex.map { idx in SwapSheetIndex(index: idx) } },
@@ -1096,6 +1233,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     ) { newExercise in
                         currentVM.swapExercise(atIndex: sel.index, to: newExercise)
                     }
+                    .environment(dataVM)
+                    .environment(trainingLimitationsModel)
                 }
             }
             .sheet(isPresented: $showQuickAddExercise) {
@@ -1238,6 +1377,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 } else {
                     applyAutoExpandForPrimaryExercise()
                 }
+                consumePendingSwapIfNeeded()
                 initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
                 if currentVM.showRestCompleteAlert {
                     handleRestCompleteAutoAdvance()
@@ -2461,6 +2601,85 @@ struct CurrentWorkoutPullUpSheet: View {
         return nil
     }
 
+    private func limitationMatch(for log: ExerciseLog) -> LimitationMatch {
+        let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
+        return LimitationActiveLookup.match(
+            exercise: exercise,
+            displayName: dataVM.displayName(for: log.workoutExercise),
+            limitations: trainingLimitationsModel.active
+        )
+    }
+
+    private func limitationOutcome(for log: ExerciseLog, recommendation: AdaptiveOverloadRecommendation) -> LimitationOverloadAdjuster.Outcome {
+        let match = limitationMatch(for: log)
+        let exerciseId = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId
+        let lastTop = exerciseId.flatMap {
+            AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+                exerciseId: $0,
+                completedSessions: dataVM.completedSessions,
+                currentSession: currentVM.currentSession
+            )
+        } ?? recommendation.targetWeightLb
+        let snapshot = exerciseId.flatMap {
+            AdaptiveOverloadSessionLookup.recentSnapshots(
+                exerciseId: $0,
+                completedSessions: dataVM.completedSessions,
+                currentSession: currentVM.currentSession
+            ).first(where: { !$0.workingSets.isEmpty })
+        }
+        return LimitationOverloadAdjuster.apply(
+            recommendation: recommendation,
+            match: match,
+            lastTopWeightLb: lastTop,
+            lastReps: snapshot?.lastReps ?? recommendation.targetReps,
+            lastSets: snapshot?.workingSets.count,
+            displayUnit: userPreferences.weightDisplayUnit
+        )
+    }
+
+    private func limitationNotice(for log: ExerciseLog) -> LimitationNotice? {
+        guard LimitationActiveLookup.isConstrained(limitationMatch(for: log)) else { return nil }
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
+        let now = Date()
+        let dayKey = TrainingProgramState.dayKey(for: now)
+        let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+        let input = AdaptiveOverloadSessionLookup.makeInput(
+            exercise: exercise,
+            recommendedReps: log.workoutExercise.recommendedReps,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession,
+            readiness: readiness,
+            readinessAdjustment: nil,
+            blockContext: dataVM.activeBlockContext(),
+            displayUnit: userPreferences.weightDisplayUnit,
+            now: now
+        )
+        let engineRecommendation = AdaptiveOverloadEngine.recommend(input)
+        return limitationOutcome(for: log, recommendation: engineRecommendation).notice
+    }
+
+    @ViewBuilder
+    private func limitationNoticeRow(notice: LimitationNotice, log: ExerciseLog, exerciseIndex: Int) -> some View {
+        switch notice.mode {
+        case .avoid:
+            LimitationAvoidNoticeView(
+                notice: notice,
+                onSwap: { swapSheetExerciseIndex = exerciseIndex },
+                onManage: { showTrainingLimitations = true }
+            )
+        case .modifyCapLoad:
+            LimitationModifyNoticeView(notice: notice)
+        }
+    }
+
+    private func consumePendingSwapIfNeeded() {
+        guard let index = currentVM.pendingSwapExerciseIndex else { return }
+        currentVM.pendingSwapExerciseIndex = nil
+        guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else { return }
+        expandedExerciseIndex = index
+        swapSheetExerciseIndex = index
+    }
+
     private func adaptiveOverloadChipModel(for log: ExerciseLog) -> AdaptiveOverloadChipModel? {
         guard !CardioWorkoutExerciseHelpers.isCardioLoggingRow(
             log.workoutExercise,
@@ -2482,13 +2701,17 @@ struct CurrentWorkoutPullUpSheet: View {
             now: Date()
         )
         let recommendation = AdaptiveOverloadEngine.recommend(input)
+        let outcome = limitationOutcome(for: log, recommendation: recommendation)
+        if outcome.offerSwap {
+            return nil
+        }
         let latestUsableTopWeightLb = AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
             exerciseId: exercise.id,
             completedSessions: dataVM.completedSessions,
             currentSession: currentVM.currentSession
         )
         return AdaptiveOverloadChipPresentation.chip(
-            from: recommendation,
+            from: outcome.recommendation,
             displayUnit: userPreferences.weightDisplayUnit,
             lastWorkingWeightLb: latestUsableTopWeightLb
         )
@@ -2676,7 +2899,8 @@ struct CurrentWorkoutPullUpSheet: View {
         days: Int?,
         lastWorkingWeightLb: Double?,
         recommendation: AdaptiveOverloadRecommendation?,
-        isScheduledDeload: Bool
+        isScheduledDeload: Bool,
+        limitationMatch: LimitationMatch
     ) {
         let now = Date()
         let calendar = Calendar.current
@@ -2725,11 +2949,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 displayUnit: userPreferences.weightDisplayUnit,
                 now: now
             )
-            recommendation = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+            let engineRecommendation = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+            recommendation = limitationOutcome(for: log, recommendation: engineRecommendation).recommendation
         } else {
             recommendation = nil
         }
-        return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload)
+        return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload, limitationMatch(for: log))
     }
 
     /// Keep engine recommendations available when a logged exercise is missing from the library.
@@ -2764,7 +2989,8 @@ struct CurrentWorkoutPullUpSheet: View {
             lastWorkingSets: lastWorkingSets,
             exerciseRole: dataVM.globalExercises.first(where: { $0.id == exId })?.exerciseRole ?? .accessory,
             blockContext: dataVM.activeBlockContext(),
-            daysSinceLastPerformed: context.days
+            daysSinceLastPerformed: context.days,
+            limitationMatch: context.limitationMatch
         )
         let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
             exerciseId: exId,
@@ -2780,22 +3006,25 @@ struct CurrentWorkoutPullUpSheet: View {
             daysSinceLastPerformed: context.days,
             lastWorkingWeightLb: topWorkingWeightLb ?? lastWorkingSets.first?.weight,
             recommendation: context.recommendation,
-            isScheduledDeload: context.isScheduledDeload
+            isScheduledDeload: context.isScheduledDeload,
+            limitationMatch: context.limitationMatch
         )
         // Only relabel Last from the top set when the engine target is actually applied.
         let usesTopSetBaseline = context.recommendation != nil
-            && (context.tier != .none || context.isScheduledDeload)
+            && (context.tier != .none || context.isScheduledDeload || LimitationActiveLookup.isConstrained(context.limitationMatch))
         let chipLastWeightLb = ComebackSuggestionPresentation.chipLastWeightLb(
             displayedFirstSetWeightLb: lastWorkingSets.first?.weight,
             topWorkingWeightLb: topWorkingWeightLb,
             comebackTier: usesTopSetBaseline ? context.tier : .none,
-            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload,
+            limitationMatch: context.limitationMatch
         )
         let chipLastReps = ComebackSuggestionPresentation.chipLastReps(
             displayedFirstSetReps: lastWorkingSets.first?.reps,
             topSetReps: latestUsableSnapshot?.lastReps,
             comebackTier: usesTopSetBaseline ? context.tier : .none,
-            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload
+            isScheduledDeload: usesTopSetBaseline && context.isScheduledDeload,
+            limitationMatch: context.limitationMatch
         )
         return (lastWorkingSets, suggestion, chipLastWeightLb, chipLastReps)
     }
@@ -4047,7 +4276,8 @@ struct CurrentWorkoutPullUpSheet: View {
                ComebackSuggestionPresentation.showsBeatPrevious(
                 comebackTier: comebackContext.tier,
                 isScheduledDeload: comebackContext.isScheduledDeload,
-                hasIncreaseSuggestion: sug.direction == .increase
+                hasIncreaseSuggestion: sug.direction == .increase,
+                limitationMatch: comebackContext.limitationMatch
                ) {
                 Button("Beat previous") {
                     applyBeatPrevious(log: log, exerciseIndex: exerciseIndex, suggestion: sug)

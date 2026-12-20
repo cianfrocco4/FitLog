@@ -110,6 +110,7 @@ extension AIService {
         - Sessions/week: \(intake.sessionsPerWeek)
         - Equipment: \(intake.equipment)
         - Limitations: \(intake.limitationsNotes.isEmpty ? "none noted" : intake.limitationsNotes)
+        \(LimitationCoachSnapshot.programPromptAddendum())
 
         Recommendations:
         \(recLines)
@@ -135,6 +136,10 @@ extension AIService {
             lines.append("Discussing topic: \(topic.title)")
             lines.append("Current recommendation: \(rec.finalValue)")
             lines.append("Original rationale: \(rec.rationale)")
+        }
+        let addendum = LimitationCoachSnapshot.programPromptAddendum()
+        if !addendum.isEmpty {
+            lines.append(addendum)
         }
         return lines.joined(separator: "\n")
     }

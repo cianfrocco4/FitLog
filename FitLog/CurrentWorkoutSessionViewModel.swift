@@ -45,6 +45,8 @@ final class CurrentWorkoutSessionViewModel {
     var showRestCompleteAlert: Bool = false
     /// Cleared when consumed by `CurrentWorkoutPullUpSheet` on appear.
     var pendingPullUpFocus: PendingPullUpFocus?
+    /// Opens the existing swap sheet for this exercise index after the pull-up appears.
+    var pendingSwapExerciseIndex: Int?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
     /// Brief toast after a working set auto-advances inside a persistent superset.
