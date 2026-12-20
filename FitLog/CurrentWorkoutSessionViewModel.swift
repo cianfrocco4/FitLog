@@ -778,6 +778,14 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
+    /// Replaces the in-progress session after a confirmed Coach action Apply or Undo.
+    func replaceCurrentSessionForCoachAction(_ session: WorkoutSession) {
+        guard currentSession?.endTime == nil, session.endTime == nil else { return }
+        currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
     /// Swap the exercise at the given log index with a new exercise (mid-session swap).
     /// Clears logged sets by default so history stays attributed to the correct movement.
     func swapExercise(atIndex exerciseIndex: Int, to exercise: Exercise, clearExistingSets: Bool = true) {
