@@ -18,6 +18,7 @@ struct ReadinessDailyPlanSection: View {
     var onUsePlannedTargets: () -> Void
     var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
     var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
     var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
@@ -127,13 +128,20 @@ struct ReadinessDailyPlanSection: View {
                             }
                             Spacer(minLength: 8)
                             if item.mode == .avoid, let onSwapFlaggedExercise {
-                                Button("Swap") {
-                                    onSwapFlaggedExercise(item)
+                                if canSwapFlaggedExercise?(item) ?? true {
+                                    Button("Swap") {
+                                        onSwapFlaggedExercise(item)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityLabel("Swap \(item.name)")
+                                    .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
+                                    .accessibilityAddTraits(.isButton)
+                                } else {
+                                    Text("Start this workout to swap")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityLabel("Start this workout to swap \(item.name)")
                                 }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel("Swap \(item.name)")
-                                .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
-                                .accessibilityAddTraits(.isButton)
                             }
                         }
                     }

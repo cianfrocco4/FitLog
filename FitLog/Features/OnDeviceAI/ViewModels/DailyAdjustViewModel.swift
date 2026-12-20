@@ -82,6 +82,7 @@ final class DailyAdjustViewModel {
         limitations: [TrainingLimitation]
     ) -> [FlaggedPlannedExercise] {
         guard let plannedWorkout, !limitations.isEmpty else { return [] }
+        var occurrenceByExercise: [UUID: Int] = [:]
         return plannedWorkout.exercises.compactMap { row in
             let name = dataVM.displayName(for: row)
             let exercise: Exercise? = {
@@ -94,6 +95,8 @@ final class DailyAdjustViewModel {
                 return nil
             }()
             guard let exercise else { return nil }
+            let occurrence = occurrenceByExercise[exercise.id, default: 0]
+            occurrenceByExercise[exercise.id] = occurrence + 1
             switch LimitationExerciseMatcher.match(
                 exercise: exercise,
                 displayName: name,
@@ -102,9 +105,21 @@ final class DailyAdjustViewModel {
             case .none:
                 return nil
             case .avoid(let regions):
-                return FlaggedPlannedExercise(name: name, mode: .avoid, regions: regions)
+                return FlaggedPlannedExercise(
+                    name: name,
+                    mode: .avoid,
+                    regions: regions,
+                    exerciseId: exercise.id,
+                    occurrenceIndex: occurrence
+                )
             case .modifyCapLoad(let regions):
-                return FlaggedPlannedExercise(name: name, mode: .modifyCapLoad, regions: regions)
+                return FlaggedPlannedExercise(
+                    name: name,
+                    mode: .modifyCapLoad,
+                    regions: regions,
+                    exerciseId: exercise.id,
+                    occurrenceIndex: occurrence
+                )
             }
         }
     }

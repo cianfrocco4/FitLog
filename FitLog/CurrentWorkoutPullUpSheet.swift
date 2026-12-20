@@ -1383,6 +1383,12 @@ struct CurrentWorkoutPullUpSheet: View {
                     handleRestCompleteAutoAdvance()
                 }
             }
+            .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
+                consumePendingSwapIfNeeded()
+            }
+            .onChange(of: resolveSlotSelection?.id) { _, _ in
+                consumePendingSwapIfNeeded()
+            }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in
                 guard isShowing else { return }
                 handleRestCompleteAutoAdvance()
@@ -2674,6 +2680,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
+        if resolveSlotSelection != nil { return }
         currentVM.pendingSwapExerciseIndex = nil
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else { return }
         expandedExerciseIndex = index

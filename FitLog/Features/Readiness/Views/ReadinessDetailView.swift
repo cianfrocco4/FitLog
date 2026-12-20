@@ -142,14 +142,19 @@ struct ReadinessDetailView: View {
                             activeLimitations: trainingLimitationsModel.active
                         ).flaggedPlannedExercises,
                         onSwapFlaggedExercise: { item in
-                            guard currentVM.isInProgress,
-                                  let logs = currentVM.currentSession?.exerciseLogs,
-                                  let index = logs.firstIndex(where: {
-                                      dataVM.displayName(for: $0.workoutExercise) == item.name
-                                  })
-                            else { return }
-                            currentVM.pendingSwapExerciseIndex = index
-                            openCurrentWorkoutSheet?()
+                            _ = LimitationSwapHandoff.requestSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                dataVM: dataVM,
+                                openWorkoutSheet: openCurrentWorkoutSheet
+                            )
+                        },
+                        canSwapFlaggedExercise: { item in
+                            LimitationSwapHandoff.canOpenSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                dataVM: dataVM
+                            )
                         },
                         onManageLimitations: { showTrainingLimitations = true }
                     )

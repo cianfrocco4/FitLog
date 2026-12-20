@@ -19,6 +19,7 @@ struct DailyAdjustSheet: View {
     var completedSessionCount: Int = 0
     let plannedWorkout: Workout?
     var onConnectAppleHealth: () -> Void = {}
+    var onRequestSwap: ((FlaggedPlannedExercise) -> Void)? = nil
 
     @State private var viewModel = DailyAdjustViewModel()
     @State private var overlayStore = ReadinessDailyPlanOverlayStore.shared
@@ -76,6 +77,13 @@ struct DailyAdjustSheet: View {
                         flaggedPlannedExercises: flaggedToday,
                         onSwapFlaggedExercise: { item in
                             openSwap(for: item)
+                        },
+                        canSwapFlaggedExercise: { item in
+                            LimitationSwapHandoff.canOpenSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                dataVM: dataVM
+                            )
                         },
                         onManageLimitations: { showTrainingLimitations = true }
                     )
@@ -153,13 +161,21 @@ struct DailyAdjustSheet: View {
     }
 
     private func openSwap(for item: FlaggedPlannedExercise) {
-        guard currentVM.isInProgress,
-              let logs = currentVM.currentSession?.exerciseLogs,
-              let index = logs.firstIndex(where: { dataVM.displayName(for: $0.workoutExercise) == item.name })
-        else { return }
-        currentVM.pendingSwapExerciseIndex = index
+        guard LimitationSwapHandoff.canOpenSwap(for: item, currentVM: currentVM, dataVM: dataVM) else { return }
+        if let onRequestSwap {
+            onRequestSwap(item)
+            return
+        }
         dismiss()
-        openCurrentWorkoutSheet?()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            _ = LimitationSwapHandoff.requestSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                openWorkoutSheet: openCurrentWorkoutSheet
+            )
+        }
     }
 
     @ViewBuilder

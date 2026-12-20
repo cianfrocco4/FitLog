@@ -81,6 +81,9 @@ struct FlaggedPlannedExercise: Codable, Equatable, Sendable {
     var name: String
     var mode: LimitationMode
     var regions: [LimitationBodyRegion]
+    var exerciseId: UUID? = nil
+    /// Which matching planned row this is when the same exercise appears more than once.
+    var occurrenceIndex: Int = 0
 }
 
 struct DailyAdjustContextPack: Equatable, Sendable {

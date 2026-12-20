@@ -29,6 +29,7 @@ struct HomeView: View {
     @State private var paywallTrigger: PremiumFeature?
     @State private var paywallAnalyticsSource: String?
     @State private var showDailyAdjust = false
+    @State private var pendingLimitationSwap: FlaggedPlannedExercise?
 
     @State private var showNewWorkout = false
     @State private var newWorkoutLaunchHint: NewWorkoutLaunchHint?
@@ -100,13 +101,17 @@ struct HomeView: View {
         ).flaggedPlannedExercises
     }
 
+    private func canOpenLimitationSwap(for item: FlaggedPlannedExercise) -> Bool {
+        LimitationSwapHandoff.canOpenSwap(for: item, currentVM: currentVM, dataVM: dataVM)
+    }
+
     private func openLimitationSwap(for item: FlaggedPlannedExercise) {
-        guard currentVM.isInProgress,
-              let logs = currentVM.currentSession?.exerciseLogs,
-              let index = logs.firstIndex(where: { dataVM.displayName(for: $0.workoutExercise) == item.name })
-        else { return }
-        currentVM.pendingSwapExerciseIndex = index
-        openCurrentWorkoutSheet?()
+        _ = LimitationSwapHandoff.requestSwap(
+            for: item,
+            currentVM: currentVM,
+            dataVM: dataVM,
+            openWorkoutSheet: openCurrentWorkoutSheet
+        )
     }
 
     private var recentQuickStartWorkouts: [Workout] {
@@ -877,13 +882,22 @@ struct HomeView: View {
                     readinessInputs: readinessVM.latestInputs,
                     completedSessionCount: dataVM.completedSessions.count,
                     plannedWorkout: scheduledWorkoutForToday,
-                    onConnectAppleHealth: connectAppleHealthFromHome
+                    onConnectAppleHealth: connectAppleHealthFromHome,
+                    onRequestSwap: { item in
+                        pendingLimitationSwap = item
+                        showDailyAdjust = false
+                    }
                 )
                 .environment(dataVM)
                 .environment(currentVM)
                 .environmentObject(aiService)
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
+            }
+            .onChange(of: showDailyAdjust) { _, showing in
+                guard !showing, let item = pendingLimitationSwap else { return }
+                pendingLimitationSwap = nil
+                openLimitationSwap(for: item)
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
@@ -1924,6 +1938,9 @@ private struct TodayWorkoutCard: View {
                         flaggedPlannedExercises: homeFlaggedPlannedExercises,
                         onSwapFlaggedExercise: { item in
                             openLimitationSwap(for: item)
+                        },
+                        canSwapFlaggedExercise: { item in
+                            canOpenLimitationSwap(for: item)
                         },
                         onManageLimitations: { showTrainingLimitations = true }
                     )
