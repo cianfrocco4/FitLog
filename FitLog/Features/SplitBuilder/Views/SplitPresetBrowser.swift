@@ -15,12 +15,23 @@ struct SplitPresetBrowser: View {
 
     @State private var presets: [SDSplitPresetV2] = []
     @State private var revision = 0
+    @State private var hasLoadedPresets = false
     @State private var presetToDelete: SDSplitPresetV2?
     @State private var showDeleteConfirm = false
 
     var body: some View {
         NavigationStack {
-            if presets.isEmpty {
+            if !hasLoadedPresets {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationTitle("Saved Presets")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { dismiss() }
+                        }
+                    }
+            } else if presets.isEmpty {
                 ContentUnavailableView(
                     "No Saved Presets",
                     systemImage: "square.stack.3d.up.slash",
@@ -47,6 +58,7 @@ struct SplitPresetBrowser: View {
         }
         .task(id: revision) {
             presets = dataVM.loadSplitPresets()
+            hasLoadedPresets = true
         }
         .confirmationDialog("Delete Preset", isPresented: $showDeleteConfirm, presenting: presetToDelete) { preset in
             Button("Delete", role: .destructive) {
@@ -103,14 +115,22 @@ struct SplitPresetBrowser: View {
     }
 
     private func deletePresets(at offsets: IndexSet) {
-        for index in offsets {
-            let preset = presets[index]
-            performDelete(preset)
+        let ids = offsets.compactMap { index in
+            presets.indices.contains(index) ? presets[index].presetId : nil
         }
+        for id in ids {
+            _ = dataVM.deleteSplitPreset(id: id)
+        }
+        reloadPresets()
     }
 
     private func performDelete(_ preset: SDSplitPresetV2) {
         _ = dataVM.deleteSplitPreset(id: preset.presetId)
+        reloadPresets()
+    }
+
+    private func reloadPresets() {
+        presets = dataVM.loadSplitPresets()
         revision += 1
     }
 }
