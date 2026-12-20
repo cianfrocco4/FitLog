@@ -1,6 +1,6 @@
 # Privacy Policy for Carbide
 
-**Last updated:** December 18, 2026
+**Last updated:** December 20, 2026
 
 Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device. No account is required to log. Sign-in is optional. Workouts are stored on your iPhone.
 
@@ -12,41 +12,42 @@ Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker wi
 
 ### Sign in with Apple (optional)
 
-You may use the app without signing in. If you choose **Sign in with Apple**, Apple may provide an anonymous identifier and, on first sign-in only if you choose, your email and name. We use this only to manage sign-in state on your device. We do **not** receive or store your Apple ID password.
+You may use the app without signing in. If you choose **Sign in with Apple**, Apple may provide an opaque user identifier and, on first sign-in only if you choose, your email and name. Your email and name are stored only on your device and shown in the local account UI. We use the Sign in with Apple user identifier to manage sign-in state on your device and, when you are signed in, as your RevenueCat App User ID. We do **not** receive or store your Apple ID password.
 
 ### Workout and Exercise Data
 
-Your workouts, exercises, sets, programs, and session history are stored **on your device**. We do **not** operate a cloud database that stores your workout content.
+Your workouts, exercises, sets, programs, and session history are stored **on your device**. We do **not** operate a cloud database that stores your workout content. When you use optional AI Coach or program generation, a workout and training snapshot may be sent as described below.
 
 ### Body measurements and progress photos
 
-Body metrics and progress photos you add are stored locally on your device.
+Body metrics and progress photos you add are stored locally on your device. Progress photos are selected with the system photo picker and saved only on your device. They are not uploaded.
 
 ### Apple Health (optional)
 
-If you enable Health sync or grant read access for readiness, the app may read sleep analysis, heart rate variability (HRV), resting heart rate, workouts, body mass, heart rate, distance, and energy data through Apple Health according to your permission choices. Readiness scores are computed on-device from this data.
+If you enable Health sync or grant read access for readiness, the app may read sleep analysis, heart rate variability (HRV), resting heart rate, workouts, body mass, heart rate, distance, and energy data through Apple Health according to your permission choices. Readiness scores are computed on-device from this data. Raw Apple Health records stay on your device. When you use optional cloud-fallback AI features, a readiness score and summary text (which can reference HRV or sleep signals) may be sent as described below.
 
 ### Subscriptions (optional)
 
-Premium subscriptions are processed by Apple and managed through RevenueCat. We receive subscription status and an anonymous App User ID to unlock Premium features. Payment details are handled by Apple, not stored in the app.
+Premium subscriptions are processed by Apple and managed through RevenueCat. We receive subscription status and a RevenueCat App User ID to unlock Premium features. The App User ID is anonymous by default (`$RCAnonymousID`) or, when you are signed in, your opaque Sign in with Apple user identifier. Payment details are handled by Apple, not stored in the app.
 
 ### AI and form guide features (optional)
 
-When you use AI coaching, program generation, or exercise form guides, the app may send exercise names, muscle groups, workout structure, and related text to:
+When you use AI coaching, program generation, or exercise form guides, the app may send exercise names, muscle groups, workout structure, coach chat messages, program notes, and related text to:
 
 - Our secure proxy service hosted on Render (`https://the-workout-log.onrender.com`), which forwards requests to third-party providers
 - OpenAI (for AI coaching and program suggestions)
 - MuscleWiki (for form guide content and videos)
 
-No Apple identifier, email, or name is sent with these requests. If AI features are unavailable, the app continues to work locally.
+No email or name is sent with these requests. AI chat requests include an `X-FitLog-RC-User` header with your RevenueCat App User ID: your Sign in with Apple user identifier when signed in, or an anonymous `$RCAnonymousID` if not signed in. Our proxy HMAC-hashes that identifier for per-subscriber fair-use quotas. Form guide requests send mapped exercise names without a user header. If you use cloud-fallback readiness features, a readiness score and summary may also be sent. Progress photos, name, email, and Apple Health raw records stay on-device, while AI Coach, cloud-fallback readiness summaries, and workout context are transmitted to our proxy and OpenAI to generate responses. If AI features are unavailable, the app continues to work locally.
 
 ---
 
 ## 2. Where Your Data Is Stored
 
-- **On your device:** workouts, history, programs, sign-in state, body metrics, and progress photos
+- **On your device:** workouts, history, programs, sign-in state, name, email, body metrics, progress photos, and Apple Health raw records used by the app
 - **Apple Health:** only when you enable sync
-- **Third-party AI providers:** exercise/workout text processed transiently when you use optional AI features, subject to those providers' policies
+- **RevenueCat:** subscription status and App User ID
+- **Third-party AI providers:** exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries processed transiently when you use optional AI features, subject to those providers' policies
 
 ---
 
@@ -54,7 +55,8 @@ No Apple identifier, email, or name is sent with these requests. If AI features 
 
 - To **run the app** (logging workouts, rest timers, plans, history) using data stored on your device
 - To **optionally sync** with Apple Health when you enable it
-- To **optionally provide AI tips and program suggestions** by sending only the exercise/workout text described above
+- To **optionally provide AI tips and program suggestions** by sending the exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries described above
+- To **manage Premium access** using RevenueCat subscription status and App User ID
 
 We do **not** sell your data. The app does **not** show third-party ads.
 
