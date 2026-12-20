@@ -46,6 +46,7 @@ final class DataManager {
     private var lastNotifiedDynamicBlockId: UUID?
 
     let storeContainer: StoreContainer
+    private let exerciseLibraryService: ExerciseLibraryService
 
     var workoutStore: WorkoutStore { storeContainer.workoutStore }
     var sessionStore: SessionStore { storeContainer.sessionStore }
@@ -70,6 +71,10 @@ final class DataManager {
 
     init(storeContainer: StoreContainer) {
         self.storeContainer = storeContainer
+        self.exerciseLibraryService = ExerciseLibraryService(
+            store: storeContainer.exerciseStore,
+            failureReporter: storeContainer.persistenceFailureReporter
+        )
         self.healthSyncService = HealthKitSyncService()
         self.dataTransferService = DataTransferServiceClient(dataManagerProvider: { nil })
         loadAll()
@@ -83,8 +88,8 @@ final class DataManager {
     }
 
     func loadAll() {
-        globalExercises = exerciseStore.loadExercises()
-        exerciseLocalDisplayNames = exerciseStore.loadDisplayNames()
+        globalExercises = exerciseLibraryService.loadExercises()
+        exerciseLocalDisplayNames = exerciseLibraryService.loadDisplayNames()
         userWorkouts = workoutStore.loadWorkouts()
         completedSessions = sessionStore.loadSessions()
 
@@ -1115,10 +1120,12 @@ final class DataManager {
 
     @discardableResult
     func addNewExercise(name: String, description: String, muscles: [MuscleGroup]) -> Exercise {
-        let new = Exercise(id: UUID(), name: name, description: description, targetedMuscles: muscles, isCustom: true, configurationOptions: [])
-        globalExercises.append(new)
-        saveExercises()
-        return new
+        exerciseLibraryService.addNewExercise(
+            name: name,
+            description: description,
+            muscles: muscles,
+            into: &globalExercises
+        )
     }
 
     @discardableResult
@@ -1128,25 +1135,17 @@ final class DataManager {
         modality: ExerciseModality,
         metadata: CardioExerciseMetadata
     ) -> Exercise {
-        let resolvedModality: ExerciseModality = modality == .strength ? .cardio : modality
-        let new = Exercise(
-            id: UUID(),
+        exerciseLibraryService.addNewCardioExercise(
             name: name,
             description: description,
-            targetedMuscles: [.other],
-            isCustom: true,
-            configurationOptions: [],
-            modality: resolvedModality,
-            cardioMetadata: metadata
+            modality: modality,
+            metadata: metadata,
+            into: &globalExercises
         )
-        globalExercises.append(new)
-        saveExercises()
-        return new
     }
 
     func updateExercise(_ exercise: Exercise) {
-        guard let idx = globalExercises.firstIndex(where: { $0.id == exercise.id }) else { return }
-        globalExercises[idx] = exercise
+        guard exerciseLibraryService.updateExercise(exercise, in: &globalExercises) else { return }
         let snap = ExerciseSnapshot(from: exercise)
         for i in userWorkouts.indices {
             for j in userWorkouts[i].exercises.indices {
@@ -1172,7 +1171,7 @@ final class DataManager {
 
     func deleteGlobalExercise(_ exercise: Exercise) {
         clearLocalExerciseDisplayName(for: exercise.id)
-        globalExercises.removeAll { $0.id == exercise.id }
+        exerciseLibraryService.removeGlobalExercise(exercise, from: &globalExercises)
         for i in userWorkouts.indices {
             var removedRowIds: [UUID] = []
             var newList: [WorkoutExercise] = []
@@ -1198,131 +1197,91 @@ final class DataManager {
 
     @discardableResult
     func saveExercises() -> Bool {
-        let ok = exerciseStore.saveExercises(globalExercises)
-        if !ok {
-            persistenceFailureReporter.report("Could not save exercises. Your last change may not persist after you quit the app.")
-        }
-        return ok
+        exerciseLibraryService.saveExercises(globalExercises)
     }
 
     // MARK: - Local exercise display names
 
     func resolvedDisplayName(for exercise: Exercise) -> String {
-        exerciseStore.resolvedDisplayName(for: exercise, globalExercises: globalExercises, localNames: exerciseLocalDisplayNames)
+        exerciseLibraryService.resolvedDisplayName(
+            for: exercise,
+            globalExercises: globalExercises,
+            localNames: exerciseLocalDisplayNames
+        )
     }
 
     func displayName(for snapshot: ExerciseSnapshot) -> String {
-        exerciseStore.displayName(for: snapshot, globalExercises: globalExercises, localNames: exerciseLocalDisplayNames)
+        exerciseLibraryService.displayName(
+            for: snapshot,
+            globalExercises: globalExercises,
+            localNames: exerciseLocalDisplayNames
+        )
     }
 
     func resolveExercise(for snapshot: ExerciseSnapshot) -> Exercise? {
-        globalExercises.first { $0.id == snapshot.exerciseId }
+        exerciseLibraryService.resolveExercise(for: snapshot, in: globalExercises)
     }
 
     func displayName(for we: WorkoutExercise) -> String {
-        exerciseStore.displayName(for: we, globalExercises: globalExercises, localNames: exerciseLocalDisplayNames)
+        exerciseLibraryService.displayName(
+            for: we,
+            globalExercises: globalExercises,
+            localNames: exerciseLocalDisplayNames
+        )
     }
 
     func hasLocalDisplayName(for exerciseId: UUID) -> Bool {
-        guard let s = exerciseLocalDisplayNames[exerciseId] else { return false }
-        return !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        exerciseLibraryService.hasLocalDisplayName(for: exerciseId, in: exerciseLocalDisplayNames)
     }
 
     func setLocalExerciseDisplayName(for exerciseId: UUID, customName: String?) {
-        guard let ex = globalExercises.first(where: { $0.id == exerciseId }) else { return }
-        let trimmed = customName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        var next = exerciseLocalDisplayNames
-        if trimmed.isEmpty || trimmed.caseInsensitiveCompare(ex.name) == .orderedSame {
-            next.removeValue(forKey: exerciseId)
-        } else {
-            next[exerciseId] = trimmed
-        }
-        exerciseLocalDisplayNames = next
-        saveExerciseLocalDisplayNames()
+        exerciseLibraryService.setLocalExerciseDisplayName(
+            for: exerciseId,
+            customName: customName,
+            globalExercises: globalExercises,
+            localNames: &exerciseLocalDisplayNames
+        )
     }
 
     func clearLocalExerciseDisplayName(for exerciseId: UUID) {
-        var next = exerciseLocalDisplayNames
-        next.removeValue(forKey: exerciseId)
-        exerciseLocalDisplayNames = next
-        saveExerciseLocalDisplayNames()
+        exerciseLibraryService.clearLocalExerciseDisplayName(
+            for: exerciseId,
+            localNames: &exerciseLocalDisplayNames
+        )
     }
 
     private func saveExerciseLocalDisplayNames() {
-        exerciseStore.saveDisplayNames(exerciseLocalDisplayNames)
+        exerciseLibraryService.saveDisplayNames(exerciseLocalDisplayNames)
     }
 
     // MARK: - Exercise library seeding
 
-    private static var defaultExerciseNames: Set<String> {
-        StrengthExerciseSeed.builtInNames
-    }
-
     private func migrateLegacyCustomExercises() {
-        let builtInNames = Self.defaultExerciseNames.union(CardioExerciseSeed.builtInNames)
-        var changed = false
-        for i in globalExercises.indices {
-            if !globalExercises[i].isCustom && !builtInNames.contains(globalExercises[i].name) {
-                globalExercises[i].isCustom = true
-                changed = true
-            }
-        }
-        if changed { saveExercises() }
+        exerciseLibraryService.migrateLegacyCustomExercises(in: &globalExercises)
     }
 
     /// One-time backfill of default setup options (grip, attachment, foot position) onto
     /// bundled machines. Only fills empty option lists, so user edits survive.
     func seedExerciseSetupOptionsIfNeeded() {
-        let key = ExerciseSetupOptionSeed.completedUserDefaultsKey
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        if ExerciseSetupOptionSeed.merge(into: &globalExercises) {
-            saveExercises()
-        }
-        UserDefaults.standard.set(true, forKey: key)
+        exerciseLibraryService.seedExerciseSetupOptionsIfNeeded(in: &globalExercises)
     }
 
     /// Idempotent merge of bundled cardio catalog by stable seed UUIDs.
     func preloadCardioExerciseLibraryIfNeeded() {
-        let key = CardioExerciseSeed.completedUserDefaultsKey
-        let alreadyDone = UserDefaults.standard.bool(forKey: key)
-        let added = CardioExerciseSeed.merge(into: &globalExercises)
-        if added {
-            saveExercises()
-        }
-        if added || !alreadyDone {
-            UserDefaults.standard.set(true, forKey: key)
-        }
+        exerciseLibraryService.preloadCardioExerciseLibraryIfNeeded(in: &globalExercises)
     }
 
     private func preloadFullExerciseLibrary() {
-        globalExercises = StrengthExerciseSeed.allExercises()
-        ExerciseSetupOptionSeed.merge(into: &globalExercises)
-        saveExercises()
+        exerciseLibraryService.preloadFullExerciseLibrary(into: &globalExercises)
     }
 
     /// Adds newly bundled strength rows for existing libraries without touching custom exercises.
     private func mergeBuiltInStrengthExerciseLibraryIfNeeded() {
-        guard StrengthExerciseSeed.merge(into: &globalExercises) else { return }
-        ExerciseSetupOptionSeed.merge(into: &globalExercises)
-        saveExercises()
+        exerciseLibraryService.mergeBuiltInStrengthExerciseLibraryIfNeeded(in: &globalExercises)
     }
 
     private func backfillStrengthExerciseMetadataIfNeeded() {
-        let key = "fitlog.strengthExerciseMetadataV1"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        var changed = false
-        for index in globalExercises.indices {
-            guard globalExercises[index].modality == .strength, !globalExercises[index].isCustom else { continue }
-            let beforeRole = globalExercises[index].exerciseRole
-            let beforePattern = globalExercises[index].movementPattern
-            StrengthExerciseMetadataCatalog.apply(to: &globalExercises[index])
-            if globalExercises[index].exerciseRole != beforeRole
-                || globalExercises[index].movementPattern != beforePattern {
-                changed = true
-            }
-        }
-        if changed { saveExercises() }
-        UserDefaults.standard.set(true, forKey: key)
+        exerciseLibraryService.backfillStrengthExerciseMetadataIfNeeded(in: &globalExercises)
     }
 
     // MARK: - Sessions
