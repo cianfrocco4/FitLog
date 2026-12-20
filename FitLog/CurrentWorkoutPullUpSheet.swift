@@ -592,6 +592,7 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
     @State private var swapSheetDidAppear = false
+    @State private var swapSheetAppearWatchdog: Task<Void, Never>?
     @State private var showTrainingLimitations = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
@@ -1061,7 +1062,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             },
             onAddExercise: { showQuickAddExercise = true },
-            onQuickSwap: { swapSheetExerciseIndex = $0 },
+            onQuickSwap: { presentSwapSheet(at: $0) },
             onToggleSuperset: { idx in
                 guard logs.indices.contains(idx),
                       let exId = logs[idx].workoutExercise.exerciseId else { return }
@@ -1218,9 +1219,15 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .sheet(item: Binding(
                 get: { swapSheetExerciseIndex.map { idx in SwapSheetIndex(index: idx) } },
-                set: { swapSheetExerciseIndex = $0?.index }
+                set: { newIndex in
+                    if let newIndex {
+                        swapSheetExerciseIndex = newIndex
+                    } else {
+                        clearSwapSheetPresentation()
+                    }
+                }
             ), onDismiss: {
-                swapSheetDidAppear = false
+                clearSwapSheetPresentation()
                 schedulePendingSwapRetry()
             }) { sel in
                 if let logs = currentVM.currentSession?.exerciseLogs,
@@ -1246,6 +1253,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(trainingLimitationsModel)
                     .onAppear {
                         swapSheetDidAppear = true
+                        swapSheetAppearWatchdog?.cancel()
+                        swapSheetAppearWatchdog = nil
                         if currentVM.pendingSwapExerciseIndex == sel.index {
                             currentVM.pendingSwapExerciseIndex = nil
                         }
@@ -1404,6 +1413,8 @@ struct CurrentWorkoutPullUpSheet: View {
             .onDisappear {
                 pendingSwapRetryTask?.cancel()
                 pendingSwapRetryTask = nil
+                swapSheetAppearWatchdog?.cancel()
+                swapSheetAppearWatchdog = nil
             }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in
                 guard isShowing else { return }
@@ -2424,7 +2435,7 @@ struct CurrentWorkoutPullUpSheet: View {
             warmupDisabledHint: warmupAvailability.hint,
             showsSupersetButton: log.workoutExercise.exerciseId != nil,
             isPairedInSuperset: log.supersetTag != nil,
-            onSwap: { swapSheetExerciseIndex = exerciseIndex },
+            onSwap: { presentSwapSheet(at: exerciseIndex) },
             onSkip: { finishExerciseAndMoveOn(log: log) },
             onRepeatLastSet: {
                 currentVM.repeatLastSet(exerciseIndex: exerciseIndex)
@@ -2686,7 +2697,7 @@ struct CurrentWorkoutPullUpSheet: View {
         case .avoid:
             LimitationAvoidNoticeView(
                 notice: notice,
-                onSwap: { swapSheetExerciseIndex = exerciseIndex },
+                onSwap: { presentSwapSheet(at: exerciseIndex) },
                 onManage: { showTrainingLimitations = true }
             )
         case .modifyCapLoad:
@@ -2703,20 +2714,53 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private func presentSwapSheet(at index: Int) {
+        swapSheetDidAppear = false
+        swapSheetExerciseIndex = index
+        armSwapSheetAppearWatchdog(for: index)
+    }
+
+    private func clearSwapSheetPresentation() {
+        swapSheetAppearWatchdog?.cancel()
+        swapSheetAppearWatchdog = nil
+        swapSheetDidAppear = false
+        swapSheetExerciseIndex = nil
+    }
+
+    private func armSwapSheetAppearWatchdog(for index: Int) {
+        swapSheetAppearWatchdog?.cancel()
+        swapSheetAppearWatchdog = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            guard swapSheetExerciseIndex == index, !swapSheetDidAppear else { return }
+            // Presentation never became visible; drop the stuck index so a pending swap can open.
+            clearSwapSheetPresentation()
+            consumePendingSwapIfNeeded()
+        }
+    }
+
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
         if resolveSlotSelection != nil || showTrainingLimitations { return }
-        if swapSheetDidAppear, let openIndex = swapSheetExerciseIndex, openIndex != index { return }
+        if let openIndex = swapSheetExerciseIndex {
+            if openIndex != index {
+                // Keep a picker the user already opened, including the window before onAppear.
+                schedulePendingSwapRetry()
+                return
+            }
+            if swapSheetDidAppear {
+                currentVM.pendingSwapExerciseIndex = nil
+                return
+            }
+            schedulePendingSwapRetry()
+            return
+        }
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else {
             currentVM.pendingSwapExerciseIndex = nil
             return
         }
         expandedExerciseIndex = index
-        if swapSheetDidAppear, swapSheetExerciseIndex == index {
-            currentVM.pendingSwapExerciseIndex = nil
-            return
-        }
-        swapSheetExerciseIndex = index
+        presentSwapSheet(at: index)
         schedulePendingSwapRetry()
     }
 
