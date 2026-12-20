@@ -156,6 +156,7 @@ struct ReadinessDetailView: View {
                                 dataVM: dataVM
                             )
                         },
+                        unavailableSwapMessage: LimitationSwapHandoff.unavailableSwapMessage(currentVM: currentVM),
                         onManageLimitations: { showTrainingLimitations = true }
                     )
                 }

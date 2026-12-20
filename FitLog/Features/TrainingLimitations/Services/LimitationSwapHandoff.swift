@@ -17,20 +17,23 @@ enum LimitationSwapHandoff {
     ) -> Int? {
         if let exerciseId = item.exerciseId {
             let matches = logs.enumerated().filter { $0.element.workoutExercise.exerciseId == exerciseId }
-            if item.occurrenceIndex < matches.count {
-                return matches[item.occurrenceIndex].offset
-            }
-            if let first = matches.first {
-                return first.offset
-            }
+            guard item.occurrenceIndex < matches.count else { return nil }
+            return matches[item.occurrenceIndex].offset
         }
         let named = logs.enumerated().filter {
             dataVM.displayName(for: $0.element.workoutExercise) == item.name
         }
-        if item.occurrenceIndex < named.count {
-            return named[item.occurrenceIndex].offset
+        guard item.occurrenceIndex < named.count else { return nil }
+        return named[item.occurrenceIndex].offset
+    }
+
+    static func unavailableSwapMessage(
+        currentVM: CurrentWorkoutSessionViewModel
+    ) -> String {
+        if currentVM.isInProgress {
+            return "This exercise is not in the current workout"
         }
-        return named.first?.offset
+        return "Start this workout to swap"
     }
 
     static func canOpenSwap(

@@ -1176,7 +1176,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 .environment(dataVM)
                 .environmentObject(userPreferences)
             }
-            .sheet(item: $resolveSlotSelection) { sel in
+            .sheet(item: $resolveSlotSelection, onDismiss: {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    consumePendingSwapIfNeeded()
+                }
+            }) { sel in
                 NavigationStack {
                     ResolveSlotExerciseSheet(
                         workoutExerciseId: sel.workoutExerciseId,
@@ -1384,9 +1389,6 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             }
             .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
-                consumePendingSwapIfNeeded()
-            }
-            .onChange(of: resolveSlotSelection?.id) { _, _ in
                 consumePendingSwapIfNeeded()
             }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in

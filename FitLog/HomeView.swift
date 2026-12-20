@@ -893,9 +893,8 @@ struct HomeView: View {
                 .environmentObject(aiService)
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
-            }
-            .onChange(of: showDailyAdjust) { _, showing in
-                guard !showing, let item = pendingLimitationSwap else { return }
+            } onDismiss: {
+                guard let item = pendingLimitationSwap else { return }
                 pendingLimitationSwap = nil
                 openLimitationSwap(for: item)
             }
@@ -1942,6 +1941,7 @@ private struct TodayWorkoutCard: View {
                         canSwapFlaggedExercise: { item in
                             canOpenLimitationSwap(for: item)
                         },
+                        unavailableSwapMessage: LimitationSwapHandoff.unavailableSwapMessage(currentVM: currentVM),
                         onManageLimitations: { showTrainingLimitations = true }
                     )
                 }
