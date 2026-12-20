@@ -14,10 +14,14 @@ enum HomeGreeting {
         return trimmed.split(separator: " ").first.map(String.init) ?? trimmed
     }
 
+    /// Date-line subtitle for the Home Today card.
+    /// When nothing is scheduled, this is the single "nothing scheduled" line so the
+    /// card body can show either catch-up guidance or the empty-state heading without repeating it.
     static func contextualSubtitle(
         plan: ResolvedScheduleDay,
         weekGlance: DataManager.WeekAtAGlance?,
-        scheduledWorkoutName: String?
+        scheduledWorkoutName: String?,
+        hasCatchUpMakeup: Bool = false
     ) -> String {
         switch plan {
         case .rest:
@@ -26,10 +30,7 @@ enum HomeGreeting {
             }
             return "Rest day — recovery is part of the program."
         case .unscheduled:
-            if let glance = weekGlance, glance.completedCount > 0 {
-                return "Nothing on the calendar today · \(glance.completedCount) workout\(glance.completedCount == 1 ? "" : "s") this week."
-            }
-            return "Nothing scheduled — pick a workout below or set your split in Plan."
+            return unscheduledSubtitle(weekGlance: weekGlance, hasCatchUpMakeup: hasCatchUpMakeup)
         case .workout:
             if let name = scheduledWorkoutName, !name.isEmpty {
                 return "\(name) is on the schedule today."
@@ -38,8 +39,47 @@ enum HomeGreeting {
         }
     }
 
+    /// Extra "Nothing scheduled" heading under the date. Hidden when a catch-up
+    /// workout is already the focus of the card, and whenever the subtitle already
+    /// carries that empty-state message.
+    static func showsUnscheduledEmptyHeading(
+        plan: ResolvedScheduleDay,
+        hasCatchUpMakeup: Bool
+    ) -> Bool {
+        guard case .unscheduled = plan else { return false }
+        return !hasCatchUpMakeup
+    }
+
+    static func unscheduledEmptyHeading() -> String {
+        "Nothing scheduled"
+    }
+
+    static func unscheduledEmptyDetail() -> String {
+        "Set your split in the Plan tab, or start a workout below."
+    }
+
     static func navigationTitle(firstName: String?) -> String {
         if let firstName, !firstName.isEmpty { return firstName }
         return AppBrand.name
+    }
+
+    private static func unscheduledSubtitle(
+        weekGlance: DataManager.WeekAtAGlance?,
+        hasCatchUpMakeup: Bool
+    ) -> String {
+        let weekSuffix: String = {
+            guard let glance = weekGlance, glance.completedCount > 0 else { return "" }
+            let noun = glance.completedCount == 1 ? "workout" : "workouts"
+            return " · \(glance.completedCount) \(noun) this week"
+        }()
+
+        if hasCatchUpMakeup {
+            return "Nothing scheduled today\(weekSuffix). Catch up on a missed workout below."
+        }
+
+        // Heading + detail below already say "Nothing scheduled" and how to set a split.
+        guard let glance = weekGlance, glance.completedCount > 0 else { return "" }
+        let noun = glance.completedCount == 1 ? "workout" : "workouts"
+        return "\(glance.completedCount) \(noun) this week."
     }
 }

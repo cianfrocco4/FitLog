@@ -1303,6 +1303,16 @@ struct HomeView: View {
     private var todayDashboardBlock: some View {
         let plan = cachedTodayPlan
         let scheduledName = scheduledWorkoutForToday?.name
+        let catchUpMakeup = cachedOutstandingMakeups.first.flatMap { makeup in
+            shouldShowCatchUpMakeupCard(makeup) ? makeup : nil
+        }
+        let hasCatchUpMakeup = catchUpMakeup != nil
+        let todaySubtitle = HomeGreeting.contextualSubtitle(
+            plan: plan,
+            weekGlance: cachedWeekGlance,
+            scheduledWorkoutName: scheduledName,
+            hasCatchUpMakeup: hasCatchUpMakeup
+        )
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(homeNavigationTitle == AppBrand.name ? "Today" : homeNavigationTitle)
@@ -1313,14 +1323,12 @@ struct HomeView: View {
                     .font(.caption.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(FitlogPalette.secondaryText)
-                Text(HomeGreeting.contextualSubtitle(
-                    plan: plan,
-                    weekGlance: cachedWeekGlance,
-                    scheduledWorkoutName: scheduledName
-                ))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                if !todaySubtitle.isEmpty {
+                    Text(todaySubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             switch plan {
@@ -1331,11 +1339,14 @@ struct HomeView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .unscheduled:
-                Text("Nothing scheduled")
-                    .font(.title3.weight(.semibold))
-                Text("Set your split in the Plan tab, or start a workout below.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if HomeGreeting.showsUnscheduledEmptyHeading(plan: plan, hasCatchUpMakeup: hasCatchUpMakeup) {
+                    Text(HomeGreeting.unscheduledEmptyHeading())
+                        .font(.title3.weight(.semibold))
+                    Text(HomeGreeting.unscheduledEmptyDetail())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             case .workout(let ref):
                 let id = ref.libraryWorkoutId
                 if let workout = dataVM.userWorkouts.first(where: { $0.id == id }) {
@@ -1388,7 +1399,7 @@ struct HomeView: View {
                 }
             }
 
-            if let makeup = cachedOutstandingMakeups.first, shouldShowCatchUpMakeupCard(makeup) {
+            if let makeup = catchUpMakeup {
                 catchUpMakeupCard(makeup)
             }
 
@@ -1451,17 +1462,9 @@ struct HomeView: View {
             onResumeCompletedToday: {},
             openActiveWorkout: { openCurrentWorkoutSheet?() },
             onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(workout.id) },
-            detailLabel: "View workout"
+            detailLabel: "View workout",
+            showsCatchUpBadge: true
         )
-        .overlay(alignment: .topLeading) {
-            Label("Catch up", systemImage: "arrow.uturn.backward.circle.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(FitlogPalette.caution)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: Capsule())
-                .padding(12)
-        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Catch up on missed workout \(workout.name) from \(missedDateLabel)")
         .accessibilityHint("Starts the planned workout you missed so your program order stays on track.")
@@ -1745,16 +1748,25 @@ private struct TodayWorkoutCard: View {
     var skipTitle: String? = nil
     var onSkipToNext: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
+    var showsCatchUpBadge: Bool = false
 
     @State private var whyExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.title3.weight(.semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                if showsCatchUpBadge {
+                    catchUpBadge
+                }
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             Text(subtitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             readinessAdjustmentBlock
 
             if isThisPlanActive {
@@ -1825,6 +1837,16 @@ private struct TodayWorkoutCard: View {
                 .accessibilityHint("Skips this planned workout and makes the next one in your rotation today's workout")
             }
         }
+    }
+
+    private var catchUpBadge: some View {
+        Label("Catch up", systemImage: "arrow.uturn.backward.circle.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FitlogPalette.caution)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.ultraThinMaterial, in: Capsule())
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
