@@ -2706,17 +2706,18 @@ struct CurrentWorkoutPullUpSheet: View {
     private func consumePendingSwapIfNeeded() {
         guard let index = currentVM.pendingSwapExerciseIndex else { return }
         if resolveSlotSelection != nil || showTrainingLimitations { return }
-        if let openIndex = swapSheetExerciseIndex, openIndex != index { return }
+        if swapSheetDidAppear, let openIndex = swapSheetExerciseIndex, openIndex != index { return }
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else {
             currentVM.pendingSwapExerciseIndex = nil
             return
         }
         expandedExerciseIndex = index
-        if swapSheetExerciseIndex == index {
+        if swapSheetDidAppear, swapSheetExerciseIndex == index {
             currentVM.pendingSwapExerciseIndex = nil
             return
         }
         swapSheetExerciseIndex = index
+        schedulePendingSwapRetry()
     }
 
     private func adaptiveOverloadChipModel(for log: ExerciseLog) -> AdaptiveOverloadChipModel? {
