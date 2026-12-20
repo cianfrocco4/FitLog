@@ -592,9 +592,11 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var dropPromptExerciseIndex: Int?
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
+    @State private var intendedSwapSheetIndex: Int?
     @State private var swapSheetGeneration = 0
     @State private var swapSheetDidAppear = false
     @State private var swapSheetAppearAttempts = 0
+    @State private var lastDisappearedSwapGeneration: Int?
     @State private var showTrainingLimitations = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
@@ -1226,11 +1228,15 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 set: { newItem in
-                    guard let newItem, newItem.generation == swapSheetGeneration else { return }
-                    swapSheetExerciseIndex = newItem.index
+                    if let newItem {
+                        guard newItem.generation == swapSheetGeneration else { return }
+                        swapSheetExerciseIndex = newItem.index
+                    } else {
+                        handleSwapSheetBindingDismissed()
+                    }
                 }
             ), onDismiss: {
-                schedulePendingSwapRetry()
+                handleSwapSheetDismissed()
             }) { sel in
                 Group {
                     if let logs = currentVM.currentSession?.exerciseLogs,
@@ -1273,7 +1279,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 }
                 .onDisappear {
-                    dismissSwapSheet(generation: sel.generation)
+                    handleSwapSheetContentDisappeared(generation: sel.generation)
                 }
             }
             .sheet(isPresented: $showQuickAddExercise) {
@@ -2731,6 +2737,7 @@ struct CurrentWorkoutPullUpSheet: View {
         swapSheetGeneration += 1
         swapSheetDidAppear = false
         swapSheetAppearAttempts = 0
+        intendedSwapSheetIndex = index
         swapSheetExerciseIndex = index
     }
 
@@ -2738,7 +2745,38 @@ struct CurrentWorkoutPullUpSheet: View {
         guard generation == swapSheetGeneration else { return }
         swapSheetDidAppear = false
         swapSheetAppearAttempts = 0
+        intendedSwapSheetIndex = nil
         swapSheetExerciseIndex = nil
+    }
+
+    private func handleSwapSheetBindingDismissed() {
+        // SwiftUI closes sheet(item:) by writing nil. Honor that so Cancel and swipe dismiss.
+        swapSheetDidAppear = false
+        swapSheetExerciseIndex = nil
+    }
+
+    private func handleSwapSheetContentDisappeared(generation: Int) {
+        lastDisappearedSwapGeneration = generation
+        if generation == swapSheetGeneration {
+            dismissSwapSheet(generation: generation)
+            return
+        }
+        restoreIntendedSwapSheetIfNeeded()
+    }
+
+    private func handleSwapSheetDismissed() {
+        if lastDisappearedSwapGeneration == swapSheetGeneration {
+            dismissSwapSheet(generation: swapSheetGeneration)
+        } else if let lastDisappearedSwapGeneration, lastDisappearedSwapGeneration < swapSheetGeneration {
+            restoreIntendedSwapSheetIfNeeded()
+        }
+        schedulePendingSwapRetry()
+    }
+
+    private func restoreIntendedSwapSheetIfNeeded() {
+        guard swapSheetExerciseIndex == nil, let intendedSwapSheetIndex else { return }
+        swapSheetExerciseIndex = intendedSwapSheetIndex
+        swapSheetDidAppear = false
     }
 
     private func consumePendingSwapIfNeeded() {
