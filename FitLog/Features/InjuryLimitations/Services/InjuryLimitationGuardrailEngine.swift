@@ -131,23 +131,22 @@ enum InjuryLimitationGuardrailEngine {
         library: [Exercise],
         limitations: [TrainingLimitation]
     ) -> Exercise? {
-        let safe = library.filter { candidate in
-            candidate.id != exercise.id
-                && candidate.modality == .strength
-                && !isAvoidMatch(candidate, limitations: limitations)
-        }
+        let sourceMuscles = Set(exercise.targetedMuscles)
         let sourcePattern = LimitationExerciseMatcher.inferredPattern(for: exercise)
-        let samePattern = safe.filter {
-            LimitationExerciseMatcher.inferredPattern(for: $0) == sourcePattern && sourcePattern != nil
+        let similar = library.filter { candidate in
+            guard candidate.id != exercise.id, candidate.modality == .strength else { return false }
+            guard !isAvoidMatch(candidate, limitations: limitations) else { return false }
+            let sharedMuscles = !Set(candidate.targetedMuscles).isDisjoint(with: sourceMuscles)
+            let samePattern = sourcePattern != nil
+                && LimitationExerciseMatcher.inferredPattern(for: candidate) == sourcePattern
+            return sharedMuscles || samePattern
         }
-        if let match = samePattern.sorted(by: { $0.name < $1.name }).first {
-            return match
-        }
-        let sameRole = safe.filter { $0.exerciseRole == exercise.exerciseRole }
-        if let match = sameRole.sorted(by: { $0.name < $1.name }).first {
-            return match
-        }
-        return safe.sorted(by: { $0.name < $1.name }).first
+        return similar.sorted { lhs, rhs in
+            let leftShared = Set(lhs.targetedMuscles).intersection(sourceMuscles).count
+            let rightShared = Set(rhs.targetedMuscles).intersection(sourceMuscles).count
+            if leftShared != rightShared { return leftShared > rightShared }
+            return lhs.name < rhs.name
+        }.first
     }
 
     private static func isAvoidMatch(_ exercise: Exercise, limitations: [TrainingLimitation]) -> Bool {

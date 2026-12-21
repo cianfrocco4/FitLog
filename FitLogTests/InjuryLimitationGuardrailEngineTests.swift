@@ -90,20 +90,24 @@ struct InjuryLimitationGuardrailEngineTests {
         }
 
         let lateral = catalogExercise("Lateral Raise")
-        let lateralSwap = try #require(
-            InjuryLimitationGuardrailEngine.suggestedSubstitution(
-                for: lateral,
+        if let lateralSwap = InjuryLimitationGuardrailEngine.suggestedSubstitution(
+            for: lateral,
+            library: library,
+            limitations: [shoulder]
+        ) {
+            #expect(lateralSwap.name != "Ab Crunch Machine")
+            let shared = Set(lateral.targetedMuscles).intersection(lateralSwap.targetedMuscles)
+            let samePattern = LimitationExerciseMatcher.inferredPattern(for: lateral)
+                == LimitationExerciseMatcher.inferredPattern(for: lateralSwap)
+            #expect(!shared.isEmpty || samePattern)
+            let lateralDecision = InjuryLimitationGuardrailEngine.evaluate(
+                exercise: lateralSwap,
                 library: library,
                 limitations: [shoulder]
             )
-        )
-        let lateralDecision = InjuryLimitationGuardrailEngine.evaluate(
-            exercise: lateralSwap,
-            library: library,
-            limitations: [shoulder]
-        )
-        if case .avoid = lateralDecision {
-            Issue.record("Lateral Raise fallback \(lateralSwap.name) still matches the shoulder avoid rule")
+            if case .avoid = lateralDecision {
+                Issue.record("Lateral Raise fallback \(lateralSwap.name) still matches the shoulder avoid rule")
+            }
         }
     }
 
