@@ -29,22 +29,39 @@ enum TrialConversionDetector {
     }
 
     /// Paid renewal after a previously observed trial. Intro pricing, promo grants,
-    /// inactive entitlements, and a still-running trial are not conversions.
+    /// inactive entitlements, a still-running trial, and a mismatched purchase
+    /// fingerprint (account switch) are not conversions.
     static func observation(
         previousWasTrial: Bool,
         previousProductID: String?,
+        previousFingerprint: String? = nil,
+        currentFingerprint: String? = nil,
         isActive: Bool,
         periodKind: EntitlementPeriodKind,
         isPromotional: Bool,
         productID: String,
-        convertedAt: Date
+        convertedAt: Date,
+        identityChanged: Bool = false
     ) -> TrialConversionObservation? {
+        if identityChanged {
+            guard let previousFingerprint, let currentFingerprint, previousFingerprint == currentFingerprint else {
+                return nil
+            }
+        } else if let previousFingerprint, let currentFingerprint {
+            guard previousFingerprint == currentFingerprint else { return nil }
+        } else if previousFingerprint != nil || currentFingerprint != nil {
+            return nil
+        }
         guard previousWasTrial else { return nil }
         guard isActive, !isPromotional else { return nil }
         guard periodKind == .normal else { return nil }
         let trimmed = productID.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.lowercased().hasPrefix("rc_promo") { return nil }
         let token = TrialStartDetector.productToken(trimmed.isEmpty ? (previousProductID ?? "") : trimmed)
+        if let previousProductID {
+            let previousToken = TrialStartDetector.productToken(previousProductID)
+            guard previousToken == token else { return nil }
+        }
         return TrialConversionObservation(
             dedupeKey: dedupeKey(productToken: token, convertedAt: convertedAt),
             convertedAt: convertedAt

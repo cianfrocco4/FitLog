@@ -236,6 +236,7 @@ final class FunnelAnalyticsStore {
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
         TrialRecapDedupeStore.resetAll(defaults: defaults)
+        TrialRecapNotificationScheduleStore.resetAll(defaults: defaults)
         TrialPeriodMemoryStore.resetAll(defaults: defaults)
     }
 

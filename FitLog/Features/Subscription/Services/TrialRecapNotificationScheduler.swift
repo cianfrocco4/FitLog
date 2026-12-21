@@ -43,6 +43,11 @@ enum TrialRecapNotificationScheduler {
     /// Used when the recap window is already open so the reminder still fires once.
     static let immediateDelaySeconds: TimeInterval = 1
 
+    @MainActor
+    private static var syncGeneration = 0
+    @MainActor
+    private static var syncTail: Task<Void, Never>?
+
     /// Builds a single local request. Returns `nil` unless the trial is active and will renew.
     static func makeRequest(
         details: PremiumAccessDetails,
@@ -88,17 +93,76 @@ enum TrialRecapNotificationScheduler {
     }
 
     /// Schedules or clears the reminder from the current entitlement snapshot.
+    /// Serialized so a later cancel/convert sync cannot lose to an earlier add.
     @MainActor
     static func sync(
         details: PremiumAccessDetails,
+        productID: String = "subscription",
         policy: RecapWindowPolicy,
         alreadyShown: Bool = false,
-        center: any TrialRecapNotificationCentering = UNUserNotificationCenter.current()
+        center: any TrialRecapNotificationCentering = UNUserNotificationCenter.current(),
+        scheduleStore: TrialRecapNotificationScheduleStore = .shared
     ) async {
-        center.clearTrialRecapNotifications(identifier: identifier)
+        syncGeneration += 1
+        let generation = syncGeneration
+        let previous = syncTail
+        let task = Task { @MainActor in
+            await previous?.value
+            await performSync(
+                details: details,
+                productID: productID,
+                policy: policy,
+                alreadyShown: alreadyShown,
+                center: center,
+                scheduleStore: scheduleStore,
+                generation: generation
+            )
+        }
+        syncTail = task
+        await task.value
+    }
+
+    @MainActor
+    private static func performSync(
+        details: PremiumAccessDetails,
+        productID: String,
+        policy: RecapWindowPolicy,
+        alreadyShown: Bool,
+        center: any TrialRecapNotificationCentering,
+        scheduleStore: TrialRecapNotificationScheduleStore,
+        generation: Int
+    ) async {
         guard let request = makeRequest(details: details, policy: policy, alreadyShown: alreadyShown) else {
+            center.clearTrialRecapNotifications(identifier: identifier)
             return
         }
-        try? await center.addTrialRecapRequest(request)
+
+        let expiration = details.trialExpirationDate ?? details.expirationDate
+        if let expiration,
+           scheduleStore.hasScheduled(productID: productID, expirationDate: expiration) {
+            // Already scheduled or delivered for this trial window. Leave it in place.
+            return
+        }
+
+        guard generation == syncGeneration else {
+            // A newer sync is already queued and will apply the latest intent.
+            return
+        }
+        do {
+            try await center.addTrialRecapRequest(request)
+        } catch {
+            return
+        }
+
+        if generation != syncGeneration {
+            // A newer sync superseded this add. Remove the stale request; the
+            // serialized newer sync re-applies the latest entitlement intent.
+            center.clearTrialRecapNotifications(identifier: identifier)
+            return
+        }
+
+        if let expiration {
+            scheduleStore.markScheduled(productID: productID, expirationDate: expiration)
+        }
     }
 }

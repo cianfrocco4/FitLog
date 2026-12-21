@@ -360,7 +360,7 @@ final class EntitlementStore {
         guard isConfigured, Purchases.isConfigured else { return }
         do {
             let result = try await PurchaseService.logIn(appUserID: appUserID)
-            apply(customerInfo: result.customerInfo)
+            apply(customerInfo: result.customerInfo, identityChanged: true)
             setAppUserID(Purchases.shared.appUserID)
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -372,7 +372,7 @@ final class EntitlementStore {
         guard isConfigured, Purchases.isConfigured else { return }
         do {
             let info = try await PurchaseService.logOut()
-            apply(customerInfo: info)
+            apply(customerInfo: info, identityChanged: true)
             setAppUserID(Purchases.shared.appUserID)
         } catch {
             lastErrorMessage = error.localizedDescription
@@ -388,7 +388,7 @@ final class EntitlementStore {
         }
     }
 
-    private func apply(customerInfo: CustomerInfo) {
+    private func apply(customerInfo: CustomerInfo, identityChanged: Bool = false) {
         let wasPremium = isPremium
         self.customerInfo = customerInfo
         isPremium = PurchaseService.isPremiumActive(in: customerInfo)
@@ -397,7 +397,7 @@ final class EntitlementStore {
             setAppUserID(Purchases.shared.appUserID)
         }
         noteTrialStartIfNeeded(customerInfo)
-        noteTrialConversionIfNeeded(customerInfo)
+        noteTrialConversionIfNeeded(customerInfo, identityChanged: identityChanged)
         // Settings restore, sync, and customer-info updates all land here. A rising
         // edge clears a prior purchase failure so review prompts are not stuck after Premium returns.
         if isPremium && !wasPremium {
@@ -424,7 +424,7 @@ final class EntitlementStore {
     }
 
     /// Trial → paid (`periodType` `.trial` → `.normal`) with local dedupe. No App User ID is recorded.
-    private func noteTrialConversionIfNeeded(_ customerInfo: CustomerInfo) {
+    private func noteTrialConversionIfNeeded(_ customerInfo: CustomerInfo, identityChanged: Bool) {
         let entitlement = customerInfo.entitlements[RevenueCatConfig.premiumEntitlementID]
         let isPromotional = entitlement.map {
             $0.store == .promotional || $0.productIdentifier.lowercased().hasPrefix("rc_promo")
@@ -434,19 +434,27 @@ final class EntitlementStore {
             isIntro: entitlement?.periodType == .intro,
             isNormal: entitlement?.periodType == .normal
         )
-        let previous = TrialPeriodMemoryStore.shared.snapshot
+        let fingerprint = TrialPurchaseFingerprint.make(
+            productID: entitlement?.productIdentifier ?? "",
+            originalPurchaseDate: entitlement?.originalPurchaseDate ?? entitlement?.latestPurchaseDate
+        )
+        let previous = fingerprint.flatMap { TrialPeriodMemoryStore.shared.snapshot(for: $0) }
         if let observation = TrialConversionDetector.observation(
             previousWasTrial: previous?.wasInTrial == true,
             previousProductID: previous?.productToken,
+            previousFingerprint: previous?.fingerprint,
+            currentFingerprint: fingerprint,
             isActive: entitlement?.isActive == true,
             periodKind: periodKind,
             isPromotional: isPromotional,
             productID: entitlement?.productIdentifier ?? previous?.productToken ?? "",
-            convertedAt: Date()
+            convertedAt: Date(),
+            identityChanged: identityChanged
         ) {
             AnalyticsService.shared.trackTrialConvertedToPaid(observation)
         }
         TrialPeriodMemoryStore.shared.record(
+            fingerprint: fingerprint,
             isActive: entitlement?.isActive == true,
             isInTrialPeriod: premiumDetails.isInTrialPeriod,
             isPromotional: isPromotional,
