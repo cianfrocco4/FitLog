@@ -76,13 +76,6 @@ final class TrialRecapNotificationScheduleStore {
         defaults.set(keys, forKey: Self.deliveredStorageKey)
     }
 
-    /// If the last reminder's fire time has passed, treat it as delivered even
-    /// after the user dismisses it from Notification Center.
-    func markDeliveredIfFireDatePassed(now: Date) {
-        guard let lastKey = lastScheduledKey, let fireDate = lastFireDate, now >= fireDate else { return }
-        markDelivered(dedupeKey: lastKey)
-    }
-
     /// Drops pending schedule markers. Delivered tokens stay so a reminder that
     /// already fired is not scheduled again for the same trial window.
     func clearAllScheduled() {

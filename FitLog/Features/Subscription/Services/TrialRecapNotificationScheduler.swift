@@ -26,6 +26,7 @@ protocol TrialRecapNotificationCentering: AnyObject {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws
     func clearTrialRecapNotifications(identifier: String)
     func deliveredTrialRecapKey(identifier: String) async -> String?
+    func hasPendingTrialRecap(identifier: String) async -> Bool
 }
 
 extension UNUserNotificationCenter: TrialRecapNotificationCentering {
@@ -44,6 +45,11 @@ extension UNUserNotificationCenter: TrialRecapNotificationCentering {
             return nil
         }
         return match.request.content.userInfo["trial_key"] as? String
+    }
+
+    func hasPendingTrialRecap(identifier: String) async -> Bool {
+        let pending = await pendingNotificationRequests()
+        return pending.contains { $0.identifier == identifier }
     }
 }
 
@@ -149,7 +155,7 @@ enum TrialRecapNotificationScheduler {
         scheduleStore: TrialRecapNotificationScheduleStore,
         generation: Int
     ) async {
-        await reconcileDelivery(center: center, scheduleStore: scheduleStore, now: policy.now)
+        await reconcileDelivery(center: center, scheduleStore: scheduleStore)
 
         let expiration = details.trialExpirationDate ?? details.expirationDate
         let trialKey = expiration.map {
@@ -173,7 +179,8 @@ enum TrialRecapNotificationScheduler {
             if scheduleStore.hasDelivered(dedupeKey: trialKey) {
                 return
             }
-            if scheduleStore.hasScheduled(dedupeKey: trialKey) {
+            if scheduleStore.hasScheduled(dedupeKey: trialKey),
+               await center.hasPendingTrialRecap(identifier: identifier) {
                 return
             }
         }
@@ -203,12 +210,10 @@ enum TrialRecapNotificationScheduler {
     @MainActor
     private static func reconcileDelivery(
         center: any TrialRecapNotificationCentering,
-        scheduleStore: TrialRecapNotificationScheduleStore,
-        now: Date
+        scheduleStore: TrialRecapNotificationScheduleStore
     ) async {
         if let deliveredKey = await center.deliveredTrialRecapKey(identifier: identifier) {
             scheduleStore.markDelivered(dedupeKey: deliveredKey)
         }
-        scheduleStore.markDeliveredIfFireDatePassed(now: now)
     }
 }
