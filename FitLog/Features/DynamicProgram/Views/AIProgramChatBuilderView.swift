@@ -27,6 +27,7 @@ struct AIProgramChatMessage: Identifiable, Equatable {
 
 struct AIProgramChatBuilderView: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
+    var onDismissBuilder: (() -> Void)? = nil
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
@@ -106,7 +107,7 @@ struct AIProgramChatBuilderView: View {
         .navigationTitle("AI Builder")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $navigateToReview) {
-            DynamicProgramBuilderView(viewModel: viewModel)
+            DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: onDismissBuilder)
         }
         .sensoryFeedback(.success, trigger: viewModel.generationSuccessCount)
         .sheet(isPresented: $showPaywall) {

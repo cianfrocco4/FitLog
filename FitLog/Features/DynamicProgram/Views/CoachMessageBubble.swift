@@ -226,10 +226,10 @@ struct CoachScheduleInput: View {
                 .fill(FitlogPalette.subtleFill)
         )
         .onAppear {
-            sessions = CoachScheduleSync.clampSessions(sessions, to: weekdays)
+            sessions = CoachScheduleSync.syncedSessions(sessions, to: weekdays)
         }
         .onChange(of: weekdays) { _, newValue in
-            sessions = CoachScheduleSync.clampSessions(sessions, to: newValue)
+            sessions = CoachScheduleSync.syncedSessions(sessions, to: newValue)
         }
     }
 }

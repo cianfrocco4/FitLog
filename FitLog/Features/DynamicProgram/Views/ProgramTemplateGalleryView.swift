@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ProgramTemplateGalleryView: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
+    var onDismissBuilder: (() -> Void)? = nil
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
@@ -36,7 +37,7 @@ struct ProgramTemplateGalleryView: View {
         .navigationTitle("Quick Start")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $navigateToReview) {
-            DynamicProgramBuilderView(viewModel: viewModel)
+            DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: onDismissBuilder)
         }
         .sheet(item: $customizingTemplate) { template in
             customizeSheet(template)

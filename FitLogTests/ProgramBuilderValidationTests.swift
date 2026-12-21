@@ -262,4 +262,28 @@ final class ProgramBuilderValidationTests: XCTestCase {
         let stats = ProgramBlockSummarySupport.stats(for: block)
         XCTAssertEqual(stats.strengthSetCount, 4)
     }
+
+    func testSavedAlertDoneDismissesFullBuilderWithoutSwitchingTabs() {
+        var selectedPlan = false
+        var dismissed = false
+        ProgramBuilderSavedAlertAction.perform(
+            viewPlan: false,
+            selectPlanTab: { selectedPlan = true },
+            dismissBuilder: { dismissed = true }
+        )
+        XCTAssertFalse(selectedPlan)
+        XCTAssertTrue(dismissed)
+    }
+
+    func testSavedAlertViewPlanSwitchesTabAndDismissesFullBuilder() {
+        var selectedPlan = false
+        var dismissed = false
+        ProgramBuilderSavedAlertAction.perform(
+            viewPlan: true,
+            selectPlanTab: { selectedPlan = true },
+            dismissBuilder: { dismissed = true }
+        )
+        XCTAssertTrue(selectedPlan)
+        XCTAssertTrue(dismissed)
+    }
 }

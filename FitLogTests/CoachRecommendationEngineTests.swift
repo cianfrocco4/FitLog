@@ -3,6 +3,7 @@
 //  FitLogTests
 //
 
+import SwiftData
 import XCTest
 @testable import FitLog
 
@@ -318,5 +319,177 @@ final class CoachRecommendationEngineTests: XCTestCase {
             CoachRecommendationExplanation(topic: "Cardio plan", rationale: "Why", tradeoffs: []).resolvedTopic,
             .cardio
         )
+    }
+}
+
+final class CoachConversationSkipHandlingTests: XCTestCase {
+    private var retainedContainer: ModelContainer?
+    private var retainedDataManager: DataManager?
+
+    func testSkipDetectionUsesTrimmedLowercasedPrefix() {
+        XCTAssertTrue(CoachIntakeAnswer.isSkip("Skip — use your best judgment"))
+        XCTAssertTrue(CoachIntakeAnswer.isSkip("Skip — no specific focus"))
+        XCTAssertTrue(CoachIntakeAnswer.isSkip("  SKIP later  "))
+        XCTAssertTrue(CoachIntakeAnswer.isSkip("skip"))
+        XCTAssertFalse(CoachIntakeAnswer.isSkip("Bench focus"))
+        XCTAssertFalse(CoachIntakeAnswer.isSkip("I don't want to skip cardio"))
+        XCTAssertFalse(CoachIntakeAnswer.isSkip(""))
+    }
+
+    func testSkippedGoalFollowUpRepliesAreGoalSpecific() {
+        XCTAssertEqual(
+            CoachIntakeAnswer.skippedGoalFollowUpReply(
+                primaryGoal: CoachGoalPick.fatLoss.rawValue,
+                experienceLevel: CoachExperiencePick.intermediate.rawValue
+            ),
+            "Got it — I'll balance cardio around your lifting and schedule."
+        )
+        XCTAssertEqual(
+            CoachIntakeAnswer.skippedGoalFollowUpReply(
+                primaryGoal: CoachGoalPick.strength.rawValue,
+                experienceLevel: CoachExperiencePick.intermediate.rawValue
+            ),
+            "Got it — I'll balance the big lifts around your schedule."
+        )
+        XCTAssertEqual(
+            CoachIntakeAnswer.skippedGoalFollowUpReply(
+                primaryGoal: CoachGoalPick.performance.rawValue,
+                experienceLevel: CoachExperiencePick.intermediate.rawValue
+            ),
+            "Got it — I'll build a balanced athletic plan around your goal and schedule."
+        )
+        XCTAssertEqual(
+            CoachIntakeAnswer.skippedGoalFollowUpReply(
+                primaryGoal: CoachGoalPick.general.rawValue,
+                experienceLevel: CoachExperiencePick.beginner.rawValue
+            ),
+            "Got it — I'll balance the split around your goal and schedule."
+        )
+    }
+
+    func testSummaryChipHidesSkippedGoalFollowUpOnly() {
+        XCTAssertTrue(
+            CoachIntakeAnswer.shouldHideSummaryChip(
+                topic: .goalFollowUp,
+                value: CoachIntakeAnswer.coachChoiceSentinel
+            )
+        )
+        XCTAssertTrue(
+            CoachIntakeAnswer.shouldHideSummaryChip(
+                topic: .goalFollowUp,
+                value: "Skip — use your best judgment"
+            )
+        )
+        XCTAssertFalse(
+            CoachIntakeAnswer.shouldHideSummaryChip(topic: .goalFollowUp, value: "Bench focus")
+        )
+        XCTAssertFalse(
+            CoachIntakeAnswer.shouldHideSummaryChip(topic: .goal, value: "Skip — use your best judgment")
+        )
+    }
+
+    @MainActor
+    func testFatLossSkipUsesCoachChoiceAndGoalSpecificReply() throws {
+        let vm = try makeBootstrappedCoach()
+        vm.submitQuickReply(CoachGoalPick.fatLoss.rawValue)
+        XCTAssertEqual(vm.pendingIntakeTopic, .goalFollowUp)
+
+        let skip = "Skip — use your best judgment"
+        vm.submitQuickReply(skip)
+
+        XCTAssertTrue(trainerMessages(in: vm).contains("Got it — I'll balance cardio around your lifting and schedule."))
+        XCTAssertFalse(trainerMessages(in: vm).contains { $0.contains("I'll prioritize that") })
+        XCTAssertTrue(userReplies(in: vm).contains(skip))
+        XCTAssertEqual(vm.answeredValue(for: .goalFollowUp), CoachIntakeAnswer.coachChoiceSentinel)
+        XCTAssertNil(vm.answeredSummaryChipValue(for: .goalFollowUp))
+        XCTAssertTrue(vm.answeredTopics.contains(.goalFollowUp))
+        XCTAssertTrue(vm.intake.priorityMusclesOrLiftsNotes.isEmpty)
+        XCTAssertNil(vm.intake.cardioFollowUpPreference)
+        XCTAssertFalse((vm.answeredValue(for: .goalFollowUp) ?? "").localizedCaseInsensitiveContains("skip"))
+    }
+
+    @MainActor
+    func testStrengthAndPerformanceSkipUseGoalSpecificReplies() throws {
+        try assertSkipReply(
+            goal: CoachGoalPick.strength.rawValue,
+            skip: "Skip — no specific focus",
+            expected: "Got it — I'll balance the big lifts around your schedule."
+        )
+        try assertSkipReply(
+            goal: CoachGoalPick.performance.rawValue,
+            skip: "Skip — no specific focus",
+            expected: "Got it — I'll build a balanced athletic plan around your goal and schedule."
+        )
+    }
+
+    @MainActor
+    func testNonSkipFollowUpKeepsNotedReplyAndFocusChip() throws {
+        let vm = try makeBootstrappedCoach()
+        vm.submitQuickReply(CoachGoalPick.strength.rawValue)
+        vm.submitQuickReply("Bench focus")
+
+        XCTAssertTrue(trainerMessages(in: vm).contains(CoachIntakeAnswer.notedGoalFollowUpReply))
+        XCTAssertEqual(vm.answeredValue(for: .goalFollowUp), "Bench focus")
+        XCTAssertEqual(vm.answeredSummaryChipValue(for: .goalFollowUp), "Bench focus")
+        XCTAssertEqual(vm.intake.priorityMusclesOrLiftsNotes, "Bench focus")
+    }
+
+    @MainActor
+    func testRevisitingGoalClearsCoachChoiceSentinelWithoutChangingStepTotal() throws {
+        let vm = try makeBootstrappedCoach()
+        vm.submitQuickReply(CoachGoalPick.fatLoss.rawValue)
+        let totalAfterGoal = vm.intakeStepTotal
+        vm.submitQuickReply("Skip — use your best judgment")
+        XCTAssertEqual(vm.answeredValue(for: .goalFollowUp), CoachIntakeAnswer.coachChoiceSentinel)
+        XCTAssertEqual(vm.intakeStepTotal, totalAfterGoal)
+
+        vm.revisitIntakeTopic(.goal)
+
+        XCTAssertNil(vm.answeredValue(for: .goalFollowUp))
+        XCTAssertNil(vm.answeredSummaryChipValue(for: .goalFollowUp))
+        XCTAssertFalse(vm.answeredTopics.contains(.goalFollowUp))
+        XCTAssertEqual(vm.pendingIntakeTopic, .goal)
+        XCTAssertEqual(vm.intakeStepTotal, totalAfterGoal)
+        XCTAssertTrue(vm.intake.priorityMusclesOrLiftsNotes.isEmpty)
+        XCTAssertNil(vm.intake.cardioFollowUpPreference)
+    }
+
+    @MainActor
+    private func assertSkipReply(goal: String, skip: String, expected: String) throws {
+        let vm = try makeBootstrappedCoach()
+        vm.submitQuickReply(goal)
+        vm.submitQuickReply(skip)
+        XCTAssertTrue(trainerMessages(in: vm).contains(expected))
+        XCTAssertEqual(vm.answeredValue(for: .goalFollowUp), CoachIntakeAnswer.coachChoiceSentinel)
+        XCTAssertNil(vm.answeredSummaryChipValue(for: .goalFollowUp))
+        XCTAssertTrue(vm.intake.priorityMusclesOrLiftsNotes.isEmpty)
+    }
+
+    @MainActor
+    private func makeBootstrappedCoach() throws -> CoachConversationViewModel {
+        SplitBuilderPreferencesStore.save(.default)
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dataManager = DataManagerTestSupport.makeManager(container: container)
+        retainedContainer = container
+        retainedDataManager = dataManager
+        let vm = CoachConversationViewModel(builderViewModel: DynamicProgramBuilderViewModel())
+        vm.bootstrap(dataManager: dataManager)
+        return vm
+    }
+
+    @MainActor
+    private func trainerMessages(in vm: CoachConversationViewModel) -> [String] {
+        vm.messages.compactMap { message in
+            if case .trainerText(let text) = message.kind { return text }
+            return nil
+        }
+    }
+
+    @MainActor
+    private func userReplies(in vm: CoachConversationViewModel) -> [String] {
+        vm.messages.compactMap { message in
+            if case .userReply(let text) = message.kind { return text }
+            return nil
+        }
     }
 }

@@ -84,6 +84,8 @@ struct DynamicProgramBuilderView: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
     /// When true (Advanced Builder path), hide the AI/Manual segmented control.
     var hidesBuilderModePicker: Bool = false
+    /// Dismisses the full builder sheet (not just a nested navigation destination).
+    var onDismissBuilder: (() -> Void)? = nil
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
@@ -299,8 +301,20 @@ struct DynamicProgramBuilderView: View {
         .sensoryFeedback(.success, trigger: viewModel.generationSuccessCount)
         .sensoryFeedback(.success, trigger: viewModel.applySuccessCount)
         .alert("Saved to plan", isPresented: $viewModel.showApplySavedAlert) {
-            Button("View Plan") { rootTabSelection?.wrappedValue = .plan }
-            Button("Done", role: .cancel) { dismiss() }
+            Button("View Plan") {
+                ProgramBuilderSavedAlertAction.perform(
+                    viewPlan: true,
+                    selectPlanTab: { rootTabSelection?.wrappedValue = .plan },
+                    dismissBuilder: dismissBuilderSheet
+                )
+            }
+            Button("Done", role: .cancel) {
+                ProgramBuilderSavedAlertAction.perform(
+                    viewPlan: false,
+                    selectPlanTab: { rootTabSelection?.wrappedValue = .plan },
+                    dismissBuilder: dismissBuilderSheet
+                )
+            }
         } message: {
             Text(viewModel.applySavedDetail)
         }
@@ -1031,6 +1045,14 @@ struct DynamicProgramBuilderView: View {
                 .accessibilityHint(on ? "Deselect training day" : "Select training day")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
+        }
+    }
+
+    private func dismissBuilderSheet() {
+        if let onDismissBuilder {
+            onDismissBuilder()
+        } else {
+            dismiss()
         }
     }
 
