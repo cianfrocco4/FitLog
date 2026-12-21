@@ -11,9 +11,8 @@ import Foundation
 enum MissedDayRescheduleEngine {
     // MARK: - Resolve
 
-    /// Overrides win. Past days then use the frozen Plan snapshot, matching
-    /// `DataManager.resolvedScheduleDay`; unfrozen past days stay unscheduled
-    /// instead of inventing a live-rotation assignment.
+    /// Overrides win. Past days then use the frozen Plan snapshot; unfrozen past
+    /// days stay unscheduled instead of inventing a live-rotation assignment.
     static func resolve(
         date: Date,
         program: TrainingProgramState,

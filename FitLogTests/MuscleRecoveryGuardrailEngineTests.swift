@@ -224,13 +224,22 @@ struct MuscleRecoveryGuardrailEngineTests {
         #expect(justFatigued.affectedMuscles.first { $0.group == .quads }?.state == .fatigued)
         #expect(justFatigued.severity == .highFatigue)
 
+        // 26.4h lands on yesterday, which is a recovery conflict. Use 47h so the
+        // recovering threshold is checked without a back-to-back stack.
         let atRecovering = evaluate(
             workout: legs,
-            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary, sets: 6)],
+            sessions: [heavySession(exercise: squat, hoursAgo: 47, sets: 6)],
             library: library
         )
         #expect(atRecovering.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
         #expect(atRecovering.severity == .caution)
+
+        let atRecoveringBoundary = evaluate(
+            workout: legs,
+            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary, sets: 6)],
+            library: library
+        )
+        #expect(atRecoveringBoundary.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
 
         let atRecovered = evaluate(
             workout: legs,
