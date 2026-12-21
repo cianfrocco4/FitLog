@@ -68,6 +68,38 @@ enum ProgressionStrategy: String, Codable, CaseIterable, Sendable {
     case autoregulated
 }
 
+/// Cadence copy for Review Program / timeline. Dedicated cardio days count as templates.
+enum RotationScheduleLabel {
+    static func isRolling(templateCount: Int, sessionsPerWeek: Int) -> Bool {
+        let templates = max(0, templateCount)
+        let sessions = max(1, sessionsPerWeek)
+        if templates == sessions { return false }
+        if templates > 0, templates < sessions, sessions % templates == 0 { return false }
+        return templates != sessions
+    }
+
+    static func heading(templateCount: Int, sessionsPerWeek: Int) -> String {
+        isRolling(templateCount: templateCount, sessionsPerWeek: sessionsPerWeek) ? "Rotation" : "Weekly rotation"
+    }
+
+    static func cadencePhrase(templateCount: Int, sessionsPerWeek: Int) -> String {
+        let templates = max(0, templateCount)
+        let sessions = max(1, sessionsPerWeek)
+        if templates == sessions {
+            return "Same workouts each week"
+        }
+        if templates > 0, templates < sessions, sessions % templates == 0 {
+            let workoutWord = templates == 1 ? "workout" : "workouts"
+            return "\(templates) \(workoutWord) repeated across \(sessions) sessions/week"
+        }
+        return "Rolling \(templates)-workout rotation · \(sessions) days/week"
+    }
+
+    static func text(templateCount: Int, sessionsPerWeek: Int, progression: String) -> String {
+        "\(cadencePhrase(templateCount: templateCount, sessionsPerWeek: sessionsPerWeek)) · \(progression)"
+    }
+}
+
 enum BusyDayPolicy: String, Codable, CaseIterable, Sendable {
     /// Merge missed work into fewer remaining days in the week (engine hint; UI may refine).
     case compress

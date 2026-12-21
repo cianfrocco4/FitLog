@@ -765,7 +765,7 @@ final class DynamicProgramBuilderViewModel {
                 }
             )
             generationBlockCompleted = blockCount
-            generatedProgram = program
+            generatedProgram = normalizedFreshProgram(program, library: library)
             applyErrorMessage = nil
             generationSuccessCount += 1
             lastGenerationUsedLocalPresets = !aiService.isConfigured
@@ -773,6 +773,7 @@ final class DynamicProgramBuilderViewModel {
             setGenerationStage(.finalizing)
             rebuildEditableDaysFromProgram()
             normalizePhaseGoals()
+            assertFreshPlanParityIfNeeded()
             captureGeneratedBaseline()
             setGenerationStage(.ready)
         } catch {
@@ -823,7 +824,7 @@ final class DynamicProgramBuilderViewModel {
         }
         program.generatedWithAI = false
         generationBlockCompleted = 1
-        generatedProgram = program
+        generatedProgram = normalizedFreshProgram(program, library: library)
         applyErrorMessage = nil
         generationSuccessCount += 1
         lastGenerationUsedLocalPresets = true
@@ -831,6 +832,7 @@ final class DynamicProgramBuilderViewModel {
         setGenerationStage(.finalizing)
         rebuildEditableDaysFromProgram()
         normalizePhaseGoals()
+        assertFreshPlanParityIfNeeded()
         captureGeneratedBaseline()
         setGenerationStage(.ready)
     }
@@ -1156,6 +1158,29 @@ final class DynamicProgramBuilderViewModel {
         }
     }
 
+    /// Normalizes a freshly generated program to the shared session budget. User edits never call this.
+    private func normalizedFreshProgram(_ program: DynamicProgram, library: [Exercise]) -> DynamicProgram {
+        GeneratedProgramNormalizer.normalize(
+            program: program,
+            input: .init(
+                sessionDurationMinutes: request.splitInput.sessionDurationMinutes,
+                library: library,
+                primaryGoal: request.splitInput.primaryGoal,
+                experienceLevel: request.splitInput.experienceLevel
+            )
+        ).program
+    }
+
+    private func assertFreshPlanParityIfNeeded() {
+        #if DEBUG
+        let leftovers = balanceWarningsForAllBlocks().filter { item in
+            item.warning.message.localizedCaseInsensitiveContains("crowded")
+                || item.warning.message.localizedCaseInsensitiveContains("fewer than 3 slots")
+        }
+        assert(leftovers.isEmpty, "Fresh generation left crowded/thin warnings: \(leftovers.map(\.warning.message))")
+        #endif
+    }
+
     func balanceWarningsForBlock(at blockIndex: Int) -> [SplitProposalProgramWarning] {
         guard let prog = generatedProgram, prog.blocks.indices.contains(blockIndex),
               perBlockEditableDays.indices.contains(blockIndex) else {
@@ -1170,7 +1195,8 @@ final class DynamicProgramBuilderViewModel {
                     SplitProposalProgramAnalyzer.SlotInput(
                         label: $0.label,
                         targetMuscleNames: $0.targetMuscleNames,
-                        sets: $0.sets
+                        sets: $0.sets,
+                        isCardio: $0.modality == .cardio
                     )
                 }
             )

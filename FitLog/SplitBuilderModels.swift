@@ -7,6 +7,13 @@
 
 import Foundation
 
+extension Int {
+    /// Shared “1 slot” / “N slots” copy for visible text and accessibility labels.
+    var slotsLabel: String {
+        "\(self) \(self == 1 ? "slot" : "slots")"
+    }
+}
+
 struct SplitBuilderEditableSlot: Identifiable, Equatable, Codable, Hashable {
     let id: UUID
     var label: String
@@ -473,6 +480,15 @@ enum SplitBuilderSharedFactory {
         case .blank:
             return blankDays(count: count)
         case .pushPullLegs:
+            if count == 4 {
+                let ab = pplABDays(library: library)
+                return [
+                    ab[0],
+                    ab[1],
+                    ab[2],
+                    day(name: "Upper", focus: "Balanced upper body", focus: .upper, library: library)
+                ]
+            }
             if variationMode != .simple || count >= 6 {
                 return repeatPattern(pplABDays(library: library), count: count)
             }

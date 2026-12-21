@@ -60,6 +60,40 @@ struct SplitProposalProgramWarning: Equatable, Identifiable {
     }
 }
 
+/// Shared session-length budget used by both the analyzer and the post-generation normalizer.
+enum SessionBudget {
+    struct Limits: Equatable, Sendable {
+        var maxStrengthSlots: Int
+        var maxStrengthWorkingSets: Int
+    }
+
+    /// Strength-slot and working-set caps for a planned session length.
+    /// A post-workout cardio finisher is excluded from both counts (≈10 min already assumed).
+    static func limits(forSessionMinutes minutes: Int?) -> Limits {
+        guard let minutes else {
+            return Limits(maxStrengthSlots: 9, maxStrengthWorkingSets: 32)
+        }
+        switch minutes {
+        case ...30:
+            return Limits(maxStrengthSlots: 4, maxStrengthWorkingSets: 14)
+        case 31 ... 45:
+            return Limits(maxStrengthSlots: 5, maxStrengthWorkingSets: 20)
+        case 46 ... 60:
+            return Limits(maxStrengthSlots: 7, maxStrengthWorkingSets: 26)
+        default:
+            return Limits(maxStrengthSlots: 9, maxStrengthWorkingSets: 32)
+        }
+    }
+
+    static func promptGuidance(forSessionMinutes minutes: Int?) -> String {
+        let limits = limits(forSessionMinutes: minutes)
+        if let minutes {
+            return "For ~\(minutes) min sessions, use 3–\(limits.maxStrengthSlots) strength slots and ≤\(limits.maxStrengthWorkingSets) working sets per workout. Do not count a short post-workout cardio finisher toward those strength caps."
+        }
+        return "Keep each strength workout to 3–\(limits.maxStrengthSlots) strength slots and ≤\(limits.maxStrengthWorkingSets) working sets unless the user asks for longer sessions."
+    }
+}
+
 enum SplitProposalProgramAnalyzer {
 
     struct Context: Equatable {
@@ -100,12 +134,55 @@ enum SplitProposalProgramAnalyzer {
         var label: String
         var targetMuscleNames: [String]
         var sets: Int
+        /// True when the slot is cardio / conditioning (`modality == .cardio`).
+        var isCardio: Bool
+
+        init(label: String, targetMuscleNames: [String], sets: Int, isCardio: Bool = false) {
+            self.label = label
+            self.targetMuscleNames = targetMuscleNames
+            self.sets = sets
+            self.isCardio = isCardio
+        }
     }
 
     struct DayInput: Equatable {
         var name: String
         var focus: String
         var slots: [SlotInput]
+
+        var strengthSlots: [SlotInput] { slots.filter { !$0.isCardio } }
+
+        var isConditioningDay: Bool {
+            SplitProposalProgramAnalyzer.isConditioningDay(name: name, focus: focus, slots: slots)
+        }
+    }
+
+    static func isConditioningDay(name: String, focus: String, slots: [SlotInput]) -> Bool {
+        if !slots.isEmpty, slots.allSatisfy(\.isCardio) { return true }
+        let haystack = (name + " " + focus).lowercased()
+        let tokens = ["hiit", "cardio", "zone 2", "tempo", "emom", "conditioning", "intervals"]
+        return tokens.contains { haystack.contains($0) }
+    }
+
+    static func strengthSlotCount(for day: DayInput) -> Int {
+        day.strengthSlots.count
+    }
+
+    static func strengthWorkingSets(for day: DayInput) -> Int {
+        day.strengthSlots.reduce(0) { $0 + max(0, $1.sets) }
+    }
+
+    static func isCrowded(_ day: DayInput, sessionDurationMinutes: Int?) -> Bool {
+        guard !day.isConditioningDay else { return false }
+        let limits = SessionBudget.limits(forSessionMinutes: sessionDurationMinutes)
+        return strengthSlotCount(for: day) > limits.maxStrengthSlots
+            || strengthWorkingSets(for: day) > limits.maxStrengthWorkingSets
+    }
+
+    static func isThinStrengthDay(_ day: DayInput) -> Bool {
+        guard !day.isConditioningDay else { return false }
+        let n = strengthSlotCount(for: day)
+        return n > 0 && n < 3
     }
 
     static func stats(for days: [DayInput]) -> SplitProposalProgramStats {
@@ -119,6 +196,7 @@ enum SplitProposalProgramAnalyzer {
 
         for day in days {
             for slot in day.slots {
+                if slot.isCardio { continue }
                 let s = min(max(slot.sets, 0), 99)
                 totalSets += s
                 let groups = ExerciseNameResolution.resolveMuscleGroups(from: slot.targetMuscleNames)
@@ -261,25 +339,23 @@ enum SplitProposalProgramAnalyzer {
         if let goal = context.primaryGoal?.lowercased(),
            goal.contains("strength"),
            stats.pushOrientedSets + stats.pullOrientedSets + stats.legOrientedSets > 0,
-           stats.distinctMuscleGroupsTouched > 10 {
+           stats.distinctMuscleGroupsTouched > 16 {
             out.append(SplitProposalProgramWarning(
                 severity: .note,
                 message: "Strength-focused plans often work best with fewer priorities per block. Make sure the main lifts are early and accessory volume does not crowd recovery."
             ))
         }
 
-        if let minutes = context.sessionDurationMinutes, minutes <= 45 {
-            if let crowdedIndex = days.firstIndex(where: { d in
-                d.slots.count >= 6 || d.slots.reduce(0) { $0 + max(0, $1.sets) } > 20
-            }) {
-                let d = days[crowdedIndex]
-                out.append(SplitProposalProgramWarning(
-                    severity: .caution,
-                    message: "“\(d.name)” may be too crowded for ~\(minutes) minutes. Trim slots or lower sets so the plan is realistic.",
-                    dayIndex: crowdedIndex,
-                    suggestion: .openDay(crowdedIndex)
-                ))
-            }
+        if let crowdedIndex = days.firstIndex(where: { isCrowded($0, sessionDurationMinutes: context.sessionDurationMinutes) }) {
+            let d = days[crowdedIndex]
+            let minutes = context.sessionDurationMinutes
+            let durationPhrase = minutes.map { "~\($0) minutes" } ?? "the planned session length"
+            out.append(SplitProposalProgramWarning(
+                severity: .caution,
+                message: "“\(d.name)” may be too crowded for \(durationPhrase). Trim slots or lower sets so the plan is realistic.",
+                dayIndex: crowdedIndex,
+                suggestion: .openDay(crowdedIndex)
+            ))
         }
 
         if let priority = context.priorityNotes?.lowercased(),
@@ -298,7 +374,17 @@ enum SplitProposalProgramAnalyzer {
             }
         }
 
-        if stats.totalHardSetsPerWeek > 0, stats.totalHardSetsPerWeek < 45 {
+        let hasDedicatedCardioDays = days.contains(where: \.isConditioningDay)
+        let strengthVolumeLooksReasonable = stats.totalHardSetsPerWeek >= 30
+        let limits = SessionBudget.limits(forSessionMinutes: context.sessionDurationMinutes)
+        let strengthDayCount = days.filter { !$0.isConditioningDay }.count
+        let budgetCapacity = strengthDayCount * limits.maxStrengthWorkingSets
+        let budgetCannotReachTarget = context.sessionDurationMinutes != nil
+            && budgetCapacity > 0
+            && budgetCapacity < 45
+        if stats.totalHardSetsPerWeek > 0, stats.totalHardSetsPerWeek < 45,
+           !budgetCannotReachTarget,
+           !(hasDedicatedCardioDays && strengthVolumeLooksReasonable) {
             out.append(SplitProposalProgramWarning(
                 severity: .note,
                 message: "Weekly set count is on the low side (\(stats.totalHardSetsPerWeek)). Fine for maintenance or busy weeks — bump volume if you’re prioritizing growth.",
@@ -306,10 +392,7 @@ enum SplitProposalProgramAnalyzer {
             ))
         }
 
-        if let thinIndex = days.firstIndex(where: { d in
-            let n = d.slots.count
-            return n > 0 && n < 3
-        }) {
+        if let thinIndex = days.firstIndex(where: { isThinStrengthDay($0) }) {
             let d = days[thinIndex]
             out.append(SplitProposalProgramWarning(
                 severity: .note,

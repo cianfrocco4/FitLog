@@ -71,10 +71,10 @@ final class CardioProgramBuilderTests: XCTestCase {
             sessionsPerWeek: 4,
             library: []
         )
-        XCTAssertEqual(result.count, 5)
+        XCTAssertEqual(result.count, 4)
         XCTAssertTrue(result[0].slots.contains { $0.modality == .cardio })
         XCTAssertTrue(result[0].slots.contains { $0.modality != .cardio })
-        XCTAssertTrue(result[templates.count].slots.allSatisfy { $0.modality == .cardio })
+        XCTAssertTrue(result.last?.slots.allSatisfy { $0.modality == .cardio } == true)
     }
 
     func testApplyCardioPreference_dedicatedDays_respectsConfiguredDayCount() {
@@ -152,10 +152,10 @@ final class CardioProgramBuilderTests: XCTestCase {
             sessionsPerWeek: 4,
             library: []
         )
-        XCTAssertEqual(result.count, 6)
+        XCTAssertEqual(result.count, 4)
         XCTAssertTrue(result[0].slots.contains { $0.modality != .cardio })
         XCTAssertEqual(result[0].dayName, "Day 1")
-        XCTAssertTrue(result[4].slots.allSatisfy { $0.modality == .cardio })
+        XCTAssertTrue(result[2].slots.allSatisfy { $0.modality == .cardio })
     }
 
     func testHybridBlock_preservesStrengthAndInjectsCardio() {
@@ -248,9 +248,9 @@ final class CardioProgramBuilderTests: XCTestCase {
             sessionsPerWeek: 6,
             library: []
         )
-        XCTAssertEqual(result.count, 7)
+        XCTAssertEqual(result.count, 6)
+        XCTAssertTrue(result[4].slots.allSatisfy { $0.modality == .cardio })
         XCTAssertTrue(result[5].slots.allSatisfy { $0.modality == .cardio })
-        XCTAssertTrue(result[6].slots.allSatisfy { $0.modality == .cardio })
         XCTAssertTrue(result[0].slots.contains { $0.modality != .cardio })
     }
 

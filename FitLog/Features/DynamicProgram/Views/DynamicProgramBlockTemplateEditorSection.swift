@@ -62,7 +62,7 @@ struct DynamicProgramBlockTemplateEditorSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(day.name.isEmpty ? "Untitled day" : day.name)
                             .font(.headline)
-                        Text("\(day.slots.count) slot\(day.slots.count == 1 ? "" : "s")")
+                        Text(day.slots.count.slotsLabel)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

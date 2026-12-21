@@ -92,7 +92,13 @@ struct DynamicProgramTimelineView: View {
 
             rotationSummary(block: block)
 
-            Text("Same rotation each week · \(progressionLabel(block.progressionStrategy))")
+            Text(
+                RotationScheduleLabel.text(
+                    templateCount: block.weeklyTemplates.count,
+                    sessionsPerWeek: program.defaultSessionsPerWeek,
+                    progression: progressionLabel(block.progressionStrategy)
+                )
+            )
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
 
@@ -139,7 +145,12 @@ struct DynamicProgramTimelineView: View {
             .padding(.top, 4)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Weekly rotation")
+                Text(
+                    RotationScheduleLabel.heading(
+                        templateCount: block.weeklyTemplates.count,
+                        sessionsPerWeek: program.defaultSessionsPerWeek
+                    )
+                )
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(names.isEmpty ? "No templates" : names)
