@@ -70,7 +70,7 @@ struct InjuryLimitationGuardrailEngineTests {
         )
     }
 
-    @Test func avoidSuggestsASaferLibrarySubstitution() {
+    @Test func avoidSuggestsASaferLibrarySubstitution() throws {
         let press = catalogExercise("Overhead Barbell Press")
         let shoulder = InjuryLimitation(region: .shoulder, severity: .avoid)
         let swap = InjuryLimitationGuardrailEngine.suggestedSubstitution(
