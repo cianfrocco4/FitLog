@@ -426,18 +426,107 @@ struct TrialRecapNotificationSchedulerTests {
         let started = await harness.center.waitUntilAddStarted()
         #expect(started)
 
-        await TrialRecapNotificationScheduler.sync(
-            details: cancelled,
-            productID: RevenueCatConfig.monthlyProductID,
-            policy: .standard(now: now),
-            center: harness.center,
-            scheduleStore: harness.store
-        )
+        let second = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: cancelled,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: harness.center,
+                scheduleStore: harness.store
+            )
+        }
         harness.center.releaseAdds()
         await first.value
+        await second.value
 
         #expect(!harness.center.pending)
         #expect(harness.center.added.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func sync_staleCancellationCannotClearANewerRenewingReminder() async {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        harness.center.delayLookups = true
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cancelled = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: false)
+        let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
+
+        let first = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: cancelled,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: harness.center,
+                scheduleStore: harness.store
+            )
+        }
+        let started = await harness.center.waitUntilLookupStarted()
+        #expect(started)
+
+        let second = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: renewing,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: harness.center,
+                scheduleStore: harness.store
+            )
+        }
+        harness.center.releaseLookups()
+        await first.value
+        await second.value
+
+        #expect(harness.center.pending)
+        #expect(harness.center.added.count == 1)
+        #expect(
+            harness.store.hasScheduled(
+                productID: RevenueCatConfig.monthlyProductID,
+                expirationDate: now.addingTimeInterval(5 * 24 * 3_600)
+            )
+        )
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func sync_olderRenewingAddCannotClearANewerSchedule() async {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        harness.center.delayAdds = true
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
+
+        let first = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: renewing,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: harness.center,
+                scheduleStore: harness.store
+            )
+        }
+        let started = await harness.center.waitUntilAddStarted()
+        #expect(started)
+
+        let second = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: renewing,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: harness.center,
+                scheduleStore: harness.store
+            )
+        }
+        harness.center.releaseAdds()
+        await first.value
+        await second.value
+
+        #expect(harness.center.pending)
+        #expect(
+            harness.store.hasScheduled(
+                productID: RevenueCatConfig.monthlyProductID,
+                expirationDate: now.addingTimeInterval(5 * 24 * 3_600)
+            )
+        )
     }
 
     private func trialDetails(expiration: Date, willRenew: Bool) -> PremiumAccessDetails {
@@ -481,11 +570,15 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
     private(set) var pending = false
     private(set) var delivered = false
     var delayAdds = false
+    var delayLookups = false
 
     private var addStarted = false
     private var addReleased = false
+    private var lookupStarted = false
+    private var lookupsReleased = false
 
     func deliveredTrialRecapKey(identifier: String) async -> String? {
+        await waitIfLookupsAreDelayed()
         guard delivered, identifier == TrialRecapNotificationScheduler.identifier else { return nil }
         return added.last?.content.userInfo["trial_key"] as? String
     }
@@ -537,5 +630,27 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
     func releaseAdds() {
         addReleased = true
         delayAdds = false
+    }
+
+    func waitUntilLookupStarted(timeoutSeconds: TimeInterval = 2) async -> Bool {
+        if lookupStarted { return true }
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while !lookupStarted, Date() < deadline {
+            await Task.yield()
+        }
+        return lookupStarted
+    }
+
+    func releaseLookups() {
+        lookupsReleased = true
+        delayLookups = false
+    }
+
+    private func waitIfLookupsAreDelayed() async {
+        lookupStarted = true
+        let deadline = Date().addingTimeInterval(2)
+        while delayLookups, !lookupsReleased, Date() < deadline {
+            await Task.yield()
+        }
     }
 }

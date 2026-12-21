@@ -61,6 +61,8 @@ enum TrialRecapNotificationScheduler {
 
     @MainActor
     private static var syncGeneration = 0
+    @MainActor
+    private static var syncTail: Task<Void, Never>?
 
     /// Builds a single local request. Returns `nil` unless the trial is active and will renew.
     static func makeRequest(
@@ -115,8 +117,8 @@ enum TrialRecapNotificationScheduler {
     }
 
     /// Schedules or clears the reminder from the current entitlement snapshot.
-    /// A later cancel/convert bumps `syncGeneration`, so an in-flight add is cleared
-    /// instead of surviving after the user has already opted out.
+    /// Calls run one at a time so an older snapshot cannot clear or replace a
+    /// reminder that a later `sync` already applied.
     @MainActor
     static func sync(
         details: PremiumAccessDetails,
@@ -128,15 +130,21 @@ enum TrialRecapNotificationScheduler {
     ) async {
         syncGeneration += 1
         let generation = syncGeneration
-        await performSync(
-            details: details,
-            productID: productID,
-            policy: policy,
-            alreadyShown: alreadyShown,
-            center: center,
-            scheduleStore: scheduleStore,
-            generation: generation
-        )
+        let previous = syncTail
+        let task = Task { @MainActor in
+            await previous?.value
+            await performSync(
+                details: details,
+                productID: productID,
+                policy: policy,
+                alreadyShown: alreadyShown,
+                center: center,
+                scheduleStore: scheduleStore,
+                generation: generation
+            )
+        }
+        syncTail = task
+        await task.value
     }
 
     @MainActor
@@ -162,6 +170,8 @@ enum TrialRecapNotificationScheduler {
             alreadyShown: alreadyShown,
             trialKey: trialKey
         ) else {
+            // A newer sync already owns the center. Do not clear its reminder.
+            guard generation == syncGeneration else { return }
             center.clearTrialRecapNotifications(identifier: identifier)
             // Drop pending markers so a trial that never fired can schedule again.
             // Delivered tokens stay, so a dismissed reminder cannot fire twice.
@@ -189,7 +199,8 @@ enum TrialRecapNotificationScheduler {
         }
 
         if generation != syncGeneration {
-            center.clearTrialRecapNotifications(identifier: identifier)
+            // Leave the center alone. The newer sync queued behind this one
+            // applies the latest snapshot, including a fresh schedule.
             return
         }
 
