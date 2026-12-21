@@ -490,6 +490,17 @@ enum SplitBuilderSharedFactory {
                     day(name: "Upper", focus: "Balanced upper body", focus: .upper, library: library)
                 ]
             }
+            if count == 5 {
+                let ab = pplABDays(library: library)
+                // Keep push, pull, squat, and hinge, and separate the two leg days.
+                return [
+                    ab[0],
+                    ab[1],
+                    ab[2],
+                    day(name: "Upper", focus: "Balanced upper body", focus: .upper, library: library),
+                    ab[5]
+                ]
+            }
             if variationMode != .simple || count >= 6 {
                 return repeatPattern(pplABDays(library: library), count: count)
             }
