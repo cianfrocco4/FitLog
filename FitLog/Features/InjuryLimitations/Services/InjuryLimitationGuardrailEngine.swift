@@ -537,6 +537,9 @@ enum InjuryLimitationGuardrailEngine {
             }
 
         while strengthCount() < 3, strengthCount() < limits.maxStrengthSlots {
+            while strengthSets() >= limits.maxStrengthWorkingSets {
+                guard freeWorkingSetBudget(&next) else { break }
+            }
             let remainingBudget = limits.maxStrengthWorkingSets - strengthSets()
             guard remainingBudget >= 1 else { break }
             guard let exercise = safe.first(where: { !used.contains($0.name.lowercased()) }) else { break }
@@ -556,6 +559,17 @@ enum InjuryLimitationGuardrailEngine {
             }
         }
         return next
+    }
+
+    /// Drops one working set from the last strength slot that still has more than 1 set.
+    private static func freeWorkingSetBudget(_ day: inout BlockWeeklyTemplate) -> Bool {
+        for index in day.slots.indices.reversed() {
+            let slot = day.slots[index]
+            guard slot.modality != .cardio, slot.sets > 1 else { continue }
+            day.slots[index] = slot.updatingSets(slot.sets - 1)
+            return true
+        }
+        return false
     }
 
     private static func refillScore(

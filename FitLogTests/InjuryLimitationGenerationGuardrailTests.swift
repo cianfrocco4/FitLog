@@ -688,4 +688,95 @@ struct InjuryLimitationGenerationGuardrailTests {
         #expect(workingSets <= SessionBudget.limits(forSessionMinutes: 30).maxStrengthWorkingSets)
         #expect(!strength.contains { $0.suggestedExerciseName == avoided.name })
     }
+
+    @Test func refillTrimsExistingSetsWhenBudgetIsAlreadyFull() {
+        let avoided = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-666666666666")!,
+            name: "Custom Avoid Lift",
+            description: "",
+            targetedMuscles: [.other]
+        )
+        let keepA = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-777777777777")!,
+            name: "Safe Keep A",
+            description: "",
+            targetedMuscles: [.chest]
+        )
+        let keepB = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-888888888888")!,
+            name: "Safe Keep B",
+            description: "",
+            targetedMuscles: [.lats]
+        )
+        let filler = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-999999999999")!,
+            name: "Safe Filler",
+            description: "",
+            targetedMuscles: [.biceps]
+        )
+        let library = [avoided, keepA, keepB, filler]
+        let program = DynamicProgram(
+            name: "Full budget refill",
+            blocks: [
+                ProgramBlock(
+                    name: "Block 1",
+                    focus: BlockFocus(kind: .strength),
+                    durationWeeks: 4,
+                    weeklyTemplates: [
+                        BlockWeeklyTemplate(
+                            dayName: "Full",
+                            focus: "Full",
+                            slots: [
+                                SplitBuilderEditableSlot(
+                                    label: "Keep A",
+                                    targetMuscleNames: ["Chest"],
+                                    sets: 7,
+                                    reps: "8-12",
+                                    suggestedExerciseName: keepA.name,
+                                    suggestedExerciseOverrideId: keepA.id
+                                ),
+                                SplitBuilderEditableSlot(
+                                    label: "Keep B",
+                                    targetMuscleNames: ["Lats"],
+                                    sets: 7,
+                                    reps: "8-12",
+                                    suggestedExerciseName: keepB.name,
+                                    suggestedExerciseOverrideId: keepB.id
+                                ),
+                                SplitBuilderEditableSlot(
+                                    label: "Custom",
+                                    targetMuscleNames: ["Other"],
+                                    sets: 3,
+                                    reps: "8-12",
+                                    suggestedExerciseName: avoided.name,
+                                    suggestedExerciseOverrideId: avoided.id
+                                )
+                            ]
+                        )
+                    ],
+                    progressionStrategy: .doubleProgression,
+                    isDeloadBlock: false,
+                    volumeMultiplier: 1
+                )
+            ],
+            defaultSessionsPerWeek: 3
+        )
+        let limitation = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [avoided.id],
+            excludedExerciseNames: [avoided.name]
+        )
+        let filtered = InjuryLimitationGuardrailEngine.apply(
+            to: program,
+            library: library,
+            trainingLimitations: [limitation],
+            sessionDurationMinutes: 30
+        )
+        let strength = filtered.blocks[0].weeklyTemplates[0].slots.filter { $0.modality != .cardio }
+        let workingSets = strength.reduce(0) { $0 + $1.sets }
+        #expect(strength.count >= 3)
+        #expect(workingSets <= SessionBudget.limits(forSessionMinutes: 30).maxStrengthWorkingSets)
+        #expect(!strength.contains { $0.suggestedExerciseName == avoided.name })
+    }
 }
