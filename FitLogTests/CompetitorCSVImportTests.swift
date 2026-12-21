@@ -251,7 +251,7 @@ struct CompetitorCSVImportTests {
 
     // MARK: - Dates, preview, duplicates
 
-    @Test func multiFormatDatesParseForEachCompetitor() {
+    @Test func multiFormatDatesParseForEachCompetitor() throws {
         #expect(CompetitorCSVDateParser.parse("2026-12-18 07:30:52 +0000") != nil)
         #expect(CompetitorCSVDateParser.parse("2026-12-18") != nil)
         #expect(CompetitorCSVDateParser.parse("12/18/2026") != nil)
