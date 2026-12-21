@@ -104,6 +104,7 @@ struct DynamicProgramBuilderView: View {
     @State private var showPhaseGoalsSheet = false
     @State private var showManualToolsSheet = false
     @State private var expandReviewNotice = false
+    @State private var phaseGoalCommitTick = 0
 
     private var calendar: Calendar { .current }
 
@@ -365,13 +366,17 @@ struct DynamicProgramBuilderView: View {
             NavigationStack {
                 Form {
                     blockSelectionSection
-                    ProgramPhaseGoalEditorSection(viewModel: viewModel)
+                    ProgramPhaseGoalEditorSection(
+                        viewModel: viewModel,
+                        commitTick: phaseGoalCommitTick
+                    )
                 }
                 .navigationTitle(ProgramReviewPresentation.phaseGoalsTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
+                            phaseGoalCommitTick += 1
                             fitlogDismissKeyboard()
                             showPhaseGoalsSheet = false
                         }

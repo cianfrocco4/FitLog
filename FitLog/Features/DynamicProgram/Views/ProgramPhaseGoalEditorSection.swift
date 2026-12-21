@@ -9,6 +9,8 @@ import SwiftUI
 
 struct ProgramPhaseGoalEditorSection: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
+    /// Incremented by the sheet Done button so drafts commit before dismiss.
+    var commitTick: Int = 0
     @State private var titleDraft: String = ""
     @State private var summaryDraft: String = ""
     @State private var draftsBlockId: UUID?
@@ -51,8 +53,14 @@ struct ProgramPhaseGoalEditorSection: View {
                 Text("Weekly targets for this phase. Session and volume goals are tracked on Home after you save to Plan.")
             }
             .onAppear {
+                // Keyboard dismissal can re-fire onAppear. Keep in-progress drafts
+                // for the same block instead of reloading the uncommitted model copy.
+                guard draftsBlockId != block.id else { return }
                 syncDrafts(from: goal)
                 draftsBlockId = block.id
+            }
+            .onChange(of: commitTick) { _, _ in
+                commitDraftsForLeavingBlock(fallbackIndex: viewModel.editableBlockIndex)
             }
             .onChange(of: viewModel.editableBlockIndex) { oldIndex, newIndex in
                 // Commit drafts to the block being left — not the newly selected one.
