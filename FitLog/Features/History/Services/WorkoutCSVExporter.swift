@@ -219,11 +219,12 @@ struct WorkoutCSVExporter: Sendable {
     // MARK: - Shared helpers
 
     /// RFC 4180 field quoting. Does not apply formula-injection neutralization.
+    /// Newlines are detected via Unicode scalars because Swift treats `\r\n` as
+    /// one `Character`, so `contains("\n")` / `contains("\r")` miss CRLF.
     static func escapeField(_ raw: String) -> String {
         let needsQuotes = raw.contains(",")
             || raw.contains("\"")
-            || raw.contains("\n")
-            || raw.contains("\r")
+            || containsNewlineScalar(raw)
             || raw.first?.isWhitespace == true
             || raw.last?.isWhitespace == true
         guard needsQuotes else { return raw }
@@ -259,6 +260,11 @@ struct WorkoutCSVExporter: Sendable {
             || character == "@"
             || character == "\t"
             || character == "\r"
+            || character.isNewline
+    }
+
+    private static func containsNewlineScalar(_ raw: String) -> Bool {
+        raw.unicodeScalars.contains { $0 == "\n" || $0 == "\r" }
     }
 
     private func encode(_ rows: [[String]], textColumns: Set<Int>) -> String {

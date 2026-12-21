@@ -513,8 +513,10 @@ struct WorkoutCSVExporterTests {
         )
         #expect(csv.contains("\"Push, \"\"A\"\" 💪\""))
         #expect(csv.contains("\"Felt strong\r\nand steady — café\""))
+        #expect(csv.unicodeScalars.contains("\r"))
         #expect(csv.contains("\"Pause\n2s, \"\"wide\"\"\""))
         #expect(csv.contains("ベンチプレス 🏋️‍♂️"))
+        #expect(WorkoutCSVExporter.escapeField("Felt strong\r\nand steady") == "\"Felt strong\r\nand steady\"")
 
         let parsed = DataTransferService.csvTable(from: Data(csv.utf8))
         #expect(parsed?.rows[1][0] == "Push, \"A\" 💪")
