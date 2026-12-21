@@ -14,7 +14,9 @@ struct CoachConversationView: View {
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @State private var showPaywall = false
+    @State private var showInjuryLimitations = false
     @State private var paywallTrigger: PremiumFeature = .aiCoach
     @State private var paywallAnalyticsSource = PaywallSource.guidedCoachProgram.rawValue
     @State private var hoveredGoalTeaser: String?
@@ -60,6 +62,21 @@ struct CoachConversationView: View {
         }
         .sensoryFeedback(.selection, trigger: coachVM.selectionFeedbackCount)
         .sensoryFeedback(.success, trigger: coachVM.builderViewModel.generationSuccessCount)
+        .sheet(isPresented: $showInjuryLimitations) {
+            NavigationStack {
+                TrainingLimitationsView(exerciseLibrary: dataManager.globalExercises)
+            }
+            .environment(trainingLimitationsModel)
+        }
+    }
+
+    private var injuryLimitationChip: some View {
+        InjuryLimitationSummaryChip(
+            text: InjuryLimitationGuardrailEngine.summaryChipText(
+                trainingLimitations: trainingLimitationsModel.active
+            ),
+            onEdit: { showInjuryLimitations = true }
+        )
     }
 
     // MARK: - Intake chat
@@ -69,6 +86,10 @@ struct CoachConversationView: View {
             if coachVM.phase == .intake {
                 intakeProgressBar
             }
+
+            injuryLimitationChip
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
 
             if let error = coachVM.errorMessage {
                 Text(error)
@@ -185,6 +206,10 @@ struct CoachConversationView: View {
 
     private var planPreviewSurface: some View {
         VStack(spacing: 0) {
+            injuryLimitationChip
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+
             if let error = coachVM.errorMessage {
                 Text(error)
                     .font(.caption)
@@ -372,4 +397,5 @@ struct CoachConversationView: View {
         CoachConversationView(coachVM: CoachConversationViewModel(builderViewModel: DynamicProgramBuilderViewModel()))
     }
     .environment(EntitlementStore())
+    .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
 }

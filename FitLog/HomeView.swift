@@ -2154,12 +2154,47 @@ private struct TodayWorkoutCard: View {
     private var limitationFlagsBlock: some View {
         if !flaggedPlannedExercises.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                LimitationFlaggedPlannedExercisesSection(
-                    items: flaggedPlannedExercises,
-                    onSwapFlaggedExercise: onSwapFlaggedExercise,
-                    canSwapFlaggedExercise: canSwapFlaggedExercise,
-                    unavailableSwapMessage: unavailableSwapMessage,
-                    onManageLimitations: onManageLimitations
+                InjuryLimitationAdvisoryNoticeView(
+                    advisories: flaggedPlannedExercises.map { item in
+                        let regions = item.regions.map(InjuryLimitationRegion.init)
+                        let canSwap = canSwapFlaggedExercise?(item) ?? true
+                        if item.mode == .avoid {
+                            return InjuryLimitationAdvisory(
+                                exerciseName: item.name,
+                                decision: .avoid(
+                                    regions: regions,
+                                    cue: InjuryLimitationCopy.avoidCue,
+                                    substitution: nil
+                                ),
+                                substitutionName: nil,
+                                isBlocking: false,
+                                exerciseId: item.exerciseId,
+                                occurrenceIndex: item.occurrenceIndex,
+                                showsSwap: canSwap,
+                                unavailableSwapMessage: canSwap ? nil : unavailableSwapMessage(item)
+                            )
+                        }
+                        return InjuryLimitationAdvisory(
+                            exerciseName: item.name,
+                            decision: .modify(regions: regions, cue: InjuryLimitationCopy.modifyCue),
+                            substitutionName: nil,
+                            isBlocking: false,
+                            exerciseId: item.exerciseId,
+                            occurrenceIndex: item.occurrenceIndex,
+                            showsSwap: false
+                        )
+                    },
+                    onSwap: { advisory in
+                        guard let item = flaggedPlannedExercises.first(where: {
+                            $0.name == advisory.exerciseName
+                                && $0.occurrenceIndex == advisory.occurrenceIndex
+                                && $0.exerciseId == advisory.exerciseId
+                        }) else {
+                            return
+                        }
+                        onSwapFlaggedExercise?(item)
+                    },
+                    onManage: onManageLimitations
                 )
                 Text(ReadinessDailyPlanAdjustment.medicalFooter)
                     .font(.caption2)

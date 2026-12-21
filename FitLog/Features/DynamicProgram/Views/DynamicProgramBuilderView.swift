@@ -89,6 +89,7 @@ struct DynamicProgramBuilderView: View {
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @State private var confirmClearDynamicProgram = false
@@ -105,6 +106,7 @@ struct DynamicProgramBuilderView: View {
     @State private var showManualToolsSheet = false
     @State private var expandReviewNotice = false
     @State private var phaseGoalCommitTick = 0
+    @State private var showInjuryLimitations = false
 
     private var calendar: Calendar { .current }
 
@@ -123,6 +125,15 @@ struct DynamicProgramBuilderView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            InjuryLimitationSummaryChip(
+                text: InjuryLimitationGuardrailEngine.summaryChipText(
+                    trainingLimitations: trainingLimitationsModel.active
+                ),
+                onEdit: { showInjuryLimitations = true }
+            )
+            .padding(.horizontal)
+            .padding(.top, 8)
+
             if hidesBuilderModePicker {
                 // Guided Coach lands directly on review — skip Essentials/Structure chrome.
                 reviewAndEditStep
@@ -216,6 +227,12 @@ struct DynamicProgramBuilderView: View {
                     .accessibilityHint("Undo, reset, save as preset, and other program actions")
                 }
             }
+        }
+        .sheet(isPresented: $showInjuryLimitations) {
+            NavigationStack {
+                TrainingLimitationsView(exerciseLibrary: dataManager.globalExercises)
+            }
+            .environment(trainingLimitationsModel)
         }
         .sheet(isPresented: $showSavedPresetBrowser) {
             SplitPresetBrowser { name, days, sessions, weekdays in
@@ -808,6 +825,12 @@ struct DynamicProgramBuilderView: View {
 
                 reviewHeader
 
+                InjuryLimitationAdvisoryNoticeView(
+                    advisories: generatedLimitationAdvisories,
+                    removalWarnings: generatedLimitationRemovalWarnings,
+                    onManage: { showInjuryLimitations = true }
+                )
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text(ProgramReviewPresentation.workoutsTitle)
                         .font(.caption.weight(.semibold))
@@ -1234,6 +1257,24 @@ struct DynamicProgramBuilderView: View {
         viewModel.request.splitInput.sessionsPerWeek = result.sessions
     }
 
+    private var generatedLimitationAdvisories: [InjuryLimitationAdvisory] {
+        guard let program = viewModel.generatedProgram else { return [] }
+        let names = program.blocks.flatMap(\.weeklyTemplates).flatMap(\.slots).compactMap { slot -> String? in
+            let name = slot.suggestedExerciseName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return name.isEmpty ? nil : name
+        }
+        return InjuryLimitationGuardrailEngine.advisories(
+            exerciseNames: names,
+            library: dataManager.globalExercises,
+            trainingLimitations: trainingLimitationsModel.active
+        )
+    }
+
+    private var generatedLimitationRemovalWarnings: [String] {
+        guard let program = viewModel.generatedProgram else { return [] }
+        return InjuryLimitationGuardrailEngine.removalWarnings(from: program)
+    }
+
     private func busyPolicyLabel(_ pol: BusyDayPolicy) -> String {
         switch pol {
         case .compress: return "Compress — prefer fewer heavier days"
@@ -1256,4 +1297,5 @@ struct DynamicProgramBuilderView: View {
     .environmentObject(AIService(apiKey: nil, baseURL: nil))
     .environment(data)
     .environment(EntitlementStore())
+    .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
 }

@@ -58,7 +58,7 @@ struct MoreTabRootView: View {
                         TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
                     } label: {
                         MoreHairlineRow(
-                            title: LimitationCopy.settingsRowTitle,
+                            title: MoreTabPresentation.injuriesAndLimitations,
                             systemImage: "figure.flexibility",
                             value: trainingLimitationsModel.active.isEmpty
                                 ? nil
@@ -66,8 +66,8 @@ struct MoreTabRootView: View {
                             showsChevron: false
                         )
                     }
-                    .accessibilityLabel(LimitationCopy.settingsRowTitle)
-                    .accessibilityHint("Opens saved training limitations and movement preferences")
+                    .accessibilityLabel(MoreTabPresentation.injuriesAndLimitations)
+                    .accessibilityHint(InjuryLimitationCopy.moreRowHint)
                     .accessibilityAddTraits(.isButton)
                     NavigationLink {
                         ExercisesLibraryView()

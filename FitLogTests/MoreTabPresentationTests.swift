@@ -30,9 +30,11 @@ import Testing
             "Account",
             "Subscription"
         ])
+        #expect(MoreTabPresentation.injuriesAndLimitations == "Injuries & limitations")
         #expect(MoreTabPresentation.exerciseLibrary == "Exercise library")
         #expect(MoreTabPresentation.loadIncrements == "Load increments")
         #expect(MoreTabPresentation.rowTitles(in: .training) == [
+            "Injuries & limitations",
             "Exercise library",
             "Load increments"
         ])

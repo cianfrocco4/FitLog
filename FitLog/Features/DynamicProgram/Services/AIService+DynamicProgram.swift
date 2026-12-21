@@ -27,7 +27,11 @@ extension AIService {
                 program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: exerciseLibrary)
             }
             program.generatedWithAI = false
-            return program
+            return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
+                to: program,
+                library: exerciseLibrary,
+                sessionDurationMinutes: request.splitInput.sessionDurationMinutes
+            )
         }
 
         if multi {
@@ -39,7 +43,11 @@ extension AIService {
                 onBlockProgress: onBlockProgress
             )
             program.generatedWithAI = true
-            return program
+            return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
+                to: program,
+                library: exerciseLibrary,
+                sessionDurationMinutes: request.splitInput.sessionDurationMinutes
+            )
         }
 
         let proposal = try await generateWorkoutSplitProposal(
@@ -49,7 +57,11 @@ extension AIService {
         )
         var program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: exerciseLibrary)
         program.generatedWithAI = true
-        return program
+        return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
+            to: program,
+            library: exerciseLibrary,
+            sessionDurationMinutes: request.splitInput.sessionDurationMinutes
+        )
     }
 
     private func generateDynamicProgramMultiBlockAI(
