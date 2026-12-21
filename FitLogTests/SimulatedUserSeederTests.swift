@@ -60,12 +60,20 @@ struct SimulatedUserSeederTests {
     }
 
     @Test func carbideScreenshotHome_isPopulatedWithoutSetupPrompts() throws {
+        let captureDay = Date()
+        let calendar = Calendar.current
         let dm = try makeEmptyManager()
-        FitLogSimulatedUserSeeder.seed(.premiumLifter, into: dm, now: now, carbideScreenshotHome: true)
+        FitLogSimulatedUserSeeder.seed(
+            .premiumLifter,
+            into: dm,
+            now: captureDay,
+            carbideScreenshotHome: true
+        )
 
         #expect(dm.dynamicProgramState != nil)
         #expect(!dm.trainingProgram.cycleEntries.isEmpty)
         #expect(dm.userWorkouts.map(\.name).contains("Push A"))
+        #expect(Set(dm.dynamicProgramState?.program.preferredWeekdays ?? []) == Set(1...7))
         #expect(
             HomeProgramSetupPresentation.prompt(
                 isFirstRunHome: dm.userWorkouts.isEmpty && dm.dynamicProgramState == nil,
@@ -76,18 +84,21 @@ struct SimulatedUserSeederTests {
             ) == .none
         )
 
-        let todayPlan = dm.resolvedScheduleDay(for: now)
-        #expect(todayPlan != .unscheduled)
+        let todayPlan = dm.resolvedScheduleDay(for: captureDay, calendar: calendar)
+        guard case .workout(let planned) = todayPlan else {
+            Issue.record("Screenshot Home should schedule a workout on the capture day, including weekends")
+            return
+        }
 
-        let progress = dm.homeProgressSummary(referenceDate: now)
+        let progress = dm.homeProgressSummary(referenceDate: captureDay, calendar: calendar)
         #expect(progress.strengthScore.score > 0)
         #expect(progress.weeklyPRCount > 0)
 
-        let completedToday = dm.completedSessions.contains { session in
-            guard let end = session.endTime else { return false }
-            return Calendar.current.isDate(end, inSameDayAs: now)
+        let completedPlannedToday = dm.completedSessions.contains { session in
+            guard let end = session.endTime, calendar.isDate(end, inSameDayAs: captureDay) else { return false }
+            return session.sessionPlanOrigin?.libraryWorkoutId == planned.libraryWorkoutId
         }
-        #expect(!completedToday)
+        #expect(!completedPlannedToday)
     }
 
     @Test func cardioHobbyist_seedsZone2Workout() throws {

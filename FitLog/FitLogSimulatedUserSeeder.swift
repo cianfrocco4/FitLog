@@ -86,8 +86,8 @@ enum FitLogSimulatedUserSeeder {
                             weeklyTemplates: templates
                         )
                     ],
-                    defaultSessionsPerWeek: 5,
-                    preferredWeekdays: [2, 3, 4, 5, 6],
+                    defaultSessionsPerWeek: 7,
+                    preferredWeekdays: [1, 2, 3, 4, 5, 6, 7],
                     busyDayPolicy: .skip
                 )
                 dataVM.setDynamicProgramState(
@@ -121,24 +121,40 @@ enum FitLogSimulatedUserSeeder {
                 }
 
                 let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
-                let prDay: Date = {
-                    if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-                       yesterday >= weekStart,
-                       !calendar.isDate(yesterday, inSameDayAs: now) {
-                        return yesterday
-                    }
-                    return now
+                let yesterdayInCurrentWeek: Date? = {
+                    guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                          yesterday >= weekStart,
+                          !calendar.isDate(yesterday, inSameDayAs: now)
+                    else { return nil }
+                    return yesterday
                 }()
-                // Prefer Pull A when the PR has to land today so Today's Push A stays startable.
-                let prWorkout = calendar.isDate(prDay, inSameDayAs: now) ? pull : push
-                let prEndedAt = calendar.date(bySettingHour: 19, minute: 5, second: 0, of: prDay) ?? prDay
-                _ = logCompletedWorkout(
-                    from: prWorkout,
-                    endedAt: min(prEndedAt, now.addingTimeInterval(-600)),
-                    into: dataVM,
-                    cardio: false,
-                    workingWeight: 185
-                )
+                if let prDay = yesterdayInCurrentWeek {
+                    let prEndedAt = calendar.date(bySettingHour: 19, minute: 5, second: 0, of: prDay) ?? prDay
+                    _ = logCompletedWorkout(
+                        from: push,
+                        endedAt: prEndedAt,
+                        into: dataVM,
+                        cardio: false,
+                        workingWeight: 185
+                    )
+                } else {
+                    // Week starts today, so the PR has to land today. Use a workout other
+                    // than today's plan so Home still offers Start on the scheduled session.
+                    let plannedId: UUID? = {
+                        if case .workout(let ref) = dataVM.resolvedScheduleDay(for: now, calendar: calendar) {
+                            return ref.libraryWorkoutId
+                        }
+                        return nil
+                    }()
+                    let prWorkout = dataVM.userWorkouts.first(where: { $0.id != plannedId }) ?? pull
+                    _ = logCompletedWorkout(
+                        from: prWorkout,
+                        endedAt: now.addingTimeInterval(-600),
+                        into: dataVM,
+                        cardio: false,
+                        workingWeight: 185
+                    )
+                }
             }
         }
     }
