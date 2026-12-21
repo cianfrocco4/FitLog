@@ -3,6 +3,7 @@
 //  FitLog
 //
 //  Shared free CSV export controls for Settings and History.
+//  No PremiumGate, paywall, or EntitlementStore checks.
 //
 
 import SwiftUI
@@ -15,16 +16,26 @@ struct WorkoutCSVExportSettingsRow: View {
     @State private var showFormatPicker = false
     @State private var showShare = false
     @State private var alertMessage: String?
+    @State private var isExporting = false
 
     var body: some View {
         Button {
             showFormatPicker = true
         } label: {
-            Label("Export Workouts (CSV)", systemImage: "tablecells")
+            HStack {
+                Label("Export Workouts (CSV)", systemImage: "tablecells")
+                if isExporting {
+                    Spacer()
+                    ProgressView()
+                        .accessibilityHidden(true)
+                }
+            }
         }
+        .disabled(isExporting)
         .accessibilityLabel("Export Workouts (CSV)")
         .accessibilityHint("Exports logged workouts as a free CSV file")
         .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isExporting ? "Exporting" : "")
         .sheet(isPresented: $showShare) {
             if let shareURL {
                 NavigationStack {
@@ -73,31 +84,39 @@ struct WorkoutCSVExportSettingsRow: View {
     }
 
     private func export(_ format: WorkoutCSVExportFormat) {
+        guard !isExporting else { return }
+        isExporting = true
         dataVM.refreshCompletedSessions()
-        do {
-            switch try WorkoutCSVExportFileWriter.write(
-                sessions: dataVM.completedSessions,
-                exercises: dataVM.globalExercises,
-                displayUnit: userPreferences.weightDisplayUnit,
-                format: format
-            ) {
-            case .empty:
+        let sessions = dataVM.completedSessions
+        let exercises = dataVM.globalExercises
+        let displayUnit = userPreferences.weightDisplayUnit
+        Task {
+            defer { isExporting = false }
+            do {
+                switch try await WorkoutCSVExportFileWriter.writeInBackground(
+                    sessions: sessions,
+                    exercises: exercises,
+                    displayUnit: displayUnit,
+                    format: format
+                ) {
+                case .empty:
+                    shareURL = nil
+                    showShare = false
+                    presentAfterDialog {
+                        alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
+                    }
+                case .ready(let url):
+                    shareURL = url
+                    presentAfterDialog {
+                        showShare = true
+                    }
+                }
+            } catch {
                 shareURL = nil
                 showShare = false
                 presentAfterDialog {
-                    alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
+                    alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
                 }
-            case .ready(let url):
-                shareURL = url
-                presentAfterDialog {
-                    showShare = true
-                }
-            }
-        } catch {
-            shareURL = nil
-            showShare = false
-            presentAfterDialog {
-                alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
             }
         }
     }
@@ -117,17 +136,24 @@ struct WorkoutCSVExportToolbarButton: View {
     @State private var shareURL: URL?
     @State private var showShare = false
     @State private var alertMessage: String?
+    @State private var isExporting = false
 
     var body: some View {
         Menu {
             Button("Export Hevy CSV") { export(.hevy) }
             Button("Export Strong CSV") { export(.strong) }
         } label: {
-            Image(systemName: "square.and.arrow.up")
+            if isExporting {
+                ProgressView()
+            } else {
+                Image(systemName: "square.and.arrow.up")
+            }
         }
+        .disabled(isExporting)
         .accessibilityLabel("Export Workouts (CSV)")
         .accessibilityHint("Exports logged workouts as a free CSV file")
         .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isExporting ? "Exporting" : "")
         .sheet(isPresented: $showShare) {
             if let shareURL {
                 NavigationStack {
@@ -164,26 +190,34 @@ struct WorkoutCSVExportToolbarButton: View {
     }
 
     private func export(_ format: WorkoutCSVExportFormat) {
+        guard !isExporting else { return }
+        isExporting = true
         dataVM.refreshCompletedSessions()
-        do {
-            switch try WorkoutCSVExportFileWriter.write(
-                sessions: dataVM.completedSessions,
-                exercises: dataVM.globalExercises,
-                displayUnit: userPreferences.weightDisplayUnit,
-                format: format
-            ) {
-            case .empty:
+        let sessions = dataVM.completedSessions
+        let exercises = dataVM.globalExercises
+        let displayUnit = userPreferences.weightDisplayUnit
+        Task {
+            defer { isExporting = false }
+            do {
+                switch try await WorkoutCSVExportFileWriter.writeInBackground(
+                    sessions: sessions,
+                    exercises: exercises,
+                    displayUnit: displayUnit,
+                    format: format
+                ) {
+                case .empty:
+                    shareURL = nil
+                    showShare = false
+                    alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
+                case .ready(let url):
+                    shareURL = url
+                    showShare = true
+                }
+            } catch {
                 shareURL = nil
                 showShare = false
-                alertMessage = WorkoutCSVExportFileWriter.emptyStateMessage
-            case .ready(let url):
-                shareURL = url
-                showShare = true
+                alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
             }
-        } catch {
-            shareURL = nil
-            showShare = false
-            alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
         }
     }
 }

@@ -427,6 +427,142 @@ struct WorkoutCSVExporterTests {
         #expect(first.contains("\r") == false)
     }
 
+    @Test func formulaInjectionIsNeutralizedOnTextColumnsOnly() {
+        var session = sampleSession()
+        session.workout.name = "=SUM(A1)"
+        session.sessionNotes = "+cmd"
+        session.exerciseLogs[0].notes = "-1+1"
+        session.exerciseLogs[0].workoutExercise = WorkoutExercise(
+            id: session.exerciseLogs[0].workoutExercise.id,
+            exercise: Exercise(
+                id: benchId,
+                name: "@SUM(A1)",
+                description: "",
+                targetedMuscles: [.chest]
+            )
+        )
+
+        let hevy = exporter.export(
+            sessions: [session],
+            exerciseName: { _ in "@SUM(A1)" },
+            displayUnit: .pounds,
+            format: .hevy
+        )
+        let hevyTable = DataTransferService.csvTable(from: Data(hevy.utf8))
+        #expect(hevyTable?.rows[1][0] == "'=SUM(A1)")
+        #expect(hevyTable?.rows[1][3] == "'+cmd")
+        #expect(hevyTable?.rows[1][4] == "'@SUM(A1)")
+        #expect(hevyTable?.rows[1][6] == "'-1+1")
+        #expect(hevyTable?.rows[1][9] == "95")
+        #expect(hevyTable?.rows[1][10] == "10")
+        #expect(hevyTable?.rows[2][9] == "135")
+        #expect(hevyTable?.rows[2][13] == "8")
+
+        var strongSession = sampleSession()
+        strongSession.workout.name = "\t=HYPERLINK(\"http://evil\")"
+        strongSession.sessionNotes = "\r=1+1"
+        strongSession.exerciseLogs[0].notes = "  =SUM(A1)"
+        let strong = exporter.export(
+            sessions: [strongSession],
+            exerciseName: exerciseNames(),
+            displayUnit: .pounds,
+            format: .strong
+        )
+        let strongTable = DataTransferService.csvTable(from: Data(strong.utf8))
+        #expect(strongTable?.rows[1][1] == "'\t=HYPERLINK(\"http://evil\")")
+        #expect(strongTable?.rows[1][9] == "'  =SUM(A1)")
+        #expect(strongTable?.rows[1][10] == "'\r=1+1")
+        #expect(strongTable?.rows[1][5] == "95")
+        #expect(strongTable?.rows[1][6] == "10")
+        #expect(strongTable?.rows[1][2] == "2700")
+    }
+
+    @Test func neutralizeSpreadsheetFormulaCoversOwaspTriggers() {
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("=SUM(A1)") == "'=SUM(A1)")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("+cmd") == "'+cmd")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("-1+1") == "'-1+1")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("@SUM") == "'@SUM")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("\tTAB") == "'\tTAB")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("\rCR") == "'\rCR")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("  =SUM(A1)") == "'  =SUM(A1)")
+        #expect(WorkoutCSVExporter.neutralizeSpreadsheetFormula("Bench Press") == "Bench Press")
+        #expect(WorkoutCSVExporter.escapeField("135") == "135")
+        #expect(WorkoutCSVExporter.escapeTextField("-1+1") == "'-1+1")
+    }
+
+    @Test func rfc4180QuotesCommasQuotesNewlinesAndUnicode() {
+        var session = sampleSession()
+        session.workout.name = "Push, \"A\" 💪"
+        session.sessionNotes = "Felt strong\r\nand steady — café"
+        session.exerciseLogs[0].notes = "Pause\n2s, \"wide\""
+        session.exerciseLogs[0].workoutExercise = WorkoutExercise(
+            id: session.exerciseLogs[0].workoutExercise.id,
+            exercise: Exercise(
+                id: benchId,
+                name: "ベンチプレス 🏋️‍♂️",
+                description: "",
+                targetedMuscles: [.chest]
+            )
+        )
+
+        let csv = exporter.export(
+            sessions: [session],
+            exerciseName: { _ in "ベンチプレス 🏋️‍♂️" },
+            displayUnit: .pounds,
+            format: .hevy
+        )
+        #expect(csv.contains("\"Push, \"\"A\"\" 💪\""))
+        #expect(csv.contains("\"Felt strong\r\nand steady — café\""))
+        #expect(csv.unicodeScalars.contains("\r"))
+        #expect(csv.contains("\"Pause\n2s, \"\"wide\"\"\""))
+        #expect(csv.contains("ベンチプレス 🏋️‍♂️"))
+        #expect(WorkoutCSVExporter.escapeField("Felt strong\r\nand steady") == "\"Felt strong\r\nand steady\"")
+
+        let parsed = DataTransferService.csvTable(from: Data(csv.utf8))
+        #expect(parsed?.rows[1][0] == "Push, \"A\" 💪")
+        #expect(parsed?.rows[1][3] == "Felt strong\r\nand steady — café")
+        #expect(parsed?.rows[1][4] == "ベンチプレス 🏋️‍♂️")
+        #expect(parsed?.rows[1][6] == "Pause\n2s, \"wide\"")
+        #expect(parsed?.rows[1][9] == "95")
+    }
+
+    @Test func largeHistoryExportWritesEveryExportableSet() {
+        let sessionCount = 400
+        let setsPerSession = 26
+        var sessions: [WorkoutSession] = []
+        sessions.reserveCapacity(sessionCount)
+        for index in 0..<sessionCount {
+            sessions.append(sampleSession(startHour: 7, workoutName: "Block \(index)"))
+            let last = sessions[sessions.count - 1]
+            var expanded = last
+            let extraSets = (0..<(setsPerSession - last.exerciseLogs[0].loggedSets.count)).map { offset in
+                LoggedSet(
+                    id: UUID(),
+                    weight: 135,
+                    reps: 8,
+                    restTime: 90,
+                    timestamp: last.startTime.addingTimeInterval(TimeInterval(offset)),
+                    setType: .working
+                )
+            }
+            expanded.exerciseLogs[0].loggedSets.append(contentsOf: extraSets)
+            sessions[sessions.count - 1] = expanded
+        }
+        let totalSets = sessions.reduce(0) { $0 + $1.exerciseLogs[0].loggedSets.count }
+        #expect(totalSets > 10_000)
+
+        let csv = exporter.export(
+            sessions: sessions,
+            exerciseName: exerciseNames(),
+            displayUnit: .kilograms,
+            format: .hevy
+        )
+        let lines = csv.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.count == totalSets + 1)
+        #expect(csv.contains("weight_kg"))
+        #expect(lines[1].contains("CSV Export Bench"))
+    }
+
     // MARK: - Fixtures
 
     private func exerciseNames() -> @Sendable (UUID) -> String? {
