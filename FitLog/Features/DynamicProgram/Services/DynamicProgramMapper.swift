@@ -109,10 +109,13 @@ enum DynamicProgramMapper {
             if result.count + dedicatedDays.count <= 7 {
                 result.append(contentsOf: dedicatedDays)
             } else {
-                let replaceCount = min(dedicatedDays.count, result.count)
-                let keepCount = result.count - replaceCount
+                // Cap at 7 templates by dropping only the overflow, and keep at least one strength day.
+                let overflow = result.count + dedicatedDays.count - 7
+                let minStrength = result.isEmpty ? 0 : 1
+                let keepCount = max(minStrength, result.count - overflow)
                 var updated = Array(result.prefix(keepCount))
-                updated.append(contentsOf: dedicatedDays.prefix(replaceCount))
+                let remainingSlots = max(0, 7 - updated.count)
+                updated.append(contentsOf: dedicatedDays.prefix(remainingSlots))
                 result = updated
             }
         }
