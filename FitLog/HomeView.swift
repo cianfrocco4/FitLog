@@ -2157,6 +2157,7 @@ private struct TodayWorkoutCard: View {
                 InjuryLimitationAdvisoryNoticeView(
                     advisories: flaggedPlannedExercises.map { item in
                         let regions = item.regions.map(InjuryLimitationRegion.init)
+                        let canSwap = canSwapFlaggedExercise?(item) ?? true
                         if item.mode == .avoid {
                             return InjuryLimitationAdvisory(
                                 exerciseName: item.name,
@@ -2166,23 +2167,32 @@ private struct TodayWorkoutCard: View {
                                     substitution: nil
                                 ),
                                 substitutionName: nil,
-                                isBlocking: false
+                                isBlocking: false,
+                                exerciseId: item.exerciseId,
+                                occurrenceIndex: item.occurrenceIndex,
+                                showsSwap: canSwap,
+                                unavailableSwapMessage: canSwap ? nil : unavailableSwapMessage(item)
                             )
                         }
                         return InjuryLimitationAdvisory(
                             exerciseName: item.name,
                             decision: .modify(regions: regions, cue: InjuryLimitationCopy.modifyCue),
                             substitutionName: nil,
-                            isBlocking: false
+                            isBlocking: false,
+                            exerciseId: item.exerciseId,
+                            occurrenceIndex: item.occurrenceIndex,
+                            showsSwap: false
                         )
                     },
                     onSwap: { advisory in
-                        guard let item = flaggedPlannedExercises.first(where: { $0.name == advisory.exerciseName }) else {
+                        guard let item = flaggedPlannedExercises.first(where: {
+                            $0.name == advisory.exerciseName
+                                && $0.occurrenceIndex == advisory.occurrenceIndex
+                                && $0.exerciseId == advisory.exerciseId
+                        }) else {
                             return
                         }
-                        if canSwapFlaggedExercise?(item) ?? true {
-                            onSwapFlaggedExercise?(item)
-                        }
+                        onSwapFlaggedExercise?(item)
                     },
                     onManage: onManageLimitations
                 )

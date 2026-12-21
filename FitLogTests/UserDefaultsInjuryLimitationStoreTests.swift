@@ -103,6 +103,38 @@ struct UserDefaultsInjuryLimitationStoreTests {
         #expect(preserved.note == "Updated note")
     }
 
+    @Test func resolvedLimitationsStayResolvedThroughFacadeWrites() throws {
+        let suite = "fitlog.tests.injuryLimitations.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let backing = UserDefaultsLimitationStore(defaults: defaults)
+        let resolvedAt = Date(timeIntervalSince1970: 1_766_200_000)
+        let resolved = TrainingLimitation(
+            region: .knee,
+            mode: .avoid,
+            note: "Cleared",
+            status: .resolved,
+            resolvedAt: resolvedAt
+        )
+        try backing.save([resolved])
+
+        let store = UserDefaultsInjuryLimitationStore(defaults: defaults)
+        var mapped = try #require(store.loadAll().first)
+        #expect(mapped.isActive == false)
+        #expect(mapped.isResolved)
+        mapped.note = "Still resolved"
+        try store.upsert(mapped)
+        try store.setActive(id: resolved.id, isActive: false)
+        try store.replaceAll(store.loadAll())
+
+        let preserved = try #require(backing.load().first)
+        #expect(preserved.status == .resolved)
+        #expect(preserved.resolvedAt == resolvedAt)
+        #expect(preserved.note == "Still resolved")
+        #expect(store.loadActive().isEmpty)
+    }
+
     @Test func corruptPayloadReloadsEmpty() {
         let suite = "fitlog.tests.injuryLimitations.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

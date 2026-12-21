@@ -67,15 +67,22 @@ struct InjuryLimitationAdvisoryNoticeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if case .avoid = advisory.decision, let onSwap {
-                let swapTitle = advisory.substitutionName.map { "Swap to \($0)" } ?? "Swap"
-                Button(swapTitle) {
-                    onSwap(advisory)
+            if case .avoid = advisory.decision {
+                if advisory.showsSwap, let onSwap {
+                    let swapTitle = advisory.substitutionName.map { "Swap to \($0)" } ?? "Swap"
+                    Button(swapTitle) {
+                        onSwap(advisory)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .accessibilityLabel("Swap \(advisory.exerciseName)")
+                    .accessibilityHint("Replaces the suggested exercise. Starting the workout is still available.")
+                    .accessibilityAddTraits(.isButton)
+                } else if let message = advisory.unavailableSwapMessage, !message.isEmpty {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityLabel("\(message) \(advisory.exerciseName)")
                 }
-                .font(.caption.weight(.semibold))
-                .accessibilityLabel("Swap \(advisory.exerciseName)")
-                .accessibilityHint("Replaces the suggested exercise. Starting the workout is still available.")
-                .accessibilityAddTraits(.isButton)
             }
         }
     }

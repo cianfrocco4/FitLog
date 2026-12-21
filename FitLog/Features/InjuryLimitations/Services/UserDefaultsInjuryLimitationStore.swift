@@ -68,11 +68,14 @@ final class UserDefaultsInjuryLimitationStore: InjuryLimitationStore, @unchecked
         guard let index = envelope.limitations.firstIndex(where: { $0.id == id }) else {
             throw InjuryLimitationStoreError.notFound
         }
-        envelope.limitations[index].status = isActive ? .active : .paused
-        envelope.limitations[index].updatedAt = Date()
         if isActive {
+            envelope.limitations[index].status = .active
+            envelope.limitations[index].resolvedAt = nil
+        } else if envelope.limitations[index].status != .resolved {
+            envelope.limitations[index].status = .paused
             envelope.limitations[index].resolvedAt = nil
         }
+        envelope.limitations[index].updatedAt = Date()
         try save(envelope)
     }
 

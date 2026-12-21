@@ -19,6 +19,10 @@ struct InjuryLimitationAdvisory: Equatable, Sendable {
     var decision: InjuryLimitationGuardrailDecision
     var substitutionName: String?
     var isBlocking: Bool
+    var exerciseId: UUID? = nil
+    var occurrenceIndex: Int = 0
+    var showsSwap: Bool = true
+    var unavailableSwapMessage: String? = nil
 
     var isVisible: Bool {
         switch decision {

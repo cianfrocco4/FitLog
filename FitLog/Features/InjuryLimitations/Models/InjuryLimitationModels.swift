@@ -118,6 +118,8 @@ struct InjuryLimitation: Codable, Equatable, Sendable, Identifiable {
     var severity: InjuryLimitationSeverity
     var note: String?
     var isActive: Bool
+    /// Preserves a resolved Training Limitations record through the compact facade.
+    var isResolved: Bool
     var updatedAt: Date
 
     init(
@@ -126,6 +128,7 @@ struct InjuryLimitation: Codable, Equatable, Sendable, Identifiable {
         severity: InjuryLimitationSeverity,
         note: String? = nil,
         isActive: Bool = true,
+        isResolved: Bool = false,
         updatedAt: Date = Date()
     ) {
         self.id = id
@@ -133,6 +136,7 @@ struct InjuryLimitation: Codable, Equatable, Sendable, Identifiable {
         self.severity = severity
         self.note = LimitationNoteSanitizer.clean(note)
         self.isActive = isActive
+        self.isResolved = isActive ? false : isResolved
         self.updatedAt = updatedAt
     }
 
@@ -142,26 +146,34 @@ struct InjuryLimitation: Codable, Equatable, Sendable, Identifiable {
         self.severity = InjuryLimitationSeverity(limitation.mode)
         self.note = LimitationNoteSanitizer.clean(limitation.note)
         self.isActive = limitation.status == .active
+        self.isResolved = limitation.status == .resolved
         self.updatedAt = limitation.updatedAt
     }
 
     func asTrainingLimitation(merging existing: TrainingLimitation? = nil) -> TrainingLimitation {
+        let resolved = !isActive && (isResolved || existing?.status == .resolved)
+        let status: LimitationStatus = isActive ? .active : (resolved ? .resolved : .paused)
         var next = existing ?? TrainingLimitation(
             id: id,
             region: region.limitationRegion,
             mode: severity.limitationMode,
             note: note,
-            status: isActive ? .active : .paused,
+            status: status,
             createdAt: updatedAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            resolvedAt: resolved ? (existing?.resolvedAt ?? updatedAt) : nil
         )
         next.id = id
         next.region = region.limitationRegion
         next.mode = severity.limitationMode
         next.note = LimitationNoteSanitizer.clean(note)
-        next.status = isActive ? .active : .paused
+        next.status = status
         next.updatedAt = updatedAt
-        if !isActive {
+        if isActive {
+            next.resolvedAt = nil
+        } else if resolved {
+            next.resolvedAt = existing?.resolvedAt ?? next.resolvedAt ?? updatedAt
+        } else {
             next.resolvedAt = nil
         }
         return next
