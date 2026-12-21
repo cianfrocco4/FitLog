@@ -21,17 +21,27 @@ enum HistorySessionRowPresentation {
     }
 
     static func trailingSecondaryMetric(
+        volume: Double,
         durationText: String,
         prCount: Int
     ) -> String {
-        if prCount > 0 {
-            let prLabel = prCount == 1 ? "1 PR" : "\(prCount) PRs"
-            if durationText.isEmpty || durationText == "—" {
-                return prLabel
-            }
-            return "\(durationText) · \(prLabel)"
+        let durationAlreadyPrimary = volume <= 0
+        let showsDuration = !durationAlreadyPrimary && !durationText.isEmpty && durationText != "—"
+        let prLabel: String? = {
+            guard prCount > 0 else { return nil }
+            return prCount == 1 ? "1 PR" : "\(prCount) PRs"
+        }()
+
+        switch (showsDuration, prLabel) {
+        case (true, let pr?):
+            return "\(durationText) · \(pr)"
+        case (true, nil):
+            return durationText
+        case (false, let pr?):
+            return pr
+        case (false, nil):
+            return ""
         }
-        return durationText
     }
 
     static func accessibilitySummary(

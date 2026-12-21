@@ -33,6 +33,7 @@ struct HistorySessionRow: View {
 
     private var secondaryMetric: String {
         HistorySessionRowPresentation.trailingSecondaryMetric(
+            volume: summary.volume,
             durationText: durationText,
             prCount: summary.prKinds.count
         )

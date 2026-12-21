@@ -32,13 +32,42 @@ import Testing
 
     @Test func trailingSecondary_includesPRCount() {
         #expect(
-            HistorySessionRowPresentation.trailingSecondaryMetric(durationText: "45m", prCount: 0) == "45m"
+            HistorySessionRowPresentation.trailingSecondaryMetric(
+                volume: 1200,
+                durationText: "45m",
+                prCount: 0
+            ) == "45m"
         )
         #expect(
-            HistorySessionRowPresentation.trailingSecondaryMetric(durationText: "45m", prCount: 1) == "45m · 1 PR"
+            HistorySessionRowPresentation.trailingSecondaryMetric(
+                volume: 1200,
+                durationText: "45m",
+                prCount: 1
+            ) == "45m · 1 PR"
         )
         #expect(
-            HistorySessionRowPresentation.trailingSecondaryMetric(durationText: "45m", prCount: 3) == "45m · 3 PRs"
+            HistorySessionRowPresentation.trailingSecondaryMetric(
+                volume: 1200,
+                durationText: "45m",
+                prCount: 3
+            ) == "45m · 3 PRs"
+        )
+    }
+
+    @Test func trailingSecondary_omitsDurationWhenPrimaryAlreadyShowsIt() {
+        #expect(
+            HistorySessionRowPresentation.trailingSecondaryMetric(
+                volume: 0,
+                durationText: "30m",
+                prCount: 0
+            ) == ""
+        )
+        #expect(
+            HistorySessionRowPresentation.trailingSecondaryMetric(
+                volume: 0,
+                durationText: "30m",
+                prCount: 2
+            ) == "2 PRs"
         )
     }
 

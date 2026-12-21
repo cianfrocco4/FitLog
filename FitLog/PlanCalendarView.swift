@@ -725,20 +725,10 @@ struct PlanCalendarView: View {
     }
 
     private var legend: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 12) {
-                Label("Logged", systemImage: "checkmark.circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(FitlogPalette.success)
-                Label("Missed", systemImage: "exclamationmark.circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(FitlogPalette.caution)
-                Label("Rest", systemImage: "moon.zzz.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Label("Planned", systemImage: "dumbbell.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Color.accentColor)
+        HStack(alignment: .top, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                legendLabels(axis: .horizontal)
+                legendLabels(axis: .vertical)
             }
             Spacer(minLength: 8)
             Button {
@@ -749,11 +739,36 @@ struct PlanCalendarView: View {
                     .foregroundStyle(FitlogPalette.secondaryText)
             }
             .buttonStyle(.plain)
+            .fixedSize()
             .accessibilityLabel(PlanCalendarPresentation.calendarTipAccessibilityLabel)
             .accessibilityHint(PlanCalendarPresentation.calendarTipAccessibilityHint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
+    }
+
+    @ViewBuilder
+    private func legendLabels(axis: Axis) -> some View {
+        let labels = Group {
+            Label("Logged", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(FitlogPalette.success)
+            Label("Missed", systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(FitlogPalette.caution)
+            Label("Rest", systemImage: "moon.zzz.fill")
+                .foregroundStyle(.secondary)
+            Label("Planned", systemImage: "dumbbell.fill")
+                .foregroundStyle(Color.accentColor)
+        }
+        .font(.caption2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+
+        switch axis {
+        case .horizontal:
+            HStack(spacing: 12) { labels }
+        case .vertical:
+            VStack(alignment: .leading, spacing: 6) { labels }
+        }
     }
 
     private func accessibilityDayLabel(date: Date, isToday: Bool, subtitle: String, status: PlanDayStatus) -> String {
