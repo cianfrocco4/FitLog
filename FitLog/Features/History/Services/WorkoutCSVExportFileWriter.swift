@@ -133,7 +133,9 @@ enum WorkoutCSVExportFileWriter {
         staleAfter: TimeInterval = staleExportAge
     ) throws -> WorkoutCSVExportResult {
         let tempRoot = temporaryDirectory ?? fileManager.temporaryDirectory
-        try cleanupStaleExports(
+        // Cleanup is best-effort: a concurrent export may already have removed
+        // the same stale artifact, and that must not fail a valid write.
+        cleanupStaleExports(
             in: tempRoot,
             fileManager: fileManager,
             now: now,
@@ -155,20 +157,21 @@ enum WorkoutCSVExportFileWriter {
 
     /// Removes stale Carbide workout CSV export artifacts only.
     /// Unrelated files in `temporaryDirectory` are left untouched.
+    /// The shared `CarbideCSVExports` root is never deleted, so a concurrent
+    /// export cannot lose a freshly written UUID folder to recursive cleanup.
     static func cleanupStaleExports(
         in temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         fileManager: FileManager = .default,
         now: Date = Date(),
         staleAfter: TimeInterval = staleExportAge
-    ) throws {
-        try pruneDirectoryContents(
+    ) {
+        pruneDirectoryContents(
             of: exportRoot(in: temporaryDirectory),
             fileManager: fileManager,
             now: now,
-            staleAfter: staleAfter,
-            removeDirectoryIfEmpty: true
+            staleAfter: staleAfter
         )
-        try pruneLegacyExportDirectories(
+        pruneLegacyExportDirectories(
             in: temporaryDirectory,
             fileManager: fileManager,
             now: now,
@@ -188,34 +191,24 @@ enum WorkoutCSVExportFileWriter {
         of directory: URL,
         fileManager: FileManager,
         now: Date,
-        staleAfter: TimeInterval,
-        removeDirectoryIfEmpty: Bool
-    ) throws {
+        staleAfter: TimeInterval
+    ) {
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
             return
         }
 
-        let children = try fileManager.contentsOfDirectory(
+        guard let children = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
             options: [.skipsHiddenFiles]
-        )
+        ) else {
+            return
+        }
         for child in children {
             if isStale(child, fileManager: fileManager, now: now, staleAfter: staleAfter) {
-                try fileManager.removeItem(at: child)
-            }
-        }
-
-        if removeDirectoryIfEmpty {
-            let remaining = try fileManager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )
-            if remaining.isEmpty {
-                try fileManager.removeItem(at: directory)
+                try? fileManager.removeItem(at: child)
             }
         }
     }
@@ -225,19 +218,21 @@ enum WorkoutCSVExportFileWriter {
         fileManager: FileManager,
         now: Date,
         staleAfter: TimeInterval
-    ) throws {
-        let children = try fileManager.contentsOfDirectory(
+    ) {
+        guard let children = try? fileManager.contentsOfDirectory(
             at: temporaryDirectory,
             includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
             options: [.skipsHiddenFiles]
-        )
+        ) else {
+            return
+        }
         for child in children {
             let name = child.lastPathComponent
             let isLegacyDirectory = name.hasPrefix(legacyExportDirectoryPrefix)
             let isLooseExportFile = name.hasPrefix(exportFilenamePrefix) && name.hasSuffix(".csv")
             guard isLegacyDirectory || isLooseExportFile else { continue }
             if isStale(child, fileManager: fileManager, now: now, staleAfter: staleAfter) {
-                try fileManager.removeItem(at: child)
+                try? fileManager.removeItem(at: child)
             }
         }
     }

@@ -199,7 +199,7 @@ struct WorkoutCSVExportFileWriterTests {
         try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: keepNotes.path)
         try FileManager.default.setAttributes([.modificationDate: staleDate], ofItemAtPath: keepSessions.path)
 
-        try WorkoutCSVExportFileWriter.cleanupStaleExports(
+        WorkoutCSVExportFileWriter.cleanupStaleExports(
             in: temp,
             now: now,
             staleAfter: 60
@@ -213,6 +213,80 @@ struct WorkoutCSVExportFileWriterTests {
         #expect(try String(contentsOf: keepNotes, encoding: .utf8) == "do-not-touch")
         #expect(try String(contentsOf: keepSessions, encoding: .utf8) == "premium-sessions")
         #expect(try String(contentsOf: freshDedicated, encoding: .utf8) == "fresh-dedicated")
+        #expect(FileManager.default.fileExists(atPath: WorkoutCSVExportFileWriter.exportRoot(in: temp).path))
+    }
+
+    @Test func cleanupDoesNotThrowWhenStaleExportsAreAlreadyGone() throws {
+        let temp = try makeIsolatedTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let now = Date(timeIntervalSince1970: 1_766_145_600)
+        let stale = try plantExportArtifact(
+            in: temp,
+            relativePath: "\(WorkoutCSVExportFileWriter.exportDirectoryName)/gone-id/Carbide-Workouts-2020-01-01.csv",
+            contents: "stale",
+            modified: now.addingTimeInterval(-120)
+        )
+        try FileManager.default.removeItem(at: stale.deletingLastPathComponent())
+
+        WorkoutCSVExportFileWriter.cleanupStaleExports(
+            in: temp,
+            now: now,
+            staleAfter: 60
+        )
+        WorkoutCSVExportFileWriter.cleanupStaleExports(
+            in: temp,
+            now: now,
+            staleAfter: 60
+        )
+        #expect(FileManager.default.fileExists(atPath: stale.path) == false)
+    }
+
+    @Test func concurrentWritesKeepBothReadyCSVFiles() async throws {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "",
+            targetedMuscles: [.chest]
+        )
+        let session = sampleSession(exercise: bench, weight: 135)
+        let temp = try makeIsolatedTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let stale = try plantExportArtifact(
+            in: temp,
+            relativePath: "\(WorkoutCSVExportFileWriter.exportDirectoryName)/stale-id/Carbide-Workouts-2020-01-01.csv",
+            contents: "stale",
+            modified: Date(timeIntervalSince1970: 1)
+        )
+
+        async let hevy = WorkoutCSVExportFileWriter.writeInBackground(
+            sessions: [session],
+            exercises: [bench],
+            displayUnit: .pounds,
+            format: .hevy,
+            now: Date(timeIntervalSince1970: 1_766_145_600),
+            temporaryDirectory: temp,
+            staleAfter: 60
+        )
+        async let strong = WorkoutCSVExportFileWriter.writeInBackground(
+            sessions: [session],
+            exercises: [bench],
+            displayUnit: .pounds,
+            format: .strong,
+            now: Date(timeIntervalSince1970: 1_766_145_600),
+            temporaryDirectory: temp,
+            staleAfter: 60
+        )
+        let results = try await [hevy, strong]
+        for result in results {
+            guard case .ready(let url) = result else {
+                Issue.record("Concurrent export should still produce a CSV")
+                return
+            }
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            let csv = try String(contentsOf: url, encoding: .utf8)
+            #expect(csv.contains("Barbell Bench Press"))
+        }
+        #expect(FileManager.default.fileExists(atPath: stale.path) == false)
     }
 
     @Test func largeHistoryWriteProducesEveryExportableRow() throws {
