@@ -167,41 +167,54 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func waitForPopulatedReadiness(in app: XCUIApplication) {
-        let populated = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'Readiness score 88'")
-        ).firstMatch
+        let readinessStrip = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(format: "label CONTAINS %@", "Readiness score 88")
+        )
         XCTAssertTrue(
-            populated.waitForExistence(timeout: 20),
+            readinessStrip.waitForExistence(timeout: 20),
             "Home should show a populated Carbide readiness score of 88"
         )
         XCTAssertFalse(
             app.buttons["Connect Apple Health"].exists,
             "Connect Apple Health should stay hidden when the UI-test readiness override is on"
         )
-        XCTAssertTrue(
-            app.staticTexts["Primed for heavy upper push"].waitForExistence(timeout: 6)
-                || app.descendants(matching: .any).matching(
-                    NSPredicate(format: "label CONTAINS %@", "Primed for heavy upper push")
-                ).firstMatch.waitForExistence(timeout: 2),
-            "Home readiness subtitle should use realistic screenshot copy"
-        )
         XCTAssertFalse(
             app.staticTexts["UI test readiness"].exists,
             "Home should not show the UI-test readiness placeholder subtitle"
         )
+        if !FitLogUITestSupport.isSafelyHittable(readinessStrip, in: app) {
+            app.swipeUp()
+        }
+        if FitLogUITestSupport.isSafelyHittable(readinessStrip, in: app) {
+            readinessStrip.tap()
+        } else if FitLogUITestSupport.hasOnScreenFrame(readinessStrip, in: app) {
+            readinessStrip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            XCTFail("Readiness strip never presented a tappable on-screen frame")
+        }
+        XCTAssertTrue(
+            app.navigationBars["Readiness"].waitForExistence(timeout: 8),
+            "Tapping the Home readiness strip should open readiness details"
+        )
         XCTAssertTrue(
             metricTileExists(in: app, title: "HRV", value: "74 ms"),
-            "Home should show seeded HRV 74 ms"
+            "Readiness details should show seeded HRV 74 ms"
         )
         XCTAssertTrue(
             metricTileExists(in: app, title: "SLEEP", value: "7h 48m")
                 || metricTileExists(in: app, title: "Sleep", value: "7h 48m"),
-            "Home should show seeded sleep 7h 48m"
+            "Readiness details should show seeded sleep 7h 48m"
         )
         XCTAssertTrue(
             metricTileExists(in: app, title: "RHR", value: "51 bpm"),
-            "Home should show seeded RHR 51 bpm"
+            "Readiness details should show seeded RHR 51 bpm"
         )
+        if app.navigationBars["Readiness"].buttons["Home"].waitForExistence(timeout: 2) {
+            app.navigationBars["Readiness"].buttons["Home"].tap()
+        } else {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
         XCTAssertTrue(
             app.staticTexts["Push A"].waitForExistence(timeout: 8)
                 || app.descendants(matching: .any)["fitlog.libraryWorkout.Push A"].waitForExistence(timeout: 4)

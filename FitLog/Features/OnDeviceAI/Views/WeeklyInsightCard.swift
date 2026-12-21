@@ -11,104 +11,174 @@ struct WeeklyInsightCard: View {
     @Environment(EntitlementStore.self) private var entitlementStore
 
     @State private var viewModel = InsightsViewModel()
+    @State private var isExpanded = false
     var readinessTrendSummaries: [String] = []
+    var sessionsThisWeek: Int = 0
+    var recapSubtitle: String = ""
+    var recapDetail: String? = nil
+    var metWeeklyGoal: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Week in review", systemImage: "text.book.closed")
-                    .font(.headline)
-                Spacer()
-                if viewModel.isLoading {
-                    ProgressView()
-                } else {
+        if HomeWeekInReviewPolicy.shouldShow(sessionsThisWeek: sessionsThisWeek) {
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Week in review")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.primaryText)
+                            if !recapSubtitle.isEmpty {
+                                Text(recapSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        if metWeeklyGoal {
+                            Text("Goal met")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.success)
+                        }
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(collapsedAccessibilityLabel)
+                .accessibilityHint(isExpanded ? "Collapses this week's recap" : "Shows this week's recap")
+                .accessibilityIdentifier("home.weekInReview")
+                .accessibilityAddTraits(.isButton)
+
+                if isExpanded {
+                    expandedContent
+                        .padding(.bottom, 12)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(FitlogPalette.hairline)
+                    .frame(height: 1)
+            }
+            .task(id: insightLoadKey) {
+                guard isExpanded else { return }
+                await loadInsightIfNeeded()
+            }
+            .sheet(isPresented: $viewModel.showPaywall) {
+                PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.weeklyInsight.rawValue)
+                    .environment(entitlementStore)
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var collapsedAccessibilityLabel: String {
+        var parts = ["Week in review"]
+        if !recapSubtitle.isEmpty { parts.append(recapSubtitle) }
+        if metWeeklyGoal { parts.append("Goal met") }
+        return parts.joined(separator: ". ")
+    }
+
+    @ViewBuilder
+    private var expandedContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let recapDetail, !recapDetail.isEmpty {
+                Text(recapDetail)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if viewModel.isLoading {
+                ProgressView()
+                    .accessibilityLabel("Loading week in review")
+            } else if entitlementStore.isPremium, let insight = viewModel.insight {
+                Text(insight.title)
+                    .font(.subheadline.weight(.semibold))
+                Text(HomeWeekInReviewPolicy.cappedNarrative(insight.narrative))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                let highlights = HomeWeekInReviewPolicy.cappedItems(insight.highlights)
+                if !highlights.isEmpty {
+                    bulletBlock(title: "Highlights", items: highlights, systemImage: "checkmark.circle")
+                }
+                let risks = HomeWeekInReviewPolicy.cappedItems(insight.risks)
+                if !risks.isEmpty {
+                    bulletBlock(title: "Watch", items: risks, systemImage: "exclamationmark.triangle")
+                }
+                let nextActions = HomeWeekInReviewPolicy.cappedItems(insight.nextActions)
+                if !nextActions.isEmpty {
+                    bulletBlock(title: "Next", items: nextActions, systemImage: "arrow.right.circle")
+                }
+
+                Text("Not medical advice · \(insight.routeUsed.rawValue)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+
+                if entitlementStore.isPremium {
                     Button("Refresh") {
                         Task {
                             await viewModel.regenerate(
                                 dataVM: dataVM,
                                 aiService: aiService,
                                 entitlementStore: entitlementStore,
-                                readinessTrendSummaries: readinessTrendSummaries
+                                readinessTrendSummaries: readinessTrendSummaries,
+                                sessionsThisWeek: sessionsThisWeek
                             )
                         }
                     }
                     .font(.caption.weight(.semibold))
                     .accessibilityHint("Regenerates this week's insight")
                 }
-            }
-
-            if let insight = viewModel.insight {
-                Text(insight.title)
-                    .font(.subheadline.weight(.semibold))
-                Text(insight.narrative)
+            } else if !entitlementStore.hasResolvedEntitlements {
+                Text("Checking Premium status…")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if !insight.highlights.isEmpty {
-                    bulletBlock(title: "Highlights", items: insight.highlights, systemImage: "checkmark.circle")
-                }
-                if !insight.risks.isEmpty {
-                    bulletBlock(title: "Watch", items: insight.risks, systemImage: "exclamationmark.triangle")
-                }
-                if !insight.nextActions.isEmpty {
-                    bulletBlock(title: "Next", items: insight.nextActions, systemImage: "arrow.right.circle")
-                }
-
-                Text("Not medical advice · \(insight.routeUsed.rawValue)")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
             } else if !entitlementStore.isPremium {
-                Text("Premium unlocks a natural-language summary of your training week.")
+                Text("Premium unlocks a short summary of your training week.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("See Premium") { viewModel.showPaywall = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
             } else {
-                Text("Generate a private summary of this week's training.")
+                Text("A short private summary of this week's training.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button("Generate insight") {
-                    Task {
-                        await viewModel.loadCachedOrGenerate(
-                            dataVM: dataVM,
-                            aiService: aiService,
-                            entitlementStore: entitlementStore,
-                            readinessTrendSummaries: readinessTrendSummaries
-                        )
-                    }
+                    Task { await loadInsightIfNeeded() }
                 }
                 .buttonStyle(.bordered)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
+    }
+
+    private var insightLoadKey: String {
+        "\(isExpanded)-\(sessionsThisWeek)-\(entitlementStore.hasResolvedEntitlements)-\(entitlementStore.isPremium)"
+    }
+
+    private func loadInsightIfNeeded() async {
+        guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else { return }
+        guard entitlementStore.hasResolvedEntitlements else { return }
+        guard entitlementStore.isPremium else {
+            viewModel.insight = nil
+            return
+        }
+        await viewModel.loadCachedOrGenerate(
+            dataVM: dataVM,
+            aiService: aiService,
+            entitlementStore: entitlementStore,
+            readinessTrendSummaries: readinessTrendSummaries,
+            sessionsThisWeek: sessionsThisWeek
         )
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(FitlogPalette.ice)
-                .frame(width: 3)
-                .padding(.vertical, 12)
-        }
-        .task {
-            if entitlementStore.isPremium {
-                await viewModel.loadCachedOrGenerate(
-                    dataVM: dataVM,
-                    aiService: aiService,
-                    entitlementStore: entitlementStore,
-                    readinessTrendSummaries: readinessTrendSummaries
-                )
-            }
-        }
-        .sheet(isPresented: $viewModel.showPaywall) {
-            PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.weeklyInsight.rawValue)
-                .environment(entitlementStore)
-        }
-        .accessibilityElement(children: .contain)
     }
 
     private func bulletBlock(title: String, items: [String], systemImage: String) -> some View {
