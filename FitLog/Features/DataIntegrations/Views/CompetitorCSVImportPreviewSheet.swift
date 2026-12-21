@@ -147,6 +147,7 @@ struct CompetitorCSVImportPreviewSheet: View {
             .accessibilityLabel("Source app")
             .accessibilityHint("Chooses which CSV format to parse")
             .onChange(of: selectedSource) { _, newValue in
+                guard newValue != preview.source else { return }
                 onChangeSource(newValue)
             }
         }
@@ -172,6 +173,7 @@ struct CompetitorCSVImportPreviewSheet: View {
             .accessibilityLabel("Weight unit")
             .accessibilityHint("Converts JEFIT loads into stored pounds")
             .onChange(of: selectedUnit) { _, newValue in
+                guard newValue != preview.selectedWeightUnit else { return }
                 onChangeWeightUnit(newValue)
             }
         }
