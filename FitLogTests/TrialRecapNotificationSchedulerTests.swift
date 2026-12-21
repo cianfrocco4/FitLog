@@ -8,7 +8,7 @@ import Testing
 import UserNotifications
 @testable import FitLog
 
-@Suite
+@Suite(.serialized)
 @MainActor
 struct TrialRecapNotificationSchedulerTests {
 
@@ -96,8 +96,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        #expect(harness.center.pending)
+        #expect(await harness.center.addedCount == 1)
+        #expect(await harness.center.isPending)
 
         let cancelled = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: false)
         await TrialRecapNotificationScheduler.sync(
@@ -107,9 +107,9 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        #expect(!harness.center.pending)
-        #expect(harness.center.cleared.contains(TrialRecapNotificationScheduler.identifier))
+        #expect(await harness.center.addedCount == 1)
+        #expect(await harness.center.isPending == false)
+        #expect(await harness.center.clearedIdentifiers.contains(TrialRecapNotificationScheduler.identifier))
 
         await TrialRecapNotificationScheduler.sync(
             details: .inactive,
@@ -118,8 +118,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        #expect(!harness.center.pending)
+        #expect(await harness.center.addedCount == 1)
+        #expect(await harness.center.isPending == false)
         #expect(
             !harness.store.hasScheduled(
                 productID: RevenueCatConfig.monthlyProductID,
@@ -134,8 +134,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 2)
-        #expect(harness.center.pending)
+        #expect(await harness.center.addedCount == 2)
+        #expect(await harness.center.isPending)
     }
 
     @Test func sync_clearsScheduleMarkerWhenInactiveOrConvertedExpirationDiffers() async {
@@ -161,7 +161,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(!harness.center.pending)
+        #expect(await harness.center.isPending == false)
         #expect(!harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: trialExpiration))
 
         await TrialRecapNotificationScheduler.sync(
@@ -171,8 +171,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 2)
-        #expect(harness.center.pending)
+        #expect(await harness.center.addedCount == 2)
+        #expect(await harness.center.isPending)
 
         let paid = PremiumAccessDetails.make(
             isActive: true,
@@ -197,8 +197,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 3)
-        #expect(harness.center.pending)
+        #expect(await harness.center.addedCount == 3)
+        #expect(await harness.center.isPending)
     }
 
     @Test func sync_doesNotRefireADeliveredReminderAfterATemporaryInactiveSnapshot() async {
@@ -215,8 +215,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        harness.center.markDelivered()
+        #expect(await harness.center.addedCount == 1)
+        await harness.center.markDelivered()
 
         await TrialRecapNotificationScheduler.sync(
             details: .inactive,
@@ -239,7 +239,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
+        #expect(await harness.center.addedCount == 1)
     }
 
     @Test func sync_doesNotRefireADismissedReminderAfterItsFireDate() async {
@@ -256,7 +256,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        harness.center.markDelivered()
+        await harness.center.markDelivered()
         await TrialRecapNotificationScheduler.sync(
             details: renewing,
             productID: RevenueCatConfig.monthlyProductID,
@@ -264,7 +264,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        harness.center.dismissDelivered()
+        await harness.center.dismissDelivered()
 
         await TrialRecapNotificationScheduler.sync(
             details: .inactive,
@@ -287,7 +287,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
+        #expect(await harness.center.addedCount == 1)
     }
 
     @Test func sync_reschedulesWhenTheReminderNeverFired() async {
@@ -304,8 +304,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        harness.center.removePendingWithoutDelivery()
+        #expect(await harness.center.addedCount == 1)
+        await harness.center.removePendingWithoutDelivery()
 
         await TrialRecapNotificationScheduler.sync(
             details: renewing,
@@ -314,7 +314,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 2)
+        #expect(await harness.center.addedCount == 2)
         #expect(
             !harness.store.hasDelivered(
                 productID: RevenueCatConfig.monthlyProductID,
@@ -339,7 +339,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        harness.center.markDelivered()
+        await harness.center.markDelivered()
 
         await TrialRecapNotificationScheduler.sync(
             details: secondTrial,
@@ -348,8 +348,8 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 2)
-        #expect(harness.center.pending)
+        #expect(await harness.center.addedCount == 2)
+        #expect(await harness.center.isPending)
 
         await TrialRecapNotificationScheduler.sync(
             details: .inactive,
@@ -372,7 +372,7 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 3)
+        #expect(await harness.center.addedCount == 3)
     }
 
     @Test func sync_doesNotRescheduleAfterTheReminderWasAlreadyScheduled() async {
@@ -389,10 +389,10 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
+        #expect(await harness.center.addedCount == 1)
         #expect(harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: expiration))
 
-        harness.center.markDelivered()
+        await harness.center.markDelivered()
         await TrialRecapNotificationScheduler.sync(
             details: renewing,
             productID: RevenueCatConfig.monthlyProductID,
@@ -400,20 +400,22 @@ struct TrialRecapNotificationSchedulerTests {
             center: harness.center,
             scheduleStore: harness.store
         )
-        #expect(harness.center.added.count == 1)
-        #expect(harness.center.delivered)
-        #expect(harness.center.cleared.isEmpty)
+        #expect(await harness.center.addedCount == 1)
+        #expect(await harness.center.isDelivered)
+        #expect(await harness.center.clearedIdentifiers.isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1)))
     func sync_staleRenewingAddCannotSurviveALaterCancellation() async {
         let harness = makeHarness()
         defer { harness.destroy() }
-        harness.center.delayAdds = true
+        await harness.center.setDelayAdds(true)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
         let cancelled = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: false)
 
+        // Park sync #1 in add, enqueue sync #2 without awaiting it, then release #1.
+        // Awaiting #2 before the release deadlocks because #2 waits on #1's queue.
         let first = Task { @MainActor in
             await TrialRecapNotificationScheduler.sync(
                 details: renewing,
@@ -435,12 +437,12 @@ struct TrialRecapNotificationSchedulerTests {
                 scheduleStore: harness.store
             )
         }
-        harness.center.releaseAdds()
+        await harness.center.releaseAdds()
         await first.value
         await second.value
 
-        #expect(!harness.center.pending)
-        #expect(harness.center.added.count == 1)
+        #expect(await harness.center.isPending == false)
+        #expect(await harness.center.addedCount == 1)
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -462,9 +464,9 @@ struct TrialRecapNotificationSchedulerTests {
             center: scheduled.center,
             scheduleStore: scheduled.store
         )
-        #expect(scheduled.center.pending)
+        #expect(await scheduled.center.isPending)
 
-        scheduled.center.delayLookups = true
+        await scheduled.center.setDelayLookups(true)
         let cancellation = Task { @MainActor in
             await TrialRecapNotificationScheduler.sync(
                 details: cancelled,
@@ -484,18 +486,18 @@ struct TrialRecapNotificationSchedulerTests {
             center: other.center,
             scheduleStore: other.store
         )
-        scheduled.center.releaseLookups()
+        await scheduled.center.releaseLookups()
         await cancellation.value
 
-        #expect(!scheduled.center.pending)
-        #expect(other.center.pending)
+        #expect(await scheduled.center.isPending == false)
+        #expect(await other.center.isPending)
     }
 
     @Test(.timeLimit(.minutes(1)))
     func sync_staleCancellationCannotClearANewerRenewingReminder() async {
         let harness = makeHarness()
         defer { harness.destroy() }
-        harness.center.delayLookups = true
+        await harness.center.setDelayLookups(true)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let cancelled = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: false)
         let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
@@ -521,12 +523,12 @@ struct TrialRecapNotificationSchedulerTests {
                 scheduleStore: harness.store
             )
         }
-        harness.center.releaseLookups()
+        await harness.center.releaseLookups()
         await first.value
         await second.value
 
-        #expect(harness.center.pending)
-        #expect(harness.center.added.count == 1)
+        #expect(await harness.center.isPending)
+        #expect(await harness.center.addedCount == 1)
         #expect(
             harness.store.hasScheduled(
                 productID: RevenueCatConfig.monthlyProductID,
@@ -539,10 +541,11 @@ struct TrialRecapNotificationSchedulerTests {
     func sync_olderRenewingAddCannotClearANewerSchedule() async {
         let harness = makeHarness()
         defer { harness.destroy() }
-        harness.center.delayAdds = true
+        await harness.center.setDelayAdds(true)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
 
+        // Same order as the cancellation race: never await sync #2 while sync #1 is parked.
         let first = Task { @MainActor in
             await TrialRecapNotificationScheduler.sync(
                 details: renewing,
@@ -564,11 +567,11 @@ struct TrialRecapNotificationSchedulerTests {
                 scheduleStore: harness.store
             )
         }
-        harness.center.releaseAdds()
+        await harness.center.releaseAdds()
         await first.value
         await second.value
 
-        #expect(harness.center.pending)
+        #expect(await harness.center.isPending)
         #expect(
             harness.store.hasScheduled(
                 productID: RevenueCatConfig.monthlyProductID,
@@ -611,19 +614,27 @@ struct TrialRecapNotificationSchedulerTests {
     }
 }
 
-@MainActor
-private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificationCentering {
-    private(set) var added: [UNNotificationRequest] = []
-    private(set) var cleared: [String] = []
-    private(set) var pending = false
-    private(set) var delivered = false
-    var delayAdds = false
-    var delayLookups = false
+private actor RecordingTrialRecapNotificationCenter: TrialRecapNotificationCentering {
+    private var added: [UNNotificationRequest] = []
+    private var cleared: [String] = []
+    private var pending = false
+    private var delivered = false
+    private var delayAdds = false
+    private var delayLookups = false
 
     private var addStarted = false
     private var addReleased = false
     private var lookupStarted = false
     private var lookupsReleased = false
+    private var addContinuation: CheckedContinuation<Void, Never>?
+    private var lookupContinuation: CheckedContinuation<Void, Never>?
+    private var addStartWaiters: [CheckedContinuation<Bool, Never>] = []
+    private var lookupStartWaiters: [CheckedContinuation<Bool, Never>] = []
+
+    var addedCount: Int { added.count }
+    var isPending: Bool { pending }
+    var isDelivered: Bool { delivered }
+    var clearedIdentifiers: [String] { cleared }
 
     func deliveredTrialRecapKey(identifier: String) async -> String? {
         await waitIfLookupsAreDelayed()
@@ -637,16 +648,23 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
 
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws {
         addStarted = true
-        let deadline = Date().addingTimeInterval(2)
-        while delayAdds, !addReleased, Date() < deadline {
-            await Task.yield()
+        resumeAddStartWaiters(started: true)
+        if delayAdds, !addReleased {
+            await withCheckedContinuation { continuation in
+                if addReleased {
+                    continuation.resume()
+                } else {
+                    addContinuation = continuation
+                    scheduleAddTimeout()
+                }
+            }
         }
         added.append(request)
         pending = true
         delivered = false
     }
 
-    func clearTrialRecapNotifications(identifier: String) {
+    func clearTrialRecapNotifications(identifier: String) async {
         cleared.append(identifier)
         pending = false
         delivered = false
@@ -666,39 +684,100 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
         delivered = false
     }
 
-    func waitUntilAddStarted(timeoutSeconds: TimeInterval = 2) async -> Bool {
+    func setDelayAdds(_ delay: Bool) {
+        delayAdds = delay
+    }
+
+    func setDelayLookups(_ delay: Bool) {
+        delayLookups = delay
+    }
+
+    func waitUntilAddStarted() async -> Bool {
         if addStarted { return true }
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while !addStarted, Date() < deadline {
-            await Task.yield()
+        return await withCheckedContinuation { continuation in
+            addStartWaiters.append(continuation)
+            scheduleAddStartTimeout()
         }
-        return addStarted
     }
 
     func releaseAdds() {
         addReleased = true
         delayAdds = false
+        addContinuation?.resume()
+        addContinuation = nil
     }
 
-    func waitUntilLookupStarted(timeoutSeconds: TimeInterval = 2) async -> Bool {
+    func waitUntilLookupStarted() async -> Bool {
         if lookupStarted { return true }
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while !lookupStarted, Date() < deadline {
-            await Task.yield()
+        return await withCheckedContinuation { continuation in
+            lookupStartWaiters.append(continuation)
+            scheduleLookupStartTimeout()
         }
-        return lookupStarted
     }
 
     func releaseLookups() {
         lookupsReleased = true
         delayLookups = false
+        lookupContinuation?.resume()
+        lookupContinuation = nil
     }
 
     private func waitIfLookupsAreDelayed() async {
         lookupStarted = true
-        let deadline = Date().addingTimeInterval(2)
-        while delayLookups, !lookupsReleased, Date() < deadline {
-            await Task.yield()
+        resumeLookupStartWaiters(started: true)
+        if delayLookups, !lookupsReleased {
+            await withCheckedContinuation { continuation in
+                if lookupsReleased {
+                    continuation.resume()
+                } else {
+                    lookupContinuation = continuation
+                    scheduleLookupTimeout()
+                }
+            }
+        }
+    }
+
+    private func scheduleAddTimeout() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            await self.releaseAdds()
+        }
+    }
+
+    private func scheduleLookupTimeout() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            await self.releaseLookups()
+        }
+    }
+
+    private func scheduleAddStartTimeout() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            await self.resumeAddStartWaiters(started: false)
+        }
+    }
+
+    private func scheduleLookupStartTimeout() {
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            await self.resumeLookupStartWaiters(started: false)
+        }
+    }
+
+    private func resumeAddStartWaiters(started: Bool) {
+        let waiters = addStartWaiters
+        addStartWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(returning: started || addStarted)
+        }
+    }
+
+    private func resumeLookupStartWaiters(started: Bool) {
+        let waiters = lookupStartWaiters
+        lookupStartWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(returning: started || lookupStarted)
         }
     }
 }

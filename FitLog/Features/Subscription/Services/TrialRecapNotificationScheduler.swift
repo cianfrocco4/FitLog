@@ -22,20 +22,19 @@ enum TrialRecapNotificationCopy {
     }
 }
 
-@MainActor
 protocol TrialRecapNotificationCentering: AnyObject {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws
-    func clearTrialRecapNotifications(identifier: String)
+    func clearTrialRecapNotifications(identifier: String) async
     func deliveredTrialRecapKey(identifier: String) async -> String?
     func hasPendingTrialRecap(identifier: String) async -> Bool
 }
 
-extension UNUserNotificationCenter: @MainActor TrialRecapNotificationCentering {
+extension UNUserNotificationCenter: TrialRecapNotificationCentering {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws {
         try await add(request)
     }
 
-    func clearTrialRecapNotifications(identifier: String) {
+    func clearTrialRecapNotifications(identifier: String) async {
         removePendingNotificationRequests(withIdentifiers: [identifier])
         removeDeliveredNotifications(withIdentifiers: [identifier])
     }
@@ -142,9 +141,13 @@ enum TrialRecapNotificationScheduler {
         productID: String = "subscription",
         policy: RecapWindowPolicy,
         alreadyShown: Bool = false,
-        center: any TrialRecapNotificationCentering = UNUserNotificationCenter.current(),
-        scheduleStore: TrialRecapNotificationScheduleStore = .shared
+        center: (any TrialRecapNotificationCentering)? = nil,
+        scheduleStore: TrialRecapNotificationScheduleStore? = nil
     ) async {
+        // Resolve defaults inside this MainActor function. Default-argument
+        // expressions are checked in a nonisolated context.
+        let center = center ?? UNUserNotificationCenter.current()
+        let scheduleStore = scheduleStore ?? .shared
         let lane = lane(for: center)
         lane.generation += 1
         let generation = lane.generation
@@ -192,7 +195,7 @@ enum TrialRecapNotificationScheduler {
         ) else {
             // A newer sync on this same center already owns it. Do not clear its reminder.
             guard generation == lane.generation else { return }
-            center.clearTrialRecapNotifications(identifier: identifier)
+            await center.clearTrialRecapNotifications(identifier: identifier)
             // Drop pending markers so a trial that never fired can schedule again.
             // Delivered tokens stay, so a dismissed reminder cannot fire twice.
             scheduleStore.clearAllScheduled()
@@ -211,7 +214,7 @@ enum TrialRecapNotificationScheduler {
 
         guard generation == lane.generation else { return }
         // A new trial window must not inherit an older delivered banner.
-        center.clearTrialRecapNotifications(identifier: identifier)
+        await center.clearTrialRecapNotifications(identifier: identifier)
         do {
             try await center.addTrialRecapRequest(request)
         } catch {
