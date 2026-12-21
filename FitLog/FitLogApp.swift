@@ -158,6 +158,14 @@ struct FitLogApp: App {
                     if currentVM.isInProgress {
                         formGuideService.startKeepAlive()
                     }
+                    if entitlementStore.hasResolvedEntitlements {
+                        Task {
+                            await TrialRecapLifecycle.syncNotifications(
+                                details: entitlementStore.premiumDetails,
+                                productID: entitlementStore.activeSubscriptionProductID
+                            )
+                        }
+                    }
                 }
             default:
                 break

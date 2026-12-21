@@ -42,6 +42,10 @@ struct PaywallResolvedPlan: Equatable, Identifiable, Sendable {
     var trialLine: String?
     var disclosure: String
     var usesLivePrice: Bool
+    /// Right-aligned per-month price. Annual plans show the monthly equivalent.
+    var trailingPrice: String
+    /// Right-aligned savings or value caption. Nil when there is nothing extra to show.
+    var trailingCaption: String?
 }
 
 enum PaywallPlanPresentation {
@@ -105,9 +109,86 @@ enum PaywallPlanPresentation {
                     livePriceLine: usableLive ? priceLine : nil,
                     trial: trial
                 ),
-                usesLivePrice: usableLive
+                usesLivePrice: usableLive,
+                trailingPrice: priceLine,
+                trailingCaption: nil
             )
+        }.map { plan in
+            decoratedTrailing(plan, among: livePrices)
         }
+    }
+
+    /// Annual rows show a per-month equivalent and savings versus monthly.
+    static func decoratedTrailing(
+        _ plan: PaywallResolvedPlan,
+        among livePrices: [PaywallPriceInput]
+    ) -> PaywallResolvedPlan {
+        var next = plan
+        switch plan.period {
+        case .monthly:
+            next.trailingPrice = plan.priceLine
+            next.trailingCaption = nil
+        case .annual:
+            let monthlyLine = priceLine(
+                live: livePrices.first(where: { $0.productID == RevenueCatConfig.monthlyProductID })?.displayPrice,
+                period: .monthly
+            )
+            next.trailingPrice = monthlyEquivalent(fromAnnualPriceLine: plan.priceLine) ?? plan.priceLine
+            next.trailingCaption = annualSavingsCaption(
+                annualPriceLine: plan.priceLine,
+                monthlyPriceLine: monthlyLine
+            ) ?? PaywallUpgradeCopy.bestValue
+        }
+        return next
+    }
+
+    static func monthlyEquivalent(fromAnnualPriceLine priceLine: String) -> String? {
+        guard let parsed = parsePrice(priceLine) else { return nil }
+        return "\(formatMoney(symbol: parsed.symbol, amount: parsed.amount / 12))/mo"
+    }
+
+    static func annualSavingsCaption(annualPriceLine: String, monthlyPriceLine: String) -> String? {
+        guard let annual = parsePrice(annualPriceLine),
+              let monthly = parsePrice(monthlyPriceLine)
+        else { return nil }
+        let yearlyAtMonthly = monthly.amount * 12
+        let saved = yearlyAtMonthly - annual.amount
+        guard saved > 0.009 else { return nil }
+        return "Save \(formatMoney(symbol: annual.symbol.isEmpty ? monthly.symbol : annual.symbol, amount: saved))"
+    }
+
+    static func parsePrice(_ text: String) -> (symbol: String, amount: Double)? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let start = trimmed.firstIndex(where: \.isNumber) else { return nil }
+        let symbol = String(trimmed[..<start]).trimmingCharacters(in: .whitespacesAndNewlines)
+        var digits = ""
+        var sawDecimal = false
+        for character in trimmed[start...] {
+            if character.isNumber {
+                digits.append(character)
+            } else if character == "," {
+                continue
+            } else if character == ".", !sawDecimal {
+                sawDecimal = true
+                digits.append(".")
+            } else {
+                break
+            }
+        }
+        guard let amount = Double(digits), amount > 0 else { return nil }
+        return (symbol.isEmpty ? "$" : symbol, amount)
+    }
+
+    static func formatMoney(symbol: String, amount: Double) -> String {
+        String(format: "\(symbol)%.2f", amount)
+    }
+
+    static func showsTrial(on plan: PaywallResolvedPlan?) -> Bool {
+        plan?.trialLine != nil
+    }
+
+    static func purchaseButtonTitle(showsTrial: Bool) -> String {
+        showsTrial ? PaywallUpgradeCopy.startTrialButton : PaywallUpgradeCopy.subscribeButton
     }
 
     static func priceLine(live: String?, period: PaywallBillingPeriod) -> String {
@@ -274,7 +355,11 @@ enum PaywallUpgradeCopy {
     static let paywallSubtitle = "Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice."
     static let bestValue = "Best value"
     static let plansHeading = "Choose a plan"
-    static let continueButton = "Continue"
+    static let startTrialButton = "Start 14-day free trial"
+    static let subscribeButton = "Subscribe"
+    static let continueButton = startTrialButton
+    static let trialCancelAnytime = "14-day free trial — cancel anytime"
+    static let day12Reminder = "We'll remind you on Day 12 before you're charged"
     static let plansUnavailable = "Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:"
     static let purchaseWaiting = "Prices are shown from your store account. Purchase unlocks when the App Store products finish loading."
     static let plansPartial = "One or more plans could not be loaded from the App Store. Purchase is available for the plans that loaded."
@@ -296,7 +381,10 @@ enum PaywallUpgradeCopy {
             paywallSubtitle,
             bestValue,
             plansHeading,
-            continueButton,
+            startTrialButton,
+            subscribeButton,
+            trialCancelAnytime,
+            day12Reminder,
             plansUnavailable,
             purchaseWaiting,
             plansPartial,
@@ -305,10 +393,15 @@ enum PaywallUpgradeCopy {
             PaywallPlanPresentation.annualFallbackPrice,
             PaywallPlanPresentation.trialFallback
         ]
+        lines.append(contentsOf: PremiumFeature.paywallUserFacingLines)
         for plan in PaywallPlanPresentation.resolvedPlans(livePrices: []) {
             lines.append(plan.title)
             lines.append(plan.duration)
             lines.append(plan.priceLine)
+            lines.append(plan.trailingPrice)
+            if let caption = plan.trailingCaption {
+                lines.append(caption)
+            }
             if let trialLine = plan.trialLine {
                 lines.append(trialLine)
             }

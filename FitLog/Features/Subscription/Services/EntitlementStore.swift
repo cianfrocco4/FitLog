@@ -91,6 +91,8 @@ final class EntitlementStore {
     private(set) var lastErrorMessage: String?
     /// Product ID → intro/trial eligibility. `true` eligible, `false` known ineligible. A missing key is unknown.
     private(set) var introEligibilityByProductID: [String: Bool] = [:]
+    /// Active entitlement product. `"subscription"` when the catalog product is unknown.
+    private(set) var activeSubscriptionProductID = TrialRecapLifecycle.fallbackProductID
 
 #if canImport(RevenueCat)
     private(set) var offerings: Offerings?
@@ -393,6 +395,12 @@ final class EntitlementStore {
         self.customerInfo = customerInfo
         isPremium = PurchaseService.isPremiumActive(in: customerInfo)
         premiumDetails = PurchaseService.premiumAccessDetails(in: customerInfo)
+        if let entitlement = customerInfo.entitlements[RevenueCatConfig.premiumEntitlementID],
+           entitlement.isActive {
+            activeSubscriptionProductID = TrialRecapLifecycle.productID(entitlement.productIdentifier)
+        } else {
+            activeSubscriptionProductID = TrialRecapLifecycle.fallbackProductID
+        }
         if Purchases.isConfigured {
             setAppUserID(Purchases.shared.appUserID)
         }

@@ -5,7 +5,9 @@
 //  Created by Anthony Cianfrocco on 2/24/26.
 //
 
+import StoreKit
 import SwiftUI
+import UIKit
 import UserNotifications
 
 struct MainTabView: View {
@@ -33,6 +35,9 @@ struct MainTabView: View {
     @State private var didApplyUITestHarness = false
     @State private var quickLogYesterdaySession: WorkoutSession?
     @State private var pendingQuickLogRepeatReplace: PendingWorkoutReplace?
+    @State private var trialRecapOffer: TrialRecapOffer?
+    @State private var showTrialRecapPaywall = false
+    @State private var trialRecapActionTracked = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -171,6 +176,32 @@ struct MainTabView: View {
             )
             .environment(entitlementStore)
         }
+        .sheet(item: $trialRecapOffer, onDismiss: {
+            trackTrialRecapDismissIfNeeded()
+        }) { offer in
+            TrialRecapSheetView(
+                model: TrialRecapSheetPresentation.model(
+                    recap: offer.presentation,
+                    summary: offer.summary
+                ),
+                onPrimary: {
+                    handleTrialRecapPrimary(offer)
+                },
+                onManageSubscription: {
+                    handleTrialRecapManage()
+                },
+                onDismiss: {
+                    trialRecapOffer = nil
+                }
+            )
+        }
+        .sheet(isPresented: $showTrialRecapPaywall) {
+            PaywallView(
+                triggerFeature: nil,
+                analyticsSource: PaywallSource.subscriptionSettings.rawValue
+            )
+            .environment(entitlementStore)
+        }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingFlowView(isPresented: $showOnboarding) { action in
                 handlePostOnboarding(action)
@@ -181,6 +212,9 @@ struct MainTabView: View {
             .interactiveDismissDisabled()
         }
         .onChange(of: showOnboarding) { _, presented in
+            if !presented {
+                refreshTrialRecapPresentation()
+            }
             guard !presented, !pendingFirstRunSheet else { return }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 400_000_000)
@@ -222,6 +256,15 @@ struct MainTabView: View {
                 userPreferences.markOnboardingComplete()
             } else if !userPreferences.hasCompletedOnboarding {
                 showOnboarding = true
+            }
+            refreshTrialRecapPresentation()
+        }
+        .onChange(of: entitlementStore.premiumDetails) { _, _ in
+            refreshTrialRecapPresentation()
+        }
+        .onChange(of: entitlementStore.hasResolvedEntitlements) { _, resolved in
+            if resolved {
+                refreshTrialRecapPresentation()
             }
         }
         .alert(
@@ -411,6 +454,99 @@ struct MainTabView: View {
             isPaywallPresented: showPostWorkoutPaywall || upcomingPaywall,
             preferences: userPreferences
         )
+    }
+
+    private func refreshTrialRecapPresentation() {
+        guard !FitLogUITestLaunch.isActive else { return }
+        guard entitlementStore.hasResolvedEntitlements else { return }
+        let details = entitlementStore.premiumDetails
+        let productID = entitlementStore.activeSubscriptionProductID
+        Task {
+            await TrialRecapLifecycle.syncNotifications(details: details, productID: productID)
+        }
+        guard trialRecapOffer == nil,
+              !showOnboarding,
+              !showPostWorkoutPaywall,
+              !currentVM.isInProgress,
+              quickLogYesterdaySession == nil,
+              currentVM.pendingWorkoutCompletionSummary == nil
+        else { return }
+
+        let alreadyShown = TrialRecapLifecycle.alreadyShown(
+            details: details,
+            productID: productID,
+            store: .shared
+        )
+        guard !alreadyShown else { return }
+        let records = dataVM.allTimePersonalRecords().map { record in
+            TrialRecapPRSnapshot(
+                exerciseName: record.exerciseName,
+                kind: record.kind.rawValue,
+                value: record.value,
+                achievedAt: record.achievedAt
+            )
+        }
+        guard let offer = TrialRecapSheetPresentation.offer(
+            details: details,
+            productID: productID,
+            policy: .standard(now: Date()),
+            alreadyShown: false,
+            workouts: TrialRecapSummary.workoutSnapshots(from: dataVM.completedSessions),
+            personalRecords: records
+        ) else { return }
+
+        trialRecapActionTracked = false
+        TrialRecapDedupeStore.shared.markShown(dedupeKey: offer.presentation.dedupeKey)
+        AnalyticsService.shared.trackTrialRecapShown(
+            willRenew: offer.presentation.willRenew,
+            dedupeKey: offer.presentation.dedupeKey
+        )
+        trialRecapOffer = offer
+        Task {
+            await TrialRecapLifecycle.syncNotifications(details: details, productID: productID)
+        }
+    }
+
+    private func handleTrialRecapPrimary(_ offer: TrialRecapOffer) {
+        let model = TrialRecapSheetPresentation.model(
+            recap: offer.presentation,
+            summary: offer.summary
+        )
+        trialRecapActionTracked = true
+        AnalyticsService.shared.trackTrialRecapAction(model.primaryAction)
+        trialRecapOffer = nil
+        if model.primaryAction == .viewPlans {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                showTrialRecapPaywall = true
+            }
+        }
+    }
+
+    private func handleTrialRecapManage() {
+        trialRecapActionTracked = true
+        AnalyticsService.shared.trackTrialRecapAction(.manageSubscription)
+        trialRecapOffer = nil
+        Task { await openManageSubscriptions() }
+    }
+
+    private func trackTrialRecapDismissIfNeeded() {
+        guard !trialRecapActionTracked else {
+            trialRecapActionTracked = false
+            return
+        }
+        AnalyticsService.shared.trackTrialRecapAction(.dismissed)
+    }
+
+    @MainActor
+    private func openManageSubscriptions() async {
+        AnalyticsService.shared.track(.manageSubscriptionOpened)
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { return }
+        try? await AppStore.showManageSubscriptions(in: scene)
     }
 
     private func maybePresentPostWorkoutPaywall() {

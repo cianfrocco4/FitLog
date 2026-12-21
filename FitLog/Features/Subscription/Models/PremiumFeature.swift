@@ -58,13 +58,19 @@ enum PremiumFeature: String, CaseIterable, Sendable, Identifiable {
         case .unlimitedHistory:
             return "365-day training heatmap and extended analytics ranges"
         case .dataExport:
-            return "Export archives and CSV for backup or analysis"
+            return "Full training archive backup"
         }
     }
 
-    /// Primary bullets shown on the paywall hero list.
+    /// Primary bullets shown on the paywall. CSV export stays free in History and More.
     static var paywallHighlights: [PremiumFeature] {
-        [.aiCoach, .aiProgramGeneration, .readinessTrends, .advancedAnalytics, .unlimitedHistory]
+        [.aiCoach, .aiProgramGeneration, .readinessTrends, .advancedAnalytics]
+    }
+
+    /// User-facing paywall strings that must never pitch CSV as a Pro-only perk.
+    static var paywallUserFacingLines: [String] {
+        paywallHighlights.flatMap { [$0.displayTitle, $0.paywallBullet] }
+            + [dataExport.displayTitle, dataExport.paywallBullet]
     }
 
     /// Maps each feature to the subscription tier required. Extend when adding mid-tier SKUs.

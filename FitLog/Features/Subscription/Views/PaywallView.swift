@@ -45,19 +45,31 @@ struct PaywallView: View {
         selectedStoreProduct != nil && !isPurchasing
     }
 
+    private var selectedPlanShowsTrial: Bool {
+        PaywallPlanPresentation.showsTrial(on: selectedPlan)
+    }
+
+    private var purchaseButtonTitle: String {
+        PaywallPlanPresentation.purchaseButtonTitle(showsTrial: selectedPlanShowsTrial)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 0) {
                     heroSection
                     benefitsSection
                     planSection
-                    purchaseSection
                     legalSection
                 }
-                .padding()
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                purchaseSection
             }
             .carbideScreen()
             .navigationTitle(PaywallUpgradeCopy.headerTitle)
@@ -107,53 +119,95 @@ struct PaywallView: View {
     }
 
     private var heroSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 44))
-                .foregroundStyle(FitlogPalette.accent)
-                .accessibilityHidden(true)
-
-            CarbideWordmark(markSize: 28, titleSize: 16)
-            Text(AppBrand.tagline)
-                .font(.title.weight(.bold))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(PaywallUpgradeCopy.headerTitle)
+                .font(.largeTitle.weight(.bold))
                 .foregroundStyle(FitlogPalette.primaryText)
+                .accessibilityAddTraits(.isHeader)
 
             Text(PaywallUpgradeCopy.paywallSubtitle)
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
 
-            if let triggerFeature {
-                Text("Unlock \(triggerFeature.displayTitle) and everything below.")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.accent)
+            if let triggerFeature, PremiumFeature.paywallHighlights.contains(triggerFeature) {
+                Text("Includes \(triggerFeature.displayTitle).")
+                    .font(.footnote)
+                    .foregroundStyle(FitlogPalette.secondaryText)
             }
         }
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
     private var benefitsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(PremiumFeature.paywallHighlights) { feature in
-                Label(feature.paywallBullet, systemImage: "checkmark.circle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(FitlogPalette.primaryText)
-                    .symbolRenderingMode(.hierarchical)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(PremiumFeature.paywallHighlights.enumerated()), id: \.element.id) { index, feature in
+                HStack(alignment: .center, spacing: 14) {
+                    Image(systemName: benefitSymbol(for: feature))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.accent)
+                        .frame(width: 28, height: 28)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(feature.displayTitle)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Text(feature.paywallBullet)
+                            .font(.subheadline)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 14)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(feature.displayTitle). \(feature.paywallBullet)")
+
+                if index < PremiumFeature.paywallHighlights.count - 1 {
+                    Rectangle()
+                        .fill(FitlogPalette.cardBorder)
+                        .frame(height: 1)
+                        .accessibilityHidden(true)
+                }
             }
         }
-        .padding()
-        .carbideCardChrome()
+        .padding(.bottom, 8)
+    }
+
+    private func benefitSymbol(for feature: PremiumFeature) -> String {
+        switch feature {
+        case .aiCoach:
+            return "bubble.left.and.bubble.right"
+        case .aiProgramGeneration:
+            return "calendar"
+        case .readinessTrends:
+            return "heart.text.square"
+        case .advancedAnalytics:
+            return "chart.bar"
+        default:
+            return "sparkles"
+        }
     }
 
     private var planSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(PaywallUpgradeCopy.plansHeading)
                 .font(.headline)
                 .foregroundStyle(FitlogPalette.primaryText)
                 .accessibilityAddTraits(.isHeader)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
 
-            ForEach(resolvedPlans) { plan in
-                planCard(plan)
+            ForEach(Array(resolvedPlans.enumerated()), id: \.element.id) { index, plan in
+                planRow(plan)
+                if index < resolvedPlans.count - 1 {
+                    Rectangle()
+                        .fill(FitlogPalette.cardBorder)
+                        .frame(height: 1)
+                        .accessibilityHidden(true)
+                }
             }
 
             if showsStoreRetry {
@@ -177,10 +231,12 @@ struct PaywallView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(FitlogPalette.ice)
                 .disabled(isRetryingStoreProducts)
+                .padding(.top, 12)
                 .accessibilityLabel(isRetryingStoreProducts ? "Retrying loading plans" : PaywallUpgradeCopy.retryPlans)
                 .accessibilityHint("Tries again to load App Store subscription products")
             }
         }
+        .padding(.bottom, 8)
     }
 
     private var showsStoreRetry: Bool {
@@ -200,57 +256,58 @@ struct PaywallView: View {
         return PaywallUpgradeCopy.plansPartial
     }
 
-    private func planCard(_ plan: PaywallResolvedPlan) -> some View {
+    private func planRow(_ plan: PaywallResolvedPlan) -> some View {
         let selected = plan.productID == selectedProductID
         return Button {
             guard !isPurchasing else { return }
             selectedProductID = plan.productID
             selectionTick += 1
         } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(plan.title)
-                            .font(.headline)
-                            .foregroundStyle(FitlogPalette.primaryText)
-                        if plan.period == .annual {
-                            Text(PaywallUpgradeCopy.bestValue)
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .foregroundStyle(FitlogPalette.obsidian)
-                                .background(FitlogPalette.ice, in: Capsule())
-                        }
-                    }
-                    Text(plan.priceLine)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(FitlogPalette.primaryText)
-                    Text(plan.duration)
-                        .font(.caption)
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                    if let trialLine = plan.trialLine {
-                        Text(trialLine)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(FitlogPalette.success)
-                    }
-                    Text(plan.disclosure)
-                        .font(.caption2)
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(selected ? FitlogPalette.accent : FitlogPalette.secondaryText)
                     .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(plan.title)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        if plan.period == .annual {
+                            Text(PaywallUpgradeCopy.bestValue)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.accent)
+                        }
+                    }
+                    Text(plan.priceLine)
+                        .font(.subheadline)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                    if let trialLine = plan.trialLine {
+                        Text(trialLine)
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(plan.trailingPrice)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.primaryText)
+                        .multilineTextAlignment(.trailing)
+                    if let caption = plan.trailingCaption {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
             }
-            .padding(14)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(selected ? FitlogPalette.ice : FitlogPalette.cardBorder, lineWidth: selected ? 2 : 1)
-            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isPurchasing)
@@ -262,7 +319,10 @@ struct PaywallView: View {
     }
 
     private func planAccessibilityLabel(_ plan: PaywallResolvedPlan, selected: Bool) -> String {
-        var parts = [plan.title, plan.duration, plan.priceLine]
+        var parts = [plan.title, plan.duration, plan.priceLine, plan.trailingPrice]
+        if let caption = plan.trailingCaption {
+            parts.append(caption)
+        }
         if let trialLine = plan.trialLine {
             parts.append(trialLine)
         }
@@ -285,7 +345,7 @@ struct PaywallView: View {
                             Text("Purchasing…")
                         }
                     } else {
-                        Text(PaywallUpgradeCopy.continueButton)
+                        Text(purchaseButtonTitle)
                     }
                 }
                 .font(.headline)
@@ -295,13 +355,29 @@ struct PaywallView: View {
             .buttonStyle(.carbideProminent)
             .disabled(!canPurchaseSelectedPlan)
             .opacity(canPurchaseSelectedPlan ? 1 : 0.55)
-            .accessibilityLabel(isPurchasing ? "Purchasing" : PaywallUpgradeCopy.continueButton)
+            .accessibilityLabel(isPurchasing ? "Purchasing" : purchaseButtonTitle)
             .accessibilityHint(
                 canPurchaseSelectedPlan
                     ? "Subscribes to the selected plan with your Apple ID"
                     : "Available after App Store plans finish loading"
             )
+
+            if selectedPlanShowsTrial {
+                Text(PaywallUpgradeCopy.trialCancelAnytime)
+                    .font(.footnote)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Text(PaywallUpgradeCopy.day12Reminder)
+                    .font(.footnote)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
+            }
         }
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .background(FitlogPalette.canvas)
     }
 
     private var legalSection: some View {
