@@ -444,6 +444,54 @@ struct TrialRecapNotificationSchedulerTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func sync_otherCenterCannotSkipCancellationCleanup() async {
+        let scheduled = makeHarness()
+        let other = makeHarness()
+        defer {
+            scheduled.destroy()
+            other.destroy()
+        }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let renewing = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: true)
+        let cancelled = trialDetails(expiration: now.addingTimeInterval(5 * 24 * 3_600), willRenew: false)
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: scheduled.center,
+            scheduleStore: scheduled.store
+        )
+        #expect(scheduled.center.pending)
+
+        scheduled.center.delayLookups = true
+        let cancellation = Task { @MainActor in
+            await TrialRecapNotificationScheduler.sync(
+                details: cancelled,
+                productID: RevenueCatConfig.monthlyProductID,
+                policy: .standard(now: now),
+                center: scheduled.center,
+                scheduleStore: scheduled.store
+            )
+        }
+        let started = await scheduled.center.waitUntilLookupStarted()
+        #expect(started)
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: other.center,
+            scheduleStore: other.store
+        )
+        scheduled.center.releaseLookups()
+        await cancellation.value
+
+        #expect(!scheduled.center.pending)
+        #expect(other.center.pending)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func sync_staleCancellationCannotClearANewerRenewingReminder() async {
         let harness = makeHarness()
         defer { harness.destroy() }

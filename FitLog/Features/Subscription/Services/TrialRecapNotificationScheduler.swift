@@ -59,10 +59,27 @@ enum TrialRecapNotificationScheduler {
     /// Used when the recap window is already open so the reminder still fires once.
     static let immediateDelaySeconds: TimeInterval = 1
 
+    /// One lane per notification center. Tests inject separate centers, so a
+    /// sync on one center must not cancel cleanup on another.
     @MainActor
-    private static var syncGeneration = 0
+    private static var lanes: [ObjectIdentifier: SyncLane] = [:]
+
     @MainActor
-    private static var syncTail: Task<Void, Never>?
+    private final class SyncLane {
+        var generation = 0
+        var tail: Task<Void, Never>?
+    }
+
+    @MainActor
+    private static func lane(for center: any TrialRecapNotificationCentering) -> SyncLane {
+        let key = ObjectIdentifier(center)
+        if let existing = lanes[key] {
+            return existing
+        }
+        let created = SyncLane()
+        lanes[key] = created
+        return created
+    }
 
     /// Builds a single local request. Returns `nil` unless the trial is active and will renew.
     static func makeRequest(
@@ -117,8 +134,8 @@ enum TrialRecapNotificationScheduler {
     }
 
     /// Schedules or clears the reminder from the current entitlement snapshot.
-    /// Calls run one at a time so an older snapshot cannot clear or replace a
-    /// reminder that a later `sync` already applied.
+    /// Calls for the same center run one at a time so an older snapshot cannot
+    /// clear or replace a reminder that a later `sync` already applied.
     @MainActor
     static func sync(
         details: PremiumAccessDetails,
@@ -128,9 +145,10 @@ enum TrialRecapNotificationScheduler {
         center: any TrialRecapNotificationCentering = UNUserNotificationCenter.current(),
         scheduleStore: TrialRecapNotificationScheduleStore = .shared
     ) async {
-        syncGeneration += 1
-        let generation = syncGeneration
-        let previous = syncTail
+        let lane = lane(for: center)
+        lane.generation += 1
+        let generation = lane.generation
+        let previous = lane.tail
         let task = Task { @MainActor in
             await previous?.value
             await performSync(
@@ -140,10 +158,11 @@ enum TrialRecapNotificationScheduler {
                 alreadyShown: alreadyShown,
                 center: center,
                 scheduleStore: scheduleStore,
-                generation: generation
+                generation: generation,
+                lane: lane
             )
         }
-        syncTail = task
+        lane.tail = task
         await task.value
     }
 
@@ -155,7 +174,8 @@ enum TrialRecapNotificationScheduler {
         alreadyShown: Bool,
         center: any TrialRecapNotificationCentering,
         scheduleStore: TrialRecapNotificationScheduleStore,
-        generation: Int
+        generation: Int,
+        lane: SyncLane
     ) async {
         await reconcileDelivery(center: center, scheduleStore: scheduleStore)
 
@@ -170,8 +190,8 @@ enum TrialRecapNotificationScheduler {
             alreadyShown: alreadyShown,
             trialKey: trialKey
         ) else {
-            // A newer sync already owns the center. Do not clear its reminder.
-            guard generation == syncGeneration else { return }
+            // A newer sync on this same center already owns it. Do not clear its reminder.
+            guard generation == lane.generation else { return }
             center.clearTrialRecapNotifications(identifier: identifier)
             // Drop pending markers so a trial that never fired can schedule again.
             // Delivered tokens stay, so a dismissed reminder cannot fire twice.
@@ -189,7 +209,7 @@ enum TrialRecapNotificationScheduler {
             }
         }
 
-        guard generation == syncGeneration else { return }
+        guard generation == lane.generation else { return }
         // A new trial window must not inherit an older delivered banner.
         center.clearTrialRecapNotifications(identifier: identifier)
         do {
@@ -198,7 +218,7 @@ enum TrialRecapNotificationScheduler {
             return
         }
 
-        if generation != syncGeneration {
+        if generation != lane.generation {
             // Leave the center alone. The newer sync queued behind this one
             // applies the latest snapshot, including a fresh schedule.
             return
