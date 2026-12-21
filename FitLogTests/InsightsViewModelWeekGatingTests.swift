@@ -127,4 +127,72 @@ private final class CountingWeeklyInsightModel: OnDeviceLanguageModel {
         #expect(model.weeklyInsightCalls == 1)
         #expect(viewModel.insight?.narrative == "Counted generation")
     }
+
+    @Test @MainActor func overlappingGenerate_rerunsWhenSessionCountChanges() async throws {
+        DataManagerTestSupport.resetSharedBodyMetricsDisk()
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let entitlements = EntitlementStore()
+        entitlements.setPremiumForTesting(true)
+
+        let weekKey = WeeklyInsightCache.weekKey()
+        UserDefaults.standard.removeObject(forKey: "fitlog.weeklyInsight.\(weekKey)")
+
+        let model = CountingWeeklyInsightModel()
+        let viewModel = InsightsViewModel(router: AIRoutingService(onDeviceModel: model))
+        let aiService = AIService(apiKey: nil, baseURL: nil)
+
+        async let first: Void = viewModel.regenerate(
+            dataVM: dataVM,
+            aiService: aiService,
+            entitlementStore: entitlements,
+            sessionsThisWeek: 1
+        )
+        try await Task.sleep(nanoseconds: 10_000_000)
+        await viewModel.regenerate(
+            dataVM: dataVM,
+            aiService: aiService,
+            entitlementStore: entitlements,
+            sessionsThisWeek: 2
+        )
+        await first
+
+        #expect(model.weeklyInsightCalls == 2)
+        #expect(viewModel.insight?.narrative == "Counted generation")
+    }
+
+    @Test @MainActor func cachedInsight_requiresPremium() async throws {
+        DataManagerTestSupport.resetSharedBodyMetricsDisk()
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let entitlements = EntitlementStore()
+        entitlements.setPremiumForTesting(false)
+
+        let weekKey = WeeklyInsightCache.weekKey()
+        WeeklyInsightCache.save(
+            WeeklyInsight(
+                weekKey: weekKey,
+                title: "Week in review",
+                narrative: "Cached premium summary",
+                highlights: [],
+                risks: [],
+                nextActions: [],
+                routeUsed: .heuristic,
+                generatedAt: .now
+            )
+        )
+
+        let model = CountingWeeklyInsightModel()
+        let viewModel = InsightsViewModel(router: AIRoutingService(onDeviceModel: model))
+        await viewModel.loadCachedOrGenerate(
+            dataVM: dataVM,
+            aiService: AIService(apiKey: nil, baseURL: nil),
+            entitlementStore: entitlements,
+            sessionsThisWeek: 2
+        )
+
+        #expect(viewModel.insight == nil)
+        #expect(model.weeklyInsightCalls == 0)
+        UserDefaults.standard.removeObject(forKey: "fitlog.weeklyInsight.\(weekKey)")
+    }
 }

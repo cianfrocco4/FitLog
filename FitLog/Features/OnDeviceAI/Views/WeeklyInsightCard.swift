@@ -99,7 +99,7 @@ struct WeeklyInsightCard: View {
             if viewModel.isLoading {
                 ProgressView()
                     .accessibilityLabel("Loading week in review")
-            } else if let insight = viewModel.insight {
+            } else if entitlementStore.isPremium, let insight = viewModel.insight {
                 Text(insight.title)
                     .font(.subheadline.weight(.semibold))
                 Text(HomeWeekInReviewPolicy.cappedNarrative(insight.narrative))
@@ -167,13 +167,11 @@ struct WeeklyInsightCard: View {
 
     private func loadInsightIfNeeded() async {
         guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else { return }
-        if viewModel.insight == nil,
-           let cached = WeeklyInsightCache.load(weekKey: WeeklyInsightCache.weekKey()) {
-            viewModel.insight = cached
+        guard entitlementStore.hasResolvedEntitlements else { return }
+        guard entitlementStore.isPremium else {
+            viewModel.insight = nil
             return
         }
-        guard entitlementStore.hasResolvedEntitlements, entitlementStore.isPremium else { return }
-        guard !viewModel.isLoading else { return }
         await viewModel.loadCachedOrGenerate(
             dataVM: dataVM,
             aiService: aiService,
