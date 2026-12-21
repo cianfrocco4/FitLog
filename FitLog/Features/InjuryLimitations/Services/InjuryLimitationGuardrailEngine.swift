@@ -35,14 +35,15 @@ struct InjuryLimitationAdvisory: Equatable, Sendable {
 enum InjuryLimitationGuardrailEngine {
     static let maxPromptCharacters = 420
 
+    /// Compact InjuryLimitation fixtures only. Saved profiles must use full TrainingLimitation records.
     static func trainingLimitations(from limitations: [InjuryLimitation]) -> [TrainingLimitation] {
         limitations.map { $0.asTrainingLimitation() }
     }
 
     static func activeTrainingLimitations(
-        store: any InjuryLimitationStore = UserDefaultsInjuryLimitationStore()
+        store: any LimitationStoring = UserDefaultsLimitationStore()
     ) -> [TrainingLimitation] {
-        trainingLimitations(from: store.loadActive())
+        LimitationActiveLookup.active(from: store)
     }
 
     static func evaluate(
@@ -161,7 +162,19 @@ enum InjuryLimitationGuardrailEngine {
         library: [Exercise],
         limitations: [InjuryLimitation]
     ) -> [InjuryLimitationAdvisory] {
-        let active = limitations.filter(\.isActive)
+        advisories(
+            exerciseNames: exerciseNames,
+            library: library,
+            trainingLimitations: trainingLimitations(from: limitations.filter(\.isActive))
+        )
+    }
+
+    static func advisories(
+        exerciseNames: [String],
+        library: [Exercise],
+        trainingLimitations: [TrainingLimitation]
+    ) -> [InjuryLimitationAdvisory] {
+        let active = trainingLimitations.filter { $0.status == .active }
         guard !active.isEmpty else { return [] }
         return exerciseNames.compactMap { name in
             guard let exercise = resolveExercise(named: name, overrideId: nil, library: library) else {
@@ -171,7 +184,7 @@ enum InjuryLimitationGuardrailEngine {
                 exercise: exercise,
                 displayName: name,
                 library: library,
-                limitations: active
+                trainingLimitations: active
             )
             switch decision {
             case .clear:
@@ -214,20 +227,24 @@ enum InjuryLimitationGuardrailEngine {
         let active = trainingLimitations.filter { $0.status == .active }
         guard !active.isEmpty else { return proposal }
 
+        var removalNotes: [String] = []
         let workouts = proposal.workouts.map { day in
             WorkoutSplitProposalDay(
                 name: day.name,
                 focus: day.focus,
-                exercises: day.exercises.map { item in
-                    substitutedExerciseItem(item, library: library, limitations: active)
+                exercises: day.exercises.compactMap { item in
+                    guardedExerciseItem(item, library: library, limitations: active, removalNotes: &removalNotes)
                 },
-                slots: day.slots.map { slot in
-                    substitutedSlot(slot, library: library, limitations: active)
+                slots: day.slots.compactMap { slot in
+                    guardedSlot(slot, library: library, limitations: active, removalNotes: &removalNotes)
                 }
             )
         }
+        let rationale = removalNotes.isEmpty
+            ? proposal.rationale
+            : ([proposal.rationale] + removalNotes).joined(separator: " ")
         return WorkoutSplitProposal(
-            rationale: proposal.rationale,
+            rationale: rationale,
             sessionsPerWeek: proposal.sessionsPerWeek,
             preferredWeekdays: proposal.preferredWeekdays,
             workouts: workouts
@@ -259,8 +276,12 @@ enum InjuryLimitationGuardrailEngine {
             var updated = block
             updated.weeklyTemplates = block.weeklyTemplates.map { template in
                 var day = template
-                day.slots = template.slots.map { slot in
-                    substitutedEditableSlot(slot, library: library, limitations: active)
+                var removalNotes: [String] = []
+                day.slots = template.slots.compactMap { slot in
+                    guardedEditableSlot(slot, library: library, limitations: active, removalNotes: &removalNotes)
+                }
+                if !removalNotes.isEmpty {
+                    day.dayNotes = appendedNotes(day.dayNotes, removalNotes)
                 }
                 return day
             }
@@ -272,17 +293,28 @@ enum InjuryLimitationGuardrailEngine {
     static func applyUsingSavedProfile(
         to program: DynamicProgram,
         library: [Exercise],
-        store: any InjuryLimitationStore = UserDefaultsInjuryLimitationStore()
+        store: any LimitationStoring = UserDefaultsLimitationStore()
     ) -> DynamicProgram {
-        apply(to: program, library: library, limitations: store.loadActive())
+        apply(to: program, library: library, trainingLimitations: activeTrainingLimitations(store: store))
     }
 
     static func applyUsingSavedProfile(
         to proposal: WorkoutSplitProposal,
         library: [Exercise],
-        store: any InjuryLimitationStore = UserDefaultsInjuryLimitationStore()
+        store: any LimitationStoring = UserDefaultsLimitationStore()
     ) -> WorkoutSplitProposal {
-        apply(to: proposal, library: library, limitations: store.loadActive())
+        apply(to: proposal, library: library, trainingLimitations: activeTrainingLimitations(store: store))
+    }
+
+    static func removalWarnings(from program: DynamicProgram) -> [String] {
+        program.blocks
+            .flatMap(\.weeklyTemplates)
+            .flatMap { template in
+                (template.dayNotes ?? "")
+                    .split(separator: "\n")
+                    .map(String.init)
+                    .filter { $0.contains(InjuryLimitationCopy.removedAvoidPrefix) }
+            }
     }
 
     /// Concise, active-only prompt fragment for coach / program generation.
@@ -309,19 +341,27 @@ enum InjuryLimitationGuardrailEngine {
     }
 
     static func summaryChipText(limitations: [InjuryLimitation]) -> String {
-        let active = limitations.filter(\.isActive)
+        summaryChipText(trainingLimitations: trainingLimitations(from: limitations.filter(\.isActive)))
+    }
+
+    static func summaryChipText(trainingLimitations: [TrainingLimitation]) -> String {
+        let active = trainingLimitations.filter { $0.status == .active }
         guard !active.isEmpty else { return "" }
-        let parts = active.map { "\($0.region.displayTitle) (\($0.severity == .avoid ? "avoid" : "lighten"))" }
+        let parts = active.map { limitation in
+            let mode = limitation.mode == .avoid ? "avoid" : "lighten"
+            return "\(limitation.region.displayTitle) (\(mode))"
+        }
         return parts.joined(separator: ", ")
     }
 
     // MARK: - Substitution helpers
 
-    private static func substitutedExerciseItem(
+    private static func guardedExerciseItem(
         _ item: WorkoutSplitProposalExerciseItem,
         library: [Exercise],
-        limitations: [TrainingLimitation]
-    ) -> WorkoutSplitProposalExerciseItem {
+        limitations: [TrainingLimitation],
+        removalNotes: inout [String]
+    ) -> WorkoutSplitProposalExerciseItem? {
         guard let exercise = resolveExercise(
             named: item.name,
             overrideId: item.libraryExerciseOverrideId,
@@ -329,27 +369,34 @@ enum InjuryLimitationGuardrailEngine {
         ) else {
             return item
         }
-        guard case .avoid(_, _, let substitution) = evaluate(
+        switch evaluate(
             exercise: exercise,
             displayName: item.name,
             library: library,
             trainingLimitations: limitations
-        ), let substitution else {
+        ) {
+        case .avoid(_, _, let substitution):
+            guard let substitution else {
+                removalNotes.append(InjuryLimitationCopy.removedAvoidNote(exerciseName: item.name))
+                return nil
+            }
+            return WorkoutSplitProposalExerciseItem(
+                name: substitution.name,
+                sets: item.sets,
+                reps: item.reps,
+                libraryExerciseOverrideId: substitution.id
+            )
+        case .clear, .modify:
             return item
         }
-        return WorkoutSplitProposalExerciseItem(
-            name: substitution.name,
-            sets: item.sets,
-            reps: item.reps,
-            libraryExerciseOverrideId: substitution.id
-        )
     }
 
-    private static func substitutedSlot(
+    private static func guardedSlot(
         _ slot: WorkoutSplitProposalSlotItem,
         library: [Exercise],
-        limitations: [TrainingLimitation]
-    ) -> WorkoutSplitProposalSlotItem {
+        limitations: [TrainingLimitation],
+        removalNotes: inout [String]
+    ) -> WorkoutSplitProposalSlotItem? {
         guard let name = slot.suggestedExerciseName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !name.isEmpty,
               let exercise = resolveExercise(
@@ -359,29 +406,36 @@ enum InjuryLimitationGuardrailEngine {
               ) else {
             return slot
         }
-        guard case .avoid(_, _, let substitution) = evaluate(
+        switch evaluate(
             exercise: exercise,
             displayName: name,
             library: library,
             trainingLimitations: limitations
-        ), let substitution else {
+        ) {
+        case .avoid(_, _, let substitution):
+            guard let substitution else {
+                removalNotes.append(InjuryLimitationCopy.removedAvoidNote(exerciseName: name))
+                return nil
+            }
+            return WorkoutSplitProposalSlotItem(
+                label: slot.label,
+                targetMuscleNames: slot.targetMuscleNames,
+                sets: slot.sets,
+                reps: slot.reps,
+                suggestedExerciseName: substitution.name,
+                suggestedExerciseOverrideId: substitution.id
+            )
+        case .clear, .modify:
             return slot
         }
-        return WorkoutSplitProposalSlotItem(
-            label: slot.label,
-            targetMuscleNames: slot.targetMuscleNames,
-            sets: slot.sets,
-            reps: slot.reps,
-            suggestedExerciseName: substitution.name,
-            suggestedExerciseOverrideId: substitution.id
-        )
     }
 
-    private static func substitutedEditableSlot(
+    private static func guardedEditableSlot(
         _ slot: SplitBuilderEditableSlot,
         library: [Exercise],
-        limitations: [TrainingLimitation]
-    ) -> SplitBuilderEditableSlot {
+        limitations: [TrainingLimitation],
+        removalNotes: inout [String]
+    ) -> SplitBuilderEditableSlot? {
         guard slot.modality != .cardio else { return slot }
         guard let name = slot.suggestedExerciseName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !name.isEmpty,
@@ -392,18 +446,31 @@ enum InjuryLimitationGuardrailEngine {
               ) else {
             return slot
         }
-        guard case .avoid(_, _, let substitution) = evaluate(
+        switch evaluate(
             exercise: exercise,
             displayName: name,
             library: library,
             trainingLimitations: limitations
-        ), let substitution else {
+        ) {
+        case .avoid(_, _, let substitution):
+            guard let substitution else {
+                removalNotes.append(InjuryLimitationCopy.removedAvoidNote(exerciseName: name))
+                return nil
+            }
+            var next = slot
+            next.suggestedExerciseName = substitution.name
+            next.suggestedExerciseOverrideId = substitution.id
+            return next
+        case .clear, .modify:
             return slot
         }
-        var next = slot
-        next.suggestedExerciseName = substitution.name
-        next.suggestedExerciseOverrideId = substitution.id
-        return next
+    }
+
+    private static func appendedNotes(_ existing: String?, _ notes: [String]) -> String {
+        let prefix = existing?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let addition = notes.joined(separator: "\n")
+        if prefix.isEmpty { return addition }
+        return prefix + "\n" + addition
     }
 
     static func resolveExercise(

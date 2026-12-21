@@ -127,7 +127,7 @@ struct DynamicProgramBuilderView: View {
         VStack(spacing: 0) {
             InjuryLimitationSummaryChip(
                 text: InjuryLimitationGuardrailEngine.summaryChipText(
-                    limitations: trainingLimitationsModel.active.map(InjuryLimitation.init)
+                    trainingLimitations: trainingLimitationsModel.active
                 ),
                 onEdit: { showInjuryLimitations = true }
             )
@@ -827,6 +827,7 @@ struct DynamicProgramBuilderView: View {
 
                 InjuryLimitationAdvisoryNoticeView(
                     advisories: generatedLimitationAdvisories,
+                    removalWarnings: generatedLimitationRemovalWarnings,
                     onManage: { showInjuryLimitations = true }
                 )
 
@@ -1265,8 +1266,13 @@ struct DynamicProgramBuilderView: View {
         return InjuryLimitationGuardrailEngine.advisories(
             exerciseNames: names,
             library: dataManager.globalExercises,
-            limitations: trainingLimitationsModel.active.map(InjuryLimitation.init)
+            trainingLimitations: trainingLimitationsModel.active
         )
+    }
+
+    private var generatedLimitationRemovalWarnings: [String] {
+        guard let program = viewModel.generatedProgram else { return [] }
+        return InjuryLimitationGuardrailEngine.removalWarnings(from: program)
     }
 
     private func busyPolicyLabel(_ pol: BusyDayPolicy) -> String {

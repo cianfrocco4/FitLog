@@ -198,21 +198,103 @@ struct InjuryLimitationGuardrailEngineTests {
             ]
         )
         let day = filtered.workouts[0]
-        #expect(day.slots[1].suggestedExerciseName == "Back Squat (High Bar)")
-        #expect(day.slots[0].suggestedExerciseName != "Overhead Barbell Press")
-        #expect(day.exercises[0].name != "Overhead Barbell Press")
+        #expect(day.slots.contains { $0.suggestedExerciseName == "Back Squat (High Bar)" })
+        #expect(!day.slots.contains { $0.suggestedExerciseName == "Overhead Barbell Press" })
+        #expect(!day.exercises.contains { $0.name == "Overhead Barbell Press" })
 
-        if let swapped = day.slots[0].suggestedExerciseName,
-           let exercise = library.first(where: { $0.name == swapped }) {
-            let decision = InjuryLimitationGuardrailEngine.evaluate(
+        for name in day.slots.compactMap(\.suggestedExerciseName) + day.exercises.map(\.name) {
+            guard let exercise = library.first(where: { $0.name == name }) else { continue }
+            if case .avoid = InjuryLimitationGuardrailEngine.evaluate(
                 exercise: exercise,
                 library: library,
                 limitations: [InjuryLimitation(region: .shoulder, severity: .avoid)]
-            )
-            if case .avoid = decision {
-                Issue.record("Generated swap \(swapped) is still contraindicated")
+            ) {
+                Issue.record("Generated output still contains Avoid exercise \(name)")
             }
         }
+    }
+
+    @Test func otherRegionFlagsExcludedExerciseIDsAndNames() {
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let bench = catalogExercise("Barbell Bench Press")
+        let byID = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [squat.id]
+        )
+        let byName = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseNames: [squat.name]
+        )
+
+        guard case .avoid = InjuryLimitationGuardrailEngine.evaluate(
+            exercise: squat,
+            library: library,
+            trainingLimitations: [byID]
+        ) else {
+            Issue.record(".other + excludedExerciseIDs should flag Avoid")
+            return
+        }
+        guard case .avoid = InjuryLimitationGuardrailEngine.evaluate(
+            exercise: squat,
+            library: library,
+            trainingLimitations: [byName]
+        ) else {
+            Issue.record(".other + excludedExerciseNames should flag Avoid")
+            return
+        }
+        #expect(
+            InjuryLimitationGuardrailEngine.evaluate(
+                exercise: bench,
+                library: library,
+                trainingLimitations: [byID]
+            ) == .clear
+        )
+        #expect(
+            InjuryLimitationGuardrailEngine.advisories(
+                exerciseNames: [squat.name],
+                library: library,
+                trainingLimitations: [byID]
+            ).count == 1
+        )
+    }
+
+    @Test func movementPatternsAndAllowedExerciseIDsArePreserved() {
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let press = catalogExercise("Overhead Barbell Press")
+        let hingeOnly = TrainingLimitation(
+            region: .knee,
+            movementPatterns: [.hinge],
+            mode: .avoid
+        )
+        #expect(
+            InjuryLimitationGuardrailEngine.evaluate(
+                exercise: squat,
+                library: library,
+                trainingLimitations: [hingeOnly]
+            ) == .clear
+        )
+
+        let allowedPress = TrainingLimitation(
+            region: .shoulder,
+            mode: .avoid,
+            allowedExerciseIDs: [press.id]
+        )
+        #expect(
+            InjuryLimitationGuardrailEngine.evaluate(
+                exercise: press,
+                library: library,
+                trainingLimitations: [allowedPress]
+            ) == .clear
+        )
+        #expect(
+            InjuryLimitationGuardrailEngine.advisories(
+                exerciseNames: [press.name],
+                library: library,
+                trainingLimitations: [allowedPress]
+            ).isEmpty
+        )
     }
 
     @Test func promptAddendumStaysConciseAndActiveOnly() {

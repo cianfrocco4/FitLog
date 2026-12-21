@@ -187,6 +187,10 @@ enum InjuryLimitationCopy {
     static let chipHint = "Opens injuries and limitations"
     static let emptyState = "No injuries or limitations saved."
     static let modifyCue = "Modify / Lighten — keep load moderate and range of motion controlled."
+    static let removedAvoidPrefix = "Removed for Avoid limitation:"
+    static func removedAvoidNote(exerciseName: String) -> String {
+        "\(removedAvoidPrefix) \(exerciseName) conflicts with an active Avoid limitation and no similar safe substitute was available."
+    }
     static let avoidCue = "This movement conflicts with an active limitation."
     static let advisoryFooter = "Advisory only. You can still start this workout."
     static let clinicianNotice = LimitationCopy.clinicianNotice

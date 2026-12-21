@@ -73,7 +73,7 @@ struct CoachConversationView: View {
     private var injuryLimitationChip: some View {
         InjuryLimitationSummaryChip(
             text: InjuryLimitationGuardrailEngine.summaryChipText(
-                limitations: trainingLimitationsModel.active.map(InjuryLimitation.init)
+                trainingLimitations: trainingLimitationsModel.active
             ),
             onEdit: { showInjuryLimitations = true }
         )

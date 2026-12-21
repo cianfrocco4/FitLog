@@ -9,17 +9,24 @@ import SwiftUI
 
 struct InjuryLimitationAdvisoryNoticeView: View {
     let advisories: [InjuryLimitationAdvisory]
+    var removalWarnings: [String] = []
     var onSwap: ((InjuryLimitationAdvisory) -> Void)? = nil
     var onManage: (() -> Void)? = nil
 
     var body: some View {
-        if !advisories.isEmpty {
+        if !advisories.isEmpty || !removalWarnings.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 hairline
                 VStack(alignment: .leading, spacing: 8) {
                     Text(headline)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(FitlogPalette.caution)
+                    ForEach(Array(removalWarnings.enumerated()), id: \.offset) { _, warning in
+                        Text(warning)
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(Array(advisories.enumerated()), id: \.offset) { _, advisory in
                         advisoryRow(advisory)
                     }
@@ -44,13 +51,16 @@ struct InjuryLimitationAdvisoryNoticeView: View {
     }
 
     private var headline: String {
-        advisories.contains { if case .avoid = $0.decision { return true }; return false }
+        if !removalWarnings.isEmpty {
+            return "Avoid exercises removed"
+        }
+        return advisories.contains { if case .avoid = $0.decision { return true }; return false }
             ? "Limitation conflict"
             : "Modify / Lighten"
     }
 
     private var accessibilitySummary: String {
-        let names = advisories.map(\.exerciseName).joined(separator: ", ")
+        let names = (removalWarnings + advisories.map(\.exerciseName)).joined(separator: ", ")
         return "\(headline). \(names). \(InjuryLimitationCopy.advisoryFooter)"
     }
 
