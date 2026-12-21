@@ -27,6 +27,7 @@ struct TrialRecapSheetModel: Equatable, Sendable {
     var emptyProgress: String?
     var stats: [TrialRecapStatRow]
     var topLifts: [TrialRecapTopLift]
+    var weightUnit: WeightDisplayUnit
     var primaryTitle: String
     var primaryAction: TrialRecapAnalyticsAction
     var showsManageSubscription: Bool
@@ -42,7 +43,7 @@ struct TrialRecapSheetModel: Equatable, Sendable {
         lines.append(contentsOf: stats.flatMap { [$0.title, $0.value] })
         for lift in topLifts {
             lines.append(lift.exerciseName)
-            lines.append(TrialRecapSheetPresentation.liftValue(lift))
+            lines.append(TrialRecapSheetPresentation.liftValue(lift, unit: weightUnit))
         }
         return lines
     }
@@ -86,12 +87,19 @@ enum TrialRecapSheetPresentation {
         return TrialRecapOffer(presentation: recap, summary: summary)
     }
 
-    static func model(recap: TrialRecapPresentation, summary: TrialRecapSummary) -> TrialRecapSheetModel {
+    static func model(
+        recap: TrialRecapPresentation,
+        summary: TrialRecapSummary,
+        weightUnit: WeightDisplayUnit = .pounds
+    ) -> TrialRecapSheetModel {
         let chargeAllowed = recap.mayMentionUpcomingCharge
         let stats = [
             TrialRecapStatRow(title: workoutsTitle, value: "\(summary.workoutsLogged)"),
             TrialRecapStatRow(title: setsTitle, value: "\(summary.setsLogged)"),
-            TrialRecapStatRow(title: volumeTitle, value: volumeValue(summary.totalVolumeLbRep)),
+            TrialRecapStatRow(
+                title: volumeTitle,
+                value: WeightStoreConversion.formatVolumeLbRep(summary.totalVolumeLbRep, unit: weightUnit)
+            ),
             TrialRecapStatRow(title: recordsTitle, value: "\(summary.personalRecordCount)")
         ]
         return TrialRecapSheetModel(
@@ -101,6 +109,7 @@ enum TrialRecapSheetPresentation {
             emptyProgress: summary.hasTrainingProgress ? nil : emptyProgress,
             stats: stats,
             topLifts: summary.topLifts,
+            weightUnit: weightUnit,
             primaryTitle: chargeAllowed ? keepPremium : viewPlans,
             primaryAction: chargeAllowed ? .keepPremium : .viewPlans,
             showsManageSubscription: true,
@@ -112,7 +121,7 @@ enum TrialRecapSheetPresentation {
 
     static func body(mayMentionUpcomingCharge: Bool) -> String {
         if mayMentionUpcomingCharge {
-            return "Premium renews unless you cancel. Monthly is $5.99 and annual is $49.99."
+            return "Premium renews unless you cancel."
         }
         return "Premium access ends soon. Workout logging stays free after that."
     }
@@ -125,16 +134,9 @@ enum TrialRecapSheetPresentation {
         return "About \(days) days left on this trial."
     }
 
-    static func volumeValue(_ volume: Double) -> String {
-        let rounded = Int(volume.rounded())
-        return "\(rounded) lb"
-    }
-
-    static func liftValue(_ lift: TrialRecapTopLift) -> String {
-        let weight = lift.weightLb == floor(lift.weightLb)
-            ? "\(Int(lift.weightLb))"
-            : String(format: "%.1f", lift.weightLb)
-        return "\(weight) lb × \(lift.reps)"
+    static func liftValue(_ lift: TrialRecapTopLift, unit: WeightDisplayUnit) -> String {
+        let display = WeightStoreConversion.displayValue(storedPounds: lift.weightLb, unit: unit)
+        return "\(WeightStoreConversion.formatDisplay(display)) \(unit.shortLabel) × \(lift.reps)"
     }
 
     /// Upcoming-charge and auto-renewal billing language. Cancelled recaps must stay clear of these.

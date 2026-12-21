@@ -97,4 +97,35 @@ struct PaywallHonestyPresentationTests {
         #expect(plans[0].trailingCaption == "Save $21.89")
         #expect(plans[0].trialLine == "14-day free trial")
     }
+
+    @Test func liveAnnualWithoutALiveMonthlyPrice_doesNotSaveAgainstTheFallback() {
+        let plans = PaywallPlanPresentation.resolvedPlans(livePrices: [
+            PaywallPriceInput(
+                productID: RevenueCatConfig.annualProductID,
+                displayPrice: "$44.99",
+                freeTrialDays: 14
+            )
+        ])
+        #expect(plans[0].usesLivePrice)
+        #expect(plans[0].priceLine == "$44.99/yr")
+        #expect(plans[0].trailingPrice == "$3.75/mo")
+        #expect(plans[0].trailingCaption == PaywallUpgradeCopy.bestValue)
+        #expect(plans[1].usesLivePrice == false)
+        #expect(plans[1].priceLine == "$5.99/mo")
+    }
+
+    @Test func localizedStorePrices_keepCommaDecimalsAndTrailingCurrency() {
+        expectAmount("49,99 €", 49.99)
+        expectAmount("$1,234.56", 1_234.56)
+        expectAmount("1.234,56 €", 1_234.56)
+        expectAmount("$49.99/yr", 49.99)
+        #expect(PaywallPlanPresentation.monthlyEquivalent(fromAnnualPriceLine: "49,99 €") == "4,17 €/mo")
+        #expect(PaywallPlanPresentation.monthlyEquivalent(fromAnnualPriceLine: "$49.99/yr") == "$4.17/mo")
+    }
+
+    private func expectAmount(_ text: String, _ amount: Double) {
+        let parsed = PaywallPlanPresentation.parsePrice(text)
+        #expect(parsed != nil)
+        #expect(abs((parsed?.amount ?? 0) - amount) < 0.001)
+    }
 }

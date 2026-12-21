@@ -13,6 +13,7 @@ struct TrialRecapSheetView: View {
     var onPrimary: () -> Void
     var onManageSubscription: () -> Void
     var onDismiss: () -> Void
+    var onAppear: () -> Void = {}
 
     var body: some View {
         NavigationStack {
@@ -60,7 +61,7 @@ struct TrialRecapSheetView: View {
                         ForEach(Array(model.topLifts.enumerated()), id: \.element.id) { index, lift in
                             statRow(
                                 title: lift.exerciseName,
-                                value: TrialRecapSheetPresentation.liftValue(lift)
+                                value: TrialRecapSheetPresentation.liftValue(lift, unit: model.weightUnit)
                             )
                             if index < model.topLifts.count - 1 {
                                 hairline
@@ -89,6 +90,7 @@ struct TrialRecapSheetView: View {
         }
         .tint(FitlogPalette.accent)
         .accessibilityIdentifier("trialRecap.sheet")
+        .onAppear(perform: onAppear)
     }
 
     private var actionBar: some View {

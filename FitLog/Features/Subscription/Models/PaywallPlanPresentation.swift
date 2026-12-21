@@ -129,22 +129,33 @@ enum PaywallPlanPresentation {
             next.trailingPrice = plan.priceLine
             next.trailingCaption = nil
         case .annual:
-            let monthlyLine = priceLine(
-                live: livePrices.first(where: { $0.productID == RevenueCatConfig.monthlyProductID })?.displayPrice,
-                period: .monthly
-            )
             next.trailingPrice = monthlyEquivalent(fromAnnualPriceLine: plan.priceLine) ?? plan.priceLine
-            next.trailingCaption = annualSavingsCaption(
-                annualPriceLine: plan.priceLine,
-                monthlyPriceLine: monthlyLine
-            ) ?? PaywallUpgradeCopy.bestValue
+            let monthlyLine = comparableMonthlyPriceLine(for: plan, among: livePrices)
+            next.trailingCaption = monthlyLine.flatMap {
+                annualSavingsCaption(annualPriceLine: plan.priceLine, monthlyPriceLine: $0)
+            } ?? PaywallUpgradeCopy.bestValue
         }
         return next
     }
 
+    /// Savings compare two store quotes, or two catalog fallbacks. A live annual
+    /// price is not measured against the `$5.99` fallback.
+    static func comparableMonthlyPriceLine(
+        for annualPlan: PaywallResolvedPlan,
+        among livePrices: [PaywallPriceInput]
+    ) -> String? {
+        let monthlyLive = livePrices.first { $0.productID == RevenueCatConfig.monthlyProductID }?.displayPrice
+        let monthlyUsable = monthlyLive.flatMap { isUsableLivePrice($0) ? $0 : nil }
+        if annualPlan.usesLivePrice {
+            guard let monthlyUsable else { return nil }
+            return priceLine(live: monthlyUsable, period: .monthly)
+        }
+        return priceLine(live: nil, period: .monthly)
+    }
+
     static func monthlyEquivalent(fromAnnualPriceLine priceLine: String) -> String? {
         guard let parsed = parsePrice(priceLine) else { return nil }
-        return "\(formatMoney(symbol: parsed.symbol, amount: parsed.amount / 12))/mo"
+        return "\(formatMoney(parsed, amount: parsed.amount / 12))/mo"
     }
 
     static func annualSavingsCaption(annualPriceLine: String, monthlyPriceLine: String) -> String? {
@@ -154,33 +165,71 @@ enum PaywallPlanPresentation {
         let yearlyAtMonthly = monthly.amount * 12
         let saved = yearlyAtMonthly - annual.amount
         guard saved > 0.009 else { return nil }
-        return "Save \(formatMoney(symbol: annual.symbol.isEmpty ? monthly.symbol : annual.symbol, amount: saved))"
+        return "Save \(formatMoney(annual, amount: saved))"
     }
 
-    static func parsePrice(_ text: String) -> (symbol: String, amount: Double)? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let start = trimmed.firstIndex(where: \.isNumber) else { return nil }
-        let symbol = String(trimmed[..<start]).trimmingCharacters(in: .whitespacesAndNewlines)
-        var digits = ""
-        var sawDecimal = false
-        for character in trimmed[start...] {
+    struct ParsedStorePrice: Equatable {
+        var prefix: String
+        var suffix: String
+        var amount: Double
+        var decimalSeparator: Character
+    }
+
+    /// Reads StoreKit and RevenueCat display strings, including a trailing currency
+    /// mark and a comma decimal (`49,99 €`, `$1,234.56`).
+    static func parsePrice(_ text: String) -> ParsedStorePrice? {
+        let head = text.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map(String.init) ?? text
+        let trimmed = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let firstDigit = trimmed.firstIndex(where: \.isNumber),
+              let lastDigit = trimmed.lastIndex(where: \.isNumber)
+        else { return nil }
+        let prefix = String(trimmed[..<firstDigit])
+        let suffix = String(trimmed[trimmed.index(after: lastDigit)...])
+        let numeric = String(trimmed[firstDigit...lastDigit])
+        let decimalSeparator = decimalSeparator(in: numeric)
+        guard let amount = numericAmount(numeric, decimalSeparator: decimalSeparator), amount > 0 else {
+            return nil
+        }
+        return ParsedStorePrice(
+            prefix: prefix,
+            suffix: suffix,
+            amount: amount,
+            decimalSeparator: decimalSeparator ?? "."
+        )
+    }
+
+    static func formatMoney(_ parsed: ParsedStorePrice, amount: Double) -> String {
+        let formatted = String(format: "%.2f", amount)
+        let number = parsed.decimalSeparator == ","
+            ? formatted.replacingOccurrences(of: ".", with: ",")
+            : formatted
+        return parsed.prefix + number + parsed.suffix
+    }
+
+    private static func decimalSeparator(in numeric: String) -> Character? {
+        let separators: [(Character, String.Index)] = [
+            numeric.lastIndex(of: ",").map { (",", $0) },
+            numeric.lastIndex(of: ".").map { (".", $0) }
+        ].compactMap { $0 }
+        guard let rightmost = separators.max(by: { $0.1 < $1.1 }) else { return nil }
+        let trailingDigits = numeric[numeric.index(after: rightmost.1)...].filter(\.isNumber).count
+        if trailingDigits == 1 || trailingDigits == 2 {
+            return rightmost.0
+        }
+        return nil
+    }
+
+    private static func numericAmount(_ numeric: String, decimalSeparator: Character?) -> Double? {
+        var cleaned = ""
+        for character in numeric {
             if character.isNumber {
-                digits.append(character)
-            } else if character == "," {
-                continue
-            } else if character == ".", !sawDecimal {
-                sawDecimal = true
-                digits.append(".")
-            } else {
-                break
+                cleaned.append(character)
+            } else if character == decimalSeparator {
+                cleaned.append(".")
             }
         }
-        guard let amount = Double(digits), amount > 0 else { return nil }
-        return (symbol.isEmpty ? "$" : symbol, amount)
-    }
-
-    static func formatMoney(symbol: String, amount: Double) -> String {
-        String(format: "\(symbol)%.2f", amount)
+        return Double(cleaned)
     }
 
     static func showsTrial(on plan: PaywallResolvedPlan?) -> Bool {

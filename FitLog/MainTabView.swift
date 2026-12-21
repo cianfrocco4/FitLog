@@ -20,6 +20,7 @@ struct MainTabView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showCurrentWorkoutPullUp = false
     @State private var workoutSheetDetent: PresentationDetent = FitlogWorkoutSheetDetent.defaultOpen
     /// Invalidates an in-flight collapsed-detent dismiss when the sheet moves or opens again.
@@ -38,6 +39,7 @@ struct MainTabView: View {
     @State private var trialRecapOffer: TrialRecapOffer?
     @State private var showTrialRecapPaywall = false
     @State private var trialRecapActionTracked = false
+    @State private var trialRecapShownRecorded = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -182,7 +184,8 @@ struct MainTabView: View {
             TrialRecapSheetView(
                 model: TrialRecapSheetPresentation.model(
                     recap: offer.presentation,
-                    summary: offer.summary
+                    summary: offer.summary,
+                    weightUnit: userPreferences.weightDisplayUnit
                 ),
                 onPrimary: {
                     handleTrialRecapPrimary(offer)
@@ -192,6 +195,9 @@ struct MainTabView: View {
                 },
                 onDismiss: {
                     trialRecapOffer = nil
+                },
+                onAppear: {
+                    recordTrialRecapShownIfNeeded(offer)
                 }
             )
         }
@@ -230,6 +236,7 @@ struct MainTabView: View {
                 if spotlightTour.hasQueuedTour {
                     startPendingSpotlight()
                 }
+                refreshTrialRecapPresentation()
             }
         }
         .onChange(of: dayMonitor.currentDayKey) { _, _ in
@@ -264,6 +271,26 @@ struct MainTabView: View {
         }
         .onChange(of: entitlementStore.hasResolvedEntitlements) { _, resolved in
             if resolved {
+                refreshTrialRecapPresentation()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshTrialRecapPresentation(resetUnpresentedOffer: true)
+            }
+        }
+        .onChange(of: showPostWorkoutPaywall) { _, showing in
+            if !showing {
+                refreshTrialRecapPresentation()
+            }
+        }
+        .onChange(of: quickLogYesterdaySession?.id) { _, sessionID in
+            if sessionID == nil {
+                refreshTrialRecapPresentation()
+            }
+        }
+        .onChange(of: currentVM.pendingWorkoutCompletionSummary?.id) { _, summaryID in
+            if summaryID == nil {
                 refreshTrialRecapPresentation()
             }
         }
@@ -456,7 +483,15 @@ struct MainTabView: View {
         )
     }
 
-    private func refreshTrialRecapPresentation() {
+    private var trialRecapPresentationBlocked: Bool {
+        showOnboarding
+            || showPostWorkoutPaywall
+            || currentVM.isInProgress
+            || quickLogYesterdaySession != nil
+            || currentVM.pendingWorkoutCompletionSummary != nil
+    }
+
+    private func refreshTrialRecapPresentation(resetUnpresentedOffer: Bool = false) {
         guard !FitLogUITestLaunch.isActive else { return }
         guard entitlementStore.hasResolvedEntitlements else { return }
         let details = entitlementStore.premiumDetails
@@ -464,13 +499,14 @@ struct MainTabView: View {
         Task {
             await TrialRecapLifecycle.syncNotifications(details: details, productID: productID)
         }
-        guard trialRecapOffer == nil,
-              !showOnboarding,
-              !showPostWorkoutPaywall,
-              !currentVM.isInProgress,
-              quickLogYesterdaySession == nil,
-              currentVM.pendingWorkoutCompletionSummary == nil
-        else { return }
+        if trialRecapOffer != nil {
+            if resetUnpresentedOffer, !trialRecapShownRecorded {
+                trialRecapOffer = nil
+            } else {
+                return
+            }
+        }
+        guard !trialRecapPresentationBlocked else { return }
 
         let alreadyShown = TrialRecapLifecycle.alreadyShown(
             details: details,
@@ -496,21 +532,32 @@ struct MainTabView: View {
         ) else { return }
 
         trialRecapActionTracked = false
+        trialRecapShownRecorded = false
+        trialRecapOffer = offer
+    }
+
+    /// Records the once-per-trial recap only after the sheet is on screen.
+    private func recordTrialRecapShownIfNeeded(_ offer: TrialRecapOffer) {
+        guard !trialRecapShownRecorded else { return }
+        trialRecapShownRecorded = true
         TrialRecapDedupeStore.shared.markShown(dedupeKey: offer.presentation.dedupeKey)
         AnalyticsService.shared.trackTrialRecapShown(
             willRenew: offer.presentation.willRenew,
             dedupeKey: offer.presentation.dedupeKey
         )
-        trialRecapOffer = offer
         Task {
-            await TrialRecapLifecycle.syncNotifications(details: details, productID: productID)
+            await TrialRecapLifecycle.syncNotifications(
+                details: entitlementStore.premiumDetails,
+                productID: entitlementStore.activeSubscriptionProductID
+            )
         }
     }
 
     private func handleTrialRecapPrimary(_ offer: TrialRecapOffer) {
         let model = TrialRecapSheetPresentation.model(
             recap: offer.presentation,
-            summary: offer.summary
+            summary: offer.summary,
+            weightUnit: userPreferences.weightDisplayUnit
         )
         trialRecapActionTracked = true
         AnalyticsService.shared.trackTrialRecapAction(model.primaryAction)

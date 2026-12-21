@@ -20,11 +20,12 @@ struct TrialRecapSheetPresentationTests {
         #expect(model.mayMentionUpcomingCharge)
         #expect(model.primaryTitle == TrialRecapSheetPresentation.keepPremium)
         #expect(model.primaryAction == .keepPremium)
-        #expect(model.body.contains("$5.99"))
-        #expect(model.body.contains("$49.99"))
+        #expect(model.body == "Premium renews unless you cancel.")
+        #expect(!model.body.contains("$5.99"))
+        #expect(!model.body.contains("$49.99"))
         #expect(model.userFacingLines.contains { TrialRecapSheetPresentation.mentionsUpcomingChargeOrRenewal($0) })
         #expect(model.stats.map(\.title) == ["Workouts", "Sets", "Volume", "Personal records"])
-        #expect(model.stats.map(\.value) == ["4", "62", "18420 lb", "3"])
+        #expect(model.stats.map(\.value) == ["4", "62", "18420 lb·rep", "3"])
         #expect(model.emptyProgress == nil)
         #expect(model.topLifts.first?.exerciseName == "Bench Press")
     }
@@ -44,6 +45,28 @@ struct TrialRecapSheetPresentationTests {
         #expect(!model.body.localizedCaseInsensitiveContains("renew"))
         #expect(!model.body.contains("$5.99"))
         #expect(!model.body.contains("$49.99"))
+    }
+
+    @Test func kilogramPreference_convertsStoredPounds() {
+        let model = TrialRecapSheetPresentation.model(
+            recap: presentation(willRenew: false),
+            summary: sampleSummary(),
+            weightUnit: .kilograms
+        )
+        let volume = WeightStoreConversion.formatVolumeLbRep(18_420, unit: .kilograms)
+        let lift = TrialRecapSheetPresentation.liftValue(
+            TrialRecapTopLift(exerciseName: "Bench Press", weightLb: 185, reps: 5),
+            unit: .kilograms
+        )
+        #expect(model.stats.first { $0.title == "Volume" }?.value == volume)
+        #expect(volume.contains("kg"))
+        #expect(!volume.contains("lb"))
+        #expect(model.userFacingLines.contains(lift))
+        #expect(lift.contains("kg"))
+        #expect(!lift.contains("lb"))
+        for line in model.userFacingLines {
+            #expect(!TrialRecapSheetPresentation.mentionsUpcomingChargeOrRenewal(line))
+        }
     }
 
     @Test func emptySummary_showsQuietEmptyStateWithoutChargeCopyWhenCancelled() {
