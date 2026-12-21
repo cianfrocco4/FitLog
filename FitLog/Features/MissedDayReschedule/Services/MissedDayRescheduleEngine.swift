@@ -258,6 +258,8 @@ enum MissedDayRescheduleEngine {
                 now: now,
                 calendar: calendar
             )
+            var ignoring = Set(moved.map(\.dayKey))
+            ignoring.insert(miss.dayKey)
             guard let destination = bestOpenDay(
                 for: miss,
                 openDays: openDays,
@@ -265,7 +267,7 @@ enum MissedDayRescheduleEngine {
                 completedSessions: completedSessions,
                 workoutsById: workoutsById,
                 exercisesById: exercisesById,
-                ignoringDayKeys: Set(missed.map(\.dayKey)),
+                ignoringDayKeys: ignoring,
                 now: now,
                 calendar: calendar
             ) else {
