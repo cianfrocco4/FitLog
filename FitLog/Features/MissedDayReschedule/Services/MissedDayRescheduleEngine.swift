@@ -485,7 +485,8 @@ enum MissedDayRescheduleEngine {
         workoutsById: [UUID: Workout],
         exercisesById: [UUID: Exercise],
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        summary: String
     ) -> MissedDayRescheduleProposal {
         let weekDays = TrainingProgramState.orderedCalendarDaysInWeek(containing: now, calendar: calendar)
         var diffs: [MissedDayRescheduleDayDiff] = []
@@ -540,7 +541,7 @@ enum MissedDayRescheduleEngine {
             kind: kind,
             missedDays: missed,
             diffs: diffs,
-            summary: diffs.isEmpty ? "No schedule changes." : diffs.map(\.summary).joined(separator: "; "),
+            summary: diffs.isEmpty ? summary : diffs.map(\.summary).joined(separator: "; ")
             overridePatch: patch
         )
     }
