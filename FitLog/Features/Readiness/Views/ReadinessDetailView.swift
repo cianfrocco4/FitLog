@@ -89,6 +89,9 @@ struct ReadinessDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
+
+                        ReadinessMetricTilesView(score: score)
+                            .padding(.bottom, 4)
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Readiness unavailable")

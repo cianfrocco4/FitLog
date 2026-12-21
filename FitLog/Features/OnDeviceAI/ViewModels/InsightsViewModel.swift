@@ -24,8 +24,13 @@ final class InsightsViewModel {
         dataVM: DataManager,
         aiService: AIService,
         entitlementStore: EntitlementStore,
-        readinessTrendSummaries: [String] = []
+        readinessTrendSummaries: [String] = [],
+        sessionsThisWeek: Int
     ) async {
+        guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else {
+            insight = nil
+            return
+        }
         let weekKey = WeeklyInsightCache.weekKey()
         if let cached = WeeklyInsightCache.load(weekKey: weekKey) {
             insight = cached
@@ -35,7 +40,8 @@ final class InsightsViewModel {
             dataVM: dataVM,
             aiService: aiService,
             entitlementStore: entitlementStore,
-            readinessTrendSummaries: readinessTrendSummaries
+            readinessTrendSummaries: readinessTrendSummaries,
+            sessionsThisWeek: sessionsThisWeek
         )
     }
 
@@ -43,8 +49,14 @@ final class InsightsViewModel {
         dataVM: DataManager,
         aiService: AIService,
         entitlementStore: EntitlementStore,
-        readinessTrendSummaries: [String] = []
+        readinessTrendSummaries: [String] = [],
+        sessionsThisWeek: Int
     ) async {
+        guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else {
+            insight = nil
+            isLoading = false
+            return
+        }
         guard entitlementStore.hasAccess(to: .aiCoach) else {
             showPaywall = true
             insight = AIRoutingService.placeholderInsight(weekKey: WeeklyInsightCache.weekKey(), route: .heuristic)

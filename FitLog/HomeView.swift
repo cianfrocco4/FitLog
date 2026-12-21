@@ -465,44 +465,9 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var homeActiveAndReadinessSection: some View {
-        Section {
-            if !trainingLimitationsModel.dueForReview().isEmpty {
-                LimitationReviewHomeSection()
-                    .listRowInsets(homeDashboardListInsets)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-            }
-
-            if currentVM.isInProgress {
-                HomeActiveWorkoutCard(
-                    onOpen: { openCurrentWorkoutSheet?() },
-                    onFinish: handleHomeFinishTap
-                )
-                .listRowInsets(homeDashboardListInsets)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
-            }
-
-            if !isFirstRunHome || readinessVM.todayScore != nil {
-                readinessDashboardCard
-            }
-
-            if !isFirstRunHome, entitlementStore.hasResolvedEntitlements, shouldShowHomePremiumCard {
-                homePremiumTeaserCard
-            }
-
-            if !isFirstRunHome {
-                WeeklyInsightCard(
-                    readinessTrendSummaries: readinessVM.todayScore.map { ["Today: \($0.score)/100 — \($0.band.displayTitle)"] } ?? []
-                )
-                .listRowInsets(homeDashboardListInsets)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            }
-
-            if isFirstRunHome {
+    private var homeFirstRunSection: some View {
+        if isFirstRunHome {
+            Section {
                 FirstRunHomeHeroView(
                     onNewWorkout: {
                         newWorkoutLaunchHint = nil
@@ -517,18 +482,72 @@ struct HomeView: View {
                 .listRowInsets(homeDashboardListInsets)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-            } else if homeFirstPaintSkeleton {
-                FitlogSkeletonCardBlock()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeUrgentSection: some View {
+        if !isFirstRunHome, !trainingLimitationsModel.dueForReview().isEmpty || currentVM.isInProgress {
+            Section {
+                if !trainingLimitationsModel.dueForReview().isEmpty {
+                    LimitationReviewHomeSection()
+                        .listRowInsets(homeDashboardListInsets)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+
+                if currentVM.isInProgress {
+                    HomeActiveWorkoutCard(
+                        onOpen: { openCurrentWorkoutSheet?() },
+                        onFinish: handleHomeFinishTap
+                    )
                     .listRowInsets(homeDashboardListInsets)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-            } else {
-                todayDashboardBlock
-                    .listRowInsets(homeDashboardListInsets)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .spotlightAnchor(.todayPlan)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeTodaySection: some View {
+        if !isFirstRunHome {
+            Section {
+                if homeFirstPaintSkeleton {
+                    FitlogSkeletonCardBlock()
+                        .listRowInsets(homeDashboardListInsets)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } else {
+                    todayDashboardBlock
+                        .listRowInsets(homeDashboardListInsets)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .spotlightAnchor(.todayPlan)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeReadinessSection: some View {
+        if !isFirstRunHome {
+            Section {
+                readinessDashboardCard
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeSecondarySection: some View {
+        if !isFirstRunHome, !homeFirstPaintSkeleton {
+            Section {
+                if entitlementStore.hasResolvedEntitlements, shouldShowHomePremiumCard {
+                    homePremiumTeaserCard
+                }
 
                 if let progress = cachedProgressSummary {
                     progressSummaryCard(progress)
@@ -540,14 +559,6 @@ struct HomeView: View {
 
                 if shouldShowCardioGetStartedCard {
                     cardioGetStartedCard
-                        .listRowInsets(homeDashboardListInsets)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                }
-
-                if let recap = cachedWeeklyRecap, recap.shouldShowRecapCard {
-                    weeklyRecapCard(recap)
                         .listRowInsets(homeDashboardListInsets)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -567,6 +578,42 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var homeWeekInReviewSection: some View {
+        if !isFirstRunHome,
+           let recap = cachedWeeklyRecap,
+           HomeWeekInReviewPolicy.shouldShow(sessionsThisWeek: recap.sessionsThisWeek) {
+            Section {
+                WeeklyInsightCard(
+                    readinessTrendSummaries: readinessVM.todayScore.map { ["Today: \($0.score)/100 — \($0.band.displayTitle)"] } ?? [],
+                    sessionsThisWeek: recap.sessionsThisWeek,
+                    recapSubtitle: HomeWeekInReviewPolicy.collapsedSubtitle(
+                        sessionsThisWeek: recap.sessionsThisWeek,
+                        setsThisWeek: recap.setsThisWeek
+                    ),
+                    recapDetail: weekInReviewDetail(recap),
+                    metWeeklyGoal: recap.metWeeklyGoal
+                )
+                .listRowInsets(homeDashboardListInsets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    private func weekInReviewDetail(_ recap: DataManager.WeeklyRecapSummary) -> String {
+        var parts = [WeightStoreConversion.formatVolumeLbRep(recap.volumeThisWeekLbRep, unit: userPreferences.weightDisplayUnit)]
+        if let fr = recap.volumeChangeFraction, recap.sessionsPriorWeek > 0 {
+            let pct = Int((fr * 100).rounded())
+            parts.append(
+                pct >= 0
+                    ? "Volume up about \(pct)% vs last week."
+                    : "Volume down about \(-pct)% vs last week."
+            )
+        }
+        return parts.joined(separator: " ")
     }
 
     @ViewBuilder
@@ -730,9 +777,14 @@ struct HomeView: View {
                     .listRowBackground(Color.clear)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
-                homeActiveAndReadinessSection
-                homeProgramSections
+                homeFirstRunSection
+                homeUrgentSection
+                homeTodaySection
                 homeWorkoutsLibrarySection
+                homeReadinessSection
+                homeProgramSections
+                homeSecondarySection
+                homeWeekInReviewSection
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -1073,40 +1125,6 @@ struct HomeView: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: startWorkoutFeedbackSerial)
     }
 
-    private func weeklyRecapCard(_ recap: DataManager.WeeklyRecapSummary) -> some View {
-        let unit = userPreferences.weightDisplayUnit
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Week in review", systemImage: "sparkles")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if recap.metWeeklyGoal {
-                    Text("Goal met")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(FitlogPalette.success)
-                }
-            }
-            Text("\(recap.sessionsThisWeek) workout\(recap.sessionsThisWeek == 1 ? "" : "s") · \(recap.setsThisWeek) sets")
-                .font(.title3.weight(.semibold))
-            Text(WeightStoreConversion.formatVolumeLbRep(recap.volumeThisWeekLbRep, unit: unit))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if let fr = recap.volumeChangeFraction, recap.sessionsPriorWeek > 0 {
-                let pct = Int((fr * 100).rounded())
-                Text(
-                    pct >= 0
-                        ? "Training volume up about \(pct)% vs last week."
-                        : "Training volume down about \(-pct)% vs last week."
-                )
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-            }
-        }
-        .homeCardTier(.secondary)
-        .sensoryFeedback(.success, trigger: recap.metWeeklyGoal)
-    }
-
     private var cardioGetStartedCard: some View {
         let hasCardioLibrary = dataVM.hasCardioWorkoutInLibrary()
         return VStack(alignment: .leading, spacing: 12) {
@@ -1377,10 +1395,15 @@ struct HomeView: View {
         )
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                Text("Today's Workout")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .accessibilityAddTraits(.isHeader)
                 Text(homeNavigationTitle == AppBrand.name ? "Today" : homeNavigationTitle)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(FitlogPalette.primaryText)
-                    .accessibilityAddTraits(.isHeader)
                 Text(Self.homeDateFormatter.string(from: Date()))
                     .font(.caption.weight(.medium))
                     .monospacedDigit()
@@ -1607,9 +1630,9 @@ private struct HomeWorkoutListRow: View {
                     }
                     .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(workout.name)
-                            .font(.headline)
+                            .font(.body.weight(.semibold))
                         if exerciseCount > 0 {
                             Text(durationSummary.isEmpty
                                  ? "\(exerciseCount) exercises"
@@ -1633,10 +1656,13 @@ private struct HomeWorkoutListRow: View {
                                         .replacingOccurrences(of: "·", with: ",")
                                 )
                         }
-                        Text(lastDoneText)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
                     }
+                    Spacer(minLength: 8)
+                    Text(lastDoneText)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 .overlay(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4)
