@@ -91,11 +91,12 @@ enum PurchaseService {
         }
         let isPromotional = entitlement.store == .promotional
             || entitlement.productIdentifier.hasPrefix("rc_promo")
-        return PremiumAccessDetails(
+        return PremiumAccessDetails.make(
             isActive: true,
             willRenew: entitlement.willRenew,
             expirationDate: entitlement.expirationDate,
-            isPromotional: isPromotional
+            isPromotional: isPromotional,
+            periodTypeIsTrial: entitlement.periodType == .trial
         )
     }
 #else

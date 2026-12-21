@@ -32,11 +32,44 @@ enum AnalyticsEvent: String, Sendable {
     case aiRoutedCloudFallback = "ai_routed_cloud_fallback"
 
     /// Privacy-safe funnel. These never leave the device.
+    case onboardingStarted = "onboarding_started"
+    case onboardingStepCompleted = "onboarding_step_completed"
     case onboardingCompleted = "onboarding_completed"
     case workoutLogged = "workout_logged"
     case paywallViewed = "paywall_viewed"
     case trialStarted = "trial_started"
+    case trialRecapShown = "trial_recap_shown"
+    case trialRecapAction = "trial_recap_action"
+    case trialConvertedToPaid = "trial_converted_to_paid"
     case reviewPromptShown = "review_prompt_shown"
+}
+
+/// Coarse onboarding duration. Categorical only — never a raw timestamp pair.
+enum OnboardingDurationBucket: String, Sendable, Equatable {
+    case under30s = "under_30s"
+    case from30to45s = "30_to_45s"
+    case from45to90s = "45_to_90s"
+    case over90s = "over_90s"
+
+    /// `<45s` funnel target uses `under_30s` and `30_to_45s`.
+    static func bucket(for duration: TimeInterval) -> OnboardingDurationBucket {
+        let seconds = max(0, duration)
+        if seconds < 30 { return .under30s }
+        if seconds < 45 { return .from30to45s }
+        if seconds <= 90 { return .from45to90s }
+        return .over90s
+    }
+
+    static func isUnderFortyFiveSeconds(_ duration: TimeInterval) -> Bool {
+        duration >= 0 && duration < 45
+    }
+}
+
+enum TrialRecapAnalyticsAction: String, Sendable, Equatable {
+    case dismissed
+    case viewPlans = "view_plans"
+    case manageSubscription = "manage_subscription"
+    case keepPremium = "keep_premium"
 }
 
 /// How the user left onboarding. Categorical only — never a name or account id.
@@ -134,12 +167,72 @@ final class AnalyticsService {
     }
 
     @discardableResult
-    func trackOnboardingCompleted(path: OnboardingCompletionPath) -> Bool {
+    func trackOnboardingStarted() -> Bool {
         emit(
+            .onboardingStarted,
+            properties: [:],
+            dedupeKey: "onboarding_started",
+            occurredAt: nil
+        )
+    }
+
+    @discardableResult
+    func trackOnboardingStepCompleted(step: String) -> Bool {
+        let token = AnalyticsPrivacy.safeToken(step) ?? "unknown"
+        return emit(
+            .onboardingStepCompleted,
+            properties: ["step": token],
+            dedupeKey: "onboarding_step|\(token)",
+            occurredAt: nil
+        )
+    }
+
+    @discardableResult
+    func trackOnboardingCompleted(path: OnboardingCompletionPath) -> Bool {
+        trackOnboardingCompleted(path: path, duration: nil)
+    }
+
+    @discardableResult
+    func trackOnboardingCompleted(path: OnboardingCompletionPath, duration: TimeInterval?) -> Bool {
+        var properties = ["path": path.rawValue]
+        if let duration {
+            properties["duration_bucket"] = OnboardingDurationBucket.bucket(for: duration).rawValue
+        }
+        return emit(
             .onboardingCompleted,
-            properties: ["path": path.rawValue],
+            properties: properties,
             dedupeKey: "onboarding",
             occurredAt: nil
+        )
+    }
+
+    @discardableResult
+    func trackTrialRecapShown(willRenew: Bool, dedupeKey: String) -> Bool {
+        emit(
+            .trialRecapShown,
+            properties: ["will_renew": willRenew ? "true" : "false"],
+            dedupeKey: dedupeKey,
+            occurredAt: nil
+        )
+    }
+
+    @discardableResult
+    func trackTrialRecapAction(_ action: TrialRecapAnalyticsAction) -> Bool {
+        emit(
+            .trialRecapAction,
+            properties: ["action": action.rawValue],
+            dedupeKey: nil,
+            occurredAt: nil
+        )
+    }
+
+    @discardableResult
+    func trackTrialConvertedToPaid(_ observation: TrialConversionObservation) -> Bool {
+        emit(
+            .trialConvertedToPaid,
+            properties: [:],
+            dedupeKey: observation.dedupeKey,
+            occurredAt: observation.convertedAt
         )
     }
 

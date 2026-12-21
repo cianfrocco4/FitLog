@@ -10,14 +10,23 @@ import CryptoKit
 import Foundation
 
 enum FunnelStep: String, Codable, CaseIterable, Sendable {
+    case onboardingStarted = "onboarding_started"
+    case onboardingStepCompleted = "onboarding_step_completed"
     case onboardingCompleted = "onboarding_completed"
     case workoutLogged = "workout_logged"
     case paywallViewed = "paywall_viewed"
     case trialStarted = "trial_started"
+    case trialRecapShown = "trial_recap_shown"
+    case trialRecapAction = "trial_recap_action"
+    case trialConvertedToPaid = "trial_converted_to_paid"
     case reviewPromptShown = "review_prompt_shown"
 
     init?(event: AnalyticsEvent) {
         switch event {
+        case .onboardingStarted:
+            self = .onboardingStarted
+        case .onboardingStepCompleted:
+            self = .onboardingStepCompleted
         case .onboardingCompleted:
             self = .onboardingCompleted
         case .workoutLogged:
@@ -26,6 +35,12 @@ enum FunnelStep: String, Codable, CaseIterable, Sendable {
             self = .paywallViewed
         case .trialStarted:
             self = .trialStarted
+        case .trialRecapShown:
+            self = .trialRecapShown
+        case .trialRecapAction:
+            self = .trialRecapAction
+        case .trialConvertedToPaid:
+            self = .trialConvertedToPaid
         case .reviewPromptShown:
             self = .reviewPromptShown
         case .paywallShown, .paywallDismissed, .purchaseStarted, .purchaseCompleted,
@@ -46,9 +61,15 @@ struct FunnelRecordResult: Equatable, Sendable {
 
 /// Public, inspectable funnel state. No dedupe keys and no user identifiers.
 struct FunnelSnapshot: Codable, Equatable, Sendable {
+    var onboardingStartedCount: Int = 0
+    var onboardingStartedAt: Date?
+    var onboardingStepCompletedCount: Int = 0
+    var lastOnboardingStep: String?
+
     var onboardingCompletedCount: Int = 0
     var onboardingCompletedAt: Date?
     var onboardingPath: String?
+    var lastOnboardingDurationBucket: String?
 
     var workoutsLoggedCount: Int = 0
     var firstWorkoutLoggedAt: Date?
@@ -65,6 +86,15 @@ struct FunnelSnapshot: Codable, Equatable, Sendable {
     var lastTrialStartedAt: Date?
     var lastTrialChannel: String?
 
+    var trialRecapShownCount: Int = 0
+    var lastTrialRecapShownAt: Date?
+    var lastTrialRecapWillRenew: String?
+    var trialRecapActionCount: Int = 0
+    var lastTrialRecapAction: String?
+
+    var trialConvertedToPaidCount: Int = 0
+    var trialConvertedToPaidAt: Date?
+
     var reviewPromptShownCount: Int = 0
     var firstReviewPromptShownAt: Date?
     var lastReviewPromptShownAt: Date?
@@ -74,10 +104,15 @@ struct FunnelSnapshot: Codable, Equatable, Sendable {
 
     func count(for step: FunnelStep) -> Int {
         switch step {
+        case .onboardingStarted: return onboardingStartedCount
+        case .onboardingStepCompleted: return onboardingStepCompletedCount
         case .onboardingCompleted: return onboardingCompletedCount
         case .workoutLogged: return workoutsLoggedCount
         case .paywallViewed: return paywallViewedCount
         case .trialStarted: return trialStartedCount
+        case .trialRecapShown: return trialRecapShownCount
+        case .trialRecapAction: return trialRecapActionCount
+        case .trialConvertedToPaid: return trialConvertedToPaidCount
         case .reviewPromptShown: return reviewPromptShownCount
         }
     }
@@ -85,6 +120,90 @@ struct FunnelSnapshot: Codable, Equatable, Sendable {
     /// Steps in funnel order that have been recorded at least once.
     var reachedSteps: [FunnelStep] {
         FunnelStep.allCases.filter { count(for: $0) > 0 }
+    }
+}
+
+extension FunnelSnapshot {
+    enum CodingKeys: String, CodingKey {
+        case onboardingStartedCount, onboardingStartedAt, onboardingStepCompletedCount, lastOnboardingStep
+        case onboardingCompletedCount, onboardingCompletedAt, onboardingPath, lastOnboardingDurationBucket
+        case workoutsLoggedCount, firstWorkoutLoggedAt, lastWorkoutLoggedAt
+        case paywallViewedCount, firstPaywallViewedAt, lastPaywallViewedAt, lastPaywallFeature, lastPaywallSource
+        case trialStartedCount, trialStartedAt, lastTrialStartedAt, lastTrialChannel
+        case trialRecapShownCount, lastTrialRecapShownAt, lastTrialRecapWillRenew
+        case trialRecapActionCount, lastTrialRecapAction
+        case trialConvertedToPaidCount, trialConvertedToPaidAt
+        case reviewPromptShownCount, firstReviewPromptShownAt, lastReviewPromptShownAt, lastReviewSurface
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        onboardingStartedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingStartedCount) ?? 0
+        onboardingStartedAt = try c.decodeIfPresent(Date.self, forKey: .onboardingStartedAt)
+        onboardingStepCompletedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingStepCompletedCount) ?? 0
+        lastOnboardingStep = try c.decodeIfPresent(String.self, forKey: .lastOnboardingStep)
+        onboardingCompletedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingCompletedCount) ?? 0
+        onboardingCompletedAt = try c.decodeIfPresent(Date.self, forKey: .onboardingCompletedAt)
+        onboardingPath = try c.decodeIfPresent(String.self, forKey: .onboardingPath)
+        lastOnboardingDurationBucket = try c.decodeIfPresent(String.self, forKey: .lastOnboardingDurationBucket)
+        workoutsLoggedCount = try c.decodeIfPresent(Int.self, forKey: .workoutsLoggedCount) ?? 0
+        firstWorkoutLoggedAt = try c.decodeIfPresent(Date.self, forKey: .firstWorkoutLoggedAt)
+        lastWorkoutLoggedAt = try c.decodeIfPresent(Date.self, forKey: .lastWorkoutLoggedAt)
+        paywallViewedCount = try c.decodeIfPresent(Int.self, forKey: .paywallViewedCount) ?? 0
+        firstPaywallViewedAt = try c.decodeIfPresent(Date.self, forKey: .firstPaywallViewedAt)
+        lastPaywallViewedAt = try c.decodeIfPresent(Date.self, forKey: .lastPaywallViewedAt)
+        lastPaywallFeature = try c.decodeIfPresent(String.self, forKey: .lastPaywallFeature)
+        lastPaywallSource = try c.decodeIfPresent(String.self, forKey: .lastPaywallSource)
+        trialStartedCount = try c.decodeIfPresent(Int.self, forKey: .trialStartedCount) ?? 0
+        trialStartedAt = try c.decodeIfPresent(Date.self, forKey: .trialStartedAt)
+        lastTrialStartedAt = try c.decodeIfPresent(Date.self, forKey: .lastTrialStartedAt)
+        lastTrialChannel = try c.decodeIfPresent(String.self, forKey: .lastTrialChannel)
+        trialRecapShownCount = try c.decodeIfPresent(Int.self, forKey: .trialRecapShownCount) ?? 0
+        lastTrialRecapShownAt = try c.decodeIfPresent(Date.self, forKey: .lastTrialRecapShownAt)
+        lastTrialRecapWillRenew = try c.decodeIfPresent(String.self, forKey: .lastTrialRecapWillRenew)
+        trialRecapActionCount = try c.decodeIfPresent(Int.self, forKey: .trialRecapActionCount) ?? 0
+        lastTrialRecapAction = try c.decodeIfPresent(String.self, forKey: .lastTrialRecapAction)
+        trialConvertedToPaidCount = try c.decodeIfPresent(Int.self, forKey: .trialConvertedToPaidCount) ?? 0
+        trialConvertedToPaidAt = try c.decodeIfPresent(Date.self, forKey: .trialConvertedToPaidAt)
+        reviewPromptShownCount = try c.decodeIfPresent(Int.self, forKey: .reviewPromptShownCount) ?? 0
+        firstReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .firstReviewPromptShownAt)
+        lastReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .lastReviewPromptShownAt)
+        lastReviewSurface = try c.decodeIfPresent(String.self, forKey: .lastReviewSurface)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(onboardingStartedCount, forKey: .onboardingStartedCount)
+        try c.encodeIfPresent(onboardingStartedAt, forKey: .onboardingStartedAt)
+        try c.encode(onboardingStepCompletedCount, forKey: .onboardingStepCompletedCount)
+        try c.encodeIfPresent(lastOnboardingStep, forKey: .lastOnboardingStep)
+        try c.encode(onboardingCompletedCount, forKey: .onboardingCompletedCount)
+        try c.encodeIfPresent(onboardingCompletedAt, forKey: .onboardingCompletedAt)
+        try c.encodeIfPresent(onboardingPath, forKey: .onboardingPath)
+        try c.encodeIfPresent(lastOnboardingDurationBucket, forKey: .lastOnboardingDurationBucket)
+        try c.encode(workoutsLoggedCount, forKey: .workoutsLoggedCount)
+        try c.encodeIfPresent(firstWorkoutLoggedAt, forKey: .firstWorkoutLoggedAt)
+        try c.encodeIfPresent(lastWorkoutLoggedAt, forKey: .lastWorkoutLoggedAt)
+        try c.encode(paywallViewedCount, forKey: .paywallViewedCount)
+        try c.encodeIfPresent(firstPaywallViewedAt, forKey: .firstPaywallViewedAt)
+        try c.encodeIfPresent(lastPaywallViewedAt, forKey: .lastPaywallViewedAt)
+        try c.encodeIfPresent(lastPaywallFeature, forKey: .lastPaywallFeature)
+        try c.encodeIfPresent(lastPaywallSource, forKey: .lastPaywallSource)
+        try c.encode(trialStartedCount, forKey: .trialStartedCount)
+        try c.encodeIfPresent(trialStartedAt, forKey: .trialStartedAt)
+        try c.encodeIfPresent(lastTrialStartedAt, forKey: .lastTrialStartedAt)
+        try c.encodeIfPresent(lastTrialChannel, forKey: .lastTrialChannel)
+        try c.encode(trialRecapShownCount, forKey: .trialRecapShownCount)
+        try c.encodeIfPresent(lastTrialRecapShownAt, forKey: .lastTrialRecapShownAt)
+        try c.encodeIfPresent(lastTrialRecapWillRenew, forKey: .lastTrialRecapWillRenew)
+        try c.encode(trialRecapActionCount, forKey: .trialRecapActionCount)
+        try c.encodeIfPresent(lastTrialRecapAction, forKey: .lastTrialRecapAction)
+        try c.encode(trialConvertedToPaidCount, forKey: .trialConvertedToPaidCount)
+        try c.encodeIfPresent(trialConvertedToPaidAt, forKey: .trialConvertedToPaidAt)
+        try c.encode(reviewPromptShownCount, forKey: .reviewPromptShownCount)
+        try c.encodeIfPresent(firstReviewPromptShownAt, forKey: .firstReviewPromptShownAt)
+        try c.encodeIfPresent(lastReviewPromptShownAt, forKey: .lastReviewPromptShownAt)
+        try c.encodeIfPresent(lastReviewSurface, forKey: .lastReviewSurface)
     }
 }
 
@@ -116,6 +235,8 @@ final class FunnelAnalyticsStore {
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
+        TrialRecapDedupeStore.resetAll(defaults: defaults)
+        TrialPeriodMemoryStore.resetAll(defaults: defaults)
     }
 
     var snapshot: FunnelSnapshot {
@@ -140,6 +261,21 @@ final class FunnelAnalyticsStore {
 
         let timestamp = occurredAt ?? now
         switch step {
+        case .onboardingStarted:
+            state.onboardingStartedCount += 1
+            if state.onboardingStartedAt == nil {
+                state.onboardingStartedAt = timestamp
+            }
+            state.onboardingStartedDedupeKey = dedupeKey ?? "onboarding_started"
+        case .onboardingStepCompleted:
+            state.onboardingStepCompletedCount += 1
+            if let stepToken = safe["step"] {
+                state.lastOnboardingStep = stepToken
+            }
+            if let dedupeKey {
+                state.onboardingStepDedupeKeys.append(dedupeKey)
+                trim(&state.onboardingStepDedupeKeys, limit: 32)
+            }
         case .onboardingCompleted:
             state.onboardingCompletedCount += 1
             if state.onboardingCompletedAt == nil {
@@ -147,6 +283,9 @@ final class FunnelAnalyticsStore {
             }
             if let path = safe["path"] {
                 state.onboardingPath = path
+            }
+            if let bucket = safe["duration_bucket"] {
+                state.lastOnboardingDurationBucket = bucket
             }
             state.onboardingDedupeKey = dedupeKey ?? "onboarding"
         case .workoutLogged:
@@ -185,6 +324,26 @@ final class FunnelAnalyticsStore {
             }
             state.trialDedupeKeys.append(dedupeKey ?? "trial|unspecified")
             trim(&state.trialDedupeKeys, limit: trialKeyLimit)
+        case .trialRecapShown:
+            state.trialRecapShownCount += 1
+            state.lastTrialRecapShownAt = timestamp
+            if let willRenew = safe["will_renew"] {
+                state.lastTrialRecapWillRenew = willRenew
+            }
+            state.trialRecapDedupeKeys.append(dedupeKey ?? "trial_recap|unspecified")
+            trim(&state.trialRecapDedupeKeys, limit: trialKeyLimit)
+        case .trialRecapAction:
+            state.trialRecapActionCount += 1
+            if let action = safe["action"] {
+                state.lastTrialRecapAction = action
+            }
+        case .trialConvertedToPaid:
+            state.trialConvertedToPaidCount += 1
+            if state.trialConvertedToPaidAt == nil {
+                state.trialConvertedToPaidAt = timestamp
+            }
+            state.trialConversionDedupeKeys.append(dedupeKey ?? "trial_convert|unspecified")
+            trim(&state.trialConversionDedupeKeys, limit: trialKeyLimit)
         case .reviewPromptShown:
             state.reviewPromptShownCount += 1
             if state.firstReviewPromptShownAt == nil {
@@ -202,6 +361,11 @@ final class FunnelAnalyticsStore {
 
     private func isDuplicate(state: State, step: FunnelStep, dedupeKey: String?) -> Bool {
         switch step {
+        case .onboardingStarted:
+            return state.onboardingStartedCount > 0
+        case .onboardingStepCompleted:
+            guard let dedupeKey else { return false }
+            return state.onboardingStepDedupeKeys.contains(dedupeKey)
         case .onboardingCompleted:
             return state.onboardingCompletedCount > 0
         case .workoutLogged:
@@ -212,6 +376,12 @@ final class FunnelAnalyticsStore {
             return state.lastPaywallDedupeKey == dedupeKey
         case .trialStarted:
             return state.trialDedupeKeys.contains(dedupeKey ?? "trial|unspecified")
+        case .trialRecapShown:
+            return state.trialRecapDedupeKeys.contains(dedupeKey ?? "trial_recap|unspecified")
+        case .trialRecapAction:
+            return false
+        case .trialConvertedToPaid:
+            return state.trialConversionDedupeKeys.contains(dedupeKey ?? "trial_convert|unspecified")
         case .reviewPromptShown:
             return false
         }
@@ -239,9 +409,17 @@ final class FunnelAnalyticsStore {
     }
 
     private struct State: Codable, Equatable {
+        var onboardingStartedCount: Int = 0
+        var onboardingStartedAt: Date?
+        var onboardingStartedDedupeKey: String?
+        var onboardingStepCompletedCount: Int = 0
+        var lastOnboardingStep: String?
+        var onboardingStepDedupeKeys: [String] = []
+
         var onboardingCompletedCount: Int = 0
         var onboardingCompletedAt: Date?
         var onboardingPath: String?
+        var lastOnboardingDurationBucket: String?
         var onboardingDedupeKey: String?
 
         var workoutsLoggedCount: Int = 0
@@ -262,16 +440,77 @@ final class FunnelAnalyticsStore {
         var lastTrialChannel: String?
         var trialDedupeKeys: [String] = []
 
+        var trialRecapShownCount: Int = 0
+        var lastTrialRecapShownAt: Date?
+        var lastTrialRecapWillRenew: String?
+        var trialRecapDedupeKeys: [String] = []
+        var trialRecapActionCount: Int = 0
+        var lastTrialRecapAction: String?
+
+        var trialConvertedToPaidCount: Int = 0
+        var trialConvertedToPaidAt: Date?
+        var trialConversionDedupeKeys: [String] = []
+
         var reviewPromptShownCount: Int = 0
         var firstReviewPromptShownAt: Date?
         var lastReviewPromptShownAt: Date?
         var lastReviewSurface: String?
 
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            onboardingStartedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingStartedCount) ?? 0
+            onboardingStartedAt = try c.decodeIfPresent(Date.self, forKey: .onboardingStartedAt)
+            onboardingStartedDedupeKey = try c.decodeIfPresent(String.self, forKey: .onboardingStartedDedupeKey)
+            onboardingStepCompletedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingStepCompletedCount) ?? 0
+            lastOnboardingStep = try c.decodeIfPresent(String.self, forKey: .lastOnboardingStep)
+            onboardingStepDedupeKeys = try c.decodeIfPresent([String].self, forKey: .onboardingStepDedupeKeys) ?? []
+            onboardingCompletedCount = try c.decodeIfPresent(Int.self, forKey: .onboardingCompletedCount) ?? 0
+            onboardingCompletedAt = try c.decodeIfPresent(Date.self, forKey: .onboardingCompletedAt)
+            onboardingPath = try c.decodeIfPresent(String.self, forKey: .onboardingPath)
+            lastOnboardingDurationBucket = try c.decodeIfPresent(String.self, forKey: .lastOnboardingDurationBucket)
+            onboardingDedupeKey = try c.decodeIfPresent(String.self, forKey: .onboardingDedupeKey)
+            workoutsLoggedCount = try c.decodeIfPresent(Int.self, forKey: .workoutsLoggedCount) ?? 0
+            firstWorkoutLoggedAt = try c.decodeIfPresent(Date.self, forKey: .firstWorkoutLoggedAt)
+            lastWorkoutLoggedAt = try c.decodeIfPresent(Date.self, forKey: .lastWorkoutLoggedAt)
+            workoutDedupeKeys = try c.decodeIfPresent([String].self, forKey: .workoutDedupeKeys) ?? []
+            paywallViewedCount = try c.decodeIfPresent(Int.self, forKey: .paywallViewedCount) ?? 0
+            firstPaywallViewedAt = try c.decodeIfPresent(Date.self, forKey: .firstPaywallViewedAt)
+            lastPaywallViewedAt = try c.decodeIfPresent(Date.self, forKey: .lastPaywallViewedAt)
+            lastPaywallFeature = try c.decodeIfPresent(String.self, forKey: .lastPaywallFeature)
+            lastPaywallSource = try c.decodeIfPresent(String.self, forKey: .lastPaywallSource)
+            lastPaywallDedupeKey = try c.decodeIfPresent(String.self, forKey: .lastPaywallDedupeKey)
+            trialStartedCount = try c.decodeIfPresent(Int.self, forKey: .trialStartedCount) ?? 0
+            trialStartedAt = try c.decodeIfPresent(Date.self, forKey: .trialStartedAt)
+            lastTrialStartedAt = try c.decodeIfPresent(Date.self, forKey: .lastTrialStartedAt)
+            lastTrialChannel = try c.decodeIfPresent(String.self, forKey: .lastTrialChannel)
+            trialDedupeKeys = try c.decodeIfPresent([String].self, forKey: .trialDedupeKeys) ?? []
+            trialRecapShownCount = try c.decodeIfPresent(Int.self, forKey: .trialRecapShownCount) ?? 0
+            lastTrialRecapShownAt = try c.decodeIfPresent(Date.self, forKey: .lastTrialRecapShownAt)
+            lastTrialRecapWillRenew = try c.decodeIfPresent(String.self, forKey: .lastTrialRecapWillRenew)
+            trialRecapDedupeKeys = try c.decodeIfPresent([String].self, forKey: .trialRecapDedupeKeys) ?? []
+            trialRecapActionCount = try c.decodeIfPresent(Int.self, forKey: .trialRecapActionCount) ?? 0
+            lastTrialRecapAction = try c.decodeIfPresent(String.self, forKey: .lastTrialRecapAction)
+            trialConvertedToPaidCount = try c.decodeIfPresent(Int.self, forKey: .trialConvertedToPaidCount) ?? 0
+            trialConvertedToPaidAt = try c.decodeIfPresent(Date.self, forKey: .trialConvertedToPaidAt)
+            trialConversionDedupeKeys = try c.decodeIfPresent([String].self, forKey: .trialConversionDedupeKeys) ?? []
+            reviewPromptShownCount = try c.decodeIfPresent(Int.self, forKey: .reviewPromptShownCount) ?? 0
+            firstReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .firstReviewPromptShownAt)
+            lastReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .lastReviewPromptShownAt)
+            lastReviewSurface = try c.decodeIfPresent(String.self, forKey: .lastReviewSurface)
+        }
+
         var snapshot: FunnelSnapshot {
             FunnelSnapshot(
+                onboardingStartedCount: onboardingStartedCount,
+                onboardingStartedAt: onboardingStartedAt,
+                onboardingStepCompletedCount: onboardingStepCompletedCount,
+                lastOnboardingStep: lastOnboardingStep,
                 onboardingCompletedCount: onboardingCompletedCount,
                 onboardingCompletedAt: onboardingCompletedAt,
                 onboardingPath: onboardingPath,
+                lastOnboardingDurationBucket: lastOnboardingDurationBucket,
                 workoutsLoggedCount: workoutsLoggedCount,
                 firstWorkoutLoggedAt: firstWorkoutLoggedAt,
                 lastWorkoutLoggedAt: lastWorkoutLoggedAt,
@@ -284,6 +523,13 @@ final class FunnelAnalyticsStore {
                 trialStartedAt: trialStartedAt,
                 lastTrialStartedAt: lastTrialStartedAt,
                 lastTrialChannel: lastTrialChannel,
+                trialRecapShownCount: trialRecapShownCount,
+                lastTrialRecapShownAt: lastTrialRecapShownAt,
+                lastTrialRecapWillRenew: lastTrialRecapWillRenew,
+                trialRecapActionCount: trialRecapActionCount,
+                lastTrialRecapAction: lastTrialRecapAction,
+                trialConvertedToPaidCount: trialConvertedToPaidCount,
+                trialConvertedToPaidAt: trialConvertedToPaidAt,
                 reviewPromptShownCount: reviewPromptShownCount,
                 firstReviewPromptShownAt: firstReviewPromptShownAt,
                 lastReviewPromptShownAt: lastReviewPromptShownAt,

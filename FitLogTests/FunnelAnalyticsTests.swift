@@ -13,18 +13,28 @@ import Testing
 struct FunnelAnalyticsTests {
 
     @Test func funnelEventNames_matchTheSprintContract() {
+        #expect(AnalyticsEvent.onboardingStarted.rawValue == "onboarding_started")
+        #expect(AnalyticsEvent.onboardingStepCompleted.rawValue == "onboarding_step_completed")
         #expect(AnalyticsEvent.onboardingCompleted.rawValue == "onboarding_completed")
         #expect(AnalyticsEvent.workoutLogged.rawValue == "workout_logged")
         #expect(AnalyticsEvent.paywallViewed.rawValue == "paywall_viewed")
         #expect(AnalyticsEvent.trialStarted.rawValue == "trial_started")
+        #expect(AnalyticsEvent.trialRecapShown.rawValue == "trial_recap_shown")
+        #expect(AnalyticsEvent.trialRecapAction.rawValue == "trial_recap_action")
+        #expect(AnalyticsEvent.trialConvertedToPaid.rawValue == "trial_converted_to_paid")
         #expect(AnalyticsEvent.reviewPromptShown.rawValue == "review_prompt_shown")
         #expect(AnalyticsEvent.paywallShown.rawValue == "paywall_shown")
         #expect(AnalyticsEvent.firstWorkoutLogged.rawValue == "first_workout_logged")
         #expect(FunnelStep.allCases.map(\.rawValue) == [
+            "onboarding_started",
+            "onboarding_step_completed",
             "onboarding_completed",
             "workout_logged",
             "paywall_viewed",
             "trial_started",
+            "trial_recap_shown",
+            "trial_recap_action",
+            "trial_converted_to_paid",
             "review_prompt_shown"
         ])
     }
@@ -76,7 +86,13 @@ struct FunnelAnalyticsTests {
         #expect(harness.sink.properties(for: .reviewPromptShown) == [["count": "1", "surface": "post_workout"]])
 
         let snapshot = harness.service.funnelSnapshot
-        #expect(snapshot.reachedSteps == FunnelStep.allCases)
+        #expect(snapshot.reachedSteps == [
+            .onboardingCompleted,
+            .workoutLogged,
+            .paywallViewed,
+            .trialStarted,
+            .reviewPromptShown
+        ])
         #expect(snapshot.onboardingCompletedAt == harness.clock.date)
         #expect(snapshot.firstWorkoutLoggedAt == harness.clock.date)
         #expect(snapshot.lastWorkoutLoggedAt == harness.clock.date)
@@ -468,6 +484,103 @@ struct FunnelAnalyticsTests {
         logger.track(.paywallViewed, properties: ["feature": "aiCoach", "source": "home_card", "count": "2"])
     }
 
+    @Test func onboardingDurationBuckets_coverTheFortyFiveSecondTarget() {
+        #expect(OnboardingDurationBucket.bucket(for: 0) == .under30s)
+        #expect(OnboardingDurationBucket.bucket(for: 29.9) == .under30s)
+        #expect(OnboardingDurationBucket.bucket(for: 30) == .from30to45s)
+        #expect(OnboardingDurationBucket.bucket(for: 44.9) == .from30to45s)
+        #expect(OnboardingDurationBucket.bucket(for: 45) == .from45to90s)
+        #expect(OnboardingDurationBucket.bucket(for: 90) == .from45to90s)
+        #expect(OnboardingDurationBucket.bucket(for: 90.1) == .over90s)
+        #expect(OnboardingDurationBucket.isUnderFortyFiveSeconds(44.9))
+        #expect(!OnboardingDurationBucket.isUnderFortyFiveSeconds(45))
+        #expect(!OnboardingDurationBucket.isUnderFortyFiveSeconds(-1))
+    }
+
+    @Test func onboardingFunnel_recordsStartStepsDurationAndDropsPII() {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+
+        #expect(harness.service.trackOnboardingStarted())
+        #expect(!harness.service.trackOnboardingStarted())
+        #expect(harness.service.trackOnboardingStepCompleted(step: "welcome"))
+        #expect(!harness.service.trackOnboardingStepCompleted(step: "welcome"))
+        #expect(harness.service.trackOnboardingStepCompleted(step: "goals"))
+        #expect(harness.service.trackOnboardingStepCompleted(step: "user@example.com"))
+        #expect(harness.service.trackOnboardingCompleted(path: .planWeek, duration: 41))
+        #expect(!harness.service.trackOnboardingCompleted(path: .skip, duration: 12))
+
+        #expect(harness.sink.properties(for: .onboardingStarted) == [["count": "1"]])
+        #expect(harness.sink.properties(for: .onboardingStepCompleted) == [
+            ["count": "1", "step": "welcome"],
+            ["count": "2", "step": "goals"],
+            ["count": "3", "step": "unknown"]
+        ])
+        #expect(harness.sink.properties(for: .onboardingCompleted) == [[
+            "count": "1",
+            "duration_bucket": "30_to_45s",
+            "path": "plan_week"
+        ]])
+
+        let snapshot = harness.service.funnelSnapshot
+        #expect(snapshot.onboardingStartedCount == 1)
+        #expect(snapshot.onboardingStepCompletedCount == 3)
+        #expect(snapshot.lastOnboardingStep == "unknown")
+        #expect(snapshot.lastOnboardingDurationBucket == "30_to_45s")
+        #expect(snapshot.onboardingPath == "plan_week")
+        let snapshotText = (try? jsonText(snapshot)) ?? ""
+        #expect(!snapshotText.contains("user@example.com"))
+    }
+
+    @Test func trialRecapAndConversion_dedupeLocallyAndStayCategorical() throws {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        let expiration = utcDate(year: 2026, month: 8, day: 16, hour: 12)
+        let recapKey = TrialRecapDedupeKey.make(
+            productID: RevenueCatConfig.monthlyProductID,
+            expirationDate: expiration
+        )
+        let conversion = TrialConversionObservation(
+            dedupeKey: TrialConversionDetector.dedupeKey(
+                productToken: RevenueCatConfig.monthlyProductID,
+                convertedAt: expiration
+            ),
+            convertedAt: expiration
+        )
+
+        #expect(harness.service.trackTrialRecapShown(willRenew: true, dedupeKey: recapKey))
+        #expect(!harness.service.trackTrialRecapShown(willRenew: false, dedupeKey: recapKey))
+        #expect(harness.service.trackTrialRecapAction(.viewPlans))
+        #expect(harness.service.trackTrialRecapAction(.dismissed))
+        #expect(harness.service.trackTrialConvertedToPaid(conversion))
+        #expect(!harness.service.trackTrialConvertedToPaid(conversion))
+
+        harness.service.track(.trialRecapShown, properties: [
+            "will_renew": "true",
+            "email": "user@example.com",
+            "user_id": "abc"
+        ])
+        #expect(harness.sink.properties(for: .trialRecapShown).last == ["count": "2", "will_renew": "true"])
+        #expect(harness.sink.properties(for: .trialRecapAction) == [
+            ["action": "view_plans", "count": "1"],
+            ["action": "dismissed", "count": "2"]
+        ])
+        #expect(harness.sink.properties(for: .trialConvertedToPaid) == [["count": "1"]])
+
+        let snapshot = harness.service.funnelSnapshot
+        #expect(snapshot.trialRecapShownCount == 2)
+        #expect(snapshot.lastTrialRecapWillRenew == "true")
+        #expect(snapshot.trialRecapActionCount == 2)
+        #expect(snapshot.lastTrialRecapAction == "dismissed")
+        #expect(snapshot.trialConvertedToPaidCount == 1)
+        #expect(snapshot.trialConvertedToPaidAt == expiration)
+
+        let persisted = try persistedText(harness.defaults)
+        #expect(!persisted.contains("user@example.com"))
+        #expect(!persisted.localizedCaseInsensitiveContains("email"))
+        try assertSnapshotKeysAreCategorical(snapshot)
+    }
+
     private final class Clock {
         var date: Date
         init(_ date: Date) { self.date = date }
@@ -629,9 +742,14 @@ private func assertSnapshotKeysAreCategorical(_ snapshot: FunnelSnapshot) throws
     let data = try JSONEncoder().encode(snapshot)
     let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     let allowed: Set<String> = [
+        "onboardingStartedCount",
+        "onboardingStartedAt",
+        "onboardingStepCompletedCount",
+        "lastOnboardingStep",
         "onboardingCompletedCount",
         "onboardingCompletedAt",
         "onboardingPath",
+        "lastOnboardingDurationBucket",
         "workoutsLoggedCount",
         "firstWorkoutLoggedAt",
         "lastWorkoutLoggedAt",
@@ -644,6 +762,13 @@ private func assertSnapshotKeysAreCategorical(_ snapshot: FunnelSnapshot) throws
         "trialStartedAt",
         "lastTrialStartedAt",
         "lastTrialChannel",
+        "trialRecapShownCount",
+        "lastTrialRecapShownAt",
+        "lastTrialRecapWillRenew",
+        "trialRecapActionCount",
+        "lastTrialRecapAction",
+        "trialConvertedToPaidCount",
+        "trialConvertedToPaidAt",
         "reviewPromptShownCount",
         "firstReviewPromptShownAt",
         "lastReviewPromptShownAt",

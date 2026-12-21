@@ -25,13 +25,55 @@ struct PremiumAccessDetails: Equatable, Sendable {
     var willRenew: Bool
     var expirationDate: Date?
     var isPromotional: Bool
+    /// `true` when the active entitlement is in a free-trial period (`periodType == .trial`).
+    var isInTrialPeriod: Bool
+    /// Trial end date. Populated only when `isInTrialPeriod == true`.
+    var trialExpirationDate: Date?
 
     static let inactive = PremiumAccessDetails(
         isActive: false,
         willRenew: false,
         expirationDate: nil,
-        isPromotional: false
+        isPromotional: false,
+        isInTrialPeriod: false,
+        trialExpirationDate: nil
     )
+
+    /// Backward-compatible initializer. Existing callers that omit trial fields keep compiling.
+    init(
+        isActive: Bool,
+        willRenew: Bool,
+        expirationDate: Date?,
+        isPromotional: Bool,
+        isInTrialPeriod: Bool = false,
+        trialExpirationDate: Date? = nil
+    ) {
+        self.isActive = isActive
+        self.willRenew = willRenew
+        self.expirationDate = expirationDate
+        self.isPromotional = isPromotional
+        self.isInTrialPeriod = isInTrialPeriod
+        self.trialExpirationDate = isInTrialPeriod ? (trialExpirationDate ?? expirationDate) : nil
+    }
+
+    /// Maps store fields into UI details. Trial expiration is copied only while the trial is active.
+    static func make(
+        isActive: Bool,
+        willRenew: Bool,
+        expirationDate: Date?,
+        isPromotional: Bool,
+        periodTypeIsTrial: Bool
+    ) -> PremiumAccessDetails {
+        let inTrial = isActive && periodTypeIsTrial && !isPromotional
+        return PremiumAccessDetails(
+            isActive: isActive,
+            willRenew: willRenew,
+            expirationDate: expirationDate,
+            isPromotional: isPromotional,
+            isInTrialPeriod: inTrial,
+            trialExpirationDate: inTrial ? expirationDate : nil
+        )
+    }
 }
 
 @Observable @MainActor
@@ -114,6 +156,13 @@ final class EntitlementStore {
         premiumDetails = premium
             ? PremiumAccessDetails(isActive: true, willRenew: true, expirationDate: nil, isPromotional: false)
             : .inactive
+    }
+
+    /// Test seam for trial recap and conversion coverage.
+    func setPremiumDetailsForTesting(_ details: PremiumAccessDetails) {
+        premiumDetails = details
+        isPremium = details.isActive
+        hasResolvedEntitlements = true
     }
 #endif
 
@@ -348,6 +397,7 @@ final class EntitlementStore {
             setAppUserID(Purchases.shared.appUserID)
         }
         noteTrialStartIfNeeded(customerInfo)
+        noteTrialConversionIfNeeded(customerInfo)
         // Settings restore, sync, and customer-info updates all land here. A rising
         // edge clears a prior purchase failure so review prompts are not stuck after Premium returns.
         if isPremium && !wasPremium {
@@ -371,6 +421,38 @@ final class EntitlementStore {
             startedAt: startedAt
         ) else { return }
         AnalyticsService.shared.trackTrialStarted(observation, source: PaywallAnalytics.lastSource)
+    }
+
+    /// Trial → paid (`periodType` `.trial` → `.normal`) with local dedupe. No App User ID is recorded.
+    private func noteTrialConversionIfNeeded(_ customerInfo: CustomerInfo) {
+        let entitlement = customerInfo.entitlements[RevenueCatConfig.premiumEntitlementID]
+        let isPromotional = entitlement.map {
+            $0.store == .promotional || $0.productIdentifier.lowercased().hasPrefix("rc_promo")
+        } ?? false
+        let periodKind = TrialConversionDetector.periodKind(
+            isTrial: entitlement?.periodType == .trial,
+            isIntro: entitlement?.periodType == .intro,
+            isNormal: entitlement?.periodType == .normal
+        )
+        let previous = TrialPeriodMemoryStore.shared.snapshot
+        if let observation = TrialConversionDetector.observation(
+            previousWasTrial: previous?.wasInTrial == true,
+            previousProductID: previous?.productToken,
+            isActive: entitlement?.isActive == true,
+            periodKind: periodKind,
+            isPromotional: isPromotional,
+            productID: entitlement?.productIdentifier ?? previous?.productToken ?? "",
+            convertedAt: Date()
+        ) {
+            AnalyticsService.shared.trackTrialConvertedToPaid(observation)
+        }
+        TrialPeriodMemoryStore.shared.record(
+            isActive: entitlement?.isActive == true,
+            isInTrialPeriod: premiumDetails.isInTrialPeriod,
+            isPromotional: isPromotional,
+            productID: entitlement?.productIdentifier,
+            expirationDate: entitlement?.expirationDate
+        )
     }
 
     /// Localized prices from the current RevenueCat offering. Monthly and annual only.
