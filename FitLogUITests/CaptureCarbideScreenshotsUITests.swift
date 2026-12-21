@@ -1481,15 +1481,71 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func tapSubscriptionRow(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        tapFirstHittableIfPresent(
-            in: app,
-            matching: NSPredicate(
-                format: "label == %@ OR label BEGINSWITH %@",
-                "Subscription",
-                "Subscription,"
-            ),
-            timeout: timeout
+        _ = app.navigationBars["More"].waitForExistence(timeout: timeout)
+
+        let predicate = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@",
+            "Subscription",
+            "Subscription,"
         )
+        if tapHittableMoreRow(in: app, matching: predicate) {
+            return true
+        }
+
+        // Account & Premium sits below Progress and Training after More was
+        // grouped, so Subscription is often off-screen on first paint.
+        let moreList = moreTabScrollContainer(in: app)
+        _ = moreList.waitForExistence(timeout: 4)
+        let subscriptionMatch = app.descendants(matching: .any).matching(predicate).firstMatch
+        let maxSwipes = 8
+        for _ in 0..<maxSwipes {
+            moreList.swipeUp()
+            settle(0.3)
+            _ = subscriptionMatch.waitForExistence(timeout: 1)
+            if tapHittableMoreRow(in: app, matching: predicate) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Taps a More-list row only when it exists and is hittable on screen.
+    @MainActor
+    private func tapHittableMoreRow(in app: XCUIApplication, matching predicate: NSPredicate) -> Bool {
+        let queries: [XCUIElementQuery] = [
+            app.buttons.matching(predicate),
+            app.cells.matching(predicate),
+            app.staticTexts.matching(predicate),
+            app.otherElements.matching(predicate)
+        ]
+        for query in queries {
+            let limit = min(query.count, 8)
+            for index in 0..<limit {
+                let element = query.element(boundBy: index)
+                guard element.exists else { continue }
+                if FitLogUITestSupport.isSafelyHittable(element, in: app) {
+                    element.tap()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Active More list / scroll container. SwiftUI `List` is a collection view
+    /// on current iOS; fall back to table or scroll view, then the app.
+    @MainActor
+    private func moreTabScrollContainer(in app: XCUIApplication) -> XCUIElement {
+        if app.collectionViews.firstMatch.exists {
+            return app.collectionViews.firstMatch
+        }
+        if app.tables.firstMatch.exists {
+            return app.tables.firstMatch
+        }
+        if app.scrollViews.firstMatch.exists {
+            return app.scrollViews.firstMatch
+        }
+        return app
     }
 
     /// Home and Plan keep an "Upgrade to Premium" header control in the tab hierarchy.
