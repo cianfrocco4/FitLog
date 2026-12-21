@@ -704,7 +704,7 @@ describe("parseAppStoreMetadata", () => {
   const markdown = fs.readFileSync(new URL("../../APP_STORE_METADATA.md", import.meta.url), "utf8");
 
   it("parses every Carbide listing field from the repository metadata file", () => {
-    const parsed = parseAppStoreMetadata(markdown, { marketingVersion: "1.1" });
+    const parsed = parseAppStoreMetadata(markdown, { marketingVersion: "1.3" });
     assert.equal(parsed.ok, true, parsed.errors.join("; "));
     assert.equal(parsed.fields.name, "Carbide: AI Workout & Gym Log");
     assert.equal(characterCount(parsed.fields.name), 29);
@@ -717,17 +717,21 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(characterCount(parsed.fields.keywords), 99);
     assert.equal(
       parsed.fields.promotionalText,
-      "Now Carbide — the free iPhone lifting log, formerly Workout Log AI. Daily readiness from sleep, HRV, and RHR. Optional Premium AI coaching."
+      "Dark-mode refresh, equipment-aware progression, recovery guardrails, and missed-day reschedule. Free logging and CSV export."
     );
+    assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
     assert.match(parsed.fields.description, /full workout history/);
+    assert.match(parsed.fields.description, /Free CSV workout export/);
     assert.doesNotMatch(parsed.fields.description, /14-day history/);
     assert.ok(characterCount(parsed.fields.description) <= 4000);
     assert.equal(parsed.fields.supportUrl, "https://cianfrocco4.github.io/FitLog/support.html");
     assert.equal(parsed.fields.marketingUrl, "https://cianfrocco4.github.io/FitLog/");
     assert.equal(parsed.fields.privacyPolicyUrl, "https://cianfrocco4.github.io/FitLog/privacy-policy.html");
-    assert.match(parsed.fields.whatsNew, /Carbide 1\.1/);
-    assert.equal(parsed.fields.headingVersion, "1.1");
+    assert.match(parsed.fields.whatsNew, /Carbide 1\.3/);
+    assert.equal(parsed.fields.headingVersion, "1.3");
+    const notes11 = parseWhatsNew(markdown, { marketingVersion: "1.1" });
+    assert.match(notes11.text, /Carbide 1\.1/);
     const notes101 = parseWhatsNew(markdown, { marketingVersion: "1.0.1" });
     assert.match(notes101.text, /Delete your account from Settings/);
   });
@@ -753,7 +757,7 @@ describe("parseAppStoreMetadata", () => {
       "```\nCarbide: AI Workout & Gym Log\n```",
       "```\nCarbide: AI Workout & Gym Log!!!!\n```"
     );
-    const parsed = parseAppStoreMetadata(tooLong, { marketingVersion: "1.1" });
+    const parsed = parseAppStoreMetadata(tooLong, { marketingVersion: "1.3" });
     assert.equal(parsed.ok, false);
     assert.match(parsed.errors.join(" "), /name is 33 characters/);
   });

@@ -1,16 +1,16 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.1` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the upcoming Carbide release.**
 
-The `1.0.1` What’s New block below is unchanged so `scripts/asc-release` still reads it when the marketing version is `1.0.1`. Use the Carbide name, subtitle, keywords, description, URLs, and `1.1` What’s New for the upcoming **1.1** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, URLs, App Review notes, and `1.3` What’s New for the upcoming **1.3** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
-Screenshot storyboard for this version: [docs/V1_1_SCREENSHOT_PLAN.md](docs/V1_1_SCREENSHOT_PLAN.md).
+Screenshot storyboard for the Carbide listing: [docs/V1_1_SCREENSHOT_PLAN.md](docs/V1_1_SCREENSHOT_PLAN.md).
 
 ---
 
-## v1.1 name, subtitle, keywords
+## v1.3 name, subtitle, keywords
 
 Apple indexes the name, subtitle, and keyword field together. No keyword repeats a word from the title or the subtitle.
 
@@ -60,17 +60,17 @@ Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `t
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **139 characters.** For the 1.1 version only.
+Updates anytime without a new binary. **124 characters.** For the 1.3 version.
 
 ```
-Now Carbide — the free iPhone lifting log, formerly Workout Log AI. Daily readiness from sleep, HRV, and RHR. Optional Premium AI coaching.
+Dark-mode refresh, equipment-aware progression, recovery guardrails, and missed-day reschedule. Free logging and CSV export.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.1** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.3** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -81,12 +81,16 @@ FREE — ALWAYS
 • Today's readiness score from training load, plus sleep, HRV, and resting heart rate if you connect Apple Health
 • Home Screen widget with a quick-log shortcut
 • Custom exercises and full workout history
+• Free CSV workout export
+• Equipment and increment double progression
+• Muscle-recovery guardrails and one-tap missed-day reschedule
 • No account required to log
 
 PREMIUM — OPTIONAL
-• AI Coach chat and a natural-language program builder
+• AI Coach chat, Guided Coach, and a natural-language program builder
 • Readiness trends (7–90 days)
-• Advanced analytics and export
+• Advanced analytics
+• Day-12 recap during the 14-day free trial
 • $5.99/month or $49.99/year, each with a 14-day free trial
 
 READINESS
@@ -108,7 +112,7 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 ## Pricing (United States)
 
-Live App Store Premium is monthly and annual only. There is no lifetime tier on the live listing. Do not add `workoutlogai_premium_lifetime` or a $99.99 price to App Store Connect copy, the paywall screenshots, or this description.
+Live App Store Premium is monthly and annual only. Do not add a one-time unlock product or price to App Store Connect copy, the paywall screenshots, or this description.
 
 | Tier | Product ID | Type | US price |
 | --- | --- | --- | --- |
@@ -116,6 +120,8 @@ Live App Store Premium is monthly and annual only. There is no lifetime tier on 
 | Premium Annual | `workoutlogai_premium_annual` | Auto-renewable, 14-day free trial | **$49.99**/year |
 
 Product IDs stay the live SKUs. This rebrand does not create a new subscription.
+
+Free tier: logging, today's readiness, full workout history, and CSV workout export. Optional Premium is $5.99/month or $49.99/year with a 14-day free trial.
 
 ---
 
@@ -182,7 +188,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.1**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.3**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -205,7 +211,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, and the `1.0.1` block when the marketing version is `1.0.1`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, and the `1.3` block when the marketing version is `1.3`.
 
 ```
 Carbide 1.1
@@ -216,4 +222,70 @@ Workout Log AI is now Carbide.
 • Personal-record share cards
 • Log every set for free, with no account required
 • Optional Premium: $5.99/month or $49.99/year, with a 14-day free trial
+```
+
+---
+
+## What’s new (release notes) – 1.3
+
+Staged draft for marketing version **1.3** only. `scripts/asc-release` selects this block when the marketing version is `1.3`.
+
+```
+Carbide 1.3
+
+A clearer dark-mode interface, smarter training tools, and a more transparent Premium trial.
+
+• Refreshed dark-mode screens across Home, Workout, History, Progress, and Coach
+• Double progression that respects your equipment and load increments
+• Muscle-recovery guardrails before you stack another hard session
+• One-tap reschedule when you miss a planned day
+• Guided Coach reliability and flow improvements
+• Day-12 trial recap so you can review Premium before the 14-day trial ends
+• Free CSV workout export from History and More
+
+Logging, today's readiness, full history, and CSV export stay free. Optional Premium is $5.99/month or $49.99/year, with a 14-day free trial.
+```
+
+---
+
+## App Review notes (paste into ASC)
+
+Paste into App Review Information → Notes for the **1.3** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+
+```
+Carbide — Review Notes (1.3)
+
+AUTHENTICATION
+Sign in with Apple is optional. Tap "Continue without signing in" to use the app locally. No account is required to log.
+
+ACCOUNT DELETION (Guideline 5.1.1(v))
+- Sign in with Apple → More → Account → Delete Account.
+- Confirm the Delete Account alert. This permanently deletes the in-app account and all local user data, then returns to the sign-in screen.
+- Users who skipped sign-in: More → Account → Erase all app data.
+- Sign Out does not delete workouts. Delete Account does.
+- App Store subscriptions are not canceled by Delete Account; manage them in iOS Settings.
+- No demo password. Use Sign in with Apple on the review device, then delete that account.
+
+FREE LOGGING
+- Home → start a workout → log sets → finish workout. Logging works offline.
+- History shows completed sessions and full workout history.
+- History or More → Export Workouts (CSV) shares a free CSV of logged workouts.
+- Rest timer with local notifications and Live Activity.
+- Today's readiness score on Home; optional Connect Apple Health. General fitness guidance, not medical advice.
+
+GUIDED COACH
+- Plan → Program → Guided Coach walks through goals, schedule, equipment, and a program preview.
+- Guided Coach and AI Coach chat are Premium. Start the 14-day free trial from the paywall to review them, or use templates without Premium.
+
+PREMIUM / 14-DAY TRIAL PAYWALL
+- Auto-renewable: workoutlogai_premium_monthly ($5.99/month) and workoutlogai_premium_annual ($49.99/year), each with a 14-day free trial. Attach both products to this version.
+- Paywall: More → Subscription → Upgrade to Premium.
+- Trial-eligible accounts see Start 14-day free trial, 14-day free trial — cancel anytime, and a Day-12 reminder before charge.
+- Title, length, and price appear on the store view. Restore purchases is visible on that screen.
+- Terms of Use (Apple Standard EULA) and Privacy Policy are on the paywall, More → Subscription, and More → Legal & Support.
+- Terms of Use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+- Privacy Policy: https://cianfrocco4.github.io/FitLog/privacy-policy.html
+- Comp path: More → Subscription → copy App User ID → RevenueCat promotional entitlement → Restore / Refresh
+
+NO DEMO ACCOUNT REQUIRED.
 ```
