@@ -13,40 +13,66 @@ struct ProgramBuilderFloatingActionBar: View {
     let primaryTitle: String
     let isPrimaryDisabled: Bool
     let isLoading: Bool
+    /// When true, the review screen already shows title, metadata, and status — pin only the CTA.
+    var pinsPrimaryOnly: Bool = false
     let onPrimary: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 12) {
-                validationIcon
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(summaryLine)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(validationCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
+            if pinsPrimaryOnly {
                 Button(action: onPrimary) {
-                    if isLoading {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Text(primaryTitle)
-                            .fontWeight(.semibold)
+                    Group {
+                        if isLoading {
+                            ProgressView()
+                                .tint(FitlogPalette.obsidian)
+                        } else {
+                            Text(primaryTitle)
+                                .font(.headline)
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.carbideProminent)
                 .disabled(isPrimaryDisabled || isLoading)
                 .accessibilityLabel(primaryTitle)
+                .accessibilityHint("Saves this program to your Plan")
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 16)
+                .background(FitlogPalette.canvas)
+            } else {
+                HStack(spacing: 12) {
+                    validationIcon
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(summaryLine)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text(validationCaption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button(action: onPrimary) {
+                        if isLoading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Text(primaryTitle)
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isPrimaryDisabled || isLoading)
+                    .accessibilityLabel(primaryTitle)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.bar)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.bar)
         }
         .accessibilityElement(children: .contain)
     }

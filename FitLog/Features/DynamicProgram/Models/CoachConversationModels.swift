@@ -118,7 +118,7 @@ struct CoachIntakeSnapshot: Equatable, Sendable {
 
 // MARK: - Recommendations
 
-enum CoachRecommendationTopic: String, CaseIterable, Codable, Sendable, Equatable {
+enum CoachRecommendationTopic: String, CaseIterable, Codable, Sendable, Hashable {
     case programName
     case split
     case programLength

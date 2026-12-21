@@ -14,6 +14,10 @@ struct ProgramCalendarPreviewView: View {
     let anchorDate: Date
     /// Per-block weekly set totals (all templates), for a subtle heat strip.
     let weeklySetTotalsByBlock: [Int]
+    /// When set, only the first N program weeks are shown (Week 1 preview).
+    var weekLimit: Int? = nil
+    var showsTitle: Bool = true
+    var showsVolumeLegend: Bool = true
 
     private var calendar: Calendar { .current }
 
@@ -31,27 +35,38 @@ struct ProgramCalendarPreviewView: View {
         max(1, Int(ceil(Double(totalProgramDays) / 7.0)))
     }
 
+    private var displayedWeekCount: Int {
+        guard let weekLimit else { return totalProgramWeeks }
+        return min(totalProgramWeeks, max(1, weekLimit))
+    }
+
     private var engine: PeriodizationEngine { PeriodizationEngine(calendar: calendar) }
 
     var body: some View {
         let state = previewState
         let start = calendar.startOfDay(for: anchorDate)
         VStack(alignment: .leading, spacing: 8) {
-            Text("Calendar")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+            if showsTitle {
+                Text("Calendar")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
 
             weekdayHeader
 
             LazyVStack(alignment: .leading, spacing: 8) {
-                ForEach(0 ..< totalProgramWeeks, id: \.self) { weekIndex in
+                ForEach(0 ..< displayedWeekCount, id: \.self) { weekIndex in
                     weekRow(weekIndex: weekIndex, start: start, state: state)
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Program calendar, \(totalProgramDays) days from start")
+            .accessibilityLabel(
+                weekLimit == 1
+                    ? "Week 1 preview"
+                    : "Program calendar, \(totalProgramDays) days from start"
+            )
 
-            if !weeklySetTotalsByBlock.isEmpty {
+            if showsVolumeLegend, !weeklySetTotalsByBlock.isEmpty {
                 volumeLegend
             }
         }
