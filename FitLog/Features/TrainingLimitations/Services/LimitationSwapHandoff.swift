@@ -40,8 +40,7 @@ enum LimitationSwapHandoff {
         guard isPlannedWorkoutActive(
             plannedWorkout: plannedWorkout,
             planRef: planRef,
-            currentVM: currentVM,
-            dataVM: dataVM
+            currentVM: currentVM
         ), let logs = currentVM.currentSession?.exerciseLogs else {
             return "Finish the current workout to swap today's plan"
         }
@@ -69,8 +68,7 @@ enum LimitationSwapHandoff {
               isPlannedWorkoutActive(
                 plannedWorkout: plannedWorkout,
                 planRef: planRef,
-                currentVM: currentVM,
-                dataVM: dataVM
+                currentVM: currentVM
               ),
               let logs = currentVM.currentSession?.exerciseLogs
         else { return false }
@@ -103,13 +101,19 @@ enum LimitationSwapHandoff {
     static func isPlannedWorkoutActive(
         plannedWorkout: Workout?,
         planRef: WorkoutPlanRef?,
-        currentVM: CurrentWorkoutSessionViewModel,
-        dataVM: DataManager
+        currentVM: CurrentWorkoutSessionViewModel
     ) -> Bool {
-        guard let plannedWorkout else { return false }
-        let sessionWorkout = plannedWorkout.hasFlexibleSlots
-            ? dataVM.sessionInstance(from: plannedWorkout)
-            : plannedWorkout
-        return currentVM.isActiveSessionMatching(workout: sessionWorkout, planRef: planRef)
+        guard let plannedWorkout,
+              let session = currentVM.currentSession,
+              session.endTime == nil
+        else { return false }
+
+        let expectedRef = planRef ?? .workout(plannedWorkout.id)
+        if let origin = session.sessionPlanOrigin {
+            return origin == expectedRef
+        }
+        // Library sessions keep the library workout id. Flexible copies get a new
+        // instance id, so a freshly minted `sessionInstance` cannot be used here.
+        return session.workout.id == plannedWorkout.id
     }
 }

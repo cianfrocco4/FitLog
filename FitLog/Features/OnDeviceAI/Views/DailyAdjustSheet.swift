@@ -45,8 +45,7 @@ struct DailyAdjustSheet: View {
     }
 
     private var plannedPlanRef: WorkoutPlanRef? {
-        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
-        return ref
+        plannedWorkout.map { .workout($0.id) }
     }
 
     private var showsConnectHealth: Bool {

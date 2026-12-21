@@ -245,8 +245,7 @@ extension ReadinessDetailView {
     }
 
     fileprivate var plannedPlanRef: WorkoutPlanRef? {
-        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
-        return ref
+        plannedWorkout.map { .workout($0.id) }
     }
 
     fileprivate var plannedExercises: [WorkoutExercise] {
