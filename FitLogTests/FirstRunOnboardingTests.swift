@@ -147,4 +147,20 @@ struct FirstRunOnboardingTests {
         #expect(SpotlightTourCatalog.steps(for: .afterProgram).count == 3)
         #expect(SpotlightTourCatalog.steps(for: .afterWorkout).count == 3)
     }
+
+    @Test func catalog_exploreCopyIsValueFirst() {
+        let hero = SpotlightTourCatalog.steps(for: .explore).first
+        #expect(hero?.title == "Create something to train")
+        #expect(hero?.body == OnboardingCopy.exploreTourBody)
+        #expect(hero?.body.contains("A workout is a session") == false)
+        #expect(SpotlightTourCatalog.steps(for: .afterProgram).contains { $0.title == "Change your week in Plan" })
+    }
+
+    @Test func onboardingCopy_dropsDefinitionalWelcomeLanguage() {
+        #expect(OnboardingCopy.welcomeHeadline == "Know what to train today")
+        #expect(OnboardingCopy.getStarted == "Get started")
+        #expect(OnboardingCopy.logWorkoutTitle == "Log a workout")
+        #expect(!OnboardingCopy.welcomeHeadline.contains("A workout is a session"))
+        #expect(!OnboardingCopy.benefitPlanDetail.contains("A workout is a session"))
+    }
 }

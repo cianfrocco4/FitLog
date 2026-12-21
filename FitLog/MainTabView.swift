@@ -78,8 +78,8 @@ struct MainTabView: View {
                 currentVM.pendingPullUpFocus = PendingPullUpFocus(exerciseLogIndex: logIndex, presentLogSetSheet: true)
                 presentCurrentWorkoutPullUp()
             })
-            .overlay(alignment: .bottom) {
-                planTabSpotlightProbe
+            .overlay {
+                PlanTabSpotlightProbe()
             }
 
             if spotlightTour.isActive, !showOnboarding, !currentVM.isInProgress {
@@ -322,29 +322,6 @@ struct MainTabView: View {
         pullUpCollapseGeneration += 1
         workoutSheetDetent = FitlogWorkoutSheetDetent.defaultOpen
         showCurrentWorkoutPullUp = true
-    }
-
-    /// Invisible probe matching the Plan tab item so the spotlight can cut out the tab bar.
-    private var planTabSpotlightProbe: some View {
-        GeometryReader { geo in
-            let tabWidth = geo.size.width / 5
-            let barHeight: CGFloat = 49
-            let barTop = geo.size.height - geo.safeAreaInsets.bottom - barHeight
-            let planRect = CGRect(
-                x: tabWidth,
-                y: barTop,
-                width: tabWidth,
-                height: barHeight + geo.safeAreaInsets.bottom
-            )
-            Color.clear
-                .preference(
-                    key: SpotlightAnchorPreferenceKey.self,
-                    value: [SpotlightTarget.planTab: planRect]
-                )
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private func handlePostOnboarding(_ action: PostOnboardingRoutineAction) {
