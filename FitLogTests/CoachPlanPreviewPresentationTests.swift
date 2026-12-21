@@ -29,9 +29,25 @@ import Testing
             calendar: calendar
         )
         #expect(summary.hasPrefix("3 days · "))
-        #expect(summary.contains("M"))
-        #expect(summary.contains("W"))
-        #expect(summary.contains("F"))
+        #expect(summary.contains("Mon"))
+        #expect(summary.contains("Wed"))
+        #expect(summary.contains("Fri"))
+        #expect(!summary.contains(" T "))
+    }
+
+    @Test func scheduleSummary_distinguishesTuesdayThursdayAndWeekendDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 1
+        calendar.locale = Locale(identifier: "en_US")
+        let summary = CoachPlanPreviewPresentation.scheduleSummary(
+            sessions: 4,
+            weekdays: [3, 5, 7, 1],
+            calendar: calendar
+        )
+        #expect(summary.contains("Tue"))
+        #expect(summary.contains("Thu"))
+        #expect(summary.contains("Sat"))
+        #expect(summary.contains("Sun"))
     }
 
     @Test func primaryTopics_omitNameAndTrainingStyle() {

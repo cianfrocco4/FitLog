@@ -29,13 +29,22 @@ enum ProgramReviewPresentation {
     static func headerMetadata(for program: DynamicProgram) -> String {
         let sessions = max(1, program.defaultSessionsPerWeek)
         let weeks = max(1, program.blocks.reduce(0) { $0 + max(1, $1.durationWeeks) })
-        let templates = program.blocks.first?.weeklyTemplates.count ?? 0
-        let cadence = RotationScheduleLabel.cadencePhrase(
-            templateCount: templates,
+        let dayWord = sessions == 1 ? "day" : "days"
+        let weekWord = weeks == 1 ? "week" : "weeks"
+        return "\(sessions) \(dayWord)/week · \(weeks) \(weekWord) · \(cadenceSummary(for: program))"
+    }
+
+    /// Uses a shared cadence when every block has the same rotation length.
+    static func cadenceSummary(for program: DynamicProgram) -> String {
+        let sessions = max(1, program.defaultSessionsPerWeek)
+        let counts = Set(program.blocks.map(\.weeklyTemplates.count))
+        guard counts.count <= 1 else {
+            return "Rotation varies by phase"
+        }
+        return RotationScheduleLabel.cadencePhrase(
+            templateCount: counts.first ?? 0,
             sessionsPerWeek: sessions
         )
-        let weekWord = weeks == 1 ? "week" : "weeks"
-        return "\(sessions) days/week · \(weeks) \(weekWord) · \(cadence)"
     }
 
     static func statusKind(

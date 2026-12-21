@@ -30,18 +30,25 @@ struct DynamicProgramGeneratedTemplateEditor: View {
 
         VStack(alignment: .leading, spacing: 0) {
             if showsBlockHeader {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(block.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(FitlogPalette.primaryText)
-                    Spacer(minLength: 8)
-                    Text("\(block.durationWeeks) wk")
-                        .font(.caption)
-                        .foregroundStyle(FitlogPalette.secondaryText)
+                Button {
+                    viewModel.selectEditableBlock(blockIndex)
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(block.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Spacer(minLength: 8)
+                        Text("\(block.durationWeeks) wk")
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    }
+                    .padding(.bottom, 4)
+                    .contentShape(Rectangle())
                 }
-                .padding(.bottom, 4)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(block.name), \(block.durationWeeks) weeks")
+                .accessibilityHint("Selects this phase for goals and manual tools")
+                .accessibilityAddTraits(viewModel.editableBlockIndex == blockIndex ? [.isButton, .isSelected] : .isButton)
             }
 
             blockDaySummaryRows(blockIndex: blockIndex)

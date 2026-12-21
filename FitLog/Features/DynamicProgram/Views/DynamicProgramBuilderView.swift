@@ -364,6 +364,7 @@ struct DynamicProgramBuilderView: View {
         .sheet(isPresented: $showPhaseGoalsSheet) {
             NavigationStack {
                 Form {
+                    blockSelectionSection
                     ProgramPhaseGoalEditorSection(viewModel: viewModel)
                 }
                 .navigationTitle(ProgramReviewPresentation.phaseGoalsTitle)
@@ -379,6 +380,7 @@ struct DynamicProgramBuilderView: View {
         .sheet(isPresented: $showManualToolsSheet) {
             NavigationStack {
                 Form {
+                    blockSelectionSection
                     ManualBlockEditorView(viewModel: viewModel)
                 }
                 .navigationTitle(ProgramReviewPresentation.manualToolsTitle)
@@ -943,11 +945,14 @@ struct DynamicProgramBuilderView: View {
             Button {
                 showPhaseGoalsSheet = true
             } label: {
-                ProgramHairlineRow(title: ProgramReviewPresentation.phaseGoalsTitle)
+                ProgramHairlineRow(
+                    title: ProgramReviewPresentation.phaseGoalsTitle,
+                    value: selectedBlockName
+                )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(ProgramReviewPresentation.phaseGoalsTitle)
-            .accessibilityHint("Edit weekly targets for the selected phase")
+            .accessibilityLabel("\(ProgramReviewPresentation.phaseGoalsTitle), \(selectedBlockName ?? "current phase")")
+            .accessibilityHint("Choose a phase and edit its weekly targets")
             .accessibilityAddTraits(.isButton)
 
             if viewModel.builderMode == .manualBuild {
@@ -955,12 +960,42 @@ struct DynamicProgramBuilderView: View {
                 Button {
                     showManualToolsSheet = true
                 } label: {
-                    ProgramHairlineRow(title: ProgramReviewPresentation.manualToolsTitle)
+                    ProgramHairlineRow(
+                        title: ProgramReviewPresentation.manualToolsTitle,
+                        value: selectedBlockName
+                    )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(ProgramReviewPresentation.manualToolsTitle)
-                .accessibilityHint("Duplicate blocks or import a saved rotation")
+                .accessibilityLabel("\(ProgramReviewPresentation.manualToolsTitle), \(selectedBlockName ?? "current phase")")
+                .accessibilityHint("Choose a phase, then duplicate blocks or import a saved rotation")
                 .accessibilityAddTraits(.isButton)
+            }
+        }
+    }
+
+    private var selectedBlockName: String? {
+        guard let program = viewModel.generatedProgram,
+              program.blocks.indices.contains(viewModel.editableBlockIndex) else {
+            return nil
+        }
+        let name = program.blocks[viewModel.editableBlockIndex].name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Phase \(viewModel.editableBlockIndex + 1)" : name
+    }
+
+    @ViewBuilder
+    private var blockSelectionSection: some View {
+        if let program = viewModel.generatedProgram, program.blocks.count > 1 {
+            Section("Phase") {
+                Picker("Phase", selection: Binding(
+                    get: { viewModel.editableBlockIndex },
+                    set: { viewModel.selectEditableBlock($0) }
+                )) {
+                    ForEach(Array(program.blocks.enumerated()), id: \.offset) { index, block in
+                        Text(block.name.isEmpty ? "Phase \(index + 1)" : block.name).tag(index)
+                    }
+                }
+                .accessibilityLabel("Phase")
+                .accessibilityHint("Choose which program phase to edit")
             }
         }
     }

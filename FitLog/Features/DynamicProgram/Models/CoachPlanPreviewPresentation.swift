@@ -43,8 +43,8 @@ enum CoachPlanPreviewPresentation {
         }
         let symbols = CoachScheduleSync.orderedWeekdayNumbers(calendar: calendar)
             .filter { weekdays.contains($0) }
-            .map { String(CoachScheduleSync.shortSymbol(for: $0, calendar: calendar).prefix(1)) }
-        return "\(clamped) \(dayWord) · \(symbols.joined(separator: " "))"
+            .map { CoachScheduleSync.shortSymbol(for: $0, calendar: calendar) }
+        return "\(clamped) \(dayWord) · \(symbols.joined(separator: ", "))"
     }
 
     static func cardioCurrent(for blueprint: CoachBlueprint) -> String {

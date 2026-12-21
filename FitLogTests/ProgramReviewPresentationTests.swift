@@ -72,6 +72,29 @@ import Testing
         #expect(ProgramReviewPresentation.screenTitle == "Review program")
     }
 
+    @Test func headerMetadata_pluralizesOneDayAndFlagsMixedRotations() {
+        let oneDay = sampleProgram(templateCount: 1, sessionsPerWeek: 1, weeks: 1)
+        #expect(
+            ProgramReviewPresentation.headerMetadata(for: oneDay)
+                == "1 day/week · 1 week · Same workouts each week"
+        )
+
+        var mixed = sampleProgram(templateCount: 4, sessionsPerWeek: 4, weeks: 4)
+        mixed.blocks.append(
+            ProgramBlock(
+                name: "Peak",
+                focus: BlockFocus(kind: .strength, emphasisLabel: ""),
+                durationWeeks: 4,
+                weeklyTemplates: (0 ..< 6).map { BlockWeeklyTemplate(dayName: "Day \($0 + 1)", focus: "", slots: []) },
+                progressionStrategy: .doubleProgression
+            )
+        )
+        #expect(
+            ProgramReviewPresentation.headerMetadata(for: mixed)
+                == "4 days/week · 8 weeks · Rotation varies by phase"
+        )
+    }
+
     @Test func noticeItems_includeValidationAndSuggestionMessages() {
         let validation = ProgramValidationResult(
             blockingIssues: ["Program has no training blocks."],
