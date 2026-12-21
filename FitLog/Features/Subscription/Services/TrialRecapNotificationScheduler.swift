@@ -25,7 +25,7 @@ enum TrialRecapNotificationCopy {
 protocol TrialRecapNotificationCentering: AnyObject {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws
     func clearTrialRecapNotifications(identifier: String)
-    func hasDeliveredTrialRecap(identifier: String) async -> Bool
+    func deliveredTrialRecapKey(identifier: String) async -> String?
 }
 
 extension UNUserNotificationCenter: TrialRecapNotificationCentering {
@@ -38,9 +38,12 @@ extension UNUserNotificationCenter: TrialRecapNotificationCentering {
         removeDeliveredNotifications(withIdentifiers: [identifier])
     }
 
-    func hasDeliveredTrialRecap(identifier: String) async -> Bool {
+    func deliveredTrialRecapKey(identifier: String) async -> String? {
         let delivered = await deliveredNotifications()
-        return delivered.contains { $0.request.identifier == identifier }
+        guard let match = delivered.first(where: { $0.request.identifier == identifier }) else {
+            return nil
+        }
+        return match.request.content.userInfo["trial_key"] as? String
     }
 }
 
@@ -58,7 +61,8 @@ enum TrialRecapNotificationScheduler {
     static func makeRequest(
         details: PremiumAccessDetails,
         policy: RecapWindowPolicy,
-        alreadyShown: Bool = false
+        alreadyShown: Bool = false,
+        trialKey: String? = nil
     ) -> UNNotificationRequest? {
         guard details.isActive, details.isInTrialPeriod, !details.isPromotional else { return nil }
         guard details.willRenew else { return nil }
@@ -67,26 +71,33 @@ enum TrialRecapNotificationScheduler {
         guard expiration > policy.now else { return nil }
         guard let body = TrialRecapNotificationCopy.body(willRenew: details.willRenew) else { return nil }
 
-        let fireDate = expiration.addingTimeInterval(-policy.maximumHoursRemaining * 3_600)
-        let interval: TimeInterval
-        if fireDate <= policy.now {
-            interval = immediateDelaySeconds
-        } else {
-            interval = fireDate.timeIntervalSince(policy.now)
-        }
+        let fireDate = scheduledFireDate(expiration: expiration, policy: policy)
+        let interval = fireDate.timeIntervalSince(policy.now)
         guard interval > 0 else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = TrialRecapNotificationCopy.title
         content.body = body
         content.sound = .default
-        content.userInfo = [
+        var userInfo: [String: String] = [
             "kind": "trial_recap",
             "will_renew": "true"
         ]
+        if let trialKey {
+            userInfo["trial_key"] = trialKey
+        }
+        content.userInfo = userInfo
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+    }
+
+    static func scheduledFireDate(expiration: Date, policy: RecapWindowPolicy) -> Date {
+        let fireDate = expiration.addingTimeInterval(-policy.maximumHoursRemaining * 3_600)
+        if fireDate <= policy.now {
+            return policy.now.addingTimeInterval(immediateDelaySeconds)
+        }
+        return fireDate
     }
 
     /// True when a renewing, unexpired trial still needs the Day-12 reminder.
@@ -138,32 +149,38 @@ enum TrialRecapNotificationScheduler {
         scheduleStore: TrialRecapNotificationScheduleStore,
         generation: Int
     ) async {
-        guard let request = makeRequest(details: details, policy: policy, alreadyShown: alreadyShown) else {
-            await rememberDeliveryIfNeeded(center: center, scheduleStore: scheduleStore)
+        await reconcileDelivery(center: center, scheduleStore: scheduleStore, now: policy.now)
+
+        let expiration = details.trialExpirationDate ?? details.expirationDate
+        let trialKey = expiration.map {
+            TrialRecapDedupeKey.make(productID: productID, expirationDate: $0)
+        }
+
+        guard let request = makeRequest(
+            details: details,
+            policy: policy,
+            alreadyShown: alreadyShown,
+            trialKey: trialKey
+        ) else {
             center.clearTrialRecapNotifications(identifier: identifier)
             // Drop pending markers so a trial that never fired can schedule again.
-            // Delivered tokens stay, so a temporary inactive snapshot cannot
-            // cause the same trial reminder to fire twice.
+            // Delivered tokens stay, so a dismissed reminder cannot fire twice.
             scheduleStore.clearAllScheduled()
             return
         }
 
-        let expiration = details.trialExpirationDate ?? details.expirationDate
-        if let expiration {
-            let key = TrialRecapDedupeKey.make(productID: productID, expirationDate: expiration)
-            if scheduleStore.hasDelivered(dedupeKey: key) {
+        if let trialKey {
+            if scheduleStore.hasDelivered(dedupeKey: trialKey) {
                 return
             }
-            if scheduleStore.hasScheduled(dedupeKey: key) {
-                // Already scheduled for this trial window. Leave it in place.
+            if scheduleStore.hasScheduled(dedupeKey: trialKey) {
                 return
             }
         }
 
-        guard generation == syncGeneration else {
-            // A newer sync is already queued and will apply the latest intent.
-            return
-        }
+        guard generation == syncGeneration else { return }
+        // A new trial window must not inherit an older delivered banner.
+        center.clearTrialRecapNotifications(identifier: identifier)
         do {
             try await center.addTrialRecapRequest(request)
         } catch {
@@ -171,25 +188,27 @@ enum TrialRecapNotificationScheduler {
         }
 
         if generation != syncGeneration {
-            // A newer sync superseded this add. Remove the stale request; the
-            // serialized newer sync re-applies the latest entitlement intent.
             center.clearTrialRecapNotifications(identifier: identifier)
             return
         }
 
-        if let expiration {
-            scheduleStore.markScheduled(productID: productID, expirationDate: expiration)
+        if let expiration, let trialKey {
+            scheduleStore.markScheduled(
+                dedupeKey: trialKey,
+                fireDate: scheduledFireDate(expiration: expiration, policy: policy)
+            )
         }
     }
 
     @MainActor
-    private static func rememberDeliveryIfNeeded(
+    private static func reconcileDelivery(
         center: any TrialRecapNotificationCentering,
-        scheduleStore: TrialRecapNotificationScheduleStore
+        scheduleStore: TrialRecapNotificationScheduleStore,
+        now: Date
     ) async {
-        guard await center.hasDeliveredTrialRecap(identifier: identifier) else { return }
-        if let lastKey = scheduleStore.lastScheduledKey {
-            scheduleStore.markDelivered(dedupeKey: lastKey)
+        if let deliveredKey = await center.deliveredTrialRecapKey(identifier: identifier) {
+            scheduleStore.markDelivered(dedupeKey: deliveredKey)
         }
+        scheduleStore.markDeliveredIfFireDatePassed(now: now)
     }
 }

@@ -13,6 +13,7 @@ final class TrialRecapNotificationScheduleStore {
     static let storageKey = "fitlog.trial.recap.notification.v1"
     static let deliveredStorageKey = "fitlog.trial.recap.notification.delivered.v1"
     static let lastScheduledKeyStorageKey = "fitlog.trial.recap.notification.last.v1"
+    static let lastFireDateStorageKey = "fitlog.trial.recap.notification.fire.v1"
     static let shared = TrialRecapNotificationScheduleStore()
 
     private let defaults: UserDefaults
@@ -25,6 +26,12 @@ final class TrialRecapNotificationScheduleStore {
 
     var lastScheduledKey: String? {
         defaults.string(forKey: Self.lastScheduledKeyStorageKey)
+    }
+
+    var lastFireDate: Date? {
+        let interval = defaults.double(forKey: Self.lastFireDateStorageKey)
+        guard interval > 0 else { return nil }
+        return Date(timeIntervalSince1970: interval)
     }
 
     func hasScheduled(productID: String, expirationDate: Date) -> Bool {
@@ -43,11 +50,14 @@ final class TrialRecapNotificationScheduleStore {
         deliveredKeys().contains(dedupeKey)
     }
 
-    func markScheduled(productID: String, expirationDate: Date) {
-        markScheduled(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
+    func markScheduled(productID: String, expirationDate: Date, fireDate: Date) {
+        markScheduled(
+            dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate),
+            fireDate: fireDate
+        )
     }
 
-    func markScheduled(dedupeKey: String) {
+    func markScheduled(dedupeKey: String, fireDate: Date) {
         var keys = scheduledKeys()
         if !keys.contains(dedupeKey) {
             keys.append(dedupeKey)
@@ -55,6 +65,7 @@ final class TrialRecapNotificationScheduleStore {
             defaults.set(keys, forKey: Self.storageKey)
         }
         defaults.set(dedupeKey, forKey: Self.lastScheduledKeyStorageKey)
+        defaults.set(fireDate.timeIntervalSince1970, forKey: Self.lastFireDateStorageKey)
     }
 
     func markDelivered(dedupeKey: String) {
@@ -65,13 +76,11 @@ final class TrialRecapNotificationScheduleStore {
         defaults.set(keys, forKey: Self.deliveredStorageKey)
     }
 
-    func clearScheduled(productID: String, expirationDate: Date) {
-        clearScheduled(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
-    }
-
-    func clearScheduled(dedupeKey: String) {
-        let keys = scheduledKeys().filter { $0 != dedupeKey }
-        defaults.set(keys, forKey: Self.storageKey)
+    /// If the last reminder's fire time has passed, treat it as delivered even
+    /// after the user dismisses it from Notification Center.
+    func markDeliveredIfFireDatePassed(now: Date) {
+        guard let lastKey = lastScheduledKey, let fireDate = lastFireDate, now >= fireDate else { return }
+        markDelivered(dedupeKey: lastKey)
     }
 
     /// Drops pending schedule markers. Delivered tokens stay so a reminder that
@@ -79,12 +88,14 @@ final class TrialRecapNotificationScheduleStore {
     func clearAllScheduled() {
         defaults.removeObject(forKey: Self.storageKey)
         defaults.removeObject(forKey: Self.lastScheduledKeyStorageKey)
+        defaults.removeObject(forKey: Self.lastFireDateStorageKey)
     }
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
         defaults.removeObject(forKey: deliveredStorageKey)
         defaults.removeObject(forKey: lastScheduledKeyStorageKey)
+        defaults.removeObject(forKey: lastFireDateStorageKey)
     }
 
     private func scheduledKeys() -> [String] {
