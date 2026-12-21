@@ -1494,11 +1494,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
         // Account & Premium sits below Progress and Training after More was
         // grouped, so Subscription is often off-screen on first paint.
-        let moreList = moreTabScrollContainer(in: app)
-        _ = moreList.waitForExistence(timeout: 4)
         let subscriptionMatch = app.descendants(matching: .any).matching(predicate).firstMatch
         let maxSwipes = 8
         for _ in 0..<maxSwipes {
+            let moreList = moreTabScrollContainer(in: app)
+            _ = moreList.waitForExistence(timeout: 2)
             moreList.swipeUp()
             settle(0.3)
             _ = subscriptionMatch.waitForExistence(timeout: 1)
@@ -1532,20 +1532,51 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         return false
     }
 
-    /// Active More list / scroll container. SwiftUI `List` is a collection view
-    /// on current iOS; fall back to table or scroll view, then the app.
+    /// Visible More list / scroll container. Home and History lists can stay in
+    /// the hierarchy after those tabs, so `firstMatch` is not enough.
     @MainActor
     private func moreTabScrollContainer(in app: XCUIApplication) -> XCUIElement {
-        if app.collectionViews.firstMatch.exists {
-            return app.collectionViews.firstMatch
+        let moreRow = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@ OR label == %@ OR label BEGINSWITH %@",
+            "Personal records",
+            "Personal records,",
+            "Load increments",
+            "Load increments,"
+        )
+        if let match = firstOnScreenScrollContainer(in: app.collectionViews.containing(moreRow), app: app) {
+            return match
         }
-        if app.tables.firstMatch.exists {
-            return app.tables.firstMatch
+        if let match = firstOnScreenScrollContainer(in: app.tables.containing(moreRow), app: app) {
+            return match
         }
-        if app.scrollViews.firstMatch.exists {
-            return app.scrollViews.firstMatch
+        if let match = firstOnScreenScrollContainer(in: app.scrollViews.containing(moreRow), app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.collectionViews, app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.tables, app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.scrollViews, app: app) {
+            return match
         }
         return app
+    }
+
+    @MainActor
+    private func firstOnScreenScrollContainer(
+        in query: XCUIElementQuery,
+        app: XCUIApplication
+    ) -> XCUIElement? {
+        let limit = min(query.count, 8)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            if FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
+                return element
+            }
+        }
+        return nil
     }
 
     /// Home and Plan keep an "Upgrade to Premium" header control in the tab hierarchy.
