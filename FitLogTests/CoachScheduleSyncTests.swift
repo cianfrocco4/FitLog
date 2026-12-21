@@ -114,6 +114,11 @@ final class CoachScheduleSyncTests: XCTestCase {
         XCTAssertEqual(result.weekdays, [1, 3, 5, 6])
     }
 
+    func testClampPreservesLowerSessionCountWhenWeekdaysAreSelected() {
+        XCTAssertEqual(CoachScheduleSync.clampSessions(2, to: Set([1, 3, 5, 6])), 2)
+        XCTAssertEqual(CoachScheduleSync.clampSessions(5, to: Set([1, 3])), 2)
+    }
+
     func testEmptyWeekdaysAllowUpToSeven() {
         XCTAssertEqual(CoachScheduleSync.maxSessions(for: Set<Int>()), 7)
         XCTAssertEqual(CoachScheduleSync.clampSessions(6, to: Set<Int>()), 6)

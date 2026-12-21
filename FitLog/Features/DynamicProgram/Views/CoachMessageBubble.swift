@@ -226,10 +226,11 @@ struct CoachScheduleInput: View {
                 .fill(FitlogPalette.subtleFill)
         )
         .onAppear {
-            sessions = CoachScheduleSync.syncedSessions(sessions, to: weekdays)
+            // Clamp only: a lower stepper value must survive LazyVStack recreation.
+            sessions = CoachScheduleSync.clampSessions(sessions, to: weekdays)
         }
         .onChange(of: weekdays) { _, newValue in
-            sessions = CoachScheduleSync.syncedSessions(sessions, to: newValue)
+            sessions = CoachScheduleSync.clampSessions(sessions, to: newValue)
         }
     }
 }
