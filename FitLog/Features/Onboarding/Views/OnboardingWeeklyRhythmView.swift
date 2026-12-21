@@ -12,33 +12,40 @@ struct OnboardingWeeklyRhythmView: View {
     var onContinue: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(OnboardingCopy.weeklyRhythmTitle)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(FitlogPalette.primaryText)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(OnboardingCopy.weeklyRhythmDetail)
-                .font(.subheadline)
-                .foregroundStyle(FitlogPalette.secondaryText)
-                .padding(.top, 6)
-                .padding(.bottom, 20)
-
-            Stepper(value: $sessionsPerWeek, in: 1...7) {
-                Text(sessionLabel)
-                    .font(.headline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(OnboardingCopy.weeklyRhythmTitle)
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(OnboardingCopy.weeklyRhythmDetail)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+                    .padding(.bottom, 20)
+
+                Stepper(value: $sessionsPerWeek, in: 1...7) {
+                    Text(sessionLabel)
+                        .font(.headline)
+                        .foregroundStyle(FitlogPalette.primaryText)
+                }
+                .padding(.vertical, 8)
+                .accessibilityLabel("Sessions per week")
+                .accessibilityValue(sessionLabel)
+                .accessibilityHint("Sets how many training days to aim for each week")
+
+                hairline
+                    .padding(.top, 8)
             }
-            .padding(.vertical, 8)
-            .accessibilityLabel("Sessions per week")
-            .accessibilityValue(sessionLabel)
-            .accessibilityHint("Sets how many training days to aim for each week")
-
-            hairline
-                .padding(.top, 8)
-
-            Spacer(minLength: 24)
-
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(action: onContinue) {
                 Text("Continue")
                     .font(.headline)
@@ -46,15 +53,15 @@ struct OnboardingWeeklyRhythmView: View {
                     .padding(.vertical, 14)
             }
             .buttonStyle(.carbideProminent)
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .background(FitlogPalette.canvas)
             .accessibilityIdentifier("onboarding.continuePlan")
             .accessibilityLabel("Continue")
             .accessibilityHint("Saves your weekly rhythm and opens the program builder")
             .accessibilityAddTraits(.isButton)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityIdentifier("onboarding.frequency")
     }
 
@@ -79,4 +86,10 @@ struct OnboardingWeeklyRhythmView: View {
     OnboardingWeeklyRhythmView(sessionsPerWeek: .constant(4), onContinue: {})
         .carbideScreen()
         .preferredColorScheme(.dark)
+}
+
+#Preview("Weekly rhythm accessibility") {
+    OnboardingWeeklyRhythmView(sessionsPerWeek: .constant(3), onContinue: {})
+        .carbideScreen()
+        .environment(\.dynamicTypeSize, .accessibility2)
 }
