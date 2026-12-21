@@ -823,6 +823,7 @@ final class DynamicProgramBuilderViewModel {
             program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: library)
         }
         program.generatedWithAI = false
+        program = InjuryLimitationGuardrailEngine.applyUsingSavedProfile(to: program, library: library)
         generationBlockCompleted = 1
         generatedProgram = normalizedFreshProgram(program, library: library)
         applyErrorMessage = nil
@@ -1160,7 +1161,7 @@ final class DynamicProgramBuilderViewModel {
 
     /// Normalizes a freshly generated program to the shared session budget. User edits never call this.
     private func normalizedFreshProgram(_ program: DynamicProgram, library: [Exercise]) -> DynamicProgram {
-        GeneratedProgramNormalizer.normalize(
+        let normalized = GeneratedProgramNormalizer.normalize(
             program: program,
             input: .init(
                 sessionDurationMinutes: request.splitInput.sessionDurationMinutes,
@@ -1169,6 +1170,7 @@ final class DynamicProgramBuilderViewModel {
                 experienceLevel: request.splitInput.experienceLevel
             )
         ).program
+        return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(to: normalized, library: library)
     }
 
     private func assertFreshPlanParityIfNeeded() {

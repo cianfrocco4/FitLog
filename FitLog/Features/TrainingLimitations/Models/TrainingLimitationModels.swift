@@ -331,8 +331,8 @@ private struct LossyTrainingLimitation: Decodable {
 }
 
 enum LimitationCopy {
-    static let settingsRowTitle = "Training limitations & movement preferences"
-    static let featureTitle = "Training Limitations"
+    static let settingsRowTitle = InjuryLimitationCopy.settingsRowTitle
+    static let featureTitle = InjuryLimitationCopy.featureTitle
     static let preferencesFooter =
         "Carbide uses these preferences to suggest alternatives and keep recommendations conservative. General fitness guidance — not medical advice."
     static let clinicianNotice =

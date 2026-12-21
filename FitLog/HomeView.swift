@@ -2154,12 +2154,37 @@ private struct TodayWorkoutCard: View {
     private var limitationFlagsBlock: some View {
         if !flaggedPlannedExercises.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                LimitationFlaggedPlannedExercisesSection(
-                    items: flaggedPlannedExercises,
-                    onSwapFlaggedExercise: onSwapFlaggedExercise,
-                    canSwapFlaggedExercise: canSwapFlaggedExercise,
-                    unavailableSwapMessage: unavailableSwapMessage,
-                    onManageLimitations: onManageLimitations
+                InjuryLimitationAdvisoryNoticeView(
+                    advisories: flaggedPlannedExercises.map { item in
+                        let regions = item.regions.map(InjuryLimitationRegion.init)
+                        if item.mode == .avoid {
+                            return InjuryLimitationAdvisory(
+                                exerciseName: item.name,
+                                decision: .avoid(
+                                    regions: regions,
+                                    cue: InjuryLimitationCopy.avoidCue,
+                                    substitution: nil
+                                ),
+                                substitutionName: nil,
+                                isBlocking: false
+                            )
+                        }
+                        return InjuryLimitationAdvisory(
+                            exerciseName: item.name,
+                            decision: .modify(regions: regions, cue: InjuryLimitationCopy.modifyCue),
+                            substitutionName: nil,
+                            isBlocking: false
+                        )
+                    },
+                    onSwap: { advisory in
+                        guard let item = flaggedPlannedExercises.first(where: { $0.name == advisory.exerciseName }) else {
+                            return
+                        }
+                        if canSwapFlaggedExercise?(item) ?? true {
+                            onSwapFlaggedExercise?(item)
+                        }
+                    },
+                    onManage: onManageLimitations
                 )
                 Text(ReadinessDailyPlanAdjustment.medicalFooter)
                     .font(.caption2)
