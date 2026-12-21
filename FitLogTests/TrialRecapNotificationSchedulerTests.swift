@@ -138,6 +138,69 @@ struct TrialRecapNotificationSchedulerTests {
         #expect(harness.center.pending)
     }
 
+    @Test func sync_clearsScheduleMarkerWhenInactiveOrConvertedExpirationDiffers() async {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let trialExpiration = now.addingTimeInterval(5 * 24 * 3_600)
+        let renewing = trialDetails(expiration: trialExpiration, willRenew: true)
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: trialExpiration))
+
+        await TrialRecapNotificationScheduler.sync(
+            details: .inactive,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(!harness.center.pending)
+        #expect(!harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: trialExpiration))
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.center.added.count == 2)
+        #expect(harness.center.pending)
+
+        let paid = PremiumAccessDetails.make(
+            isActive: true,
+            willRenew: true,
+            expirationDate: now.addingTimeInterval(35 * 24 * 3_600),
+            isPromotional: false,
+            periodTypeIsTrial: false
+        )
+        await TrialRecapNotificationScheduler.sync(
+            details: paid,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(!harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: trialExpiration))
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.center.added.count == 3)
+        #expect(harness.center.pending)
+    }
+
     @Test func sync_doesNotRescheduleAfterTheReminderWasAlreadyScheduled() async {
         let harness = makeHarness()
         defer { harness.destroy() }

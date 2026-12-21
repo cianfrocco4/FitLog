@@ -134,9 +134,10 @@ enum TrialRecapNotificationScheduler {
     ) async {
         guard let request = makeRequest(details: details, policy: policy, alreadyShown: alreadyShown) else {
             center.clearTrialRecapNotifications(identifier: identifier)
-            if let expiration = details.trialExpirationDate ?? details.expirationDate {
-                scheduleStore.clearScheduled(productID: productID, expirationDate: expiration)
-            }
+            // Inactive snapshots have no expiration, and a paid conversion can
+            // carry a later date. Clear every marker so the same trial can
+            // schedule again if it returns.
+            scheduleStore.clearAllScheduled()
             return
         }
 

@@ -53,6 +53,12 @@ final class TrialRecapNotificationScheduleStore {
         defaults.set(keys, forKey: Self.storageKey)
     }
 
+    /// Drops every Day-12 schedule marker. Used when the reminder is cleared
+    /// because the current snapshot is inactive, converted, or otherwise ineligible.
+    func clearAllScheduled() {
+        defaults.removeObject(forKey: Self.storageKey)
+    }
+
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
     }
