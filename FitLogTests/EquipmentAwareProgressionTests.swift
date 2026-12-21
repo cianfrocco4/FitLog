@@ -218,6 +218,83 @@ struct EquipmentAwareProgressionTests {
         assertLoadable(deload?.weight ?? -1, exercise: classified, unit: .pounds)
     }
 
+    @Test func lightCableComebackDoesNotDropToBodyweight() {
+        let cable = exercise("Seated Cable Row", "Mid-back cable row", role: .accessory)
+        let result = AdaptiveOverloadEngine.recommend(
+            AdaptiveOverloadInput(
+                exercise: cable,
+                targetRepRange: 8...12,
+                recentSessions: [session(daysAgo: 21, weight: 10, reps: 12)],
+                readiness: measured(),
+                displayUnit: .pounds,
+                now: now
+            ),
+            calendar: calendar
+        )
+        #expect(result.kind == .holdOrReduce)
+        #expect(result.targetWeightLb > 0)
+        assertLoadable(result.targetWeightLb, exercise: cable, unit: .pounds)
+    }
+
+    @Test func limitationWithoutExerciseKeepsAlreadySnappedKilogramTarget() {
+        let kettlebell = exercise("Kettlebell Swing", "Hip-hinge kettlebell swing", role: .accessory)
+        let snapped = WeightStoreConversion.storedPounds(displayValue: 16, unit: .kilograms)
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .holdOrReduce,
+            targetWeightLb: snapped,
+            targetReps: 8,
+            targetSets: 2,
+            targetRPE: 7.0,
+            headline: "Welcome back — ease in with a lighter comeback load.",
+            factors: [AdaptiveFactor(source: .performance, summary: "Returning after 16-day break")],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        let last = WeightStoreConversion.storedPounds(displayValue: 20, unit: .kilograms)
+        let withoutExercise = LimitationOverloadAdjuster.apply(
+            recommendation: recommendation,
+            match: .modifyCapLoad(regions: [.hip]),
+            lastTopWeightLb: last,
+            lastReps: 10,
+            lastSets: 3,
+            displayUnit: .kilograms
+        )
+        #expect(abs(withoutExercise.recommendation.targetWeightLb - snapped) < 0.001)
+
+        let withExercise = LimitationOverloadAdjuster.apply(
+            recommendation: recommendation,
+            match: .modifyCapLoad(regions: [.hip]),
+            lastTopWeightLb: last,
+            lastReps: 10,
+            lastSets: 3,
+            displayUnit: .kilograms,
+            exercise: kettlebell
+        )
+        let display = WeightStoreConversion.displayValue(
+            storedPounds: withExercise.recommendation.targetWeightLb,
+            unit: .kilograms
+        )
+        #expect(abs(display - 16) < 0.05)
+    }
+
+    @Test func advisorKilogramCableJumpUsesFiveKilogramStack() {
+        let log = accessoryLog(name: "Seated Cable Row", reps: "8-12")
+        let cable = exercise("Seated Cable Row", "Mid-back cable row", role: .accessory)
+        let last = WeightStoreConversion.storedPounds(displayValue: 40, unit: .kilograms)
+        let suggestion = ProgressionAdvisor.suggest(
+            for: log,
+            lastWorkingSets: workingSets(weight: last, reps: 12),
+            exerciseRole: .accessory,
+            displayUnit: .kilograms,
+            exercise: cable
+        )
+        let display = WeightStoreConversion.displayValue(
+            storedPounds: suggestion?.weight ?? 0,
+            unit: .kilograms
+        )
+        #expect(abs(display - 45) < 0.05)
+    }
+
     @Test func enginesStayPureAndIgnoreMissingConfiguration() {
         let bench = exercise("Barbell Bench Press", "Flat barbell bench press", role: .compound)
         let first = AdaptiveOverloadEngine.recommend(

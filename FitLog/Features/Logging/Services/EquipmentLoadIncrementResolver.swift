@@ -112,6 +112,7 @@ enum EquipmentLoadIncrementResolver {
     /// - Negative results are clamped to `0`.
     /// - Unweighted bodyweight (`currentWeightLb == 0` and target `<= 0`) stays `0`.
     /// - When `increaseEarned` is true, a positive target never lands `<= currentWeightLb`.
+    /// - A positive current load never floors to `0` during a reduction.
     static func snapStoredPounds(
         _ storedPounds: Double,
         exercise: Exercise,
@@ -149,14 +150,19 @@ enum EquipmentLoadIncrementResolver {
         let displayTarget = WeightStoreConversion.displayValue(storedPounds: target, unit: unit)
         var snappedDisplay = snapDisplay(displayTarget, increment: incrementDisplay, mode: mode)
 
+        let currentDisplay = WeightStoreConversion.displayValue(storedPounds: current, unit: unit)
         if increaseEarned, current > 0 {
-            let currentDisplay = WeightStoreConversion.displayValue(storedPounds: current, unit: unit)
             if snappedDisplay <= currentDisplay + 0.000_1 {
                 snappedDisplay = nextLoadableStep(
                     above: currentDisplay,
                     increment: incrementDisplay
                 )
             }
+        } else if snappedDisplay <= 0, current > 0, target > 0 {
+            snappedDisplay = lowestPositiveLoad(
+                currentDisplay: currentDisplay,
+                increment: incrementDisplay
+            )
         }
 
         snappedDisplay = max(0, snappedDisplay)
@@ -185,6 +191,17 @@ enum EquipmentLoadIncrementResolver {
         let snapped = snappedSteps * increment
         guard snapped.isFinite else { return 0 }
         return max(0, snapped)
+    }
+
+    /// Smallest positive load that stays on the increment grid and does not exceed `currentDisplay`.
+    /// If the current load is already below one increment, keep that logged load.
+    static func lowestPositiveLoad(currentDisplay: Double, increment: Double) -> Double {
+        guard currentDisplay.isFinite, currentDisplay > 0 else { return 0 }
+        guard LoadIncrementValidation.isValidIncrement(increment) else { return currentDisplay }
+        if increment <= currentDisplay + 0.000_1 {
+            return increment
+        }
+        return currentDisplay
     }
 
     /// Next strictly greater loadable step above `currentDisplay`.

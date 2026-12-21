@@ -2708,6 +2708,10 @@ struct CurrentWorkoutPullUpSheet: View {
         return .secondary
     }
 
+    private func currentLoadIncrementConfiguration() -> LoadIncrementConfiguration {
+        UserDefaultsLoadIncrementStore().currentConfiguration()
+    }
+
     private func libraryExercise(for log: ExerciseLog) -> Exercise? {
         if let snapshot = log.workoutExercise.snapshot {
             return dataVM.resolveExercise(for: snapshot)
@@ -2750,7 +2754,9 @@ struct CurrentWorkoutPullUpSheet: View {
             lastTopWeightLb: lastTop,
             lastReps: snapshot?.lastReps ?? recommendation.targetReps,
             lastSets: snapshot?.workingSets.count,
-            displayUnit: userPreferences.weightDisplayUnit
+            displayUnit: userPreferences.weightDisplayUnit,
+            exercise: libraryExercise(for: log) ?? fallbackOverloadExercise(for: log),
+            incrementConfiguration: currentLoadIncrementConfiguration()
         )
     }
 
@@ -2775,7 +2781,10 @@ struct CurrentWorkoutPullUpSheet: View {
             displayUnit: userPreferences.weightDisplayUnit,
             now: now
         )
-        let engineRecommendation = AdaptiveOverloadEngine.recommend(input)
+        let engineRecommendation = AdaptiveOverloadEngine.recommend(
+            input,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
         return limitationOutcome(for: log, recommendation: engineRecommendation).notice
     }
 
@@ -2902,7 +2911,10 @@ struct CurrentWorkoutPullUpSheet: View {
             displayUnit: userPreferences.weightDisplayUnit,
             now: Date()
         )
-        let recommendation = AdaptiveOverloadEngine.recommend(input)
+        let recommendation = AdaptiveOverloadEngine.recommend(
+            input,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
         let outcome = limitationOutcome(for: log, recommendation: recommendation)
         if outcome.offerSwap {
             return nil
@@ -3151,7 +3163,11 @@ struct CurrentWorkoutPullUpSheet: View {
                 displayUnit: userPreferences.weightDisplayUnit,
                 now: now
             )
-            let engineRecommendation = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
+            let engineRecommendation = AdaptiveOverloadEngine.recommend(
+                input,
+                calendar: calendar,
+                incrementConfiguration: currentLoadIncrementConfiguration()
+            )
             recommendation = limitationOutcome(for: log, recommendation: engineRecommendation).recommendation
         } else {
             recommendation = nil
@@ -3186,13 +3202,17 @@ struct CurrentWorkoutPullUpSheet: View {
             limit: 5
         )
         let context = siblingComebackContext(for: log)
+        let library = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
         let advisor = ProgressionAdvisor.suggest(
             for: log,
             lastWorkingSets: lastWorkingSets,
-            exerciseRole: dataVM.globalExercises.first(where: { $0.id == exId })?.exerciseRole ?? .accessory,
+            exerciseRole: library?.exerciseRole ?? .accessory,
             blockContext: dataVM.activeBlockContext(),
             daysSinceLastPerformed: context.days,
-            limitationMatch: context.limitationMatch
+            limitationMatch: context.limitationMatch,
+            displayUnit: userPreferences.weightDisplayUnit,
+            incrementConfiguration: currentLoadIncrementConfiguration(),
+            exercise: library
         )
         let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
             exerciseId: exId,

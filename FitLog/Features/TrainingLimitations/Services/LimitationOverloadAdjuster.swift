@@ -202,10 +202,9 @@ enum LimitationOverloadAdjuster {
         if abs(current - lastTopWeightLb) < 0.000_1 {
             return adjusted
         }
-        let classified = exercise ?? EquipmentLoadIncrementResolver.exerciseForClassification(
-            id: nil,
-            name: ""
-        )
+        // Without the library exercise, keep the engine's already-snapped target.
+        // A blank stub would classify as fallback and can leave the equipment grid.
+        guard let classified = exercise else { return adjusted }
         let snapped = EquipmentLoadIncrementResolver.snapStoredPounds(
             current,
             exercise: classified,

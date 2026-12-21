@@ -128,6 +128,30 @@ struct EquipmentLoadIncrementResolverTests {
         )
     }
 
+    @Test func positiveLightLoadsDoNotFloorToZero() {
+        let cable = exercise("Seated Cable Row", "Mid-back cable row")
+        let reduced = EquipmentLoadIncrementResolver.snapStoredPounds(
+            8.8,
+            exercise: cable,
+            unit: .pounds,
+            mode: .floor,
+            currentWeightLb: 10
+        )
+        #expect(reduced > 0)
+        #expect(abs(reduced - 10) < 0.001)
+
+        let lightDumbbell = exercise("Dumbbell Curl", "Dumbbell curl")
+        let kept = EquipmentLoadIncrementResolver.snapStoredPounds(
+            3.6,
+            exercise: lightDumbbell,
+            unit: .pounds,
+            mode: .floor,
+            currentWeightLb: 4
+        )
+        #expect(kept > 0)
+        #expect(abs(kept - 4) < 0.001)
+    }
+
     @Test func unweightedBodyweightStaysAtZeroUnlessExternalLoadIsUsed() {
         let pullUp = exercise("Pull-Up", "Strict wide-grip pull-up")
         #expect(
