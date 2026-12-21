@@ -1419,7 +1419,22 @@ struct HomeView: View {
                         detailLabel: "View workout",
                         skipTitle: skip.map { "Skip to \($0.nextName)" },
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
-                        readinessBanner: readinessBanner
+                        readinessBanner: readinessBanner,
+                        flaggedPlannedExercises: homeFlaggedPlannedExercises,
+                        onSwapFlaggedExercise: { item in
+                            openLimitationSwap(for: item)
+                        },
+                        canSwapFlaggedExercise: { item in
+                            canOpenLimitationSwap(for: item)
+                        },
+                        unavailableSwapMessage: { item in
+                            LimitationSwapHandoff.unavailableSwapMessage(
+                                for: item,
+                                currentVM: currentVM,
+                                dataVM: dataVM
+                            )
+                        },
+                        onManageLimitations: { showTrainingLimitations = true }
                     )
                     .confirmationDialog(
                         "Skip \(workout.name)?",
@@ -1798,6 +1813,11 @@ private struct TodayWorkoutCard: View {
     var onSkipToNext: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
     var showsCatchUpBadge: Bool = false
+    var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
+    var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
+    var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
+    var onManageLimitations: (() -> Void)? = nil
 
     @State private var whyExpanded = false
 
@@ -1934,21 +1954,11 @@ private struct TodayWorkoutCard: View {
                         onConnectHealth: banner.onConnectHealth,
                         onUseAdjustedTargets: banner.onUseAdjusted,
                         onUsePlannedTargets: banner.onUsePlanned,
-                        flaggedPlannedExercises: homeFlaggedPlannedExercises,
-                        onSwapFlaggedExercise: { item in
-                            openLimitationSwap(for: item)
-                        },
-                        canSwapFlaggedExercise: { item in
-                            canOpenLimitationSwap(for: item)
-                        },
-                        unavailableSwapMessage: { item in
-                            LimitationSwapHandoff.unavailableSwapMessage(
-                                for: item,
-                                currentVM: currentVM,
-                                dataVM: dataVM
-                            )
-                        },
-                        onManageLimitations: { showTrainingLimitations = true }
+                        flaggedPlannedExercises: flaggedPlannedExercises,
+                        onSwapFlaggedExercise: onSwapFlaggedExercise,
+                        canSwapFlaggedExercise: canSwapFlaggedExercise,
+                        unavailableSwapMessage: unavailableSwapMessage,
+                        onManageLimitations: onManageLimitations
                     )
                 }
             }
