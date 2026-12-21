@@ -218,14 +218,20 @@ struct MuscleRecoveryGuardrailEngineTests {
 
         let justFatigued = evaluate(
             workout: legs,
-            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary - 0.05, sets: 6)],
+            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary - 0.25, sets: 6)],
             library: library
         )
         #expect(justFatigued.affectedMuscles.first { $0.group == .quads }?.state == .fatigued)
         #expect(justFatigued.severity == .highFatigue)
 
-        // 26.4h lands on yesterday, which is a recovery conflict. Use 47h so the
-        // recovering threshold is checked without a back-to-back stack.
+        let justRecovering = evaluate(
+            workout: legs,
+            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary + 0.25, sets: 6)],
+            library: library
+        )
+        #expect(justRecovering.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
+
+        // 47h is still recovering, and Thursday is not yesterday, so severity stays caution.
         let atRecovering = evaluate(
             workout: legs,
             sessions: [heavySession(exercise: squat, hoursAgo: 47, sets: 6)],
@@ -234,16 +240,16 @@ struct MuscleRecoveryGuardrailEngineTests {
         #expect(atRecovering.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
         #expect(atRecovering.severity == .caution)
 
-        let atRecoveringBoundary = evaluate(
+        let justBeforeRecovered = evaluate(
             workout: legs,
-            sessions: [heavySession(exercise: squat, hoursAgo: recoveringBoundary, sets: 6)],
+            sessions: [heavySession(exercise: squat, hoursAgo: required - 0.25, sets: 6)],
             library: library
         )
-        #expect(atRecoveringBoundary.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
+        #expect(justBeforeRecovered.affectedMuscles.first { $0.group == .quads }?.state == .recovering)
 
         let atRecovered = evaluate(
             workout: legs,
-            sessions: [heavySession(exercise: squat, hoursAgo: required, sets: 6)],
+            sessions: [heavySession(exercise: squat, hoursAgo: required + 0.25, sets: 6)],
             library: library
         )
         #expect(atRecovered.affectedMuscles.first { $0.group == .quads }?.state == .recovered)
