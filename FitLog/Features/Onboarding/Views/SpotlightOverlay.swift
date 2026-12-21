@@ -52,25 +52,39 @@ struct SpotlightOverlay: View {
     @AccessibilityFocusState private var tooltipFocused: Bool
 
     var body: some View {
-        GeometryReader { geo in
-            let hole = resolvedHole(in: geo.size)
-            ZStack(alignment: .top) {
-                SpotlightCutoutShape(hole: hole)
-                    .fill(Color.black.opacity(0.62), style: FillStyle(eoFill: true))
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
+        GeometryReader { safeGeo in
+            let safeTop = resolvedSafeInset(safeGeo.safeAreaInsets.top, fallback: PlanTabBarMeasurer.keyWindowSafeAreaTop())
+            let safeBottom = resolvedSafeInset(safeGeo.safeAreaInsets.bottom, fallback: PlanTabBarMeasurer.keyWindowSafeAreaBottom())
+            GeometryReader { geo in
+                let hole = resolvedHole(
+                    in: geo.size,
+                    safeAreaTop: safeTop,
+                    safeAreaBottom: safeBottom
+                )
+                ZStack(alignment: .top) {
+                    SpotlightCutoutShape(hole: hole)
+                        .fill(Color.black.opacity(0.62), style: FillStyle(eoFill: true))
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
 
-                if let step = controller.currentStep {
-                    tooltip(for: step, hole: hole, canvas: geo.size)
+                    if let step = controller.currentStep {
+                        tooltip(
+                            for: step,
+                            hole: hole,
+                            canvas: geo.size,
+                            safeAreaTop: safeTop,
+                            safeAreaBottom: safeBottom
+                        )
                         .padding(.horizontal, 20)
                         .accessibilityElement(children: .contain)
                         .accessibilityAddTraits(.isModal)
                         .accessibilityFocused($tooltipFocused)
+                    }
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .onChange(of: controller.currentIndex) { _, _ in
             scheduleSkipIfMissing()
             tooltipFocused = true
@@ -84,12 +98,26 @@ struct SpotlightOverlay: View {
         }
     }
 
-    private func resolvedHole(in canvas: CGSize) -> CGRect? {
+    private func resolvedSafeInset(_ value: CGFloat, fallback: CGFloat) -> CGFloat {
+        value > 0 ? value : fallback
+    }
+
+    private func resolvedHole(
+        in canvas: CGSize,
+        safeAreaTop: CGFloat,
+        safeAreaBottom: CGFloat
+    ) -> CGRect? {
         guard let step = controller.currentStep else { return nil }
         guard let raw = resolvedFrame(for: step.target) else { return nil }
-        let padded = raw.insetBy(dx: -8, dy: -8)
-        let canvasRect = CGRect(origin: .zero, size: canvas)
-        return padded.intersection(canvasRect)
+        let padded = PlanTabSpotlightGeometry.paddedHole(around: raw)
+        let clamped = PlanTabSpotlightGeometry.clampHole(
+            padded,
+            canvas: canvas,
+            safeAreaTop: safeAreaTop,
+            safeAreaBottom: safeAreaBottom
+        )
+        guard !clamped.isNull, clamped.width > 1, clamped.height > 1 else { return nil }
+        return clamped
     }
 
     private func resolvedFrame(for target: SpotlightTarget) -> CGRect? {
@@ -117,69 +145,88 @@ struct SpotlightOverlay: View {
     }
 
     @ViewBuilder
-    private func tooltip(for step: SpotlightTourStep, hole: CGRect?, canvas: CGSize) -> some View {
+    private func tooltip(
+        for step: SpotlightTourStep,
+        hole: CGRect?,
+        canvas: CGSize,
+        safeAreaTop: CGFloat,
+        safeAreaBottom: CGFloat
+    ) -> some View {
         let placeBelow: Bool = {
             guard let hole else { return true }
             return hole.midY < canvas.height * 0.42
         }()
+        let topInset = max(56, safeAreaTop + 12)
+        let bottomInset = PlanTabSpotlightGeometry.tooltipBottomInset(safeAreaBottom: safeAreaBottom)
 
         VStack(spacing: 0) {
             if placeBelow {
-                Spacer(minLength: hole.map { $0.maxY + 16 } ?? 120)
+                Spacer(minLength: hole.map { $0.maxY + PlanTabSpotlightGeometry.calloutGap } ?? 120)
+            } else {
+                Spacer(minLength: topInset)
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text(step.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(step.body)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            tooltipCard(for: step)
 
-                HStack(spacing: 12) {
-                    Button("Skip") {
-                        controller.skip()
-                        onFinished()
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityIdentifier("spotlight.skip")
-                    .accessibilityHint("Dismisses the first-run tour")
-
-                    Spacer(minLength: 0)
-
-                    Button(controller.isLastStep ? "Got it" : "Next") {
-                        let finishing = controller.isLastStep
-                        controller.advance()
-                        if finishing { onFinished() }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier(controller.isLastStep ? "spotlight.gotIt" : "spotlight.next")
-                    .accessibilityHint(
-                        controller.isLastStep
-                            ? "Finishes the first-run tour"
-                            : "Shows the next tip"
-                    )
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(step.title). \(step.body)")
-
-            if !placeBelow {
-                Spacer(minLength: 24)
+            if placeBelow {
+                Spacer(minLength: bottomInset)
+            } else if let hole {
+                Spacer(minLength: max(bottomInset, canvas.height - hole.minY + PlanTabSpotlightGeometry.calloutGap))
+            } else {
+                Spacer(minLength: bottomInset)
             }
         }
-        .padding(.top, placeBelow ? 0 : 56)
-        .padding(.bottom, placeBelow ? 28 : 0)
+    }
+
+    private func tooltipCard(for step: SpotlightTourStep) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(step.title)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+            Text(step.body)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 12) {
+                Button("Skip") {
+                    controller.skip()
+                    onFinished()
+                }
+                .font(.subheadline.weight(.medium))
+                .accessibilityIdentifier("spotlight.skip")
+                .accessibilityLabel("Skip")
+                .accessibilityHint("Dismisses the first-run tour")
+                .accessibilityAddTraits(.isButton)
+
+                Spacer(minLength: 0)
+
+                Button(controller.isLastStep ? "Got it" : "Next") {
+                    let finishing = controller.isLastStep
+                    controller.advance()
+                    if finishing { onFinished() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(controller.isLastStep ? "spotlight.gotIt" : "spotlight.next")
+                .accessibilityHint(
+                    controller.isLastStep
+                        ? "Finishes the first-run tour"
+                        : "Shows the next tip"
+                )
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(step.title). \(step.body)")
     }
 }
 
@@ -213,5 +260,29 @@ private struct SpotlightCutoutShape: Shape {
     }
     .onAppear {
         controller.start(kind: .explore, alreadyCompleted: false, workoutInProgress: false)
+    }
+}
+
+#Preview("Plan tab hole") {
+    let controller = SpotlightTourController()
+    let canvas = CGSize(width: 393, height: 852)
+    let plan = PlanTabSpotlightGeometry.estimatedFloatingPlanItemRect(
+        canvas: canvas,
+        safeAreaBottom: 34
+    )
+    return ZStack {
+        Color.gray.opacity(0.3)
+        SpotlightOverlay(
+            controller: controller,
+            anchors: [
+                .planTab: plan
+            ],
+            onFinished: {}
+        )
+    }
+    .onAppear {
+        controller.start(kind: .afterProgram, alreadyCompleted: false, workoutInProgress: false)
+        controller.advance()
+        controller.advance()
     }
 }

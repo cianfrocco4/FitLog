@@ -92,7 +92,7 @@ enum SpotlightTourCatalog {
                 SpotlightTourStep(
                     id: "hero",
                     title: "Create something to train",
-                    body: "A workout is a session you log. A program fills your week with those workouts.",
+                    body: OnboardingCopy.exploreTourBody,
                     target: .firstRunHero
                 ),
                 SpotlightTourStep(
