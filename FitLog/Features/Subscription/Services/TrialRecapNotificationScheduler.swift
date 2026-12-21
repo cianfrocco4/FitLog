@@ -61,8 +61,6 @@ enum TrialRecapNotificationScheduler {
 
     @MainActor
     private static var syncGeneration = 0
-    @MainActor
-    private static var syncTail: Task<Void, Never>?
 
     /// Builds a single local request. Returns `nil` unless the trial is active and will renew.
     static func makeRequest(
@@ -117,7 +115,8 @@ enum TrialRecapNotificationScheduler {
     }
 
     /// Schedules or clears the reminder from the current entitlement snapshot.
-    /// Serialized so a later cancel/convert sync cannot lose to an earlier add.
+    /// A later cancel/convert bumps `syncGeneration`, so an in-flight add is cleared
+    /// instead of surviving after the user has already opted out.
     @MainActor
     static func sync(
         details: PremiumAccessDetails,
@@ -129,21 +128,15 @@ enum TrialRecapNotificationScheduler {
     ) async {
         syncGeneration += 1
         let generation = syncGeneration
-        let previous = syncTail
-        let task = Task { @MainActor in
-            await previous?.value
-            await performSync(
-                details: details,
-                productID: productID,
-                policy: policy,
-                alreadyShown: alreadyShown,
-                center: center,
-                scheduleStore: scheduleStore,
-                generation: generation
-            )
-        }
-        syncTail = task
-        await task.value
+        await performSync(
+            details: details,
+            productID: productID,
+            policy: policy,
+            alreadyShown: alreadyShown,
+            center: center,
+            scheduleStore: scheduleStore,
+            generation: generation
+        )
     }
 
     @MainActor

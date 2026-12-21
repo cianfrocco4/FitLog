@@ -405,7 +405,8 @@ struct TrialRecapNotificationSchedulerTests {
         #expect(harness.center.cleared.isEmpty)
     }
 
-    @Test func sync_staleRenewingAddCannotSurviveALaterCancellation() async {
+    @Test(.timeLimit(.minutes(1)))
+    func sync_staleRenewingAddCannotSurviveALaterCancellation() async {
         let harness = makeHarness()
         defer { harness.destroy() }
         harness.center.delayAdds = true
@@ -422,20 +423,18 @@ struct TrialRecapNotificationSchedulerTests {
                 scheduleStore: harness.store
             )
         }
-        await harness.center.waitUntilAddStarted()
+        let started = await harness.center.waitUntilAddStarted()
+        #expect(started)
 
-        let second = Task { @MainActor in
-            await TrialRecapNotificationScheduler.sync(
-                details: cancelled,
-                productID: RevenueCatConfig.monthlyProductID,
-                policy: .standard(now: now),
-                center: harness.center,
-                scheduleStore: harness.store
-            )
-        }
+        await TrialRecapNotificationScheduler.sync(
+            details: cancelled,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
         harness.center.releaseAdds()
         await first.value
-        await second.value
 
         #expect(!harness.center.pending)
         #expect(harness.center.added.count == 1)
@@ -484,8 +483,7 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
     var delayAdds = false
 
     private var addStarted = false
-    private var addContinuation: CheckedContinuation<Void, Never>?
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var addReleased = false
 
     func deliveredTrialRecapKey(identifier: String) async -> String? {
         guard delivered, identifier == TrialRecapNotificationScheduler.identifier else { return nil }
@@ -498,15 +496,9 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
 
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws {
         addStarted = true
-        let waiters = startWaiters
-        startWaiters.removeAll()
-        for waiter in waiters {
-            waiter.resume()
-        }
-        if delayAdds {
-            await withCheckedContinuation { continuation in
-                addContinuation = continuation
-            }
+        let deadline = Date().addingTimeInterval(2)
+        while delayAdds, !addReleased, Date() < deadline {
+            await Task.yield()
         }
         added.append(request)
         pending = true
@@ -533,16 +525,17 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
         delivered = false
     }
 
-    func waitUntilAddStarted() async {
-        if addStarted { return }
-        await withCheckedContinuation { continuation in
-            startWaiters.append(continuation)
+    func waitUntilAddStarted(timeoutSeconds: TimeInterval = 2) async -> Bool {
+        if addStarted { return true }
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while !addStarted, Date() < deadline {
+            await Task.yield()
         }
+        return addStarted
     }
 
     func releaseAdds() {
+        addReleased = true
         delayAdds = false
-        addContinuation?.resume()
-        addContinuation = nil
     }
 }
