@@ -382,4 +382,155 @@ struct InjuryLimitationGenerationGuardrailTests {
             }
         )
     }
+
+    @Test func repeatedGuardrailPassDoesNotDuplicateRemovalNotes() {
+        let only = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
+            name: "Custom Avoid Lift",
+            description: "",
+            targetedMuscles: [.other]
+        )
+        let program = DynamicProgram(
+            name: "Repeat notes",
+            blocks: [
+                ProgramBlock(
+                    name: "Block 1",
+                    focus: BlockFocus(kind: .general),
+                    durationWeeks: 4,
+                    weeklyTemplates: [
+                        BlockWeeklyTemplate(
+                            dayName: "Day 1",
+                            focus: "Full",
+                            slots: [
+                                SplitBuilderEditableSlot(
+                                    label: "Custom",
+                                    targetMuscleNames: ["Other"],
+                                    sets: 3,
+                                    reps: "8-12",
+                                    suggestedExerciseName: only.name,
+                                    suggestedExerciseOverrideId: only.id
+                                )
+                            ]
+                        )
+                    ],
+                    progressionStrategy: .doubleProgression,
+                    isDeloadBlock: false,
+                    volumeMultiplier: 1
+                )
+            ],
+            defaultSessionsPerWeek: 3
+        )
+        let limitation = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [only.id],
+            excludedExerciseNames: [only.name]
+        )
+        let once = InjuryLimitationGuardrailEngine.apply(
+            to: program,
+            library: [only],
+            trainingLimitations: [limitation]
+        )
+        var restored = once
+        restored.blocks[0].weeklyTemplates[0].slots = program.blocks[0].weeklyTemplates[0].slots
+        let twice = InjuryLimitationGuardrailEngine.apply(
+            to: restored,
+            library: [only],
+            trainingLimitations: [limitation]
+        )
+        let warnings = InjuryLimitationGuardrailEngine.removalWarnings(from: twice)
+        #expect(warnings.count == 1)
+        #expect(twice.blocks[0].weeklyTemplates[0].slots.isEmpty)
+    }
+
+    @Test func removingAvoidSlotsRefillsThinDaysWithSafeExercises() {
+        let avoided = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-FFFFFFFFFFFF")!,
+            name: "Custom Avoid Lift",
+            description: "",
+            targetedMuscles: [.other]
+        )
+        let safe = Array(StrengthExerciseSeed.allExercises().prefix(4))
+        let library = [avoided] + safe
+        let program = DynamicProgram(
+            name: "Thin refill",
+            blocks: [
+                ProgramBlock(
+                    name: "Block 1",
+                    focus: BlockFocus(kind: .strength),
+                    durationWeeks: 4,
+                    weeklyTemplates: [
+                        BlockWeeklyTemplate(
+                            dayName: "Legs",
+                            focus: "Lower",
+                            slots: [
+                                SplitBuilderEditableSlot(
+                                    label: "Custom",
+                                    targetMuscleNames: ["Other"],
+                                    sets: 3,
+                                    reps: "8-12",
+                                    suggestedExerciseName: avoided.name,
+                                    suggestedExerciseOverrideId: avoided.id
+                                )
+                            ]
+                        )
+                    ],
+                    progressionStrategy: .doubleProgression,
+                    isDeloadBlock: false,
+                    volumeMultiplier: 1
+                )
+            ],
+            defaultSessionsPerWeek: 3
+        )
+        let limitation = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [avoided.id],
+            excludedExerciseNames: [avoided.name]
+        )
+        let filtered = InjuryLimitationGuardrailEngine.apply(
+            to: program,
+            library: library,
+            trainingLimitations: [limitation]
+        )
+        let slots = filtered.blocks[0].weeklyTemplates[0].slots
+        #expect(slots.count >= 3)
+        #expect(!slots.contains { $0.suggestedExerciseName == avoided.name })
+        for slot in slots {
+            guard let name = slot.suggestedExerciseName,
+                  let exercise = InjuryLimitationGuardrailEngine.resolveExercise(
+                    named: name,
+                    overrideId: slot.suggestedExerciseOverrideId,
+                    library: library
+                  ) else { continue }
+            if case .avoid = InjuryLimitationGuardrailEngine.evaluate(
+                exercise: exercise,
+                library: library,
+                trainingLimitations: [limitation]
+            ) {
+                Issue.record("Refill left Avoid exercise \(name)")
+            }
+        }
+
+        var restored = filtered
+        restored.blocks[0].weeklyTemplates[0].slots.append(
+            SplitBuilderEditableSlot(
+                label: "Custom",
+                targetMuscleNames: ["Other"],
+                sets: 3,
+                reps: "8-12",
+                suggestedExerciseName: avoided.name,
+                suggestedExerciseOverrideId: avoided.id
+            )
+        )
+        let secondPass = InjuryLimitationGuardrailEngine.apply(
+            to: restored,
+            library: library,
+            trainingLimitations: [limitation]
+        )
+        let secondSlots = secondPass.blocks[0].weeklyTemplates[0].slots
+        #expect(secondSlots.count >= 3)
+        #expect(!secondSlots.contains { $0.suggestedExerciseName == avoided.name })
+        #expect(InjuryLimitationGuardrailEngine.removalWarnings(from: secondPass).count == 1)
+    }
 }

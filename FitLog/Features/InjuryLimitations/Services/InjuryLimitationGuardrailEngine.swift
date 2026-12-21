@@ -282,6 +282,7 @@ enum InjuryLimitationGuardrailEngine {
                 }
                 if !removalNotes.isEmpty {
                     day.dayNotes = appendedNotes(day.dayNotes, removalNotes)
+                    day = refillThinDay(day, library: library, limitations: active)
                 }
                 return day
             }
@@ -314,6 +315,11 @@ enum InjuryLimitationGuardrailEngine {
                     .split(separator: "\n")
                     .map(String.init)
                     .filter { $0.contains(InjuryLimitationCopy.removedAvoidPrefix) }
+            }
+            .reduce(into: [String]()) { unique, warning in
+                if !unique.contains(warning) {
+                    unique.append(warning)
+                }
             }
     }
 
@@ -468,9 +474,79 @@ enum InjuryLimitationGuardrailEngine {
 
     private static func appendedNotes(_ existing: String?, _ notes: [String]) -> String {
         let prefix = existing?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let addition = notes.joined(separator: "\n")
+        let existingLines = Set(
+            prefix.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        )
+        let addition = notes.filter { !existingLines.contains($0) }.joined(separator: "\n")
+        if addition.isEmpty { return prefix }
         if prefix.isEmpty { return addition }
         return prefix + "\n" + addition
+    }
+
+    /// Restores a day to 3 strength slots using only exercises that do not match Avoid.
+    private static func refillThinDay(
+        _ day: BlockWeeklyTemplate,
+        library: [Exercise],
+        limitations: [TrainingLimitation]
+    ) -> BlockWeeklyTemplate {
+        var next = day
+        let strengthCount = { next.slots.filter { $0.modality != .cardio }.count }
+        guard strengthCount() < 3 else { return next }
+        if !next.slots.isEmpty, next.slots.allSatisfy({ $0.modality == .cardio }) { return next }
+
+        var used = Set(
+            next.slots.compactMap { $0.suggestedExerciseName?.lowercased() }
+                + next.slots.map { $0.label.lowercased() }
+        )
+        let remainingMuscles = Set(next.slots.flatMap(\.targetMuscleNames).map { $0.lowercased() })
+        let dayHaystack = (next.dayName + " " + next.focus).lowercased()
+        let safe = library
+            .filter { $0.modality == .strength || $0.modality == .hybrid }
+            .filter { !isAvoidMatch($0, limitations: limitations) }
+            .sorted { lhs, rhs in
+                let leftScore = refillScore(
+                    lhs,
+                    remainingMuscles: remainingMuscles,
+                    dayHaystack: dayHaystack
+                )
+                let rightScore = refillScore(
+                    rhs,
+                    remainingMuscles: remainingMuscles,
+                    dayHaystack: dayHaystack
+                )
+                if leftScore != rightScore { return leftScore > rightScore }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+
+        while strengthCount() < 3 {
+            guard let exercise = safe.first(where: { !used.contains($0.name.lowercased()) }) else { break }
+            used.insert(exercise.name.lowercased())
+            let slot = SplitBuilderEditableSlot(
+                label: exercise.name,
+                targetMuscleNames: exercise.targetedMuscles.map(\.rawValue),
+                sets: 3,
+                reps: "8-12",
+                suggestedExerciseName: exercise.name,
+                suggestedExerciseOverrideId: exercise.id
+            )
+            if let finisherIndex = next.slots.lastIndex(where: { $0.modality == .cardio }) {
+                next.slots.insert(slot, at: finisherIndex)
+            } else {
+                next.slots.append(slot)
+            }
+        }
+        return next
+    }
+
+    private static func refillScore(
+        _ exercise: Exercise,
+        remainingMuscles: Set<String>,
+        dayHaystack: String
+    ) -> Int {
+        let muscles = Set(exercise.targetedMuscles.map { $0.rawValue.lowercased() })
+        let shared = muscles.intersection(remainingMuscles).count
+        let dayMatch = muscles.contains { dayHaystack.contains($0) } ? 1 : 0
+        return shared * 10 + dayMatch
     }
 
     static func resolveExercise(
