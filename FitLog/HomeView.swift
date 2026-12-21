@@ -65,6 +65,9 @@ struct HomeView: View {
     @State private var showHomeFinisherQuickAdd = false
     @State private var homeFinisherQuickAddLogCountBefore: Int?
     @State private var showSkipRotationConfirm = false
+    @State private var showMissedDayRescheduleSheet = false
+    @State private var missedDayRescheduleUndoToken: MissedDayRescheduleUndoToken?
+    @State private var missedDayRescheduleFeedbackSerial = 0
 
     private var homeRefreshKey: String {
         let cycleSig = dataVM.trainingProgram.cycleEntries.map(\.cacheKey).joined(separator: ",")
@@ -76,7 +79,13 @@ struct HomeView: View {
             let skippedSig = d.skippedProgramTrainingDayKeys.sorted().joined(separator: ",")
             return "dyn:\(d.program.id.uuidString)-\(Int(d.anchorDate.timeIntervalSince1970))-\(d.materializedTemplateWorkoutIds.count)-\(busySig)-\(missedSig)-\(skippedSig)-\(shiftSig)-\(d.rotationPhaseOffset)"
         }()
-        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(dataVM.trainingProgram.dayOverrides.count)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)"
+        let overrideSig = dataVM.trainingProgram.dayOverrides
+            .map { key, override in
+                "\(key):\(override.intent.rawValue):\(override.planRef?.cacheKey ?? "")"
+            }
+            .sorted()
+            .joined(separator: ",")
+        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)"
     }
 
     private var homeGreetingFirstName: String? {
@@ -861,6 +870,31 @@ struct HomeView: View {
 
     private var homeStackWithSheets: some View {
         homeRootList
+            .sheet(isPresented: $showMissedDayRescheduleSheet) {
+                if let proposal = homeMissedDayEvaluation.recommended {
+                    MissedDayRescheduleDiffSheet(
+                        presentation: MissedDayReschedulePresentation.diff(from: proposal),
+                        onApply: applyHomeMissedDayReschedule,
+                        onDismiss: { showMissedDayRescheduleSheet = false }
+                    )
+                } else {
+                    MissedDayRescheduleDiffSheet(
+                        presentation: MissedDayRescheduleDiffPresentation(
+                            title: MissedDayReschedulePresentation.sheetTitle,
+                            summary: "No missed sessions to reschedule.",
+                            kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
+                            rows: [],
+                            applyTitle: MissedDayReschedulePresentation.applyTitle,
+                            canApply: false,
+                            emptyMessage: "No missed sessions to reschedule.",
+                            accessibilityLabel: "No missed sessions to reschedule."
+                        ),
+                        onApply: {},
+                        onDismiss: { showMissedDayRescheduleSheet = false }
+                    )
+                }
+            }
+            .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
             .sheet(isPresented: $showStartWorkoutSheet) {
                 HomeStartWorkoutSheet(
                     todayPlan: cachedTodayPlan,
@@ -1505,6 +1539,9 @@ struct HomeView: View {
                 catchUpMakeupCard(makeup)
             }
 
+            homeRecoveryGuardrailNotice
+            homeMissedDayRescheduleChrome
+
             if let glance = cachedWeekGlance {
                 Divider()
                     .padding(.vertical, 2)
@@ -1579,6 +1616,102 @@ struct HomeView: View {
         Text(detail)
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+
+    private var homeRecoveryNoticePresentation: MuscleRecoveryGuardrailNoticePresentation {
+        let workout = scheduledWorkoutForToday
+        let completed: Bool = {
+            guard let ref = scheduledPlanRefForToday else { return false }
+            return isPlannedWorkoutCompletedToday(plan: ref)
+        }()
+        return MuscleRecoveryGuardrailNoticePresentation.evaluateNotice(
+            workout: workout,
+            targetDate: Date(),
+            isCompleted: completed,
+            sessions: dataVM.completedSessions,
+            exercises: dataVM.globalExercises,
+            candidates: MuscleRecoveryGuardrailNoticePresentation.inProgramCandidates(
+                program: dataVM.trainingProgram,
+                workouts: dataVM.userWorkouts,
+                dynamicTemplateWorkoutIds: dataVM.dynamicProgramState.map { Array($0.materializedTemplateWorkoutIds.values) } ?? []
+            ),
+            readiness: readinessVM.todayScore,
+            now: Date(),
+            calendar: .current
+        )
+    }
+
+    private var homeMissedDayEvaluation: (missed: [MissedTrainingDay], recommended: MissedDayRescheduleProposal?) {
+        MissedDayReschedulePresentation.evaluate(
+            program: dataVM.trainingProgram,
+            completedSessions: dataVM.completedSessions,
+            workouts: dataVM.userWorkouts,
+            exercises: dataVM.globalExercises,
+            now: Date(),
+            calendar: .current
+        )
+    }
+
+    @ViewBuilder
+    private var homeRecoveryGuardrailNotice: some View {
+        let presentation = homeRecoveryNoticePresentation
+        if presentation.isVisible {
+            MuscleRecoveryGuardrailNoticeView(presentation: presentation) {
+                applyHomeRecoverySwap(presentation)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeMissedDayRescheduleChrome: some View {
+        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: missedDayRescheduleUndoToken != nil)
+        if undo.isVisible {
+            MissedDayRescheduleUndoBanner(presentation: undo, onUndo: undoHomeMissedDayReschedule)
+        } else {
+            let evaluation = homeMissedDayEvaluation
+            let prompt = MissedDayReschedulePresentation.prompt(
+                missedDays: evaluation.missed,
+                recommended: evaluation.recommended
+            )
+            MissedDayReschedulePromptView(presentation: prompt) {
+                showMissedDayRescheduleSheet = true
+            }
+        }
+    }
+
+    private func applyHomeRecoverySwap(_ presentation: MuscleRecoveryGuardrailNoticePresentation) {
+        guard let workoutId = presentation.swapWorkoutId else { return }
+        dataVM.setTrainingDayOverride(
+            dayKey: dayMonitor.currentDayKey,
+            intent: .workout,
+            planRef: .workout(workoutId)
+        )
+        refreshCachedHomeData()
+    }
+
+    private func applyHomeMissedDayReschedule() {
+        guard let proposal = homeMissedDayEvaluation.recommended else { return }
+        let result = MissedDayReschedulePresentation.applying(
+            proposal: proposal,
+            to: dataVM.trainingProgram.dayOverrides
+        )
+        dataVM.replaceTrainingDayOverrides(result.dayOverrides)
+        missedDayRescheduleUndoToken = result.undoToken
+        missedDayRescheduleFeedbackSerial += 1
+        showMissedDayRescheduleSheet = false
+        refreshCachedHomeData()
+    }
+
+    private func undoHomeMissedDayReschedule() {
+        guard let token = missedDayRescheduleUndoToken else { return }
+        let restored = MissedDayReschedulePresentation.undoing(
+            token: token,
+            dayOverrides: dataVM.trainingProgram.dayOverrides
+        )
+        dataVM.replaceTrainingDayOverrides(restored)
+        missedDayRescheduleUndoToken = nil
+        missedDayRescheduleFeedbackSerial += 1
+        refreshCachedHomeData()
     }
 }
 

@@ -684,6 +684,17 @@ final class TrainingProgramService {
         saveTrainingProgram(trainingProgram)
     }
 
+    /// Replaces the full `dayOverrides` map after a reschedule apply or undo.
+    func replaceTrainingDayOverrides(
+        _ overrides: [String: ScheduleDayOverride],
+        trainingProgram: inout TrainingProgramState
+    ) {
+        var p = trainingProgram
+        p.dayOverrides = overrides
+        trainingProgram = p
+        saveTrainingProgram(trainingProgram)
+    }
+
     func clearWeekOverride(weekKey: String, trainingProgram: inout TrainingProgramState) {
         var p = trainingProgram
         p.weekOverrides.removeValue(forKey: weekKey)

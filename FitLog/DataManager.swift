@@ -920,6 +920,10 @@ final class DataManager {
         let todayStart = cal.startOfDay(for: Date())
         let dateStart = cal.startOfDay(for: date)
         if dateStart < todayStart {
+            let engine = TrainingScheduleEngine(calendar: cal)
+            if let overridden = engine.resolveOverriddenDay(date: date, program: trainingProgram) {
+                return overridden
+            }
             let key = TrainingProgramState.dayKey(for: date, calendar: cal)
             if let frozen = trainingProgram.frozenCalendarDays[key] {
                 return frozen.asResolved()
@@ -1905,6 +1909,12 @@ final class DataManager {
             planRef: planRef,
             trainingProgram: &program
         )
+        trainingProgram = program
+    }
+
+    func replaceTrainingDayOverrides(_ overrides: [String: ScheduleDayOverride]) {
+        var program = trainingProgram
+        trainingProgramService.replaceTrainingDayOverrides(overrides, trainingProgram: &program)
         trainingProgram = program
     }
 

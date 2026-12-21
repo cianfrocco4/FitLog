@@ -41,6 +41,9 @@ struct PlanCalendarView: View {
     @State private var pendingWorkoutReplace: PendingWorkoutReplace?
     @State private var blockTransitionToast: String?
     @State private var blockTransitionToastSerial = 0
+    @State private var showMissedDayRescheduleSheet = false
+    @State private var missedDayRescheduleUndoToken: MissedDayRescheduleUndoToken?
+    @State private var missedDayRescheduleFeedbackSerial = 0
 
     private var calendar: Calendar { .current }
 
@@ -105,6 +108,7 @@ struct PlanCalendarView: View {
                     }
                     dynamicProgramStatusBanner
                     weekStrip
+                    planMissedDayRescheduleChrome
                     weekdayHeader
                     calendarGridContent
                     legend
@@ -250,6 +254,31 @@ struct PlanCalendarView: View {
             .sheet(isPresented: $showCalendarTips) {
                 PlanCalendarTipSheet()
             }
+            .sheet(isPresented: $showMissedDayRescheduleSheet) {
+                if let proposal = planMissedDayEvaluation.recommended {
+                    MissedDayRescheduleDiffSheet(
+                        presentation: MissedDayReschedulePresentation.diff(from: proposal),
+                        onApply: applyPlanMissedDayReschedule,
+                        onDismiss: { showMissedDayRescheduleSheet = false }
+                    )
+                } else {
+                    MissedDayRescheduleDiffSheet(
+                        presentation: MissedDayRescheduleDiffPresentation(
+                            title: MissedDayReschedulePresentation.sheetTitle,
+                            summary: "No missed sessions to reschedule.",
+                            kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
+                            rows: [],
+                            applyTitle: MissedDayReschedulePresentation.applyTitle,
+                            canApply: false,
+                            emptyMessage: "No missed sessions to reschedule.",
+                            accessibilityLabel: "No missed sessions to reschedule."
+                        ),
+                        onApply: {},
+                        onDismiss: { showMissedDayRescheduleSheet = false }
+                    )
+                }
+            }
+            .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
             .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
         }
     }
@@ -277,6 +306,65 @@ struct PlanCalendarView: View {
             name: .fitlogPresentNewWorkout,
             object: NewWorkoutLaunchHint.templatesFirst
         )
+    }
+
+    private var planMissedDayEvaluation: (missed: [MissedTrainingDay], recommended: MissedDayRescheduleProposal?) {
+        MissedDayReschedulePresentation.evaluate(
+            program: dataVM.trainingProgram,
+            completedSessions: dataVM.completedSessions,
+            workouts: dataVM.userWorkouts,
+            exercises: dataVM.globalExercises,
+            now: Date(),
+            calendar: calendar
+        )
+    }
+
+    @ViewBuilder
+    private var planMissedDayRescheduleChrome: some View {
+        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: missedDayRescheduleUndoToken != nil)
+        if undo.isVisible {
+            MissedDayRescheduleUndoBanner(presentation: undo, onUndo: undoPlanMissedDayReschedule)
+                .padding(.horizontal)
+        } else {
+            let evaluation = planMissedDayEvaluation
+            let prompt = MissedDayReschedulePresentation.prompt(
+                missedDays: evaluation.missed,
+                recommended: evaluation.recommended
+            )
+            if prompt.isVisible {
+                MissedDayReschedulePromptView(presentation: prompt) {
+                    showMissedDayRescheduleSheet = true
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
+    private func applyPlanMissedDayReschedule() {
+        guard let proposal = planMissedDayEvaluation.recommended else { return }
+        let result = MissedDayReschedulePresentation.applying(
+            proposal: proposal,
+            to: dataVM.trainingProgram.dayOverrides
+        )
+        dataVM.replaceTrainingDayOverrides(result.dayOverrides)
+        missedDayRescheduleUndoToken = result.undoToken
+        missedDayRescheduleFeedbackSerial += 1
+        showMissedDayRescheduleSheet = false
+        rebuildResolvedDayCache()
+        dataVM.publishWidgetSnapshot()
+    }
+
+    private func undoPlanMissedDayReschedule() {
+        guard let token = missedDayRescheduleUndoToken else { return }
+        let restored = MissedDayReschedulePresentation.undoing(
+            token: token,
+            dayOverrides: dataVM.trainingProgram.dayOverrides
+        )
+        dataVM.replaceTrainingDayOverrides(restored)
+        missedDayRescheduleUndoToken = nil
+        missedDayRescheduleFeedbackSerial += 1
+        rebuildResolvedDayCache()
+        dataVM.publishWidgetSnapshot()
     }
 
     private func jumpToTodayMonth() {
@@ -834,6 +922,42 @@ struct DayPlanSheet: View {
     private var calendar: Calendar { .current }
     private var dayKey: String { TrainingProgramState.dayKey(for: date, calendar: calendar) }
 
+    private var dayRecoveryNoticePresentation: MuscleRecoveryGuardrailNoticePresentation {
+        let resolved = dataVM.resolvedScheduleDay(for: date, calendar: calendar)
+        let workout: Workout?
+        if case .workout(let ref) = resolved {
+            workout = dataVM.workout(id: ref.libraryWorkoutId)
+        } else {
+            workout = nil
+        }
+        let completed = dataVM.primaryCompletedSession(on: date, calendar: calendar) != nil
+        let isPast = calendar.startOfDay(for: date) < calendar.startOfDay(for: Date())
+        return MuscleRecoveryGuardrailNoticePresentation.evaluateNotice(
+            workout: isPast ? nil : workout,
+            targetDate: date,
+            isCompleted: completed,
+            sessions: dataVM.completedSessions,
+            exercises: dataVM.globalExercises,
+            candidates: MuscleRecoveryGuardrailNoticePresentation.inProgramCandidates(
+                program: dataVM.trainingProgram,
+                workouts: dataVM.userWorkouts,
+                dynamicTemplateWorkoutIds: dataVM.dynamicProgramState.map { Array($0.materializedTemplateWorkoutIds.values) } ?? []
+            ),
+            readiness: nil,
+            now: Date(),
+            calendar: calendar
+        )
+    }
+
+    private func applyDayRecoverySwap() {
+        guard let workoutId = dayRecoveryNoticePresentation.swapWorkoutId else { return }
+        dataVM.setTrainingDayOverride(
+            dayKey: dayKey,
+            intent: .workout,
+            planRef: .workout(workoutId)
+        )
+    }
+
     var body: some View {
         @Bindable var dm = dataVM
         return NavigationStack {
@@ -852,6 +976,15 @@ struct DayPlanSheet: View {
                         Label("Off / unscheduled", systemImage: "circle.dashed")
                     case .workout(let ref):
                         Label(dataVM.planLabel(for: ref), systemImage: "dumbbell")
+                    }
+                }
+
+                if dayRecoveryNoticePresentation.isVisible {
+                    Section {
+                        MuscleRecoveryGuardrailNoticeView(presentation: dayRecoveryNoticePresentation) {
+                            applyDayRecoverySwap()
+                        }
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     }
                 }
 
