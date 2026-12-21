@@ -8,12 +8,12 @@ Apple requires in-app account deletion because the app supports account creation
 
 ### In-app (this repo)
 
-- Signed-in users: **More → Account → Delete Account**, and **More → Delete Account**.
+- Signed-in users: **More → Account → Delete Account**.
 - Confirmation alert, then permanent local deletion (SIWA identity, workouts, history, programs, Coach, readiness, body metrics, photos) and RevenueCat `logOut`. Rotating `backup_*.json` snapshots are removed so deleted data cannot be restored in-app. The app returns to the sign-in screen.
 - Sign Out does **not** erase workouts. Delete Account does.
 - Not a deactivate/disable flow. No email, phone, or customer-service step.
 - App Store subscriptions stay with Apple (stated in the alert and privacy policy).
-- Local-only users (Continue without signing in): **More → Erase all app data**.
+- Local-only users (Continue without signing in): **More → Account → Erase all app data**.
 
 ### Screen recording for App Review (physical device)
 
@@ -21,7 +21,7 @@ Record on an iPhone (they used iPhone 17 Pro Max):
 
 1. Launch Workout Log AI.
 2. **Create a new account or sign in** with Sign in with Apple (there is no demo password).
-3. Open **More**. Show **Delete Account** (Account section). Optional: open **Account** and show Delete Account there too.
+3. Open **More → Account**. Show **Delete Account**.
 4. Tap **Delete Account** → confirm **Delete Account** on the alert.
 5. Show the app back on the sign-in screen.
 
@@ -38,7 +38,7 @@ Guideline 5.1.1(v)
 Workout Log AI supports optional Sign in with Apple. Signed-in users can permanently delete their account in the app:
 
 1. Sign in with Apple (or create a new account).
-2. Open More → Delete Account (also More → Account → Delete Account).
+2. Open More → Account → Delete Account.
 3. Confirm the Delete Account alert.
 
 This permanently deletes the in-app account and all locally stored user data, then returns to the sign-in screen. It is not a temporary deactivation. No website, email, or customer-service step is required.
@@ -47,7 +47,7 @@ Sign Out does not delete workout data. Delete Account does.
 
 App Store subscriptions are billed by Apple and are not canceled by deleting the in-app account; users manage them in iOS Settings. That is stated in the confirmation alert and in the Privacy Policy.
 
-Please see the attached screen recording captured on a physical device: Sign in with Apple → More → Delete Account → confirm → sign-in screen.
+Please see the attached screen recording captured on a physical device: Sign in with Apple → More → Account → Delete Account → confirm → sign-in screen.
 
 Thank you.
 ```

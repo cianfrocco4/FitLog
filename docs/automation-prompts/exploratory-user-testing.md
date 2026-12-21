@@ -42,7 +42,7 @@ Continue below.
    - Plan tab calendar
    - History Overview / Sessions
    - Coach tab: composer visible; Send/starter should gate Premium (paywall), not silently fail
-   - More: Subscription (Free), Legal & Support links exist, Delete Account visible when UI-test login bypass is on
+   - More: Subscription (Free), Legal links exist, Account opens Delete Account when UI-test login bypass is on
 5) Optional: toggle appearance (light/dark) and a larger Dynamic Type size if Computer Use can reach Settings; screenshot Home + log sheet.
 6) Do NOT complete a real App Store purchase, Restore against production, or send paid Coach traffic unless a documented sandbox secret is in the environment.
 

@@ -10,41 +10,75 @@ struct HistorySessionRow: View {
     let summary: HistorySessionSummary
     let volumeUnit: WeightDisplayUnit
 
+    private var dateText: String {
+        HistoryFormatters.formatDateTime(session.endTime ?? session.startTime)
+    }
+
+    private var durationText: String {
+        HistoryFormatters.formatAvgDuration(summary.durationSeconds)
+    }
+
+    private var volumeText: String {
+        WeightStoreConversion.formatVolumeLbRep(summary.volume, unit: volumeUnit)
+    }
+
+    private var primaryMetric: String {
+        HistorySessionRowPresentation.trailingPrimaryMetric(
+            volume: summary.volume,
+            volumeText: volumeText,
+            durationSeconds: summary.durationSeconds,
+            durationText: durationText
+        )
+    }
+
+    private var secondaryMetric: String {
+        HistorySessionRowPresentation.trailingSecondaryMetric(
+            volume: summary.volume,
+            durationText: durationText,
+            prCount: summary.prKinds.count
+        )
+    }
+
     var body: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(session.workout.name)
-                    .font(.headline)
-                Text(HistoryFormatters.formatDateTime(session.endTime ?? session.startTime))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .lineLimit(2)
+                Text(dateText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    Label("\(summary.setCount) sets", systemImage: "square.stack.3d.up")
-                    if summary.volume > 0 {
-                        Label(
-                            WeightStoreConversion.formatVolumeLbRep(summary.volume, unit: volumeUnit),
-                            systemImage: "scalemass"
-                        )
-                    }
-                    Label(HistoryFormatters.formatAvgDuration(summary.durationSeconds), systemImage: "clock")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if !summary.prKinds.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(summary.prKinds, id: \.self) { kind in
-                            Text(historySessionPRBadgeLabel(kind))
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(FitlogPalette.highlight)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(FitlogPalette.highlight.opacity(0.15), in: Capsule())
-                        }
-                    }
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                Text("\(summary.setCount) sets")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: 8)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(primaryMetric)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .multilineTextAlignment(.trailing)
+                if !secondaryMetric.isEmpty {
+                    Text(secondaryMetric)
+                        .font(.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .multilineTextAlignment(.trailing)
                 }
             }
-            Spacer(minLength: 8)
         }
+        .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            HistorySessionRowPresentation.accessibilitySummary(
+                workoutName: session.workout.name,
+                dateText: dateText,
+                setCount: summary.setCount,
+                primaryMetric: primaryMetric,
+                secondaryMetric: secondaryMetric
+            )
+        )
     }
 }

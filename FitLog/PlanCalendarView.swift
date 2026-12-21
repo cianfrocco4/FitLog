@@ -36,6 +36,7 @@ struct PlanCalendarView: View {
     @State private var showSplitBuilder = false
     @State private var showActiveProgramDetail = false
     @State private var showPremiumPaywall = false
+    @State private var showCalendarTips = false
     @State private var resolvedDayCache: [String: ResolvedScheduleDay] = [:]
     @State private var pendingWorkoutReplace: PendingWorkoutReplace?
     @State private var blockTransitionToast: String?
@@ -170,9 +171,10 @@ struct PlanCalendarView: View {
                     Button {
                         showProgramBuilder = true
                     } label: {
-                        Label("Program", systemImage: "rectangle.grid.1x2")
+                        Label(PlanCalendarPresentation.programActionTitle, systemImage: "rectangle.grid.1x2")
                     }
-                    .accessibilityHint("Weekly schedule and training day order")
+                    .accessibilityLabel(PlanCalendarPresentation.programActionTitle)
+                    .accessibilityHint(PlanCalendarPresentation.programActionHint)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if PremiumUpgradeEntry.showsPersistentUpgrade(
@@ -186,12 +188,6 @@ struct PlanCalendarView: View {
                             showPremiumPaywall = true
                         }
                     }
-                    Button {
-                        presentSplitBuilder()
-                    } label: {
-                        Label("Build program", systemImage: "calendar.badge.clock")
-                    }
-                    .accessibilityHint("Opens the program builder on this tab")
                     Button {
                         jumpToTodayMonth()
                     } label: {
@@ -250,6 +246,9 @@ struct PlanCalendarView: View {
                     analyticsSource: PaywallSource.planHeader.rawValue
                 )
                 .environment(entitlementStore)
+            }
+            .sheet(isPresented: $showCalendarTips) {
+                PlanCalendarTipSheet()
             }
             .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
         }
@@ -511,11 +510,13 @@ struct PlanCalendarView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(.secondarySystemGroupedBackground))
-                )
+                .padding(.vertical, 12)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(FitlogPalette.cardBorder)
+                        .frame(height: 1)
+                        .padding(.horizontal)
+                }
                 .padding(.horizontal)
             }
             .buttonStyle(.plain)
@@ -724,27 +725,50 @@ struct PlanCalendarView: View {
     }
 
     private var legend: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Label("Logged", systemImage: "checkmark.circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(FitlogPalette.success)
-                Label("Missed", systemImage: "exclamationmark.circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(FitlogPalette.caution)
-                Label("Rest", systemImage: "moon.zzz.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Label("Planned", systemImage: "dumbbell.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Color.accentColor)
+        HStack(alignment: .top, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                legendLabels(axis: .horizontal)
+                legendLabels(axis: .vertical)
             }
-            Text("Tip: swipe left or right on the calendar to change months. Pull to refresh plan data. Tap a day to swap or mark rest. Long-press (or context menu) to edit the whole week. Missed planned workouts advance the rotation so upcoming days stay in sync.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button {
+                showCalendarTips = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel(PlanCalendarPresentation.calendarTipAccessibilityLabel)
+            .accessibilityHint(PlanCalendarPresentation.calendarTipAccessibilityHint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
+    }
+
+    @ViewBuilder
+    private func legendLabels(axis: Axis) -> some View {
+        let labels = Group {
+            Label("Logged", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(FitlogPalette.success)
+            Label("Missed", systemImage: "exclamationmark.circle.fill")
+                .foregroundStyle(FitlogPalette.caution)
+            Label("Rest", systemImage: "moon.zzz.fill")
+                .foregroundStyle(.secondary)
+            Label("Planned", systemImage: "dumbbell.fill")
+                .foregroundStyle(Color.accentColor)
+        }
+        .font(.caption2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+
+        switch axis {
+        case .horizontal:
+            HStack(spacing: 12) { labels }
+        case .vertical:
+            VStack(alignment: .leading, spacing: 6) { labels }
+        }
     }
 
     private func accessibilityDayLabel(date: Date, isToday: Bool, subtitle: String, status: PlanDayStatus) -> String {
@@ -813,7 +837,7 @@ struct DayPlanSheet: View {
     var body: some View {
         @Bindable var dm = dataVM
         return NavigationStack {
-            Form {
+            List {
                 Section {
                     Text(date, style: .date)
                         .font(.headline)
@@ -854,15 +878,18 @@ struct DayPlanSheet: View {
                 if calendar.startOfDay(for: date) >= calendar.startOfDay(for: Date()),
                    case .workout(let ref) = dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
                     Section {
-                        Text("Sets this calendar day as the rotation anchor so upcoming default assignments continue from this template. Per-day swaps already apply; use this after you reshuffle the week and want the split to line up again.")
+                        Text(PlanCalendarPresentation.cycleStartDayTitle)
+                            .font(.subheadline.weight(.semibold))
+                        Text(PlanCalendarPresentation.rotationStartExplanation)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Button("Align rotation from this workout") {
+                        Button(PlanCalendarPresentation.rotationStartButton) {
                             dataVM.realignTrainingCycleAnchor(to: date, for: ref, calendar: calendar)
                             dismiss()
                         }
+                        .accessibilityHint("Makes this day the start of your repeating workout cycle")
                     } header: {
-                        Text("Rotation")
+                        Text(PlanCalendarPresentation.rotationStartHeader)
                     }
                 }
 
@@ -955,6 +982,9 @@ struct DayPlanSheet: View {
                     }
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(FitlogPalette.canvas)
             .navigationTitle("Day")
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(

@@ -37,6 +37,7 @@ struct HistorySessionsTab: View {
                     } header: {
                         Text(section.title)
                     }
+                    .listRowSeparatorTint(FitlogPalette.cardBorder)
                 }
             }
         }
