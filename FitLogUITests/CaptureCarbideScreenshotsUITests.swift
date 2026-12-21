@@ -1481,15 +1481,102 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func tapSubscriptionRow(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        tapFirstHittableIfPresent(
-            in: app,
-            matching: NSPredicate(
-                format: "label == %@ OR label BEGINSWITH %@",
-                "Subscription",
-                "Subscription,"
-            ),
-            timeout: timeout
+        _ = app.navigationBars["More"].waitForExistence(timeout: timeout)
+
+        let predicate = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@",
+            "Subscription",
+            "Subscription,"
         )
+        if tapHittableMoreRow(in: app, matching: predicate) {
+            return true
+        }
+
+        // Account & Premium sits below Progress and Training after More was
+        // grouped, so Subscription is often off-screen on first paint.
+        let subscriptionMatch = app.descendants(matching: .any).matching(predicate).firstMatch
+        let maxSwipes = 8
+        for _ in 0..<maxSwipes {
+            let moreList = moreTabScrollContainer(in: app)
+            _ = moreList.waitForExistence(timeout: 2)
+            moreList.swipeUp()
+            settle(0.3)
+            _ = subscriptionMatch.waitForExistence(timeout: 1)
+            if tapHittableMoreRow(in: app, matching: predicate) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Taps a More-list row only when it exists and is hittable on screen.
+    @MainActor
+    private func tapHittableMoreRow(in app: XCUIApplication, matching predicate: NSPredicate) -> Bool {
+        let queries: [XCUIElementQuery] = [
+            app.buttons.matching(predicate),
+            app.cells.matching(predicate),
+            app.staticTexts.matching(predicate),
+            app.otherElements.matching(predicate)
+        ]
+        for query in queries {
+            let limit = min(query.count, 8)
+            for index in 0..<limit {
+                let element = query.element(boundBy: index)
+                guard element.exists else { continue }
+                if FitLogUITestSupport.isSafelyHittable(element, in: app) {
+                    element.tap()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /// Visible More list / scroll container. Home and History lists can stay in
+    /// the hierarchy after those tabs, so `firstMatch` is not enough.
+    @MainActor
+    private func moreTabScrollContainer(in app: XCUIApplication) -> XCUIElement {
+        let moreRow = NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@ OR label == %@ OR label BEGINSWITH %@",
+            "Personal records",
+            "Personal records,",
+            "Load increments",
+            "Load increments,"
+        )
+        if let match = firstOnScreenScrollContainer(in: app.collectionViews.containing(moreRow), app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.tables.containing(moreRow), app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.scrollViews.containing(moreRow), app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.collectionViews, app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.tables, app: app) {
+            return match
+        }
+        if let match = firstOnScreenScrollContainer(in: app.scrollViews, app: app) {
+            return match
+        }
+        return app
+    }
+
+    @MainActor
+    private func firstOnScreenScrollContainer(
+        in query: XCUIElementQuery,
+        app: XCUIApplication
+    ) -> XCUIElement? {
+        let limit = min(query.count, 8)
+        for index in 0..<limit {
+            let element = query.element(boundBy: index)
+            if FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
+                return element
+            }
+        }
+        return nil
     }
 
     /// Home and Plan keep an "Upgrade to Premium" header control in the tab hierarchy.
