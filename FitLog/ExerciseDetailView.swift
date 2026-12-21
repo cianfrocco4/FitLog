@@ -42,7 +42,8 @@ struct ExerciseDetailView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(dataVM.resolvedDisplayName(for: ex))
-                                .font(.largeTitle)
+                                .font(.largeTitle.weight(.bold))
+                                .foregroundStyle(FitlogPalette.primaryText)
                             if dataVM.hasLocalDisplayName(for: ex.id) {
                                 Text("Standard name: \(ex.name)")
                                     .font(.caption)
@@ -115,6 +116,7 @@ struct ExerciseDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                 }
+                .background(FitlogPalette.canvas)
                 .task(id: ex.id) {
                     await loadFormTips(for: ex)
                 }
@@ -178,6 +180,7 @@ struct ExerciseDetailView: View {
                 .onAppear { dismiss() }
             }
         }
+        .background(FitlogPalette.canvas)
     }
 
     private func loadFormTips(for ex: Exercise) async {

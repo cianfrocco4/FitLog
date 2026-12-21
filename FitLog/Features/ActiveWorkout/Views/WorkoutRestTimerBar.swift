@@ -52,14 +52,13 @@ struct WorkoutRestTimerBar: View {
             .accessibilityValue("\(remainingSeconds) seconds remaining")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Rest Timer")
+                Text("Rest")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.accent)
-                Text("Swipe left or right to add or subtract 15 seconds")
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                Text("Swipe to adjust 15 seconds")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -106,13 +105,13 @@ struct WorkoutRestTimerBar: View {
                 .accessibilityHint("Ends the rest timer immediately")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(FitlogPalette.ice.opacity(0.45), lineWidth: 1)
-        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 28)

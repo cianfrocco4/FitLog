@@ -31,6 +31,11 @@ import Testing
             "Subscription"
         ])
         #expect(MoreTabPresentation.exerciseLibrary == "Exercise library")
+        #expect(MoreTabPresentation.loadIncrements == "Load increments")
+        #expect(MoreTabPresentation.rowTitles(in: .training) == [
+            "Exercise library",
+            "Load increments"
+        ])
         #expect(MoreTabPresentation.dataAndIntegrations == "Data & integrations")
     }
 

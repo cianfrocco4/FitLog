@@ -138,6 +138,9 @@ struct WorkoutHistoryDetailView: View {
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(FitlogPalette.canvas)
         .navigationTitle(workoutName)
         .navigationBarTitleDisplayMode(.inline)
         .workoutReplaceConflictConfirmation(

@@ -111,12 +111,12 @@ struct WorkoutSessionCompactChrome: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
-        )
-        .padding(.horizontal)
-        .padding(.top, 8)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
     }
 }

@@ -39,9 +39,9 @@ struct WorkoutExerciseActionsBar: View {
                 Button(action: onSwap) {
                     Label("Swap", systemImage: "arrow.left.arrow.right")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
+                        .foregroundStyle(FitlogPalette.accent)
+                        .padding(.horizontal, 4)
                         .frame(minHeight: 36)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Swap \(exerciseName) for this session")
@@ -50,9 +50,9 @@ struct WorkoutExerciseActionsBar: View {
                 Button(action: onSkip) {
                     Label("Skip", systemImage: "forward.end")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .padding(.horizontal, 4)
                         .frame(minHeight: 36)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Skip \(exerciseName)")
@@ -61,9 +61,9 @@ struct WorkoutExerciseActionsBar: View {
                 Button(action: onRepeatLastSet) {
                     Label("Repeat last", systemImage: "arrow.counterclockwise")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .padding(.horizontal, 4)
                         .frame(minHeight: 36)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(!canRepeatLastSet)
@@ -90,8 +90,9 @@ struct WorkoutExerciseActionsBar: View {
                     }
                     Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.body)
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.primaryText)
                         .frame(minWidth: 44, minHeight: 36)
                         .contentShape(Rectangle())
                 }
@@ -104,9 +105,9 @@ struct WorkoutExerciseActionsBar: View {
                         Button(action: onWarmup) {
                             Label("Warm-up", systemImage: "flame")
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
+                                .foregroundStyle(warmupEnabled ? FitlogPalette.caution : FitlogPalette.secondaryText)
+                                .padding(.horizontal, 4)
                                 .frame(minHeight: 36)
-                                .background(Color.orange.opacity(warmupEnabled ? 0.16 : 0.08), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(!warmupEnabled)
@@ -122,9 +123,9 @@ struct WorkoutExerciseActionsBar: View {
                         Button(action: onOpenSuperset) {
                             Label(isPairedInSuperset ? "Linked" : "Superset", systemImage: "link")
                                 .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
+                                .foregroundStyle(FitlogPalette.accent)
+                                .padding(.horizontal, 4)
                                 .frame(minHeight: 36)
-                                .background(Color.blue.opacity(0.14), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(
