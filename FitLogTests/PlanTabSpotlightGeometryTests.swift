@@ -54,8 +54,8 @@ struct PlanTabSpotlightGeometryTests {
     @Test func planItemRect_usesSecondFifthOfMeasuredBar() {
         let bar = CGRect(x: 21, y: 746, width: 351, height: 62)
         let plan = PlanTabSpotlightGeometry.planItemRect(inTabBar: bar)
-        #expect(plan.minX == 21 + 351 / 5)
-        #expect(plan.width == 351 / 5)
+        #expect(plan.minX == 21 + 351 / CGFloat(5))
+        #expect(plan.width == 351 / CGFloat(5))
         #expect(plan.minY == bar.minY)
         #expect(plan.height == bar.height)
     }
