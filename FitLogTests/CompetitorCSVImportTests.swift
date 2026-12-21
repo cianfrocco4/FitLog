@@ -270,6 +270,8 @@ struct CompetitorCSVImportTests {
         let dayFirst = try #require(CompetitorCSVDateParser.parse("18/12/2026", locale: us))
         #expect(Calendar.current.component(.month, from: dayFirst) == 12)
         #expect(Calendar.current.component(.day, from: dayFirst) == 18)
+        #expect(CompetitorCSVDateParser.parse("02/31/2026", locale: us) == nil)
+        #expect(CompetitorCSVDateParser.parse("12/18/2026 25:00", locale: us) == nil)
     }
 
     @Test func dateOnlyJEFITRowsSplitWhenAnExerciseRepeats() throws {
@@ -282,6 +284,19 @@ struct CompetitorCSVImportTests {
         let dm = try makeDataManager()
         let summary = try DataTransferService.importThirdPartyCSV(Data(csv.utf8), library: dm.globalExercises)
         #expect(summary.sessions.count == 2)
+    }
+
+    @Test func consecutiveJEFITSetsOfTheSameExerciseStayInOneSession() throws {
+        let csv = """
+        date,ename,weight,reps,unit,note
+        2026-12-18,Barbell Bench Press,135,8,lb,
+        2026-12-18,Barbell Bench Press,135,8,lb,
+        2026-12-18,Barbell Bench Press,135,6,lb,
+        """
+        let dm = try makeDataManager()
+        let summary = try DataTransferService.importThirdPartyCSV(Data(csv.utf8), library: dm.globalExercises)
+        #expect(summary.sessions.count == 1)
+        #expect(summary.sessions.first?.exerciseLogs.first?.loggedSets.count == 3)
     }
 
     @Test func ambiguousBoostcampStrongFileFallsBackToAParsableSource() throws {

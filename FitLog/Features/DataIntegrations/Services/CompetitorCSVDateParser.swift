@@ -93,6 +93,9 @@ enum CompetitorCSVDateParser {
 
         let month = monthFirst ? first : second
         let day = monthFirst ? second : first
+        guard (1...12).contains(month), (0...23).contains(hour), (0...59).contains(minute), (0...59).contains(secondValue) else {
+            return nil
+        }
         var components = DateComponents()
         components.year = year
         components.month = month
@@ -100,7 +103,16 @@ enum CompetitorCSVDateParser {
         components.hour = hour
         components.minute = minute
         components.second = secondValue
-        return Calendar.current.date(from: components)
+        guard let date = Calendar.current.date(from: components) else { return nil }
+        let resolved = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        guard resolved.year == year,
+              resolved.month == month,
+              resolved.day == day,
+              resolved.hour == hour,
+              resolved.minute == minute,
+              resolved.second == secondValue
+        else { return nil }
+        return date
     }
 
     static func localePrefersMonthFirst(_ locale: Locale) -> Bool {

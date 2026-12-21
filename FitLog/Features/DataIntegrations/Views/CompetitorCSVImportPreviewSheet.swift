@@ -10,6 +10,8 @@ import SwiftUI
 
 struct CompetitorCSVImportPreviewSheet: View {
     let preview: CompetitorCSVImportPreview
+    var errorMessage: String? = nil
+    var selectionEpoch: Int = 0
     var onChangeSource: (CSVWorkoutLogSource) -> Void = { _ in }
     var onChangeWeightUnit: (WeightDisplayUnit) -> Void = { _ in }
     var onImport: () -> Void
@@ -23,12 +25,16 @@ struct CompetitorCSVImportPreviewSheet: View {
 
     init(
         preview: CompetitorCSVImportPreview,
+        errorMessage: String? = nil,
+        selectionEpoch: Int = 0,
         onChangeSource: @escaping (CSVWorkoutLogSource) -> Void = { _ in },
         onChangeWeightUnit: @escaping (WeightDisplayUnit) -> Void = { _ in },
         onImport: @escaping () -> Void,
         onCancel: @escaping () -> Void = {}
     ) {
         self.preview = preview
+        self.errorMessage = errorMessage
+        self.selectionEpoch = selectionEpoch
         self.onChangeSource = onChangeSource
         self.onChangeWeightUnit = onChangeWeightUnit
         self.onImport = onImport
@@ -46,6 +52,9 @@ struct CompetitorCSVImportPreviewSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
+                    if let errorMessage, !errorMessage.isEmpty {
+                        previewErrorCard(errorMessage)
+                    }
                     if presentation.showsSourcePicker {
                         sourcePicker
                     }
@@ -84,6 +93,31 @@ struct CompetitorCSVImportPreviewSheet: View {
         .onChange(of: preview.selectedWeightUnit) { _, newValue in
             selectedUnit = newValue
         }
+        .onChange(of: selectionEpoch) { _, _ in
+            selectedSource = preview.source
+            selectedUnit = preview.selectedWeightUnit
+        }
+    }
+
+    private func previewErrorCard(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(FitlogPalette.caution)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FitlogPalette.caution.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(FitlogPalette.caution.opacity(0.35), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(message)
     }
 
     private var header: some View {

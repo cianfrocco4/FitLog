@@ -25,6 +25,8 @@ struct DataAndIntegrationsView: View {
     @State private var presentedPreview: PresentedImportPreview?
     @State private var pendingSummaryAfterPreview: ThirdPartyCSVImportSummary?
     @State private var pendingAlertAfterPreview: String?
+    @State private var previewErrorMessage: String?
+    @State private var previewSelectionEpoch = 0
 
     var body: some View {
         @Bindable var dm = dataVM
@@ -168,6 +170,8 @@ struct DataAndIntegrationsView: View {
         .sheet(item: $presentedPreview, onDismiss: presentDeferredImportResult) { presented in
             CompetitorCSVImportPreviewSheet(
                 preview: presented.preview,
+                errorMessage: previewErrorMessage,
+                selectionEpoch: previewSelectionEpoch,
                 onChangeSource: { source in
                     rebuildPreview(sourceOverride: source, unit: presented.preview.selectedWeightUnit)
                 },
@@ -180,6 +184,7 @@ struct DataAndIntegrationsView: View {
                 },
                 onCancel: {
                     pendingImport = nil
+                    previewErrorMessage = nil
                     presentedPreview = nil
                 }
             )
@@ -308,6 +313,7 @@ struct DataAndIntegrationsView: View {
             )
             pendingImport?.sourceOverride = preview.source
             pendingImport?.weightUnit = unit
+            previewErrorMessage = nil
             if let existing = presentedPreview {
                 presentedPreview = PresentedImportPreview(id: existing.id, preview: preview)
             } else {
@@ -318,7 +324,8 @@ struct DataAndIntegrationsView: View {
                 pendingImport = nil
                 alertMessage = "Import failed: \(error.localizedDescription)"
             } else {
-                alertMessage = "Could not parse the file as that source. The previous preview is unchanged."
+                previewErrorMessage = "Could not parse the file as that source. The previous preview is unchanged."
+                previewSelectionEpoch += 1
             }
         }
     }

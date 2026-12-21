@@ -266,6 +266,7 @@ enum JEFITCSVParser {
         var output: [ImportedSetRow] = []
         var sessionIndexByDay: [String: Int] = [:]
         var exercisesInSession: [String: Set<String>] = [:]
+        var lastExerciseByDay: [String: String] = [:]
 
         for row in rows {
             let day = dayKey(row.date)
@@ -281,13 +282,17 @@ enum JEFITCSVParser {
             let exerciseKey = ExerciseNameResolution.normalizationKey(row.exerciseName)
             var index = sessionIndexByDay[day, default: 0]
             var seen = exercisesInSession[day, default: []]
-            if seen.contains(exerciseKey), !seen.isEmpty {
+            let lastExercise = lastExerciseByDay[day]
+            // Consecutive sets of the same lift stay in the current session.
+            // A lift that returns after a different exercise starts the next workout.
+            if seen.contains(exerciseKey), lastExercise != exerciseKey {
                 index += 1
                 seen = []
             }
             seen.insert(exerciseKey)
             sessionIndexByDay[day] = index
             exercisesInSession[day] = seen
+            lastExerciseByDay[day] = exerciseKey
 
             var adjusted = row
             if index > 0 {
