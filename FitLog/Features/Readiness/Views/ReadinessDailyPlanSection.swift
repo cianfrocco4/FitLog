@@ -16,6 +16,11 @@ struct ReadinessDailyPlanSection: View {
     var onConnectHealth: (() -> Void)?
     var onUseAdjustedTargets: () -> Void
     var onUsePlannedTargets: () -> Void
+    var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
+    var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
+    var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
+    var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
         adjustment.mode != .insufficientData
@@ -103,6 +108,16 @@ struct ReadinessDailyPlanSection: View {
                     overlayActive
                         ? "Restores today's planned set and effort targets"
                         : "Shows adjusted set and effort targets for today only. Does not change the saved workout."
+                )
+            }
+
+            if !flaggedPlannedExercises.isEmpty {
+                LimitationFlaggedPlannedExercisesSection(
+                    items: flaggedPlannedExercises,
+                    onSwapFlaggedExercise: onSwapFlaggedExercise,
+                    canSwapFlaggedExercise: canSwapFlaggedExercise,
+                    unavailableSwapMessage: unavailableSwapMessage,
+                    onManageLimitations: onManageLimitations
                 )
             }
 

@@ -10,6 +10,7 @@ import SwiftUI
 struct CoachChatMutationActionCardView: View {
     let card: ValidatedCoachActionCard
     let canUndo: Bool
+    var limitationBadge: LimitationBadgeModel? = nil
     let onApply: () -> Void
     let onUndo: () -> Void
 
@@ -35,6 +36,10 @@ struct CoachChatMutationActionCardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+            }
+
+            if let limitationBadge {
+                LimitationBadge(model: limitationBadge)
             }
 
             footer

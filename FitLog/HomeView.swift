@@ -16,6 +16,8 @@ struct HomeView: View {
     @EnvironmentObject var aiService: AIService
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @State private var showTrainingLimitations = false
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
     @Environment(\.openPullUpToExerciseLogIndex) private var openPullUpToExerciseLogIndex
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
@@ -27,6 +29,7 @@ struct HomeView: View {
     @State private var paywallTrigger: PremiumFeature?
     @State private var paywallAnalyticsSource: String?
     @State private var showDailyAdjust = false
+    @State private var pendingLimitationSwap: FlaggedPlannedExercise?
 
     @State private var showNewWorkout = false
     @State private var newWorkoutLaunchHint: NewWorkoutLaunchHint?
@@ -87,6 +90,41 @@ struct HomeView: View {
     private var scheduledWorkoutForToday: Workout? {
         guard case .workout(let ref) = cachedTodayPlan else { return nil }
         return dataVM.userWorkouts.first(where: { $0.id == ref.libraryWorkoutId })
+    }
+
+    private var scheduledPlanRefForToday: WorkoutPlanRef? {
+        guard case .workout(let ref) = cachedTodayPlan else { return nil }
+        return ref
+    }
+
+    private var homeFlaggedPlannedExercises: [FlaggedPlannedExercise] {
+        DailyAdjustViewModel().buildContext(
+            dataVM: dataVM,
+            readinessScore: readinessVM.todayScore,
+            plannedWorkout: scheduledWorkoutForToday,
+            activeLimitations: trainingLimitationsModel.active
+        ).flaggedPlannedExercises
+    }
+
+    private func canOpenLimitationSwap(for item: FlaggedPlannedExercise) -> Bool {
+        LimitationSwapHandoff.canOpenSwap(
+            for: item,
+            currentVM: currentVM,
+            displayName: { dataVM.displayName(for: $0) },
+            plannedWorkout: scheduledWorkoutForToday,
+            planRef: scheduledPlanRefForToday
+        )
+    }
+
+    private func openLimitationSwap(for item: FlaggedPlannedExercise) {
+        _ = LimitationSwapHandoff.requestSwap(
+            for: item,
+            currentVM: currentVM,
+            displayName: { dataVM.displayName(for: $0) },
+            plannedWorkout: scheduledWorkoutForToday,
+            planRef: scheduledPlanRefForToday,
+            openWorkoutSheet: openCurrentWorkoutSheet
+        )
     }
 
     private var recentQuickStartWorkouts: [Workout] {
@@ -429,6 +467,13 @@ struct HomeView: View {
     @ViewBuilder
     private var homeActiveAndReadinessSection: some View {
         Section {
+            if !trainingLimitationsModel.dueForReview().isEmpty {
+                LimitationReviewHomeSection()
+                    .listRowInsets(homeDashboardListInsets)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+
             if currentVM.isInProgress {
                 HomeActiveWorkoutCard(
                     onOpen: { openCurrentWorkoutSheet?() },
@@ -844,17 +889,34 @@ struct HomeView: View {
                 )
                 .environment(entitlementStore)
             }
-            .sheet(isPresented: $showDailyAdjust) {
+            .sheet(isPresented: $showDailyAdjust, onDismiss: {
+                guard let item = pendingLimitationSwap else { return }
+                pendingLimitationSwap = nil
+                openLimitationSwap(for: item)
+            }) {
                 DailyAdjustSheet(
                     readinessScore: readinessVM.todayScore,
                     readinessInputs: readinessVM.latestInputs,
                     completedSessionCount: dataVM.completedSessions.count,
                     plannedWorkout: scheduledWorkoutForToday,
-                    onConnectAppleHealth: connectAppleHealthFromHome
+                    onConnectAppleHealth: connectAppleHealthFromHome,
+                    onRequestSwap: { item in
+                        pendingLimitationSwap = item
+                        showDailyAdjust = false
+                    }
                 )
                 .environment(dataVM)
+                .environment(currentVM)
                 .environmentObject(aiService)
                 .environment(entitlementStore)
+                .environment(trainingLimitationsModel)
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
             }
             .sheet(isPresented: $showNewExercise) {
                 NewExerciseSheet()
@@ -1370,7 +1432,24 @@ struct HomeView: View {
                         detailLabel: "View workout",
                         skipTitle: skip.map { "Skip to \($0.nextName)" },
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
-                        readinessBanner: readinessBanner
+                        readinessBanner: readinessBanner,
+                        flaggedPlannedExercises: homeFlaggedPlannedExercises,
+                        onSwapFlaggedExercise: { item in
+                            openLimitationSwap(for: item)
+                        },
+                        canSwapFlaggedExercise: { item in
+                            canOpenLimitationSwap(for: item)
+                        },
+                        unavailableSwapMessage: { item in
+                            LimitationSwapHandoff.unavailableSwapMessage(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: scheduledWorkoutForToday,
+                                planRef: scheduledPlanRefForToday
+                            )
+                        },
+                        onManageLimitations: { showTrainingLimitations = true }
                     )
                     .confirmationDialog(
                         "Skip \(workout.name)?",
@@ -1749,6 +1828,11 @@ private struct TodayWorkoutCard: View {
     var onSkipToNext: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
     var showsCatchUpBadge: Bool = false
+    var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
+    var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
+    var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
+    var onManageLimitations: (() -> Void)? = nil
 
     @State private var whyExpanded = false
 
@@ -1767,6 +1851,7 @@ private struct TodayWorkoutCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            limitationFlagsBlock
             readinessAdjustmentBlock
 
             if isThisPlanActive {
@@ -1847,6 +1932,25 @@ private struct TodayWorkoutCard: View {
             .padding(.vertical, 4)
             .background(.ultraThinMaterial, in: Capsule())
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var limitationFlagsBlock: some View {
+        if !flaggedPlannedExercises.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                LimitationFlaggedPlannedExercisesSection(
+                    items: flaggedPlannedExercises,
+                    onSwapFlaggedExercise: onSwapFlaggedExercise,
+                    canSwapFlaggedExercise: canSwapFlaggedExercise,
+                    unavailableSwapMessage: unavailableSwapMessage,
+                    onManageLimitations: onManageLimitations
+                )
+                Text(ReadinessDailyPlanAdjustment.medicalFooter)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel(ReadinessDailyPlanAdjustment.medicalFooter)
+            }
+        }
     }
 
     @ViewBuilder

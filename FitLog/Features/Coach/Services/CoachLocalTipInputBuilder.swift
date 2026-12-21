@@ -13,7 +13,8 @@ enum CoachLocalTipInputBuilder {
         dataVM: DataManager,
         preferences: UserPreferences,
         now: Date = .now,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        activeLimitations: [TrainingLimitation] = []
     ) -> CoachLocalTipInput {
         let completed = dataVM.completedSessions.filter(\.isCompleted)
         let today = calendar.startOfDay(for: now)
@@ -22,6 +23,24 @@ enum CoachLocalTipInputBuilder {
         let trainedDays = HistoryAggregator.trainedDays(from: completed, calendar: calendar)
         let sessionsLast7Days = trainedDays.filter { $0 >= weekStart && $0 <= today }.count
         let lastSessionDate = completed.compactMap(\.endTime).max()
+        let todaysWorkout: Workout? = {
+            let resolved = TrainingScheduleEngine(calendar: calendar).resolve(
+                date: now,
+                program: dataVM.trainingProgram
+            )
+            guard case .workout(let ref) = resolved else { return nil }
+            return dataVM.workout(id: ref.libraryWorkoutId)
+        }()
+        let flaggedAvoid = flaggedAvoidToday(
+            workout: todaysWorkout,
+            limitations: activeLimitations,
+            displayName: { dataVM.displayName(for: $0) },
+            resolveExercise: { row in
+                if let snapshot = row.snapshot { return dataVM.resolveExercise(for: snapshot) }
+                if let id = row.exerciseId { return dataVM.globalExercises.first { $0.id == id } }
+                return nil
+            }
+        )
 
         return CoachLocalTipInput(
             now: now,
@@ -42,8 +61,39 @@ enum CoachLocalTipInputBuilder {
             ),
             progressionCandidate: progressionCandidate(in: completed, dataVM: dataVM),
             weightUnit: preferences.weightDisplayUnit,
-            hasSavedWorkoutsOrProgram: !dataVM.userWorkouts.isEmpty || dataVM.dynamicProgramState != nil
+            hasSavedWorkoutsOrProgram: !dataVM.userWorkouts.isEmpty || dataVM.dynamicProgramState != nil,
+            flaggedAvoidExerciseName: flaggedAvoid?.name,
+            flaggedAvoidRegionTitle: flaggedAvoid?.region
         )
+    }
+
+    private static func flaggedAvoidToday(
+        workout: Workout?,
+        limitations: [TrainingLimitation],
+        displayName: (WorkoutExercise) -> String,
+        resolveExercise: (WorkoutExercise) -> Exercise?
+    ) -> (name: String, region: String)? {
+        guard !limitations.isEmpty, let workout else { return nil }
+        let flagged = LimitationCoachSnapshot.flaggedToday(
+            workout: workout,
+            limitations: limitations,
+            displayName: displayName,
+            resolveExercise: resolveExercise
+        )
+        guard let first = flagged.first(where: { $0.mode == .avoid }) else { return nil }
+        for row in workout.exercises {
+            let name = displayName(row)
+            guard name == first.name else { continue }
+            guard let exercise = resolveExercise(row) else { continue }
+            if case .avoid(let regions) = LimitationExerciseMatcher.match(
+                exercise: exercise,
+                displayName: name,
+                limitations: limitations
+            ) {
+                return (name, LimitationCopy.joinedRegionTitles(regions))
+            }
+        }
+        return (first.name, "saved")
     }
 
     /// Ignore placeholder and training-load-only snapshots so a score without Apple Health

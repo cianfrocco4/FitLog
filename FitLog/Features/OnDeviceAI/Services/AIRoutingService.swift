@@ -191,14 +191,17 @@ final class AIRoutingService {
         {"summary":"","changes":[{"kind":"makeLighter|markRest|keepAsPlanned|swapFocusNote","detail":""}],"rationale":"","disclaimerAck":true}
         General fitness coaching only — not medical advice.
         """
-        let user = """
-        Readiness \(context.readinessScore.map(String.init) ?? "?"): \(context.readinessSummary)
-        Plan: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
-        Load: \(context.recentLoadSummary)
-        Already trained today: \(context.trainedTodaySummary)
-        Note: \(context.userNote)
-        Dynamic busy-day available: \(context.hasDynamicProgram)
-        """
+        let user = DailyAdjustLimitationPrompt.appended(
+            to: """
+            Readiness \(context.readinessScore.map(String.init) ?? "?"): \(context.readinessSummary)
+            Plan: \(context.plannedWorkoutName) — \(context.plannedWorkoutDetail)
+            Load: \(context.recentLoadSummary)
+            Already trained today: \(context.trainedTodaySummary)
+            Note: \(context.userNote)
+            Dynamic busy-day available: \(context.hasDynamicProgram)
+            """,
+            context: context
+        )
         do {
             let raw = try await aiService.coachChat(
                 conversation: [(role: "user", content: system + "\n\n" + user)],

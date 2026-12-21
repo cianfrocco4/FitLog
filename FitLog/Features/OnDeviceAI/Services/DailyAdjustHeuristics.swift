@@ -9,6 +9,10 @@ import Foundation
 
 enum DailyAdjustHeuristics {
     static func proposal(for context: DailyAdjustContextPack) -> DailyAdjustmentProposal {
+        appendingLimitationChanges(to: readinessProposal(for: context), context: context)
+    }
+
+    private static func readinessProposal(for context: DailyAdjustContextPack) -> DailyAdjustmentProposal {
         let score = usableReadinessScore(in: context)
         let note = context.userNote.lowercased()
         let sore = note.contains("sore") || note.contains("pain") || note.contains("ache")
@@ -43,6 +47,56 @@ enum DailyAdjustHeuristics {
             disclaimerAck: true,
             routeUsed: .heuristic
         )
+    }
+
+    /// Limitation notes are informational. They never replace readiness changes.
+    private static func appendingLimitationChanges(
+        to proposal: DailyAdjustmentProposal,
+        context: DailyAdjustContextPack
+    ) -> DailyAdjustmentProposal {
+        let flagged = context.flaggedPlannedExercises
+        guard !flagged.isEmpty else { return proposal }
+
+        var limitationChanges: [DailyAdjustmentChange] = []
+        for item in flagged where item.mode == .avoid {
+            let regions = LimitationCopy.joinedRegionTitles(item.regions)
+            limitationChanges.append(
+                DailyAdjustmentChange(
+                    kind: .swapFocusNote,
+                    detail: "\(item.name) matches your \(regions) limitation (avoid). Consider swapping it in the workout."
+                )
+            )
+        }
+        let modifyItems = flagged.filter { $0.mode == .modifyCapLoad }
+        if !modifyItems.isEmpty {
+            let names = modifyItems.map(\.name).joined(separator: ", ")
+            let regions = LimitationCopy.joinedRegionTitles(
+                Array(Set(modifyItems.flatMap(\.regions))).sorted { $0.rawValue < $1.rawValue }
+            )
+            limitationChanges.append(
+                DailyAdjustmentChange(
+                    kind: .swapFocusNote,
+                    detail: "Keep \(names) conservative (\(regions) limitation): hold load, RPE ≤ 7."
+                )
+            )
+        }
+        guard !limitationChanges.isEmpty else { return proposal }
+
+        var capped = limitationChanges
+        if capped.count > 3 {
+            let extra = capped.count - 3
+            capped = Array(capped.prefix(3))
+            capped[2].detail += " +\(extra) more"
+        }
+
+        var next = proposal
+        next.changes.append(contentsOf: capped)
+        let keepAsPlanned = proposal.summary.localizedCaseInsensitiveContains("train as planned")
+            || proposal.changes.contains(where: { $0.kind == .keepAsPlanned })
+        if keepAsPlanned, flagged.contains(where: { $0.mode == .avoid }) {
+            next.summary = "Train as planned, with swaps for exercises matching your limitations."
+        }
+        return next
     }
 
     /// Placeholder (`0` with no components) and a missing score are "no score". Never invent 55 or 0.

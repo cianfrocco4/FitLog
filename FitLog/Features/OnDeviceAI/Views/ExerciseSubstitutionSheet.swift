@@ -8,6 +8,7 @@ import SwiftUI
 struct ExerciseSubstitutionSheet: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.dismiss) private var dismiss
 
     let source: Exercise
@@ -72,7 +73,8 @@ struct ExerciseSubstitutionSheet: View {
             source: source,
             library: dataVM.globalExercises,
             isPremium: entitlementStore.isPremium,
-            router: .shared
+            router: .shared,
+            limitations: trainingLimitationsModel.active
         )
     }
 }

@@ -13,6 +13,10 @@ struct ReadinessDetailView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject private var userPreferences: UserPreferences
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
+    @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
+    @State private var showTrainingLimitations = false
     @Bindable var viewModel: ReadinessViewModel
     let dayKey: String
 
@@ -130,7 +134,42 @@ struct ReadinessDetailView: View {
                         },
                         onUsePlannedTargets: {
                             ReadinessDailyPlanOverlayStore.shared.revert(dayKey: dayKey)
-                        }
+                        },
+                        flaggedPlannedExercises: DailyAdjustViewModel().buildContext(
+                            dataVM: dataVM,
+                            readinessScore: viewModel.todayScore,
+                            plannedWorkout: plannedWorkout,
+                            activeLimitations: trainingLimitationsModel.active
+                        ).flaggedPlannedExercises,
+                        onSwapFlaggedExercise: { item in
+                            _ = LimitationSwapHandoff.requestSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef,
+                                openWorkoutSheet: openCurrentWorkoutSheet
+                            )
+                        },
+                        canSwapFlaggedExercise: { item in
+                            LimitationSwapHandoff.canOpenSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
+                            )
+                        },
+                        unavailableSwapMessage: { item in
+                            LimitationSwapHandoff.unavailableSwapMessage(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
+                            )
+                        },
+                        onManageLimitations: { showTrainingLimitations = true }
                     )
                 }
 
@@ -179,6 +218,13 @@ struct ReadinessDetailView: View {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
         }
+        .sheet(isPresented: $showTrainingLimitations) {
+            NavigationStack {
+                TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+            }
+            .environment(trainingLimitationsModel)
+            .environment(dataVM)
+        }
     }
 }
 
@@ -196,6 +242,10 @@ extension ReadinessDetailView {
     fileprivate var plannedWorkout: Workout? {
         guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
         return dataVM.userWorkouts.first { $0.id == ref.libraryWorkoutId }
+    }
+
+    fileprivate var plannedPlanRef: WorkoutPlanRef? {
+        plannedWorkout.map { .workout($0.id) }
     }
 
     fileprivate var plannedExercises: [WorkoutExercise] {

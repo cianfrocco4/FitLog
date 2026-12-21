@@ -22,12 +22,15 @@ struct InlineSwapSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(DataManager.self) private var dataVM
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var pendingSwapExercise: Exercise?
     @State private var showSwapClearsSetsConfirm = false
     @State private var showCreateCustom = false
     @State private var setupSelection: [String: String] = [:]
+    @State private var flaggedLimitationsExpanded = false
+    @State private var showTrainingLimitations = false
 
     private var hasLoggedSets: Bool { !exerciseLog.loggedSets.isEmpty }
 
@@ -44,13 +47,46 @@ struct InlineSwapSheet: View {
         }
     }
 
+    private var searchActive: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var limitationPartition: LimitationSwapRanker.Result {
+        let scored: [(exercise: Exercise, score: Int)]
+        if let baseline = baselineExercise {
+            scored = filteredExercises.map { ex in
+                (ex, ExerciseSwapSimilarity.score(candidate: ex, baseline: baseline, slotMuscleMatch: false))
+            }
+        } else {
+            scored = filteredExercises.map { ($0, 0) }
+        }
+        return LimitationSwapRanker.partition(
+            candidates: scored,
+            limitations: trainingLimitationsModel.active,
+            searchActive: searchActive,
+            displayName: { displayNames[$0.id] ?? $0.name },
+            priorSubstitutionID: priorSubstitution?.exerciseId
+        )
+    }
+
     /// Pinned above the ranked list when search is empty, so it is not listed twice.
     private var exercisesForRanking: [Exercise] {
-        guard searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        let recommendedIDs = Set(limitationPartition.recommended.map(\.exercise.id))
+        let recommended = filteredExercises.filter { recommendedIDs.contains($0.id) }
+        guard !searchActive,
+              limitationPartition.shouldPinPriorSubstitution,
               let priorId = priorSubstitution?.exerciseId else {
-            return filteredExercises
+            return recommended
         }
-        return filteredExercises.filter { $0.id != priorId }
+        return recommended.filter { $0.id != priorId }
+    }
+
+    private var swappedOutLimitationMatch: LimitationMatch {
+        LimitationActiveLookup.match(
+            exercise: baselineExercise,
+            displayName: baselineExercise.map { displayNames[$0.id] ?? $0.name },
+            limitations: trainingLimitationsModel.active
+        )
     }
 
     private var priorSubstitutionExercise: Exercise? {
@@ -141,9 +177,16 @@ struct InlineSwapSheet: View {
                     }
                 }
 
-                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                if LimitationActiveLookup.isConstrained(swappedOutLimitationMatch) {
+                    Section {
+                        LimitationSwapBanner(onManage: { showTrainingLimitations = true })
+                    }
+                }
+
+                if !searchActive,
                    let prior = priorSubstitution,
-                   priorSubstitutionMatchesEquipmentFilter {
+                   priorSubstitutionMatchesEquipmentFilter,
+                   limitationPartition.shouldPinPriorSubstitution {
                     priorSubstitutionSection(prior)
                 }
 
@@ -158,7 +201,9 @@ struct InlineSwapSheet: View {
                     }
                 }
 
-                if rankedSections.isEmpty {
+                limitationFlaggedSections
+
+                if rankedSections.isEmpty, limitationPartition.flaggedAvoid.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
@@ -182,6 +227,13 @@ struct InlineSwapSheet: View {
                         requestSwap(to: created)
                     }
                 )
+                .environment(dataVM)
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: allExercises)
+                }
+                .environment(trainingLimitationsModel)
                 .environment(dataVM)
             }
         }
@@ -262,6 +314,9 @@ struct InlineSwapSheet: View {
                 if showsLastSwap {
                     LastSessionSwapBadge()
                 }
+                if let limitationBadge = limitationPartition.badges[exercise.id] {
+                    LimitationBadge(model: limitationBadge)
+                }
                 if let score, let badge = ExerciseSwapSimilarity.fitBadge(score: score) {
                     Text(badge)
                         .font(.caption2.weight(.semibold))
@@ -287,6 +342,48 @@ struct InlineSwapSheet: View {
             return "Swap to \(name). Last time you completed this workout you swapped to this exercise."
         }
         return "Swap to \(name)"
+    }
+
+    @ViewBuilder
+    private var limitationFlaggedSections: some View {
+        let flagged = limitationPartition.flaggedAvoid.map(\.exercise)
+        if limitationPartition.isEmptyRecommended, !searchActive {
+            Section {
+                LimitationSwapEmptyState()
+            }
+        }
+        if !flagged.isEmpty {
+            if searchActive {
+                Section("Flagged by your limitations") {
+                    ForEach(flagged) { exercise in
+                        swapRow(
+                            exercise: exercise,
+                            showsLastSwap: exercise.id == priorSubstitution?.exerciseId
+                        )
+                    }
+                }
+            } else {
+                Section {
+                    LimitationFlaggedFooterRow(
+                        hiddenCount: flagged.count,
+                        isExpanded: flaggedLimitationsExpanded,
+                        onToggle: { flaggedLimitationsExpanded.toggle() }
+                    )
+                    if flaggedLimitationsExpanded {
+                        ForEach(flagged) { exercise in
+                            swapRow(
+                                exercise: exercise,
+                                showsLastSwap: exercise.id == priorSubstitution?.exerciseId
+                            )
+                        }
+                    }
+                } header: {
+                    if flaggedLimitationsExpanded {
+                        Text("Flagged by your limitations")
+                    }
+                }
+            }
+        }
     }
 
     private func requestSwap(to exercise: Exercise) {

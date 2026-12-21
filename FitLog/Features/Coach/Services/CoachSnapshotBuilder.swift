@@ -19,7 +19,8 @@ enum CoachSnapshotBuilder {
         dataVM: DataManager,
         now: Date,
         calendar: Calendar,
-        activeSession: WorkoutSession?
+        activeSession: WorkoutSession?,
+        activeLimitations: [TrainingLimitation] = []
     ) -> CoachSnapshotGrounding {
         let session = resolvedActiveSession(activeSession, dataVM: dataVM)
         let todayWorkout = todaysWorkout(dataVM: dataVM, now: now, calendar: calendar)
@@ -55,7 +56,8 @@ enum CoachSnapshotBuilder {
         let swapCandidates = swapCandidateCatalog(
             dataVM: dataVM,
             seedRows: sessionRows + todayRows + programRows,
-            excluding: seen
+            excluding: seen,
+            activeLimitations: activeLimitations
         )
 
         var catalog = required
@@ -87,13 +89,15 @@ enum CoachSnapshotBuilder {
         now: Date,
         calendar: Calendar,
         activeSession: WorkoutSession?,
-        maxCharacters: Int = defaultMaxGroundingCharacters
+        maxCharacters: Int = defaultMaxGroundingCharacters,
+        activeLimitations: [TrainingLimitation] = []
     ) -> String {
         let grounding = buildGrounding(
             dataVM: dataVM,
             now: now,
             calendar: calendar,
-            activeSession: activeSession
+            activeSession: activeSession,
+            activeLimitations: activeLimitations
         )
         return CoachSnapshotGroundingCodec.serialize(grounding, maxCharacters: max(0, maxCharacters))
     }
@@ -188,7 +192,7 @@ enum CoachSnapshotBuilder {
         return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
     }
 
-    private struct ExerciseRow {
+    struct ExerciseRow {
         var ref: CoachSnapshotExerciseRef
         var load: CoachSnapshotSessionLoad
         var muscles: [MuscleGroup]
@@ -256,10 +260,11 @@ enum CoachSnapshotBuilder {
 
     // MARK: - Swap catalog
 
-    private static func swapCandidateCatalog(
+    static func swapCandidateCatalog(
         dataVM: DataManager,
         seedRows: [ExerciseRow],
-        excluding: Set<UUID>
+        excluding: Set<UUID>,
+        activeLimitations: [TrainingLimitation] = []
     ) -> [CoachSnapshotExerciseRef] {
         var muscles = Set<MuscleGroup>()
         for row in seedRows {
@@ -273,6 +278,13 @@ enum CoachSnapshotBuilder {
             .filter { exercise in
                 !excluding.contains(exercise.id)
                     && exercise.targetedMuscles.contains(where: { muscles.contains($0) })
+                    && !LimitationActiveLookup.isAvoid(
+                        LimitationExerciseMatcher.match(
+                            exercise: exercise,
+                            displayName: dataVM.resolvedDisplayName(for: exercise),
+                            limitations: activeLimitations
+                        )
+                    )
             }
             .sorted { lhs, rhs in
                 if lhs.name != rhs.name { return lhs.name < rhs.name }
@@ -283,6 +295,40 @@ enum CoachSnapshotBuilder {
             CoachSnapshotExerciseRef(
                 exerciseId: exercise.id,
                 name: dataVM.resolvedDisplayName(for: exercise)
+            )
+        }
+    }
+
+    /// Test seam for S7: same avoid-filter as the live swap catalog.
+    static func swapCandidateCatalog(
+        library: [Exercise],
+        displayName: (Exercise) -> String,
+        seedMuscles: [MuscleGroup],
+        excluding: Set<UUID>,
+        activeLimitations: [TrainingLimitation] = []
+    ) -> [CoachSnapshotExerciseRef] {
+        var muscles = Set(seedMuscles)
+        guard !muscles.isEmpty else { return [] }
+        let ranked = library
+            .filter { exercise in
+                !excluding.contains(exercise.id)
+                    && exercise.targetedMuscles.contains(where: { muscles.contains($0) })
+                    && !LimitationActiveLookup.isAvoid(
+                        LimitationExerciseMatcher.match(
+                            exercise: exercise,
+                            displayName: displayName(exercise),
+                            limitations: activeLimitations
+                        )
+                    )
+            }
+            .sorted { lhs, rhs in
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        return Array(ranked.prefix(maxSwapCandidates)).map { exercise in
+            CoachSnapshotExerciseRef(
+                exerciseId: exercise.id,
+                name: displayName(exercise)
             )
         }
     }

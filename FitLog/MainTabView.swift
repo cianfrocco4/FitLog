@@ -17,6 +17,7 @@ struct MainTabView: View {
     @EnvironmentObject var authVM: AuthViewModel
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(ExerciseFormGuideService.self) private var formGuideService
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @State private var showCurrentWorkoutPullUp = false
     @State private var workoutSheetDetent: PresentationDetent = FitlogWorkoutSheetDetent.defaultOpen
     /// Invalidates an in-flight collapsed-detent dismiss when the sheet moves or opens again.
@@ -107,6 +108,7 @@ struct MainTabView: View {
                 .environment(formGuideService)
                 .environmentObject(aiService)
                 .environmentObject(userPreferences)
+                .environment(trainingLimitationsModel)
                 .presentationDetents(
                     FitlogWorkoutSheetDetent.all,
                     selection: $workoutSheetDetent

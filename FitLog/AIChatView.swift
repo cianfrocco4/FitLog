@@ -15,6 +15,7 @@ struct AIChatView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject private var userPreferences: UserPreferences
     @EnvironmentObject private var dayMonitor: CalendarDayMonitor
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
 
@@ -25,6 +26,8 @@ struct AIChatView: View {
     @State private var showHistory = false
     @State private var showContextSheet = false
     @State private var showPaywall = false
+    @State private var showTrainingLimitations = false
+    @AppStorage("fitlog.trainingLimitations.coachInlineCardDismissed.v1") private var coachLimitationsCardDismissed = false
     @State private var paywallAnalyticsSource = PaywallSource.aiChat.rawValue
     @State private var localTip: CoachLocalTip?
     /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
@@ -44,6 +47,10 @@ struct AIChatView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
+                            if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
+                                coachLimitationsCard
+                            }
+
                             if !entitlementStore.isPremium {
                                 freeCoachCards
                             }
@@ -119,7 +126,18 @@ struct AIChatView: View {
                 )
             }
             .sheet(isPresented: $showContextSheet) {
-                CoachContextSheet(summary: viewModel.contextSummary)
+                CoachContextSheet(
+                    summary: viewModel.contextSummary,
+                    exerciseLibrary: dataVM.globalExercises
+                )
+                    .environment(trainingLimitationsModel)
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(
@@ -275,6 +293,7 @@ struct AIChatView: View {
                     CoachChatMutationActionCardView(
                         card: card,
                         canUndo: viewModel.canUndoActionCard(card.id),
+                        limitationBadge: limitationBadge(for: card),
                         onApply: {
                             viewModel.applyActionCard(actionID: card.id, messageID: msg.id, dataVM: dataVM)
                         },
@@ -340,9 +359,58 @@ struct AIChatView: View {
         }
         let input = CoachLocalTipInputBuilder.makeInput(
             dataVM: dataVM,
-            preferences: userPreferences
+            preferences: userPreferences,
+            activeLimitations: trainingLimitationsModel.active
         )
         localTip = CoachLocalTipEngine().tip(for: input)
+    }
+
+    private var coachLimitationsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Training Limitations")
+                .font(.subheadline.weight(.semibold))
+            Text("Coach can see your saved training limitations and will suggest alternatives. This is general fitness guidance, not medical advice.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                LimitationsSummaryPill(
+                    text: LimitationSummaryFormatter.pillText(trainingLimitationsModel.active)
+                ) {
+                    showTrainingLimitations = true
+                }
+                Spacer()
+                Button("Dismiss") {
+                    coachLimitationsCardDismissed = true
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Dismiss training limitations card")
+                .accessibilityHint("Hides this one-time Coach reminder")
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(FitlogPalette.amber.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func limitationBadge(for card: ValidatedCoachActionCard) -> LimitationBadgeModel? {
+        guard case .swapExercise(let payload) = card.payload,
+              let exercise = dataVM.globalExercises.first(where: { $0.id == payload.toExerciseId })
+        else { return nil }
+        switch LimitationExerciseMatcher.match(
+            exercise: exercise,
+            displayName: dataVM.resolvedDisplayName(for: exercise),
+            limitations: trainingLimitationsModel.active
+        ) {
+        case .none:
+            return nil
+        case .avoid(let regions):
+            return .avoid(regions: regions)
+        case .modifyCapLoad(let regions):
+            return .modify(regions: regions)
+        }
     }
 
     private var emptyStateHero: some View {

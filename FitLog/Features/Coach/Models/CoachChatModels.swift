@@ -117,6 +117,7 @@ struct CoachContextSummary: Equatable, Sendable {
     var recentSessionCount: Int
     var sessionsThisWeek: Int
     var wasTruncated: Bool
+    var limitationsSummary: String = ""
 }
 
 // MARK: - SwiftData mapping

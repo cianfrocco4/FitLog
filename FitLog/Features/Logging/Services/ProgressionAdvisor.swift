@@ -36,20 +36,55 @@ enum ProgressionAdvisor {
     ///   - consecutiveMissed: Number of consecutive scheduled sessions skipped before today.
     ///   - blockContext: When set (dynamic program), scales targets with block volume and deload flags.
     ///   - daysSinceLastPerformed: Calendar days since this exercise was last trained. `nil` keeps prior linear / double-progression behavior.
+    ///   - limitationMatch: Saved training limitation match. Defaults to `.none` so existing call sites stay unchanged.
     static func suggest(
         for exerciseLog: ExerciseLog,
         lastWorkingSets: [LoggedSet],
         exerciseRole: ExerciseRole = .accessory,
         consecutiveMissed: Int = 0,
         blockContext: BlockContext? = nil,
-        daysSinceLastPerformed: Int? = nil
+        daysSinceLastPerformed: Int? = nil,
+        limitationMatch: LimitationMatch = .none
     ) -> InlineProgressionTarget? {
+        if case .avoid = limitationMatch {
+            return nil
+        }
+
         let lastWorking = lastWorkingSets.filter { $0.countsTowardLoadPRMetrics }
         guard !lastWorking.isEmpty else { return nil }
 
         let lastWeight = lastWorking.first?.weight ?? 0
         let lastReps   = lastWorking.first?.reps ?? 0
         guard lastWeight > 0 else { return nil }
+
+        let unrestricted = unrestrictedSuggestion(
+            for: exerciseLog,
+            lastWorking: lastWorking,
+            lastWeight: lastWeight,
+            lastReps: lastReps,
+            exerciseRole: exerciseRole,
+            consecutiveMissed: consecutiveMissed,
+            blockContext: blockContext,
+            daysSinceLastPerformed: daysSinceLastPerformed
+        )
+        return applyLimitationCap(
+            unrestricted,
+            match: limitationMatch,
+            lastWeight: lastWeight,
+            lastReps: lastReps
+        )
+    }
+
+    private static func unrestrictedSuggestion(
+        for exerciseLog: ExerciseLog,
+        lastWorking: [LoggedSet],
+        lastWeight: Double,
+        lastReps: Int,
+        exerciseRole: ExerciseRole,
+        consecutiveMissed: Int,
+        blockContext: BlockContext?,
+        daysSinceLastPerformed: Int?
+    ) -> InlineProgressionTarget? {
 
         // Deload after ≥2 missed sessions
         if consecutiveMissed >= 2 {
@@ -141,6 +176,31 @@ enum ProgressionAdvisor {
                 )
             }
         }
+    }
+
+    private static func applyLimitationCap(
+        _ suggestion: InlineProgressionTarget?,
+        match: LimitationMatch,
+        lastWeight: Double,
+        lastReps: Int
+    ) -> InlineProgressionTarget? {
+        guard case .modifyCapLoad = match else { return suggestion }
+        if let suggestion, suggestion.weight + 0.000_1 < lastWeight {
+            return InlineProgressionTarget(
+                weight: suggestion.weight,
+                reps: suggestion.reps,
+                rpe: min(suggestion.rpe ?? 7.0, 7.0),
+                hint: suggestion.hint,
+                suggestsPRAttempt: false
+            )
+        }
+        return InlineProgressionTarget(
+            weight: lastWeight,
+            reps: lastReps,
+            rpe: 7.0,
+            hint: "Modify / cap load — hold last load",
+            suggestsPRAttempt: false
+        )
     }
 
     private static func applyBlockPolicy(

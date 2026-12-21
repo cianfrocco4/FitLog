@@ -9,17 +9,22 @@ struct DailyAdjustSheet: View {
     @Environment(DataManager.self) private var dataVM
     @EnvironmentObject private var aiService: AIService
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
 
     let readinessScore: ReadinessScore?
     var readinessInputs: ReadinessInputs = .empty
     var completedSessionCount: Int = 0
     let plannedWorkout: Workout?
     var onConnectAppleHealth: () -> Void = {}
+    var onRequestSwap: ((FlaggedPlannedExercise) -> Void)? = nil
 
     @State private var viewModel = DailyAdjustViewModel()
     @State private var overlayStore = ReadinessDailyPlanOverlayStore.shared
     @State private var showFreeWhyPaywall = false
+    @State private var showTrainingLimitations = false
 
     private var dayKey: String {
         TrainingProgramState.dayKey(for: Date())
@@ -39,6 +44,10 @@ struct DailyAdjustSheet: View {
         plannedWorkout?.exercises ?? []
     }
 
+    private var plannedPlanRef: WorkoutPlanRef? {
+        plannedWorkout.map { .workout($0.id) }
+    }
+
     private var showsConnectHealth: Bool {
         adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none
     }
@@ -46,6 +55,16 @@ struct DailyAdjustSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !trainingLimitationsModel.active.isEmpty {
+                    Section {
+                        LimitationsSummaryPill(
+                            text: LimitationSummaryFormatter.pillText(trainingLimitationsModel.active)
+                        ) {
+                            showTrainingLimitations = true
+                        }
+                    }
+                }
+
                 Section {
                     ReadinessDailyPlanSection(
                         adjustment: adjustment,
@@ -58,7 +77,30 @@ struct DailyAdjustSheet: View {
                         },
                         onUsePlannedTargets: {
                             overlayStore.revert(dayKey: dayKey)
-                        }
+                        },
+                        flaggedPlannedExercises: flaggedToday,
+                        onSwapFlaggedExercise: { item in
+                            openSwap(for: item)
+                        },
+                        canSwapFlaggedExercise: { item in
+                            LimitationSwapHandoff.canOpenSwap(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
+                            )
+                        },
+                        unavailableSwapMessage: { item in
+                            LimitationSwapHandoff.unavailableSwapMessage(
+                                for: item,
+                                currentVM: currentVM,
+                                displayName: { dataVM.displayName(for: $0) },
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
+                            )
+                        },
+                        onManageLimitations: { showTrainingLimitations = true }
                     )
                 } header: {
                     Text("Today's adjustment")
@@ -114,6 +156,48 @@ struct DailyAdjustSheet: View {
                 PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.dailyAdjust.rawValue)
                     .environment(entitlementStore)
             }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
+            }
+        }
+    }
+
+    private var flaggedToday: [FlaggedPlannedExercise] {
+        viewModel.buildContext(
+            dataVM: dataVM,
+            readinessScore: readinessScore,
+            plannedWorkout: plannedWorkout,
+            activeLimitations: trainingLimitationsModel.active
+        ).flaggedPlannedExercises
+    }
+
+    private func openSwap(for item: FlaggedPlannedExercise) {
+        guard LimitationSwapHandoff.canOpenSwap(
+            for: item,
+            currentVM: currentVM,
+            displayName: { dataVM.displayName(for: $0) },
+            plannedWorkout: plannedWorkout,
+            planRef: plannedPlanRef
+        ) else { return }
+        if let onRequestSwap {
+            onRequestSwap(item)
+            return
+        }
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            _ = LimitationSwapHandoff.requestSwap(
+                for: item,
+                currentVM: currentVM,
+                displayName: { dataVM.displayName(for: $0) },
+                plannedWorkout: plannedWorkout,
+                planRef: plannedPlanRef,
+                openWorkoutSheet: openCurrentWorkoutSheet
+            )
         }
     }
 
@@ -143,7 +227,8 @@ struct DailyAdjustSheet: View {
                         aiService: aiService,
                         entitlementStore: entitlementStore,
                         readinessScore: readinessScore,
-                        plannedWorkout: plannedWorkout
+                        plannedWorkout: plannedWorkout,
+                        activeLimitations: trainingLimitationsModel.active
                     )
                 }
             } label: {

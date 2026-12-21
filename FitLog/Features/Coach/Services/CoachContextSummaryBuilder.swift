@@ -40,7 +40,8 @@ enum CoachContextSummaryBuilder {
             workoutCount: dataVM.userWorkouts.count,
             recentSessionCount: recentCount,
             sessionsThisWeek: dataVM.workoutsThisWeek,
-            wasTruncated: wasTruncated
+            wasTruncated: wasTruncated,
+            limitationsSummary: LimitationSummaryFormatter.pillText(LimitationCoachSnapshot.activeLimitations())
         )
     }
 }
