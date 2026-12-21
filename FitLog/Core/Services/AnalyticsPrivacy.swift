@@ -231,8 +231,12 @@ enum AnalyticsPrivacy {
 
     private static func sanitizedValue(key: String, value: String, step: FunnelStep) -> String? {
         switch (step, key) {
+        case (.onboardingStepCompleted, "step"):
+            return safeToken(value)
         case (.onboardingCompleted, "path"):
             return OnboardingCompletionPath(rawValue: value)?.rawValue
+        case (.onboardingCompleted, "duration_bucket"):
+            return OnboardingDurationBucket(rawValue: value)?.rawValue
         case (.paywallViewed, "feature"):
             if value == "unknown" { return value }
             return PremiumFeature(rawValue: value)?.rawValue
@@ -242,6 +246,11 @@ enum AnalyticsPrivacy {
             return TrialBillingChannel(rawValue: value)?.rawValue
         case (.trialStarted, "source"):
             return safeToken(value)
+        case (.trialRecapShown, "will_renew"):
+            if value == "true" || value == "false" { return value }
+            return nil
+        case (.trialRecapAction, "action"):
+            return TrialRecapAnalyticsAction(rawValue: value)?.rawValue ?? safeToken(value)
         case (.reviewPromptShown, "surface"), (.reviewPromptShown, "reason"):
             return safeToken(value)
         default:
