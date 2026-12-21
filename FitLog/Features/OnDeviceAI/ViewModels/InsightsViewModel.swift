@@ -36,6 +36,7 @@ final class InsightsViewModel {
             insight = cached
             return
         }
+        guard !isLoading else { return }
         await regenerate(
             dataVM: dataVM,
             aiService: aiService,
@@ -62,6 +63,7 @@ final class InsightsViewModel {
             insight = AIRoutingService.placeholderInsight(weekKey: WeeklyInsightCache.weekKey(), route: .heuristic)
             return
         }
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

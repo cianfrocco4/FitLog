@@ -96,7 +96,7 @@ struct WeeklyInsightCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if viewModel.isLoading || !entitlementStore.hasResolvedEntitlements {
+            if viewModel.isLoading {
                 ProgressView()
                     .accessibilityLabel("Loading week in review")
             } else if let insight = viewModel.insight {
@@ -139,6 +139,10 @@ struct WeeklyInsightCard: View {
                     .font(.caption.weight(.semibold))
                     .accessibilityHint("Regenerates this week's insight")
                 }
+            } else if !entitlementStore.hasResolvedEntitlements {
+                Text("Checking Premium status…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             } else if !entitlementStore.isPremium {
                 Text("Premium unlocks a short summary of your training week.")
                     .font(.subheadline)
@@ -163,7 +167,13 @@ struct WeeklyInsightCard: View {
 
     private func loadInsightIfNeeded() async {
         guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else { return }
+        if viewModel.insight == nil,
+           let cached = WeeklyInsightCache.load(weekKey: WeeklyInsightCache.weekKey()) {
+            viewModel.insight = cached
+            return
+        }
         guard entitlementStore.hasResolvedEntitlements, entitlementStore.isPremium else { return }
+        guard !viewModel.isLoading else { return }
         await viewModel.loadCachedOrGenerate(
             dataVM: dataVM,
             aiService: aiService,

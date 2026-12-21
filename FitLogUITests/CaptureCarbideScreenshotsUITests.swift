@@ -169,11 +169,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func waitForPopulatedReadiness(in app: XCUIApplication) {
         let readinessStrip = FitLogUITestSupport.reveal(
             in: app,
-            predicate: NSPredicate(
-                format: "identifier == %@ OR label CONTAINS %@",
-                "home.readiness.strip",
-                "Readiness score 88"
-            )
+            predicate: NSPredicate(format: "label CONTAINS %@", "Readiness score 88")
         )
         XCTAssertTrue(
             readinessStrip.waitForExistence(timeout: 20),
