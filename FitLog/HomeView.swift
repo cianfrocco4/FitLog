@@ -310,7 +310,7 @@ struct HomeView: View {
 
     private func refreshCachedHomeData() {
         cachedTodayPlan = dataVM.resolvedScheduleDay(for: Date(), calendar: .current)
-        cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current, limit: 1)
+        cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
         cachedWeekGlance = dataVM.weekAtAGlance(referenceDate: Date(), calendar: .current)
         cachedProgressSummary = dataVM.homeProgressSummary(referenceDate: Date(), calendar: .current)
         cachedWeeklyRecap = dataVM.weeklyRecapSummary()
@@ -1417,9 +1417,7 @@ struct HomeView: View {
     private var todayDashboardBlock: some View {
         let plan = cachedTodayPlan
         let scheduledName = scheduledWorkoutForToday?.name
-        let catchUpMakeup = cachedOutstandingMakeups.first.flatMap { makeup in
-            shouldShowCatchUpMakeupCard(makeup) ? makeup : nil
-        }
+        let catchUpMakeup = cachedOutstandingMakeups.first(where: shouldShowCatchUpMakeupCard)
         let hasCatchUpMakeup = catchUpMakeup != nil
         let todaySubtitle = HomeGreeting.contextualSubtitle(
             plan: plan,
@@ -1722,10 +1720,7 @@ struct HomeView: View {
             now: Date(),
             calendar: .current
         )
-        dataVM.persistMissedDayReschedule(
-            dayOverrides: result.dayOverrides,
-            touchedDayKeys: result.undoToken.touchedDayKeys
-        )
+        dataVM.replaceTrainingDayOverrides(result.dayOverrides)
         missedDayRescheduleUndo = session
         missedDayRescheduleFeedbackSerial += 1
         showMissedDayRescheduleSheet = false
@@ -1745,14 +1740,7 @@ struct HomeView: View {
             token: session.token,
             dayOverrides: dataVM.trainingProgram.dayOverrides
         )
-        dataVM.persistMissedDayReschedule(
-            dayOverrides: restored,
-            touchedDayKeys: session.token.touchedDayKeys
-        )
-        dataVM.restoreFrozenCalendarDays(
-            priorFrozen: session.priorFrozenByDayKey,
-            touchedPastDayKeys: session.touchedPastDayKeys
-        )
+        dataVM.replaceTrainingDayOverrides(restored)
         missedDayRescheduleUndo = nil
         missedDayRescheduleFeedbackSerial += 1
         refreshCachedHomeData()

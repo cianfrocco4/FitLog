@@ -1922,42 +1922,6 @@ final class DataManager {
         readinessStore.load(dayKey: dayKey)
     }
 
-    /// Persists reschedule overrides and keeps frozen past cells aligned with those date overrides.
-    func persistMissedDayReschedule(
-        dayOverrides: [String: ScheduleDayOverride],
-        touchedDayKeys: [String],
-        calendar: Calendar = .current
-    ) {
-        var program = trainingProgram
-        program.dayOverrides = dayOverrides
-        let todayStart = calendar.startOfDay(for: Date())
-        for key in touchedDayKeys {
-            guard let date = TrainingProgramState.date(fromDayKey: key, calendar: calendar) else { continue }
-            guard calendar.startOfDay(for: date) < todayStart else { continue }
-            if let resolved = program.resolvedPastDayOverride(dayKey: key) {
-                program.frozenCalendarDays[key] = FrozenPlanDay(resolved: resolved)
-            }
-        }
-        trainingProgram = program
-        saveTrainingProgram()
-    }
-
-    func restoreFrozenCalendarDays(
-        priorFrozen: [String: FrozenPlanDay],
-        touchedPastDayKeys: [String]
-    ) {
-        var program = trainingProgram
-        for key in touchedPastDayKeys {
-            if let prior = priorFrozen[key] {
-                program.frozenCalendarDays[key] = prior
-            } else {
-                program.frozenCalendarDays.removeValue(forKey: key)
-            }
-        }
-        trainingProgram = program
-        saveTrainingProgram()
-    }
-
     func clearWeekOverride(weekKey: String) {
         var program = trainingProgram
         trainingProgramService.clearWeekOverride(weekKey: weekKey, trainingProgram: &program)
