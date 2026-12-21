@@ -64,7 +64,7 @@ struct ProgramHairlineDivider: View {
     VStack(spacing: 0) {
         ProgramHairlineRow(title: "Split style", value: "Upper / Lower")
         ProgramHairlineDivider()
-        ProgramHairlineRow(title: "Push", subtitle: "Chest, shoulders, triceps", value: "6 slots")
+        ProgramHairlineRow(title: "Push", value: "6 slots", subtitle: "Chest, shoulders, triceps")
     }
     .padding(.horizontal, 20)
     .carbideScreen()
