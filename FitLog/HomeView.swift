@@ -1575,9 +1575,14 @@ struct HomeView: View {
         )
     }
 
-    private func shouldShowCatchUpMakeupCard(_: DataManager.OutstandingMissedMakeup) -> Bool {
+    private func shouldShowCatchUpMakeupCard(_ makeup: DataManager.OutstandingMissedMakeup) -> Bool {
         switch cachedTodayPlan {
         case .rest, .unscheduled:
+            // A missed-day reschedule marks the original day rest and moves the session later.
+            // Keep the rotation skip so later dynamic days stay put, and hide catch-up for that moved session.
+            if dataVM.trainingProgram.dayOverrides[makeup.dayKey]?.intent == .rest {
+                return false
+            }
             return true
         case .workout:
             return false
@@ -1701,7 +1706,6 @@ struct HomeView: View {
             intent: .workout,
             planRef: .workout(workoutId)
         )
-        missedDayRescheduleUndo = nil
         refreshCachedHomeData()
     }
 
@@ -1711,13 +1715,10 @@ struct HomeView: View {
             proposal: proposal,
             to: dataVM.trainingProgram.dayOverrides
         )
-        let skipKeys = proposal.missedDays.map(\.dayKey).filter {
-            dataVM.dynamicProgramState?.skippedProgramTrainingDayKeys.contains($0) == true
-        }
         let session = MissedDayReschedulePresentation.sessionUndo(
             applyResult: result,
             priorFrozen: dataVM.trainingProgram.frozenCalendarDays,
-            clearedSkipKeys: skipKeys,
+            clearedSkipKeys: [],
             now: Date(),
             calendar: .current
         )
@@ -1725,7 +1726,6 @@ struct HomeView: View {
             dayOverrides: result.dayOverrides,
             touchedDayKeys: result.undoToken.touchedDayKeys
         )
-        dataVM.clearDynamicSkippedProgramDays(skipKeys)
         missedDayRescheduleUndo = session
         missedDayRescheduleFeedbackSerial += 1
         showMissedDayRescheduleSheet = false
@@ -1753,7 +1753,6 @@ struct HomeView: View {
             priorFrozen: session.priorFrozenByDayKey,
             touchedPastDayKeys: session.touchedPastDayKeys
         )
-        dataVM.restoreDynamicSkippedProgramDays(session.clearedSkipKeys)
         missedDayRescheduleUndo = nil
         missedDayRescheduleFeedbackSerial += 1
         refreshCachedHomeData()

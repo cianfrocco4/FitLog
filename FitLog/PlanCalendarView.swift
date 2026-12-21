@@ -360,13 +360,10 @@ struct PlanCalendarView: View {
             proposal: proposal,
             to: dataVM.trainingProgram.dayOverrides
         )
-        let skipKeys = proposal.missedDays.map(\.dayKey).filter {
-            dataVM.dynamicProgramState?.skippedProgramTrainingDayKeys.contains($0) == true
-        }
         let session = MissedDayReschedulePresentation.sessionUndo(
             applyResult: result,
             priorFrozen: dataVM.trainingProgram.frozenCalendarDays,
-            clearedSkipKeys: skipKeys,
+            clearedSkipKeys: [],
             now: Date(),
             calendar: calendar
         )
@@ -374,7 +371,6 @@ struct PlanCalendarView: View {
             dayOverrides: result.dayOverrides,
             touchedDayKeys: result.undoToken.touchedDayKeys
         )
-        dataVM.clearDynamicSkippedProgramDays(skipKeys)
         missedDayRescheduleUndo = session
         missedDayRescheduleFeedbackSerial += 1
         showMissedDayRescheduleSheet = false
@@ -403,7 +399,6 @@ struct PlanCalendarView: View {
             priorFrozen: session.priorFrozenByDayKey,
             touchedPastDayKeys: session.touchedPastDayKeys
         )
-        dataVM.restoreDynamicSkippedProgramDays(session.clearedSkipKeys)
         missedDayRescheduleUndo = nil
         missedDayRescheduleFeedbackSerial += 1
         rebuildResolvedDayCache()

@@ -1958,22 +1958,6 @@ final class DataManager {
         saveTrainingProgram()
     }
 
-    func clearDynamicSkippedProgramDays(_ keys: [String]) {
-        guard var dynamic = dynamicProgramState, !keys.isEmpty else { return }
-        for key in keys {
-            dynamic.skippedProgramTrainingDayKeys.remove(key)
-        }
-        dynamicProgramState = dynamic
-        saveDynamicProgramState()
-    }
-
-    func restoreDynamicSkippedProgramDays(_ keys: [String]) {
-        guard var dynamic = dynamicProgramState, !keys.isEmpty else { return }
-        dynamic.skippedProgramTrainingDayKeys.formUnion(keys)
-        dynamicProgramState = dynamic
-        saveDynamicProgramState()
-    }
-
     func clearWeekOverride(weekKey: String) {
         var program = trainingProgram
         trainingProgramService.clearWeekOverride(weekKey: weekKey, trainingProgram: &program)
