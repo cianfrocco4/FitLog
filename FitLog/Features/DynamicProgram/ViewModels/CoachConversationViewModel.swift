@@ -31,7 +31,6 @@ final class CoachConversationViewModel {
     var scheduleWeekdays: Set<Int> = []
     var selectionFeedbackCount = 0
     var navigateToReview = false
-    var showCoachNotes = false
 
     let builderViewModel: DynamicProgramBuilderViewModel
     private var intakeQueue: [CoachIntakeTopic] = CoachIntakeTopic.standardIntakeOrder

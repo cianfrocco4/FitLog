@@ -98,22 +98,13 @@ struct DynamicProgramBuilderView: View {
     @State private var presetSaveName = ""
     @State private var presetSavedMessage: String?
     @State private var showPaywall = false
-    /// Overview (default) vs focused Edit for the review step.
-    @State private var reviewSurface: ReviewSurface = .overview
     @State private var showDayEditorSheet = false
     @State private var confirmResetToGenerated = false
-
-    private enum ReviewSurface: String, CaseIterable, Identifiable {
-        case overview
-        case edit
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .overview: return "Overview"
-            case .edit: return "Edit"
-            }
-        }
-    }
+    @State private var showFullCalendarSheet = false
+    @State private var showPhaseGoalsSheet = false
+    @State private var showManualToolsSheet = false
+    @State private var expandReviewNotice = false
+    @State private var phaseGoalCommitTick = 0
 
     private var calendar: Calendar { .current }
 
@@ -166,58 +157,63 @@ struct DynamicProgramBuilderView: View {
                     validationResult: viewModel.programValidationResult,
                     primaryTitle: viewModel.generatedProgram == nil
                         ? (viewModel.builderMode == .aiGenerate ? "Generate" : "Create draft")
-                        : "Save to Plan",
+                        : ProgramReviewPresentation.saveToPlanTitle,
                     isPrimaryDisabled: reviewPrimaryDisabled,
                     isLoading: viewModel.isGenerating || viewModel.isConnectingToProxy || viewModel.isApplying,
+                    pinsPrimaryOnly: viewModel.generatedProgram != nil,
                     onPrimary: handleReviewPrimaryAction
                 )
             }
         }
-        .navigationTitle(hidesBuilderModePicker ? "Review program" : "Custom build")
+        .navigationTitle(hidesBuilderModePicker ? ProgramReviewPresentation.screenTitle : "Custom build")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if viewModel.generatedProgram != nil, viewModel.wizardStep == .reviewAndEdit {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if viewModel.canUndo {
-                        Button {
-                            _ = viewModel.undoLastEdit()
-                        } label: {
-                            Label("Undo", systemImage: "arrow.uturn.backward")
-                        }
-                        .accessibilityLabel("Undo last edit")
-                    }
-                    if viewModel.canResetToGenerated {
-                        Button {
-                            confirmResetToGenerated = true
-                        } label: {
-                            Label("Reset", systemImage: "arrow.counterclockwise")
-                        }
-                        .accessibilityLabel("Reset to generated program")
-                    }
-                    Button("Save as Preset") {
-                        presetSaveName = viewModel.request.programName
-                        showSavePresetAlert = true
-                    }
-                    .accessibilityLabel("Save rotation as preset")
-                    .accessibilityHint("Saves the rotation for reuse. Does not add this program to your Plan.")
-                }
-            }
-            if !hidesBuilderModePicker {
+            if showsReviewActionsMenu {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSavedPresetBrowser = true
+                    Menu {
+                        if viewModel.generatedProgram != nil, viewModel.wizardStep == .reviewAndEdit {
+                            if viewModel.canUndo {
+                                Button {
+                                    _ = viewModel.undoLastEdit()
+                                } label: {
+                                    Label("Undo", systemImage: "arrow.uturn.backward")
+                                }
+                                .accessibilityLabel("Undo last edit")
+                            }
+                            if viewModel.canResetToGenerated {
+                                Button {
+                                    confirmResetToGenerated = true
+                                } label: {
+                                    Label("Reset", systemImage: "arrow.counterclockwise")
+                                }
+                                .accessibilityLabel("Reset to generated program")
+                            }
+                            Button("Save as Preset") {
+                                presetSaveName = viewModel.request.programName
+                                showSavePresetAlert = true
+                            }
+                            .accessibilityLabel("Save rotation as preset")
+                            .accessibilityHint("Saves the rotation for reuse. Does not add this program to your Plan.")
+                        }
+                        if !hidesBuilderModePicker {
+                            Button {
+                                showSavedPresetBrowser = true
+                            } label: {
+                                Label("Load preset", systemImage: "square.stack.3d.up")
+                            }
+                            .accessibilityLabel("Load saved preset")
+                        }
+                        if dataManager.dynamicProgramState != nil {
+                            Button("Clear", role: .destructive) {
+                                confirmClearDynamicProgram = true
+                            }
+                            .accessibilityLabel("Clear dynamic program")
+                        }
                     } label: {
-                        Label("Load preset", systemImage: "square.stack.3d.up")
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("Load saved preset")
-                }
-            }
-            if dataManager.dynamicProgramState != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Clear", role: .destructive) {
-                        confirmClearDynamicProgram = true
-                    }
-                    .accessibilityLabel("Clear dynamic program")
+                    .accessibilityLabel(ProgramReviewPresentation.moreActionsLabel)
+                    .accessibilityHint("Undo, reset, save as preset, and other program actions")
                 }
             }
         }
@@ -251,7 +247,6 @@ struct DynamicProgramBuilderView: View {
         ) {
             Button("Reset", role: .destructive) {
                 _ = viewModel.resetToGenerated()
-                reviewSurface = .overview
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -344,6 +339,68 @@ struct DynamicProgramBuilderView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(presetSavedMessage ?? "")
+        }
+        .sheet(isPresented: $showFullCalendarSheet) {
+            if let program = viewModel.generatedProgram {
+                NavigationStack {
+                    ScrollView {
+                        ProgramCalendarPreviewView(
+                            program: program,
+                            anchorDate: viewModel.programAnchorDate,
+                            weeklySetTotalsByBlock: ProgramCalendarPreviewView.weeklySetTotalsPerBlock(program: program)
+                        )
+                        .padding(20)
+                    }
+                    .navigationTitle("Calendar")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showFullCalendarSheet = false }
+                        }
+                    }
+                }
+                .presentationDetents([.large])
+            }
+        }
+        .sheet(isPresented: $showPhaseGoalsSheet) {
+            NavigationStack {
+                Form {
+                    blockSelectionSection
+                    ProgramPhaseGoalEditorSection(
+                        viewModel: viewModel,
+                        commitTick: phaseGoalCommitTick
+                    )
+                }
+                .navigationTitle(ProgramReviewPresentation.phaseGoalsTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            phaseGoalCommitTick += 1
+                            fitlogDismissKeyboard()
+                            showPhaseGoalsSheet = false
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showManualToolsSheet) {
+            NavigationStack {
+                Form {
+                    blockSelectionSection
+                    ManualBlockEditorView(viewModel: viewModel)
+                }
+                .navigationTitle(ProgramReviewPresentation.manualToolsTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showManualToolsSheet = false }
+                    }
+                }
+            }
+            .environment(dataManager)
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showApplyReviewSheet) {
             if let prog = viewModel.generatedProgram {
@@ -677,9 +734,18 @@ struct DynamicProgramBuilderView: View {
 
     // MARK: - Step 3 — Review & edit
 
+    @ViewBuilder
     private var reviewAndEditStep: some View {
+        if viewModel.generatedProgram != nil {
+            unifiedReviewScreen
+        } else {
+            reviewGenerationForm
+        }
+    }
+
+    private var reviewGenerationForm: some View {
         Form {
-            if viewModel.builderMode == .aiGenerate, viewModel.generatedProgram == nil {
+            if viewModel.builderMode == .aiGenerate {
                 Section {
                     Button {
                         requestAIGeneration()
@@ -699,7 +765,7 @@ struct DynamicProgramBuilderView: View {
                         ? "Uses your essentials and structure settings to draft a program."
                         : "No AI configured — uses \(AppBrand.name)’s built-in rotation templates.")
                 }
-            } else if viewModel.builderMode == .manualBuild, viewModel.generatedProgram == nil {
+            } else {
                 Section {
                     Label("Manual program draft", systemImage: "square.and.pencil")
                     Text("A blank rotation is created automatically. Add slots below, then save to Plan.")
@@ -714,7 +780,7 @@ struct DynamicProgramBuilderView: View {
                 }
             }
 
-            if viewModel.offersLocalPresetFallback, viewModel.generatedProgram == nil {
+            if viewModel.offersLocalPresetFallback {
                 Section {
                     Button {
                         Task { await viewModel.generateFromLocalPresets(dataManager: dataManager) }
@@ -726,123 +792,29 @@ struct DynamicProgramBuilderView: View {
                     Text("Creates a program locally without AI when the service is slow or unavailable.")
                 }
             }
+        }
+    }
 
-            if let banner = viewModel.undoBannerMessage {
-                Section {
-                    HStack {
-                        Text(banner)
-                            .font(.footnote)
-                        Spacer()
-                        if viewModel.canUndo {
-                            Button("Undo") {
-                                _ = viewModel.undoLastEdit()
-                            }
-                            .font(.footnote.weight(.semibold))
-                        }
-                        Button {
-                            viewModel.dismissUndoBanner()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss")
-                    }
-                }
-            }
-
-            if let program = viewModel.generatedProgram {
-                Section {
-                    Picker("Review mode", selection: $reviewSurface) {
-                        ForEach(ReviewSurface.allCases) { surface in
-                            Text(surface.title).tag(surface)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Review mode")
+    private var unifiedReviewScreen: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let err = viewModel.errorMessage, !err.isEmpty {
+                    Text(err).foregroundStyle(.red).font(.footnote)
                 }
 
-                if reviewSurface == .overview {
-                    Section("Checks") {
-                        let validation = viewModel.programValidationResult
-                        let hasIssues = !validation.blockingIssues.isEmpty || !validation.warningIssues.isEmpty
-                        // Skip the "all checks passed" banner when suggestions are the only content.
-                        if hasIssues || viewModel.programReviewSuggestions.isEmpty {
-                            ProgramValidationBanner(result: validation)
-                        }
-                        if !viewModel.programReviewSuggestions.isEmpty {
-                            Label("Suggestions", systemImage: "lightbulb.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.orange)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(viewModel.programReviewSuggestions) { suggestion in
-                                ProgramReviewSuggestionRow(suggestion: suggestion) {
-                                    handleReviewSuggestion(suggestion)
-                                }
-                            }
-                        }
-                    }
+                if let banner = viewModel.undoBannerMessage {
+                    undoBanner(banner)
+                }
 
-                    Section("Program overview") {
-                        DynamicProgramTimelineView(
-                            program: program,
-                            anchorDate: viewModel.programAnchorDate,
-                            builderViewModel: nil
-                        )
-                        .frame(minHeight: 140)
+                reviewHeader
 
-                        ProgramCalendarPreviewView(
-                            program: program,
-                            anchorDate: viewModel.programAnchorDate,
-                            weeklySetTotalsByBlock: ProgramCalendarPreviewView.weeklySetTotalsPerBlock(program: program)
-                        )
-                        .frame(minHeight: 140)
-                    }
-
-                    if viewModel.builderMode == .manualBuild {
-                        ManualBlockEditorView(viewModel: viewModel)
-                    }
-
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ProgramReviewPresentation.workoutsTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityAddTraits(.isHeader)
                     DynamicProgramGeneratedTemplateEditor(
                         viewModel: viewModel,
-                        overviewOnly: true,
-                        onRequestEdit: { blockIndex, dayIndex in
-                            viewModel.selectEditableBlock(blockIndex)
-                            if let dayIndex {
-                                viewModel.selectEditableDay(dayIndex)
-                                showDayEditorSheet = true
-                            } else {
-                                // Explicit "Edit this block" — switch to the Edit surface.
-                                reviewSurface = .edit
-                            }
-                        },
-                        onBalanceAction: { warning in
-                            handleBalanceSuggestion(warning, stayOnOverview: true)
-                        }
-                    )
-
-                    Section("Start date") {
-                        DatePicker("Program starts", selection: $viewModel.programAnchorDate, displayedComponents: [.date])
-                    }
-                } else {
-                    Section {
-                        Button {
-                            reviewSurface = .overview
-                        } label: {
-                            Label("Back to overview", systemImage: "arrow.uturn.backward")
-                        }
-                        .accessibilityHint("Returns to the Overview tab without discarding edits")
-                    }
-
-                    if viewModel.builderMode == .manualBuild {
-                        ManualBlockEditorView(viewModel: viewModel)
-                    }
-
-                    ProgramPhaseGoalEditorSection(viewModel: viewModel)
-
-                    DynamicProgramGeneratedTemplateEditor(
-                        viewModel: viewModel,
-                        overviewOnly: false,
                         onRequestEdit: { blockIndex, dayIndex in
                             viewModel.selectEditableBlock(blockIndex)
                             if let dayIndex {
@@ -851,21 +823,210 @@ struct DynamicProgramBuilderView: View {
                             showDayEditorSheet = true
                         },
                         onBalanceAction: { warning in
-                            handleBalanceSuggestion(warning, stayOnOverview: false)
+                            handleBalanceSuggestion(warning)
                         }
                     )
-
-                    Section("Start date") {
-                        DatePicker("Program starts", selection: $viewModel.programAnchorDate, displayedComponents: [.date])
-                    }
                 }
+
+                weekOnePreview
+
+                startDateRow
+
+                reviewStatusLine
+
+                secondaryReviewRows
 
                 if let applyErr = viewModel.applyErrorMessage, !applyErr.isEmpty {
-                    Section {
-                        Text(applyErr).foregroundStyle(.red).font(.footnote)
-                    }
+                    Text(applyErr).foregroundStyle(.red).font(.footnote)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
+        }
+        .carbideScreen()
+    }
+
+    private var reviewHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(viewModel.generatedProgram?.name ?? viewModel.request.programName)
+                .font(.title.weight(.bold))
+                .foregroundStyle(FitlogPalette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let program = viewModel.generatedProgram {
+                Text(ProgramReviewPresentation.headerMetadata(for: program))
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var weekOnePreview: some View {
+        if let program = viewModel.generatedProgram {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ProgramReviewPresentation.weekOneTitle)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
+                ProgramCalendarPreviewView(
+                    program: program,
+                    anchorDate: viewModel.programAnchorDate,
+                    weeklySetTotalsByBlock: ProgramCalendarPreviewView.weeklySetTotalsPerBlock(program: program),
+                    weekLimit: 1,
+                    showsTitle: false,
+                    showsVolumeLegend: false
+                )
+                Button {
+                    showFullCalendarSheet = true
+                } label: {
+                    ProgramHairlineRow(
+                        title: ProgramReviewPresentation.viewFullCalendarTitle,
+                        value: nil
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ProgramReviewPresentation.viewFullCalendarTitle)
+                .accessibilityHint("Opens the full multi-week calendar")
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+    }
+
+    private var startDateRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProgramHairlineDivider()
+            DatePicker(
+                ProgramReviewPresentation.startDateTitle,
+                selection: $viewModel.programAnchorDate,
+                displayedComponents: [.date]
+            )
+            .padding(.vertical, 10)
+            .accessibilityLabel(ProgramReviewPresentation.startDateTitle)
+            .accessibilityHint("Choose the first day of this program")
+            ProgramHairlineDivider()
+        }
+    }
+
+    @ViewBuilder
+    private var reviewStatusLine: some View {
+        let validation = viewModel.programValidationResult
+        let suggestions = viewModel.programReviewSuggestions
+        let kind = ProgramReviewPresentation.statusKind(
+            validation: validation,
+            suggestionCount: suggestions.count
+        )
+        if kind == .looksGood {
+            Label(ProgramReviewPresentation.looksGoodTitle, systemImage: "checkmark.circle")
+                .font(.subheadline)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .accessibilityLabel("\(ProgramReviewPresentation.looksGoodTitle). \(ProgramReviewPresentation.looksGoodDetail)")
+        } else {
+            DisclosureGroup(isExpanded: $expandReviewNotice) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !validation.blockingIssues.isEmpty || !validation.warningIssues.isEmpty {
+                        ProgramValidationBanner(result: validation)
+                    }
+                    ForEach(suggestions) { suggestion in
+                        ProgramReviewSuggestionRow(suggestion: suggestion) {
+                            handleReviewSuggestion(suggestion)
+                        }
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                Text(ProgramReviewPresentation.noticeSummary(
+                    validation: validation,
+                    suggestionCount: suggestions.count
+                ))
+                .font(.subheadline)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            }
+            .accessibilityHint("Shows program notes and suggested fixes")
+        }
+    }
+
+    private var secondaryReviewRows: some View {
+        VStack(spacing: 0) {
+            Button {
+                showPhaseGoalsSheet = true
+            } label: {
+                ProgramHairlineRow(
+                    title: ProgramReviewPresentation.phaseGoalsTitle,
+                    value: selectedBlockName
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(ProgramReviewPresentation.phaseGoalsTitle), \(selectedBlockName ?? "current phase")")
+            .accessibilityHint("Choose a phase and edit its weekly targets")
+            .accessibilityAddTraits(.isButton)
+
+            if viewModel.builderMode == .manualBuild {
+                ProgramHairlineDivider()
+                Button {
+                    showManualToolsSheet = true
+                } label: {
+                    ProgramHairlineRow(
+                        title: ProgramReviewPresentation.manualToolsTitle,
+                        value: selectedBlockName
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(ProgramReviewPresentation.manualToolsTitle), \(selectedBlockName ?? "current phase")")
+                .accessibilityHint("Choose a phase, then duplicate blocks or import a saved rotation")
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+    }
+
+    private var selectedBlockName: String? {
+        guard let program = viewModel.generatedProgram,
+              program.blocks.indices.contains(viewModel.editableBlockIndex) else {
+            return nil
+        }
+        let name = program.blocks[viewModel.editableBlockIndex].name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Phase \(viewModel.editableBlockIndex + 1)" : name
+    }
+
+    @ViewBuilder
+    private var blockSelectionSection: some View {
+        if let program = viewModel.generatedProgram, program.blocks.count > 1 {
+            Section("Phase") {
+                Picker("Phase", selection: Binding(
+                    get: { viewModel.editableBlockIndex },
+                    set: { viewModel.selectEditableBlock($0) }
+                )) {
+                    ForEach(Array(program.blocks.enumerated()), id: \.offset) { index, block in
+                        Text(block.name.isEmpty ? "Phase \(index + 1)" : block.name).tag(index)
+                    }
+                }
+                .accessibilityLabel("Phase")
+                .accessibilityHint("Choose which program phase to edit")
+            }
+        }
+    }
+
+    private func undoBanner(_ banner: String) -> some View {
+        HStack {
+            Text(banner)
+                .font(.footnote)
+            Spacer()
+            if viewModel.canUndo {
+                Button("Undo") {
+                    _ = viewModel.undoLastEdit()
+                }
+                .font(.footnote.weight(.semibold))
+            }
+            Button {
+                viewModel.dismissUndoBanner()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
         }
     }
 
@@ -885,27 +1046,24 @@ struct DynamicProgramBuilderView: View {
         if let blockIndex = suggestion.blockIndex {
             viewModel.selectEditableBlock(blockIndex)
         }
-        applySuggestionAction(suggestion.action, dayIndexFallback: nil, stayOnOverview: true)
+        applySuggestionAction(suggestion.action, dayIndexFallback: nil)
     }
 
-    private func handleBalanceSuggestion(_ warning: SplitProposalProgramWarning, stayOnOverview: Bool) {
-        applySuggestionAction(warning.suggestion, dayIndexFallback: warning.dayIndex, stayOnOverview: stayOnOverview)
+    private func handleBalanceSuggestion(_ warning: SplitProposalProgramWarning) {
+        applySuggestionAction(warning.suggestion, dayIndexFallback: warning.dayIndex)
     }
 
     private func applySuggestionAction(
         _ suggestion: SplitProposalProgramWarning.Suggestion?,
-        dayIndexFallback: Int?,
-        stayOnOverview: Bool
+        dayIndexFallback: Int?
     ) {
         switch suggestion {
         case .openDay(let dayIndex):
             viewModel.openDayFromSuggestion(dayIndex: dayIndex)
-            if !stayOnOverview { reviewSurface = .edit }
             showDayEditorSheet = true
         case .addSlot(let dayIndex, let label, let muscles):
             viewModel.openDayFromSuggestion(dayIndex: dayIndex)
             _ = viewModel.addComplementarySlot(dayIndex: dayIndex, label: label, muscles: muscles)
-            if !stayOnOverview { reviewSurface = .edit }
             showDayEditorSheet = true
         case .regenerateWithNote(let note):
             viewModel.appendRegenerateConstraint(note)
@@ -917,13 +1075,22 @@ struct DynamicProgramBuilderView: View {
         case .none:
             if let dayIndex = dayIndexFallback {
                 viewModel.openDayFromSuggestion(dayIndex: dayIndex)
-                if !stayOnOverview { reviewSurface = .edit }
                 showDayEditorSheet = true
             }
         }
     }
 
     // MARK: - Helpers
+
+    private var showsReviewActionsMenu: Bool {
+        if viewModel.generatedProgram != nil, viewModel.wizardStep == .reviewAndEdit {
+            return true
+        }
+        if !hidesBuilderModePicker {
+            return true
+        }
+        return dataManager.dynamicProgramState != nil
+    }
 
     private var reviewPrimaryDisabled: Bool {
         if viewModel.generatedProgram == nil {

@@ -207,67 +207,40 @@ struct CoachConversationView: View {
                     .padding(16)
                 }
             } else if let blueprint = coachVM.blueprint {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        DisclosureGroup(isExpanded: $coachVM.showCoachNotes) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach(coachVM.messages.filter { msg in
-                                    switch msg.kind {
-                                    case .trainerText, .userReply, .phaseDivider, .changeSummary:
-                                        return true
-                                    default:
-                                        return false
-                                    }
-                                }) { message in
-                                    messageView(for: message)
-                                }
-                            }
-                            .padding(.top, 8)
-                        } label: {
-                            Text("Coach notes")
-                                .font(.subheadline.weight(.semibold))
+                CoachPlanPreviewView(
+                    blueprint: blueprint,
+                    scheduleSessions: $coachVM.scheduleSessions,
+                    weekdays: $coachVM.scheduleWeekdays,
+                    finalNotes: $coachVM.finalNotesDraft,
+                    autoUpdates: coachVM.lastAutoUpdates,
+                    isLoading: coachVM.phase == .generating,
+                    requiresPremium: !entitlementStore.hasAccess(to: .aiProgramGeneration),
+                    onUpdateRecommendation: { topic, value in
+                        coachVM.updateRecommendation(topic: topic, newValue: value)
+                    },
+                    onUpdateSchedule: { sessions, days in
+                        coachVM.updateSchedule(sessions: sessions, weekdays: days)
+                    },
+                    onDiscuss: { topic in
+                        coachVM.beginDiscuss(topic: topic)
+                    },
+                    onBuild: {
+                        guard entitlementStore.hasAccess(to: .aiProgramGeneration) else {
+                            paywallTrigger = .aiProgramGeneration
+                            paywallAnalyticsSource = PaywallSource.guidedCoachProgram.rawValue
+                            showPaywall = true
+                            return
                         }
-                        .padding(.horizontal, 4)
-
-                        CoachPlanPreviewView(
-                            blueprint: blueprint,
-                            scheduleSessions: $coachVM.scheduleSessions,
-                            weekdays: $coachVM.scheduleWeekdays,
-                            finalNotes: $coachVM.finalNotesDraft,
-                            autoUpdates: coachVM.lastAutoUpdates,
-                            isLoading: coachVM.phase == .generating,
-                            requiresPremium: !entitlementStore.hasAccess(to: .aiProgramGeneration),
-                            onUpdateRecommendation: { topic, value in
-                                coachVM.updateRecommendation(topic: topic, newValue: value)
-                            },
-                            onUpdateSchedule: { sessions, days in
-                                coachVM.updateSchedule(sessions: sessions, weekdays: days)
-                            },
-                            onDiscuss: { topic in
-                                coachVM.beginDiscuss(topic: topic)
-                            },
-                            onBuild: {
-                                guard entitlementStore.hasAccess(to: .aiProgramGeneration) else {
-                                    paywallTrigger = .aiProgramGeneration
-                                    paywallAnalyticsSource = PaywallSource.guidedCoachProgram.rawValue
-                                    showPaywall = true
-                                    return
-                                }
-                                Task {
-                                    await coachVM.buildProgram(
-                                        aiService: aiService,
-                                        dataManager: dataManager,
-                                        entitlementStore: entitlementStore,
-                                        reduceMotion: reduceMotion
-                                    )
-                                }
-                            }
-                        )
+                        Task {
+                            await coachVM.buildProgram(
+                                aiService: aiService,
+                                dataManager: dataManager,
+                                entitlementStore: entitlementStore,
+                                reduceMotion: reduceMotion
+                            )
+                        }
                     }
-                    .padding(16)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .keyboardDismissToolbar()
+                )
             }
         }
     }

@@ -2,184 +2,108 @@
 //  DynamicProgramGeneratedTemplateEditor.swift
 //  FitLog
 //
-//  Post-generation editing for weekly templates (per block) before applying a dynamic program.
+//  Post-generation workout rows for Review program. Tap a day to open the editor.
 //
 
 import SwiftUI
 
 struct DynamicProgramGeneratedTemplateEditor: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
-    /// When true, shows summary cards only; editing happens via the focused editor surface.
-    var overviewOnly: Bool = false
     let onRequestEdit: (Int, Int?) -> Void
     let onBalanceAction: (SplitProposalProgramWarning) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var expandedBlockIds: Set<UUID> = []
 
     var body: some View {
         Group {
             if let prog = viewModel.generatedProgram, !prog.blocks.isEmpty {
-                Section {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(prog.blocks.enumerated()), id: \.element.id) { index, block in
-                        blockReviewSection(blockIndex: index, block: block)
-                    }
-                } header: {
-                    Text("Program blocks")
-                } footer: {
-                    Text(overviewOnly
-                        ? "Show workouts to review days. Tap a day to edit exercises without leaving Overview. Balance suggestions can apply a fix, open a day, or regenerate."
-                        : "Expand a block to review days, then edit templates below. Changes are included when you save to Plan.")
-                        .font(.caption)
-                }
-
-                if !overviewOnly, prog.blocks.indices.contains(viewModel.editableBlockIndex) {
-                    Section {
-                        DynamicProgramBlockTemplateEditorSection(
-                            days: viewModel.bindingForBlockDays(viewModel.editableBlockIndex),
-                            enableManualSlotChrome: true,
-                            preferredDayIndex: viewModel.editableDayIndex,
-                            onStructuralChange: {
-                                viewModel.commitStructuralEdit()
-                            },
-                            onSlotFieldChange: {
-                                viewModel.commitFieldEdit()
-                            },
-                            onBeforeStructuralChange: {
-                                viewModel.pushUndoSnapshot()
-                            },
-                            onSlotRemoved: { name in
-                                viewModel.undoBannerMessage = "Removed “\(name)” — Undo"
-                            }
-                        )
-                    } header: {
-                        Text("Edit — \(prog.blocks[viewModel.editableBlockIndex].name)")
+                        blockReviewSection(blockIndex: index, block: block, showsBlockHeader: prog.blocks.count > 1)
                     }
                 }
             }
-        }
-        .onAppear {
-            seedExpandedBlocksIfNeeded()
-        }
-        .onChange(of: viewModel.generatedProgram?.id) { _, _ in
-            seedExpandedBlocksIfNeeded()
         }
     }
 
     @ViewBuilder
-    private func blockReviewSection(blockIndex: Int, block: ProgramBlock) -> some View {
+    private func blockReviewSection(blockIndex: Int, block: ProgramBlock, showsBlockHeader: Bool) -> some View {
         let warnings = viewModel.balanceWarningsForBlock(at: blockIndex)
-        let stats = ProgramBlockSummarySupport.stats(
-            forBlockIndex: blockIndex,
-            editableDays: viewModel.perBlockEditableDays,
-            program: viewModel.generatedProgram ?? DynamicProgram(name: "", blocks: [], defaultSessionsPerWeek: 1),
-            warnings: warnings
-        )
-        let isExpanded = expandedBlockIds.contains(block.id)
 
-        VStack(alignment: .leading, spacing: 10) {
-            ProgramBlockSummaryCard(
-                block: block,
-                blockIndex: blockIndex,
-                stats: stats,
-                warnings: warnings,
-                isSelected: viewModel.editableBlockIndex == blockIndex,
-                isExpanded: isExpanded,
-                onSelect: {
+        VStack(alignment: .leading, spacing: 0) {
+            if showsBlockHeader {
+                Button {
                     viewModel.selectEditableBlock(blockIndex)
-                    if overviewOnly {
-                        onRequestEdit(blockIndex, nil)
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(block.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Spacer(minLength: 8)
+                        Text("\(block.durationWeeks) wk")
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
                     }
-                },
-                onToggleExpanded: {
-                    if reduceMotion {
-                        toggleExpanded(block.id)
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            toggleExpanded(block.id)
-                        }
+                    .padding(.bottom, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(block.name), \(block.durationWeeks) weeks")
+                .accessibilityHint("Selects this phase for goals and manual tools")
+                .accessibilityAddTraits(viewModel.editableBlockIndex == blockIndex ? [.isButton, .isSelected] : .isButton)
+            }
+
+            blockDaySummaryRows(blockIndex: blockIndex)
+
+            if !warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(warnings) { warning in
+                        BalanceSuggestionRow(
+                            warning: warning,
+                            onAction: {
+                                viewModel.selectEditableBlock(blockIndex)
+                                onBalanceAction(warning)
+                            }
+                        )
                     }
                 }
-            )
-
-            if isExpanded {
-                Text("Workouts in this block")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .accessibilityAddTraits(.isHeader)
-
-                blockDaySummaryRows(blockIndex: blockIndex)
-
-                if !warnings.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Balance")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(warnings) { warning in
-                            BalanceSuggestionRow(
-                                warning: warning,
-                                onAction: {
-                                    viewModel.selectEditableBlock(blockIndex)
-                                    onBalanceAction(warning)
-                                }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                }
+                .padding(.top, 8)
             }
         }
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder
     private func blockDaySummaryRows(blockIndex: Int) -> some View {
         if viewModel.perBlockEditableDays.indices.contains(blockIndex) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(viewModel.perBlockEditableDays[blockIndex].enumerated()), id: \.element.id) { dayIndex, day in
+            let days = viewModel.perBlockEditableDays[blockIndex]
+            VStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element.id) { dayIndex, day in
+                    if dayIndex > 0 {
+                        ProgramHairlineDivider()
+                    }
                     Button {
                         viewModel.selectEditableBlock(blockIndex)
                         viewModel.selectEditableDay(dayIndex)
                         onRequestEdit(blockIndex, dayIndex)
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(day.name.isEmpty ? "Untitled day" : day.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                Spacer(minLength: 0)
-                                Text(day.slots.count.slotsLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            if !day.focus.isEmpty {
-                                Text(day.focus)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(dayExercisePreview(day))
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color(.tertiarySystemGroupedBackground))
+                        ProgramHairlineRow(
+                            title: day.name.isEmpty ? "Untitled day" : day.name,
+                            value: day.slots.count.slotsLabel,
+                            subtitle: daySubtitle(day)
                         )
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(day.name.isEmpty ? "Untitled day" : day.name), \(day.slots.count.slotsLabel)")
-                    .accessibilityHint("Opens the day editor")
+                    .accessibilityHint("Opens the workout editor")
+                    .accessibilityAddTraits(.isButton)
                 }
             }
         }
+    }
+
+    private func daySubtitle(_ day: SplitBuilderEditableDay) -> String {
+        if !day.focus.isEmpty {
+            return day.focus
+        }
+        return dayExercisePreview(day)
     }
 
     private func dayExercisePreview(_ day: SplitBuilderEditableDay) -> String {
@@ -191,22 +115,6 @@ struct DynamicProgramGeneratedTemplateEditor: View {
             return label.isEmpty ? "Slot" : label
         }
         return names.isEmpty ? "No exercises yet" : names.joined(separator: ", ")
-    }
-
-    private func toggleExpanded(_ blockId: UUID) {
-        if expandedBlockIds.contains(blockId) {
-            expandedBlockIds.remove(blockId)
-        } else {
-            expandedBlockIds.insert(blockId)
-        }
-    }
-
-    private func seedExpandedBlocksIfNeeded() {
-        guard expandedBlockIds.isEmpty,
-              let prog = viewModel.generatedProgram else { return }
-        if prog.blocks.count == 1, let first = prog.blocks.first?.id {
-            expandedBlockIds = [first]
-        }
     }
 }
 

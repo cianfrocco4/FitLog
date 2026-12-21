@@ -9,6 +9,8 @@ import SwiftUI
 
 struct ProgramPhaseGoalEditorSection: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
+    /// Incremented by the sheet Done button so drafts commit before dismiss.
+    var commitTick: Int = 0
     @State private var titleDraft: String = ""
     @State private var summaryDraft: String = ""
     @State private var draftsBlockId: UUID?
@@ -51,8 +53,14 @@ struct ProgramPhaseGoalEditorSection: View {
                 Text("Weekly targets for this phase. Session and volume goals are tracked on Home after you save to Plan.")
             }
             .onAppear {
+                // Keyboard dismissal can re-fire onAppear. Keep in-progress drafts
+                // for the same block instead of reloading the uncommitted model copy.
+                guard draftsBlockId != block.id else { return }
                 syncDrafts(from: goal)
                 draftsBlockId = block.id
+            }
+            .onChange(of: commitTick) { _, _ in
+                commitDraftsForLeavingBlock(fallbackIndex: viewModel.editableBlockIndex)
             }
             .onChange(of: viewModel.editableBlockIndex) { oldIndex, newIndex in
                 // Commit drafts to the block being left — not the newly selected one.
@@ -63,7 +71,10 @@ struct ProgramPhaseGoalEditorSection: View {
             }
             .onChange(of: block.id) { _, newId in
                 guard draftsBlockId != newId else { return }
-                syncDrafts(from: goal)
+                // Save the phase being left before drafts are replaced. This can run
+                // before the editableBlockIndex observer when the phase picker changes.
+                commitDraftsForLeavingBlock(fallbackIndex: viewModel.editableBlockIndex)
+                syncDrafts(from: viewModel.generatedProgram?.blocks.first(where: { $0.id == newId })?.phaseGoal)
                 draftsBlockId = newId
             }
             .onDisappear {
