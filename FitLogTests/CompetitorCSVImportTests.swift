@@ -134,6 +134,20 @@ struct CompetitorCSVImportTests {
         #expect(set.setType == .steadyState)
     }
 
+    @Test func fitbodStrengthSetWithDurationStaysStrength() throws {
+        let csv = """
+        Date,Exercise,Reps,Weight(kg),Duration(s),Distance(m),Incline,Resistance,isWarmup,Note,multiplier
+        2026-12-18 07:30:52 +0000,Plank,12,0,45,0,0,0,FALSE,,1
+        """
+        let dm = try makeDataManager()
+        let summary = try DataTransferService.importThirdPartyCSV(Data(csv.utf8), library: dm.globalExercises)
+        let set = try #require(summary.sessions.first?.exerciseLogs.first?.loggedSets.first)
+        #expect(set.reps == 12)
+        #expect(set.cardioMetrics == nil)
+        #expect(set.isCardioEntry == false)
+        #expect(set.setType == .working)
+    }
+
     // MARK: - JEFIT
 
     @Test func jefitSectionedUnpacksLogsJoinsSessionsAndConvertsKilograms() throws {
@@ -229,6 +243,7 @@ struct CompetitorCSVImportTests {
         )
         #expect(summary.source == .boostcamp)
         #expect(summary.sessions.count == 1)
+        #expect(summary.sessions.first?.workout.name == "Bullmastiff · Week 1 Day 1")
         let set = try #require(summary.sessions.first?.exerciseLogs.first?.loggedSets.first)
         #expect(set.weight == 135)
         #expect(set.reps == 8)
@@ -243,6 +258,50 @@ struct CompetitorCSVImportTests {
         #expect(CompetitorCSVDateParser.parse("18/12/2026") != nil)
         #expect(CompetitorCSVDateParser.parse("1797571800") != nil)
         #expect(CompetitorCSVDateParser.parse("not-a-date") == nil)
+
+        let us = Locale(identifier: "en_US")
+        let gb = Locale(identifier: "en_GB")
+        let usAmbiguous = try #require(CompetitorCSVDateParser.parse("08/12/2026", locale: us))
+        let gbAmbiguous = try #require(CompetitorCSVDateParser.parse("08/12/2026", locale: gb))
+        #expect(Calendar.current.component(.month, from: usAmbiguous) == 8)
+        #expect(Calendar.current.component(.day, from: usAmbiguous) == 12)
+        #expect(Calendar.current.component(.month, from: gbAmbiguous) == 12)
+        #expect(Calendar.current.component(.day, from: gbAmbiguous) == 8)
+        let dayFirst = try #require(CompetitorCSVDateParser.parse("18/12/2026", locale: us))
+        #expect(Calendar.current.component(.month, from: dayFirst) == 12)
+        #expect(Calendar.current.component(.day, from: dayFirst) == 18)
+    }
+
+    @Test func dateOnlyJEFITRowsSplitWhenAnExerciseRepeats() throws {
+        let csv = """
+        date,ename,weight,reps,unit,note
+        2026-12-18,Barbell Bench Press,135,8,lb,
+        2026-12-18,Barbell Squat,185,5,lb,
+        2026-12-18,Barbell Bench Press,155,5,lb,
+        """
+        let dm = try makeDataManager()
+        let summary = try DataTransferService.importThirdPartyCSV(Data(csv.utf8), library: dm.globalExercises)
+        #expect(summary.sessions.count == 2)
+    }
+
+    @Test func ambiguousBoostcampStrongFileFallsBackToAParsableSource() throws {
+        let csv = """
+        Date,Workout Name,Exercise Name,Set Order,Weight,Weight Unit,Reps,RPE,Notes,RIR
+        18/12/2026,Push,Barbell Bench Press,1,135,lb,8,8,Top set,2
+        """
+        let detection = DataTransferService.inspectCSVSource(in: Data(csv.utf8))
+        #expect(detection.isAmbiguous)
+        let dm = try makeDataManager()
+        let preview = try CompetitorCSVImportService.preview(
+            data: Data(csv.utf8),
+            library: dm.globalExercises,
+            existingSessionKeys: [],
+            defaultUnit: .pounds
+        )
+        #expect(preview.summary.sessions.count == 1)
+        let set = try #require(preview.summary.sessions.first?.exerciseLogs.first?.loggedSets.first)
+        #expect(set.weight == 135)
+        #expect(set.reps == 8)
     }
 
     @Test func previewCountsDuplicatesSetsAndWarnings() throws {

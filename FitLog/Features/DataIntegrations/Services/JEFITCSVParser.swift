@@ -253,11 +253,57 @@ enum JEFITCSVParser {
         }
 
         return ParseResult(
-            rows: rows,
+            rows: splitDateOnlySessions(rows),
             skippedRows: skipped,
             warnings: warnings,
             fileDeclaresWeightUnit: fileHasUnit
         )
+    }
+
+    /// Date-only flat exports stamp every set at midnight. A repeated exercise on
+    /// that stamp starts the next session so two same-day workouts stay separate.
+    static func splitDateOnlySessions(_ rows: [ImportedSetRow]) -> [ImportedSetRow] {
+        var output: [ImportedSetRow] = []
+        var sessionIndexByDay: [String: Int] = [:]
+        var exercisesInSession: [String: Set<String>] = [:]
+
+        for row in rows {
+            let day = dayKey(row.date)
+            let dateOnly = Calendar.current.component(.hour, from: row.date) == 0
+                && Calendar.current.component(.minute, from: row.date) == 0
+                && Calendar.current.component(.second, from: row.date) == 0
+                && row.endTime == nil
+            guard dateOnly else {
+                output.append(row)
+                continue
+            }
+
+            let exerciseKey = ExerciseNameResolution.normalizationKey(row.exerciseName)
+            var index = sessionIndexByDay[day, default: 0]
+            var seen = exercisesInSession[day, default: []]
+            if seen.contains(exerciseKey), !seen.isEmpty {
+                index += 1
+                seen = []
+            }
+            seen.insert(exerciseKey)
+            sessionIndexByDay[day] = index
+            exercisesInSession[day] = seen
+
+            var adjusted = row
+            if index > 0 {
+                adjusted.date = row.date.addingTimeInterval(TimeInterval(index))
+            }
+            output.append(adjusted)
+        }
+        return output
+    }
+
+    private static func dayKey(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: date)
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        return String(format: "%04d-%02d-%02d", year, month, day)
     }
 
     // MARK: - Helpers

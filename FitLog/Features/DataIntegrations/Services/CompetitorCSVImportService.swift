@@ -34,11 +34,23 @@ enum CompetitorCSVImportService {
         sourceOverride: CSVWorkoutLogSource? = nil
     ) throws -> CompetitorCSVImportPreview {
         let detection = CompetitorCSVFormatDetector.inspect(in: data)
-        let source = sourceOverride ?? detection.source
-        guard let source, source != .fitlog else {
-            throw CompetitorCSVImportError.unrecognizedFormat
+        let parsedSource: CSVWorkoutLogSource
+        let parsed: ParsedFile
+        if let sourceOverride {
+            guard sourceOverride != .fitlog else { throw CompetitorCSVImportError.unrecognizedFormat }
+            parsedSource = sourceOverride
+            parsed = try parse(data: data, source: sourceOverride, library: library, defaultUnit: defaultUnit)
+        } else {
+            let resolved = try resolveParsedFile(
+                data: data,
+                detection: detection,
+                library: library,
+                defaultUnit: defaultUnit
+            )
+            parsedSource = resolved.source
+            parsed = resolved.file
         }
-        let parsed = try parse(data: data, source: source, library: library, defaultUnit: defaultUnit)
+        let source = parsedSource
         let duplicateCount = parsed.summary.sessions.filter { session in
             existingSessionKeys.contains(
                 DataTransferService.importedSessionIdentity(
@@ -69,15 +81,26 @@ enum CompetitorCSVImportService {
         defaultUnit: WeightDisplayUnit,
         sourceOverride: CSVWorkoutLogSource? = nil
     ) throws -> ThirdPartyCSVImportSummary {
-        let detection = CompetitorCSVFormatDetector.inspect(in: data)
-        let source = sourceOverride ?? detection.source ?? CompetitorCSVFormatDetector.detectCompetitor(in: data)
-        guard let source, source == .fitbod || source == .jefit || source == .boostcamp else {
-            throw DataTransferError.invalidCSV
-        }
         do {
-            let parsed = try parse(data: data, source: source, library: library, defaultUnit: defaultUnit)
-            guard !parsed.summary.sessions.isEmpty else { throw DataTransferError.emptyImport }
-            return parsed.summary
+            if let sourceOverride {
+                guard sourceOverride == .fitbod || sourceOverride == .jefit || sourceOverride == .boostcamp else {
+                    throw CompetitorCSVImportError.unrecognizedFormat
+                }
+                let parsed = try parse(data: data, source: sourceOverride, library: library, defaultUnit: defaultUnit)
+                guard !parsed.summary.sessions.isEmpty else { throw DataTransferError.emptyImport }
+                return parsed.summary
+            }
+            let detection = CompetitorCSVFormatDetector.inspect(in: data)
+            let resolved = try resolveParsedFile(
+                data: data,
+                detection: detection,
+                library: library,
+                defaultUnit: defaultUnit
+            )
+            guard resolved.source == .fitbod || resolved.source == .jefit || resolved.source == .boostcamp else {
+                throw CompetitorCSVImportError.unrecognizedFormat
+            }
+            return resolved.file.summary
         } catch let error as CompetitorCSVImportError {
             switch error {
             case .unreadableFile:
@@ -96,6 +119,34 @@ enum CompetitorCSVImportService {
         var summary: ThirdPartyCSVImportSummary
         var warnings: [CSVImportWarning]
         var needsWeightUnitChoice: Bool
+    }
+
+    /// When headers match more than one app, try each candidate until one produces sessions.
+    private static func resolveParsedFile(
+        data: Data,
+        detection: CSVSourceDetection,
+        library: [Exercise],
+        defaultUnit: WeightDisplayUnit
+    ) throws -> (source: CSVWorkoutLogSource, file: ParsedFile) {
+        var order: [CSVWorkoutLogSource] = []
+        if let preferred = detection.source, preferred != .fitlog {
+            order.append(preferred)
+        }
+        for candidate in detection.candidates where candidate != .fitlog && !order.contains(candidate) {
+            order.append(candidate)
+        }
+        guard !order.isEmpty else { throw CompetitorCSVImportError.unrecognizedFormat }
+
+        var lastError: Error = CompetitorCSVImportError.emptyImport
+        for source in order {
+            do {
+                let file = try parse(data: data, source: source, library: library, defaultUnit: defaultUnit)
+                return (source, file)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
     }
 
     private static func parse(

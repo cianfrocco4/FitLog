@@ -107,12 +107,15 @@ enum BoostcampCSVParser {
         let workout = RFC4180CSVReader.column(row, header, "workout name", "workout")
         let week = RFC4180CSVReader.column(row, header, "week")
         let day = RFC4180CSVReader.column(row, header, "day")
+        let suffix = [week, day].filter { !$0.isEmpty }.joined(separator: " ")
         if !program.isEmpty, !workout.isEmpty, program.caseInsensitiveCompare(workout) != .orderedSame {
-            return "\(program) · \(workout)"
+            let base = "\(program) · \(workout)"
+            return suffix.isEmpty ? base : "\(base) · \(suffix)"
         }
-        if !workout.isEmpty { return workout }
+        if !workout.isEmpty {
+            return suffix.isEmpty ? workout : "\(workout) · \(suffix)"
+        }
         if !program.isEmpty {
-            let suffix = [week, day].filter { !$0.isEmpty }.joined(separator: " ")
             return suffix.isEmpty ? program : "\(program) · \(suffix)"
         }
         if !week.isEmpty || !day.isEmpty {

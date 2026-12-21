@@ -104,7 +104,9 @@ enum FitbodCSVParser {
         }
 
         var cardio: CardioMetrics?
-        if isCardio || duration > 0 || distance > 0 {
+        // Only zero-rep duration/distance rows are cardio. A strength set can
+        // still carry Duration(s) without becoming a cardio entry.
+        if isCardio {
             cardio = CardioMetrics(
                 durationSec: duration > 0 ? Int(duration.rounded()) : nil,
                 distanceM: distance > 0 ? distance : nil,
