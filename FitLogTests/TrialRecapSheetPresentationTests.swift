@@ -94,6 +94,25 @@ struct TrialRecapSheetPresentationTests {
             )
         )
         #expect(
+            !TrialRecapPresentationGate.dropsUnpresentedOffer(
+                hasOffer: true,
+                sheetAppeared: false,
+                blocked: false
+            )
+        )
+        #expect(
+            TrialRecapPresentationGate.acceptsAppearance(
+                currentOfferID: "recap|annual|1",
+                appearingOfferID: "recap|annual|1"
+            )
+        )
+        #expect(
+            !TrialRecapPresentationGate.acceptsAppearance(
+                currentOfferID: nil,
+                appearingOfferID: "recap|annual|1"
+            )
+        )
+        #expect(
             !TrialRecapPresentationGate.recordsDismissal(
                 sheetAppeared: false,
                 actionAlreadyTracked: false

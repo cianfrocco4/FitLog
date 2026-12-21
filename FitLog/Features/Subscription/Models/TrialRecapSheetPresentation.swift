@@ -166,9 +166,14 @@ enum TrialRecapPresentationGate {
     }
 
     /// Drop an offer that never appeared while something else is covering the screen,
-    /// so the next clear refresh can present it again.
+    /// so the next clear refresh can present it again. A slow but unblocked sheet stays up.
     static func dropsUnpresentedOffer(hasOffer: Bool, sheetAppeared: Bool, blocked: Bool) -> Bool {
         hasOffer && !sheetAppeared && blocked
+    }
+
+    /// Ignore an appearance callback from a sheet that is no longer the current offer.
+    static func acceptsAppearance(currentOfferID: String?, appearingOfferID: String) -> Bool {
+        currentOfferID == appearingOfferID
     }
 }
 

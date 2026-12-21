@@ -40,7 +40,6 @@ struct MainTabView: View {
     @State private var showTrialRecapPaywall = false
     @State private var trialRecapActionTracked = false
     @State private var trialRecapShownRecorded = false
-    @State private var trialRecapPresentGeneration = 0
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -509,7 +508,6 @@ struct MainTabView: View {
                 sheetAppeared: false,
                 blocked: trialRecapPresentationBlocked || resetUnpresentedOffer
             ) {
-                trialRecapPresentGeneration += 1
                 trialRecapOffer = nil
             } else {
                 return
@@ -543,25 +541,15 @@ struct MainTabView: View {
         trialRecapActionTracked = false
         trialRecapShownRecorded = false
         trialRecapOffer = offer
-        scheduleUnpresentedRecapRetry()
-    }
-
-    /// If the sheet never appears, drop the offer and try again. A successful
-    /// `onAppear` sets `trialRecapShownRecorded` and this retry does nothing.
-    private func scheduleUnpresentedRecapRetry() {
-        trialRecapPresentGeneration += 1
-        let generation = trialRecapPresentGeneration
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            guard generation == trialRecapPresentGeneration else { return }
-            guard trialRecapOffer != nil, !trialRecapShownRecorded else { return }
-            trialRecapOffer = nil
-            refreshTrialRecapPresentation()
-        }
     }
 
     /// Records the once-per-trial recap only after the sheet is on screen.
+    /// A late appearance from a cleared offer does not consume the recap.
     private func recordTrialRecapShownIfNeeded(_ offer: TrialRecapOffer) {
+        guard TrialRecapPresentationGate.acceptsAppearance(
+            currentOfferID: trialRecapOffer?.id,
+            appearingOfferID: offer.id
+        ) else { return }
         guard !trialRecapShownRecorded else { return }
         trialRecapShownRecorded = true
         TrialRecapDedupeStore.shared.markShown(dedupeKey: offer.presentation.dedupeKey)
