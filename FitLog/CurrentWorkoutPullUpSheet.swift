@@ -227,87 +227,101 @@ private struct ResolveSlotExerciseSheet: View {
     }
 
     var body: some View {
+        resolveSlotList
+            .searchable(text: $searchText, prompt: "Search exercises")
+            .exerciseEquipmentFilterInset(selection: $equipmentChip)
+            .navigationTitle(isSwapExercise ? "Swap exercise" : "Choose exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showTrainingLimitations) {
+                NavigationStack {
+                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                }
+                .environment(trainingLimitationsModel)
+                .environment(dataVM)
+            }
+    }
+
+    private var resolveSlotList: some View {
         List {
             if isSwapExercise {
-                swapContextSection
-                if LimitationActiveLookup.isConstrained(swappedOutLimitationMatch) {
-                    Section {
-                        LimitationSwapBanner(onManage: { showTrainingLimitations = true })
-                    }
-                }
-                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let prior = priorSubstitution,
-                   priorSubstitutionMatchesEquipmentFilter,
-                   swapPartition.shouldPinPriorSubstitution {
-                    priorSubstitutionSection(prior)
-                }
-
-                if exerciseBeingSwapped != nil || templateSlot != nil {
-                    let groups = swapGroupedSections()
-                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                        Section {
-                            ForEach(group.items, id: \.0.id) { item in
-                                swapSuggestionButton(
-                                    item.0,
-                                    showsLastSwap: item.0.id == priorSubstitution?.exerciseId
-                                )
-                            }
-                        } header: {
-                            Text(group.tier)
-                        }
-                    }
-                } else {
-                    Section {
-                        ForEach(swapRankedExercises, id: \.exercise.id) { item in
-                            swapSuggestionButton(
-                                item.exercise,
-                                showsLastSwap: item.exercise.id == priorSubstitution?.exerciseId
-                            )
-                        }
-                    } header: {
-                        Text("Exercises")
-                    }
-                }
-
-                limitationFlaggedSwapSections
+                swapExerciseSections
             } else {
-                let suggested = suggestedExercises
-                if !suggested.isEmpty {
-                    Section {
-                        ForEach(suggested) { ex in
-                            exerciseButton(ex)
-                        }
-                    } header: {
-                        Text("Suggested")
-                    }
-                }
+                chooseExerciseSections
+            }
+        }
+    }
 
+    @ViewBuilder
+    private var swapExerciseSections: some View {
+        swapContextSection
+        if LimitationActiveLookup.isConstrained(swappedOutLimitationMatch) {
+            Section {
+                LimitationSwapBanner(onManage: { showTrainingLimitations = true })
+            }
+        }
+        if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let prior = priorSubstitution,
+           priorSubstitutionMatchesEquipmentFilter,
+           swapPartition.shouldPinPriorSubstitution {
+            priorSubstitutionSection(prior)
+        }
+
+        if exerciseBeingSwapped != nil || templateSlot != nil {
+            let groups = swapGroupedSections()
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 Section {
-                    ForEach(otherExercises) { ex in
-                        exerciseButton(ex)
+                    ForEach(group.items, id: \.0.id) { item in
+                        swapSuggestionButton(
+                            item.0,
+                            showsLastSwap: item.0.id == priorSubstitution?.exerciseId
+                        )
                     }
                 } header: {
-                    if !suggested.isEmpty {
-                        Text("All exercises")
-                    }
+                    Text(group.tier)
                 }
             }
-        }
-        .searchable(text: $searchText, prompt: "Search exercises")
-        .exerciseEquipmentFilterInset(selection: $equipmentChip)
-        .navigationTitle(isSwapExercise ? "Swap exercise" : "Choose exercise")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+        } else {
+            Section {
+                ForEach(swapRankedExercises, id: \.exercise.id) { item in
+                    swapSuggestionButton(
+                        item.exercise,
+                        showsLastSwap: item.exercise.id == priorSubstitution?.exerciseId
+                    )
+                }
+            } header: {
+                Text("Exercises")
             }
         }
-        .sheet(isPresented: $showTrainingLimitations) {
-            NavigationStack {
-                TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+
+        limitationFlaggedSwapSections
+    }
+
+    @ViewBuilder
+    private var chooseExerciseSections: some View {
+        let suggested = suggestedExercises
+        if !suggested.isEmpty {
+            Section {
+                ForEach(suggested) { ex in
+                    exerciseButton(ex)
+                }
+            } header: {
+                Text("Suggested")
             }
-            .environment(trainingLimitationsModel)
-            .environment(dataVM)
+        }
+
+        Section {
+            ForEach(otherExercises) { ex in
+                exerciseButton(ex)
+            }
+        } header: {
+            if !suggested.isEmpty {
+                Text("All exercises")
+            }
         }
     }
 
@@ -1085,6 +1099,10 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     var body: some View {
+        pullUpLifecycle
+    }
+
+    private var pullUpStack: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 // Rest timer — compact strip
@@ -1104,7 +1122,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                 }
-                
+
                 if let session = currentVM.currentSession {
                     WorkoutSessionCompactChrome(
                         workoutName: session.workout.name,
@@ -1171,6 +1189,11 @@ struct CurrentWorkoutPullUpSheet: View {
                     .accessibilityHint("Starts finish checks; saves to history if you confirm")
                 }
             }
+        }
+    }
+
+    private var pullUpSheets: some View {
+        pullUpStack
             .sheet(item: $logSetSheetSelection) { selection in
                 LogSetView(
                     sessionVM: currentVM,
@@ -1215,89 +1238,15 @@ struct CurrentWorkoutPullUpSheet: View {
             .sheet(isPresented: $showTrainingLimitations, onDismiss: {
                 schedulePendingSwapRetry()
             }) {
-                NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
-                }
-                .environment(trainingLimitationsModel)
-                .environment(dataVM)
+                trainingLimitationsSheet
             }
-            .sheet(item: Binding(
-                get: {
-                    swapSheetExerciseIndex.map {
-                        SwapSheetIndex(index: $0, generation: swapSheetGeneration)
-                    }
-                },
-                set: { newItem in
-                    if let newItem {
-                        guard newItem.generation == swapSheetGeneration else { return }
-                        swapSheetExerciseIndex = newItem.index
-                    } else {
-                        handleSwapSheetBindingDismissed()
-                    }
-                }
-            ), onDismiss: {
+            .sheet(item: swapSheetItem, onDismiss: {
                 handleSwapSheetDismissed()
             }) { sel in
-                Group {
-                    if let logs = currentVM.currentSession?.exerciseLogs,
-                       sel.index < logs.count {
-                        let log = logs[sel.index]
-                        InlineSwapSheet(
-                            exerciseLog: log,
-                            allExercises: dataVM.globalExercises,
-                            displayNames: dataVM.exerciseLocalDisplayNames,
-                            baselineExercise: libraryExercise(for: log),
-                            setupFields: setupFields(for: log),
-                            setupValues: inlineConfiguration(for: log),
-                            onChangeSetup: { field, value in
-                                var draft = draftStore.configurationByLogId[log.id] ?? [:]
-                                draft[field] = value
-                                draftStore.configurationByLogId[log.id] = draft
-                            },
-                            priorSubstitution: priorSubstitution(for: log, exerciseIndex: sel.index)
-                        ) { newExercise in
-                            currentVM.swapExercise(atIndex: sel.index, to: newExercise)
-                        }
-                        .environment(dataVM)
-                        .environment(trainingLimitationsModel)
-                        .onAppear {
-                            guard sel.generation == swapSheetGeneration,
-                                  swapSheetExerciseIndex == sel.index else { return }
-                            swapSheetDidAppear = true
-                            swapSheetAppearAttempts = 0
-                            if currentVM.pendingSwapExerciseIndex == sel.index {
-                                currentVM.pendingSwapExerciseIndex = nil
-                            }
-                        }
-                    }
-                }
-                .onAppear {
-                    guard sel.generation == swapSheetGeneration else { return }
-                    let rowMissing = currentVM.currentSession?.exerciseLogs.indices.contains(sel.index) != true
-                    if rowMissing {
-                        dismissSwapSheet(generation: sel.generation)
-                    }
-                }
-                .onDisappear {
-                    handleSwapSheetContentDisappeared(generation: sel.generation)
-                }
+                inlineSwapSheetContent(sel)
             }
             .sheet(isPresented: $showQuickAddExercise) {
-                if let w = activeSessionWorkout {
-                    SessionQuickAddExerciseSheet(
-                        workout: w,
-                        currentVM: currentVM,
-                        dataVM: dataVM,
-                        isFlexibleLibrarySession: isFlexibleLibrarySession,
-                        onRequestCustomSetsAndFields: {
-                            showFullAddExercise = true
-                        },
-                        onAddTemplateSlot: {
-                            currentVM.appendSlotToFlexibleLibrarySession()
-                        }
-                    )
-                    .environmentObject(aiService)
-                }
+                quickAddExerciseSheet
             }
             .onChange(of: showQuickAddExercise) { _, isPresented in
                 guard !isPresented, let before = exerciseLogCountBeforeFinisherQuickAdd else { return }
@@ -1308,11 +1257,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             }
             .sheet(isPresented: $showFullAddExercise) {
-                if let w = activeSessionWorkout {
-                    AddExerciseSheet(workout: w, currentVM: currentVM)
-                        .environment(dataVM)
-                        .environmentObject(aiService)
-                }
+                fullAddExerciseSheet
             }
             .sheet(isPresented: $showExerciseReorderSheet) {
                 ExerciseReorderSheet()
@@ -1320,27 +1265,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(dataVM)
             }
             .sheet(item: $plateCalculatorInlinePick) { pick in
-                let suggest = {
-                    let w = inlineNetDisplayWeight(for: pick.logId)
-                    return w > 0 ? w : nil
-                }()
-                PlateCalculatorSheet(
-                    displayUnit: userPreferences.weightDisplayUnit,
-                    suggestedTargetDisplay: suggest,
-                    onApplyDisplayWeight: { w in
-                        let unit = userPreferences.weightDisplayUnit
-                        let clamped = WeightStoreConversion.clampNonNegativeDisplay(w, unit: unit)
-                        if draftStore.bodyweightModeLogIds.contains(pick.logId) {
-                            draftStore.bodyweightAddedByLogId[pick.logId] = clamped
-                            draftStore.bodyweightAssistedByLogId[pick.logId] = 0
-                            draftStore.bodyweightAddedTextByLogId[pick.logId] = formattedInlineWeight(clamped)
-                            draftStore.bodyweightAssistedTextByLogId[pick.logId] = ""
-                        } else {
-                            draftStore.weightByLogId[pick.logId] = clamped
-                            draftStore.weightTextByLogId[pick.logId] = formattedInlineWeight(clamped)
-                        }
-                    }
-                )
+                plateCalculatorSheet(pick)
             }
             .sheet(item: $formGuideExercise) { exercise in
                 ExerciseFormGuideSheet(exercise: exercise)
@@ -1348,6 +1273,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environmentObject(aiService)
                     .environmentObject(userPreferences)
             }
+    }
+
+    private var pullUpLifecycle: some View {
+        pullUpSheets
             .modifier(
                 PullUpFinishGuardAlerts(
                     showFinishConfirmation: $showFinishConfirmation,
@@ -1414,19 +1343,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 celebratedPREvent = event
             }
             .onAppear {
-                if resolveSlotSelection == nil,
-                   let first = currentVM.currentSession?.exerciseLogs.first(where: { $0.workoutExercise.isSlotPlaceholder }) {
-                    resolveSlotSelection = ResolveSlotWE(workoutExerciseId: first.workoutExercise.id, templateSlotId: first.workoutExercise.templateSlotId)
-                } else if consumePendingPullUpFocusIfNeeded() {
-                    // Focus (and optionally log set) from deep link, e.g. workout plan row tap.
-                } else {
-                    applyAutoExpandForPrimaryExercise()
-                }
-                consumePendingSwapIfNeeded()
-                initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
-                if currentVM.showRestCompleteAlert {
-                    handleRestCompleteAutoAdvance()
-                }
+                handlePullUpAppear()
             }
             .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
                 consumePendingSwapIfNeeded()
@@ -1465,23 +1382,171 @@ struct CurrentWorkoutPullUpSheet: View {
                 armAutoAdvanceIfWorkIncreased(from: oldValue, to: newValue)
             }
             .onChange(of: sheetDetent) { _, newDetent in
-                if newDetent == FitlogWorkoutSheetDetent.expanded {
-                    if expandedExerciseIndex == nil {
-                        applyAutoExpandForPrimaryExercise()
-                    }
-                    if expandedExerciseIndex == nil,
-                       let logs = currentVM.currentSession?.exerciseLogs,
-                       !logs.isEmpty {
-                        expandedExerciseIndex = effectiveFocusedExerciseIndex(in: logs)
-                    }
-                    initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
-                }
+                handleDetentChange(newDetent)
             }
             .sensoryFeedback(.success, trigger: inlineLogSuccessTick)
             .sensoryFeedback(.selection, trigger: exerciseSwipeTick)
             // Solid background. The system sheet glass made this pull-up hard to read.
             .background(Color(.systemBackground).ignoresSafeArea())
             .presentationBackground(Color(.systemBackground))
+    }
+
+    private var swapSheetItem: Binding<SwapSheetIndex?> {
+        Binding(
+            get: {
+                swapSheetExerciseIndex.map {
+                    SwapSheetIndex(index: $0, generation: swapSheetGeneration)
+                }
+            },
+            set: { newItem in
+                if let newItem {
+                    guard newItem.generation == swapSheetGeneration else { return }
+                    swapSheetExerciseIndex = newItem.index
+                } else {
+                    handleSwapSheetBindingDismissed()
+                }
+            }
+        )
+    }
+
+    private var trainingLimitationsSheet: some View {
+        NavigationStack {
+            TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+        }
+        .environment(trainingLimitationsModel)
+        .environment(dataVM)
+    }
+
+    @ViewBuilder
+    private var quickAddExerciseSheet: some View {
+        if let w = activeSessionWorkout {
+            SessionQuickAddExerciseSheet(
+                workout: w,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                isFlexibleLibrarySession: isFlexibleLibrarySession,
+                onRequestCustomSetsAndFields: {
+                    showFullAddExercise = true
+                },
+                onAddTemplateSlot: {
+                    currentVM.appendSlotToFlexibleLibrarySession()
+                }
+            )
+            .environmentObject(aiService)
+        }
+    }
+
+    @ViewBuilder
+    private var fullAddExerciseSheet: some View {
+        if let w = activeSessionWorkout {
+            AddExerciseSheet(workout: w, currentVM: currentVM)
+                .environment(dataVM)
+                .environmentObject(aiService)
+        }
+    }
+
+    @ViewBuilder
+    private func inlineSwapSheetContent(_ sel: SwapSheetIndex) -> some View {
+        Group {
+            if let logs = currentVM.currentSession?.exerciseLogs,
+               sel.index < logs.count {
+                let log = logs[sel.index]
+                InlineSwapSheet(
+                    exerciseLog: log,
+                    allExercises: dataVM.globalExercises,
+                    displayNames: dataVM.exerciseLocalDisplayNames,
+                    baselineExercise: libraryExercise(for: log),
+                    setupFields: setupFields(for: log),
+                    setupValues: inlineConfiguration(for: log),
+                    onChangeSetup: { field, value in
+                        var draft = draftStore.configurationByLogId[log.id] ?? [:]
+                        draft[field] = value
+                        draftStore.configurationByLogId[log.id] = draft
+                    },
+                    priorSubstitution: priorSubstitution(for: log, exerciseIndex: sel.index)
+                ) { newExercise in
+                    currentVM.swapExercise(atIndex: sel.index, to: newExercise)
+                }
+                .environment(dataVM)
+                .environment(trainingLimitationsModel)
+                .onAppear {
+                    guard sel.generation == swapSheetGeneration,
+                          swapSheetExerciseIndex == sel.index else { return }
+                    swapSheetDidAppear = true
+                    swapSheetAppearAttempts = 0
+                    if currentVM.pendingSwapExerciseIndex == sel.index {
+                        currentVM.pendingSwapExerciseIndex = nil
+                    }
+                }
+            }
+        }
+        .onAppear {
+            guard sel.generation == swapSheetGeneration else { return }
+            let rowMissing = currentVM.currentSession?.exerciseLogs.indices.contains(sel.index) != true
+            if rowMissing {
+                dismissSwapSheet(generation: sel.generation)
+            }
+        }
+        .onDisappear {
+            handleSwapSheetContentDisappeared(generation: sel.generation)
+        }
+    }
+
+    private func plateCalculatorSheet(_ pick: PlateCalculatorInlinePick) -> some View {
+        let suggest: Double? = {
+            let w = inlineNetDisplayWeight(for: pick.logId)
+            return w > 0 ? w : nil
+        }()
+        return PlateCalculatorSheet(
+            displayUnit: userPreferences.weightDisplayUnit,
+            suggestedTargetDisplay: suggest,
+            onApplyDisplayWeight: { w in
+                applyPlateCalculatorWeight(w, logId: pick.logId)
+            }
+        )
+    }
+
+    private func applyPlateCalculatorWeight(_ weight: Double, logId: UUID) {
+        let unit = userPreferences.weightDisplayUnit
+        let clamped = WeightStoreConversion.clampNonNegativeDisplay(weight, unit: unit)
+        if draftStore.bodyweightModeLogIds.contains(logId) {
+            draftStore.bodyweightAddedByLogId[logId] = clamped
+            draftStore.bodyweightAssistedByLogId[logId] = 0
+            draftStore.bodyweightAddedTextByLogId[logId] = formattedInlineWeight(clamped)
+            draftStore.bodyweightAssistedTextByLogId[logId] = ""
+        } else {
+            draftStore.weightByLogId[logId] = clamped
+            draftStore.weightTextByLogId[logId] = formattedInlineWeight(clamped)
+        }
+    }
+
+    private func handlePullUpAppear() {
+        if resolveSlotSelection == nil,
+           let first = currentVM.currentSession?.exerciseLogs.first(where: { $0.workoutExercise.isSlotPlaceholder }) {
+            resolveSlotSelection = ResolveSlotWE(workoutExerciseId: first.workoutExercise.id, templateSlotId: first.workoutExercise.templateSlotId)
+        } else if consumePendingPullUpFocusIfNeeded() {
+            // Focus (and optionally log set) from deep link, e.g. workout plan row tap.
+        } else {
+            applyAutoExpandForPrimaryExercise()
+        }
+        consumePendingSwapIfNeeded()
+        initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
+        if currentVM.showRestCompleteAlert {
+            handleRestCompleteAutoAdvance()
+        }
+    }
+
+    private func handleDetentChange(_ newDetent: PresentationDetent) {
+        if newDetent == FitlogWorkoutSheetDetent.expanded {
+            if expandedExerciseIndex == nil {
+                applyAutoExpandForPrimaryExercise()
+            }
+            if expandedExerciseIndex == nil,
+               let logs = currentVM.currentSession?.exerciseLogs,
+               !logs.isEmpty {
+                expandedExerciseIndex = effectiveFocusedExerciseIndex(in: logs)
+            }
+            initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
         }
     }
 
