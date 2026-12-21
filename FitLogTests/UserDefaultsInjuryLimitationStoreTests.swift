@@ -133,6 +133,23 @@ struct UserDefaultsInjuryLimitationStoreTests {
         #expect(preserved.resolvedAt == resolvedAt)
         #expect(preserved.note == "Still resolved")
         #expect(store.loadActive().isEmpty)
+
+        let inserted = InjuryLimitation(
+            region: .shoulder,
+            severity: .modifyLighten,
+            isActive: false,
+            isResolved: true
+        )
+        try store.upsert(inserted)
+        let storedInsert = try #require(backing.load().first { $0.id == inserted.id })
+        #expect(storedInsert.status == .resolved)
+
+        var paused = InjuryLimitation(region: .hip, severity: .avoid, isActive: false)
+        try store.upsert(paused)
+        paused.isResolved = true
+        try store.upsert(paused)
+        let storedPaused = try #require(backing.load().first { $0.id == paused.id })
+        #expect(storedPaused.status == .resolved)
     }
 
     @Test func corruptPayloadReloadsEmpty() {

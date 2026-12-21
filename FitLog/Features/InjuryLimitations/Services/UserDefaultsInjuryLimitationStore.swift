@@ -43,6 +43,7 @@ final class UserDefaultsInjuryLimitationStore: InjuryLimitationStore, @unchecked
             severity: limitation.severity,
             note: limitation.note,
             isActive: limitation.isActive,
+            isResolved: limitation.isResolved,
             updatedAt: limitation.updatedAt
         )
         if let index = envelope.limitations.firstIndex(where: { $0.id == cleaned.id }) {
