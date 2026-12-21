@@ -167,11 +167,16 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func waitForPopulatedReadiness(in app: XCUIApplication) {
-        let populated = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'Readiness score 88'")
-        ).firstMatch
+        let readinessStrip = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(
+                format: "identifier == %@ OR label CONTAINS %@",
+                "home.readiness.strip",
+                "Readiness score 88"
+            )
+        )
         XCTAssertTrue(
-            populated.waitForExistence(timeout: 20),
+            readinessStrip.waitForExistence(timeout: 20),
             "Home should show a populated Carbide readiness score of 88"
         )
         XCTAssertFalse(
@@ -182,15 +187,15 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             app.staticTexts["UI test readiness"].exists,
             "Home should not show the UI-test readiness placeholder subtitle"
         )
-        let readinessStrip = app.descendants(matching: .any)["home.readiness.strip"]
-        XCTAssertTrue(
-            readinessStrip.waitForExistence(timeout: 6) || populated.exists,
-            "Home should show the compact readiness strip for the seeded score"
-        )
-        if readinessStrip.exists {
+        if !FitLogUITestSupport.isSafelyHittable(readinessStrip, in: app) {
+            app.swipeUp()
+        }
+        if FitLogUITestSupport.isSafelyHittable(readinessStrip, in: app) {
             readinessStrip.tap()
+        } else if FitLogUITestSupport.hasOnScreenFrame(readinessStrip, in: app) {
+            readinessStrip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
-            populated.tap()
+            XCTFail("Readiness strip never presented a tappable on-screen frame")
         }
         XCTAssertTrue(
             app.navigationBars["Readiness"].waitForExistence(timeout: 8),

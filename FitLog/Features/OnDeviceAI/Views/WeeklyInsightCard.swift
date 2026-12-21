@@ -67,9 +67,9 @@ struct WeeklyInsightCard: View {
                     .fill(FitlogPalette.hairline)
                     .frame(height: 1)
             }
-            .onChange(of: isExpanded) { _, expanded in
-                guard expanded else { return }
-                Task { await loadInsightIfNeeded() }
+            .task(id: insightLoadKey) {
+                guard isExpanded else { return }
+                await loadInsightIfNeeded()
             }
             .sheet(isPresented: $viewModel.showPaywall) {
                 PaywallView(triggerFeature: .aiCoach, analyticsSource: PaywallSource.weeklyInsight.rawValue)
@@ -96,7 +96,7 @@ struct WeeklyInsightCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if viewModel.isLoading {
+            if viewModel.isLoading || !entitlementStore.hasResolvedEntitlements {
                 ProgressView()
                     .accessibilityLabel("Loading week in review")
             } else if let insight = viewModel.insight {
@@ -149,21 +149,28 @@ struct WeeklyInsightCard: View {
                 Text("A short private summary of this week's training.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Button("Generate insight") {
+                    Task { await loadInsightIfNeeded() }
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
 
+    private var insightLoadKey: String {
+        "\(isExpanded)-\(sessionsThisWeek)-\(entitlementStore.hasResolvedEntitlements)-\(entitlementStore.isPremium)"
+    }
+
     private func loadInsightIfNeeded() async {
         guard HomeWeekInReviewPolicy.shouldGenerateInsight(sessionsThisWeek: sessionsThisWeek) else { return }
-        if entitlementStore.isPremium {
-            await viewModel.loadCachedOrGenerate(
-                dataVM: dataVM,
-                aiService: aiService,
-                entitlementStore: entitlementStore,
-                readinessTrendSummaries: readinessTrendSummaries,
-                sessionsThisWeek: sessionsThisWeek
-            )
-        }
+        guard entitlementStore.hasResolvedEntitlements, entitlementStore.isPremium else { return }
+        await viewModel.loadCachedOrGenerate(
+            dataVM: dataVM,
+            aiService: aiService,
+            entitlementStore: entitlementStore,
+            readinessTrendSummaries: readinessTrendSummaries,
+            sessionsThisWeek: sessionsThisWeek
+        )
     }
 
     private func bulletBlock(title: String, items: [String], systemImage: String) -> some View {

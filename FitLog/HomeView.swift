@@ -436,12 +436,6 @@ struct HomeView: View {
         .listRowInsets(homeDashboardListInsets)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .task(id: dayMonitor.currentDayKey) {
-            await refreshReadinessForCurrentDay()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
-            Task { await refreshReadinessForCurrentDay() }
-        }
     }
 
     @ViewBuilder
@@ -488,7 +482,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var homeUrgentSection: some View {
-        if !isFirstRunHome, !trainingLimitationsModel.dueForReview().isEmpty || currentVM.isInProgress {
+        if !trainingLimitationsModel.dueForReview().isEmpty || currentVM.isInProgress {
             Section {
                 if !trainingLimitationsModel.dueForReview().isEmpty {
                     LimitationReviewHomeSection()
@@ -777,8 +771,8 @@ struct HomeView: View {
                     .listRowBackground(Color.clear)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
-                homeFirstRunSection
                 homeUrgentSection
+                homeFirstRunSection
                 homeTodaySection
                 homeWorkoutsLibrarySection
                 homeReadinessSection
@@ -812,6 +806,12 @@ struct HomeView: View {
                 text: $workoutSearchText,
                 prompt: "Search workouts"
             ))
+            .task(id: dayMonitor.currentDayKey) {
+                await refreshReadinessForCurrentDay()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
+                Task { await refreshReadinessForCurrentDay() }
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     CarbideWordmark()
