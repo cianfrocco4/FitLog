@@ -61,6 +61,60 @@ struct LimitationSwapEmptyState: View {
     }
 }
 
+struct LimitationFlaggedPlannedExercisesSection: View {
+    let items: [FlaggedPlannedExercise]
+    var onSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Void)? = nil
+    var canSwapFlaggedExercise: ((FlaggedPlannedExercise) -> Bool)? = nil
+    var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
+    var onManageLimitations: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Training Limitations")
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.name)
+                            .font(.subheadline)
+                        LimitationBadge(
+                            model: item.mode == .avoid
+                                ? .avoid(regions: item.regions)
+                                : .modify(regions: item.regions)
+                        )
+                    }
+                    Spacer(minLength: 8)
+                    if item.mode == .avoid, let onSwapFlaggedExercise {
+                        if canSwapFlaggedExercise?(item) ?? true {
+                            Button("Swap") {
+                                onSwapFlaggedExercise(item)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Swap \(item.name)")
+                            .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
+                            .accessibilityAddTraits(.isButton)
+                        } else {
+                            Text(unavailableSwapMessage(item))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("\(unavailableSwapMessage(item)) \(item.name)")
+                        }
+                    }
+                }
+            }
+            if let onManageLimitations {
+                Button("Manage limitations", action: onManageLimitations)
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Manage limitations")
+                    .accessibilityHint("Opens Training Limitations")
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct LimitationsSummaryPill: View {
     let text: String
     var onTap: () -> Void

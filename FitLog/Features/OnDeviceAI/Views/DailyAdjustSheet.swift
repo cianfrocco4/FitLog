@@ -44,6 +44,11 @@ struct DailyAdjustSheet: View {
         plannedWorkout?.exercises ?? []
     }
 
+    private var plannedPlanRef: WorkoutPlanRef? {
+        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
+        return ref
+    }
+
     private var showsConnectHealth: Bool {
         adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none
     }
@@ -82,14 +87,18 @@ struct DailyAdjustSheet: View {
                             LimitationSwapHandoff.canOpenSwap(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM
+                                dataVM: dataVM,
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
                             )
                         },
                         unavailableSwapMessage: { item in
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM
+                                dataVM: dataVM,
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
                             )
                         },
                         onManageLimitations: { showTrainingLimitations = true }
@@ -168,7 +177,13 @@ struct DailyAdjustSheet: View {
     }
 
     private func openSwap(for item: FlaggedPlannedExercise) {
-        guard LimitationSwapHandoff.canOpenSwap(for: item, currentVM: currentVM, dataVM: dataVM) else { return }
+        guard LimitationSwapHandoff.canOpenSwap(
+            for: item,
+            currentVM: currentVM,
+            dataVM: dataVM,
+            plannedWorkout: plannedWorkout,
+            planRef: plannedPlanRef
+        ) else { return }
         if let onRequestSwap {
             onRequestSwap(item)
             return
@@ -180,6 +195,8 @@ struct DailyAdjustSheet: View {
                 for: item,
                 currentVM: currentVM,
                 dataVM: dataVM,
+                plannedWorkout: plannedWorkout,
+                planRef: plannedPlanRef,
                 openWorkoutSheet: openCurrentWorkoutSheet
             )
         }

@@ -146,6 +146,8 @@ struct ReadinessDetailView: View {
                                 for: item,
                                 currentVM: currentVM,
                                 dataVM: dataVM,
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef,
                                 openWorkoutSheet: openCurrentWorkoutSheet
                             )
                         },
@@ -153,14 +155,18 @@ struct ReadinessDetailView: View {
                             LimitationSwapHandoff.canOpenSwap(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM
+                                dataVM: dataVM,
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
                             )
                         },
                         unavailableSwapMessage: { item in
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM
+                                dataVM: dataVM,
+                                plannedWorkout: plannedWorkout,
+                                planRef: plannedPlanRef
                             )
                         },
                         onManageLimitations: { showTrainingLimitations = true }
@@ -236,6 +242,11 @@ extension ReadinessDetailView {
     fileprivate var plannedWorkout: Workout? {
         guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
         return dataVM.userWorkouts.first { $0.id == ref.libraryWorkoutId }
+    }
+
+    fileprivate var plannedPlanRef: WorkoutPlanRef? {
+        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: Date()) else { return nil }
+        return ref
     }
 
     fileprivate var plannedExercises: [WorkoutExercise] {

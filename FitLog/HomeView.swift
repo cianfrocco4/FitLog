@@ -92,6 +92,11 @@ struct HomeView: View {
         return dataVM.userWorkouts.first(where: { $0.id == ref.libraryWorkoutId })
     }
 
+    private var scheduledPlanRefForToday: WorkoutPlanRef? {
+        guard case .workout(let ref) = cachedTodayPlan else { return nil }
+        return ref
+    }
+
     private var homeFlaggedPlannedExercises: [FlaggedPlannedExercise] {
         DailyAdjustViewModel().buildContext(
             dataVM: dataVM,
@@ -102,7 +107,13 @@ struct HomeView: View {
     }
 
     private func canOpenLimitationSwap(for item: FlaggedPlannedExercise) -> Bool {
-        LimitationSwapHandoff.canOpenSwap(for: item, currentVM: currentVM, dataVM: dataVM)
+        LimitationSwapHandoff.canOpenSwap(
+            for: item,
+            currentVM: currentVM,
+            dataVM: dataVM,
+            plannedWorkout: scheduledWorkoutForToday,
+            planRef: scheduledPlanRefForToday
+        )
     }
 
     private func openLimitationSwap(for item: FlaggedPlannedExercise) {
@@ -110,6 +121,8 @@ struct HomeView: View {
             for: item,
             currentVM: currentVM,
             dataVM: dataVM,
+            plannedWorkout: scheduledWorkoutForToday,
+            planRef: scheduledPlanRefForToday,
             openWorkoutSheet: openCurrentWorkoutSheet
         )
     }
@@ -1431,7 +1444,9 @@ struct HomeView: View {
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM
+                                dataVM: dataVM,
+                                plannedWorkout: scheduledWorkoutForToday,
+                                planRef: scheduledPlanRefForToday
                             )
                         },
                         onManageLimitations: { showTrainingLimitations = true }
@@ -1836,6 +1851,7 @@ private struct TodayWorkoutCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            limitationFlagsBlock
             readinessAdjustmentBlock
 
             if isThisPlanActive {
@@ -1919,6 +1935,25 @@ private struct TodayWorkoutCard: View {
     }
 
     @ViewBuilder
+    private var limitationFlagsBlock: some View {
+        if !flaggedPlannedExercises.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                LimitationFlaggedPlannedExercisesSection(
+                    items: flaggedPlannedExercises,
+                    onSwapFlaggedExercise: onSwapFlaggedExercise,
+                    canSwapFlaggedExercise: canSwapFlaggedExercise,
+                    unavailableSwapMessage: unavailableSwapMessage,
+                    onManageLimitations: onManageLimitations
+                )
+                Text(ReadinessDailyPlanAdjustment.medicalFooter)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel(ReadinessDailyPlanAdjustment.medicalFooter)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var readinessAdjustmentBlock: some View {
         if let banner = readinessBanner {
             VStack(alignment: .leading, spacing: 6) {
@@ -1953,12 +1988,7 @@ private struct TodayWorkoutCard: View {
                         showsConnectHealth: banner.showsConnectHealth,
                         onConnectHealth: banner.onConnectHealth,
                         onUseAdjustedTargets: banner.onUseAdjusted,
-                        onUsePlannedTargets: banner.onUsePlanned,
-                        flaggedPlannedExercises: flaggedPlannedExercises,
-                        onSwapFlaggedExercise: onSwapFlaggedExercise,
-                        canSwapFlaggedExercise: canSwapFlaggedExercise,
-                        unavailableSwapMessage: unavailableSwapMessage,
-                        onManageLimitations: onManageLimitations
+                        onUsePlannedTargets: banner.onUsePlanned
                     )
                 }
             }

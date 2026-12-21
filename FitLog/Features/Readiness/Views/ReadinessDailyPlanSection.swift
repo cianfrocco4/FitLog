@@ -112,48 +112,13 @@ struct ReadinessDailyPlanSection: View {
             }
 
             if !flaggedPlannedExercises.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Training Limitations")
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(flaggedPlannedExercises.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .center, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name)
-                                    .font(.subheadline)
-                                LimitationBadge(
-                                    model: item.mode == .avoid
-                                        ? .avoid(regions: item.regions)
-                                        : .modify(regions: item.regions)
-                                )
-                            }
-                            Spacer(minLength: 8)
-                            if item.mode == .avoid, let onSwapFlaggedExercise {
-                                if canSwapFlaggedExercise?(item) ?? true {
-                                    Button("Swap") {
-                                        onSwapFlaggedExercise(item)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .accessibilityLabel("Swap \(item.name)")
-                                    .accessibilityHint("Opens the swap picker. Nothing changes until you confirm.")
-                                    .accessibilityAddTraits(.isButton)
-                                } else {
-                                    Text(unavailableSwapMessage(item))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityLabel("\(unavailableSwapMessage(item)) \(item.name)")
-                                }
-                            }
-                        }
-                    }
-                    if let onManageLimitations {
-                        Button("Manage limitations", action: onManageLimitations)
-                            .buttonStyle(.bordered)
-                            .accessibilityLabel("Manage limitations")
-                            .accessibilityHint("Opens Training Limitations")
-                            .accessibilityAddTraits(.isButton)
-                    }
-                }
+                LimitationFlaggedPlannedExercisesSection(
+                    items: flaggedPlannedExercises,
+                    onSwapFlaggedExercise: onSwapFlaggedExercise,
+                    canSwapFlaggedExercise: canSwapFlaggedExercise,
+                    unavailableSwapMessage: unavailableSwapMessage,
+                    onManageLimitations: onManageLimitations
+                )
             }
 
             if showsConnectHealth, let onConnectHealth {

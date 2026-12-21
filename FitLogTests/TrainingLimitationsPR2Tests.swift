@@ -356,6 +356,109 @@ struct TrainingLimitationsPR2Tests {
         #expect(avoided.contains(where: { $0.exerciseId == curl.id }) == false)
     }
 
+    // MARK: - Swap handoff
+
+    @Test @MainActor func swapHandoffOpensOnlyWhenTodaysPlannedWorkoutIsActive() throws {
+        let dataVM = try makeManager()
+        let bench = catalogExercise("Barbell Bench Press", muscles: [.chest, .triceps], pattern: .horizontalPush)
+        dataVM.globalExercises = [bench]
+        let planned = Workout(
+            id: UUID(),
+            name: "Push",
+            exercises: [
+                WorkoutExercise(id: UUID(), exercise: bench, defaultRestTime: 90, recommendedSets: 4, recommendedReps: "8")
+            ]
+        )
+        let other = Workout(
+            id: UUID(),
+            name: "Upper",
+            exercises: [
+                WorkoutExercise(id: UUID(), exercise: bench, defaultRestTime: 90, recommendedSets: 3, recommendedReps: "8")
+            ]
+        )
+        let item = FlaggedPlannedExercise(
+            name: dataVM.displayName(for: planned.exercises[0]),
+            mode: .avoid,
+            regions: [.shoulder],
+            exerciseId: bench.id
+        )
+        let currentVM = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        defer { currentVM.cancelWorkout() }
+
+        #expect(
+            LimitationSwapHandoff.canOpenSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id)
+            ) == false
+        )
+        #expect(
+            LimitationSwapHandoff.unavailableSwapMessage(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id)
+            ) == "Start this workout to swap"
+        )
+
+        currentVM.startWorkout(other, sessionPlanOrigin: .workout(other.id))
+        #expect(
+            LimitationSwapHandoff.canOpenSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id)
+            ) == false
+        )
+        #expect(
+            LimitationSwapHandoff.requestSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id),
+                openWorkoutSheet: nil
+            ) == false
+        )
+        #expect(currentVM.pendingSwapExerciseIndex == nil)
+        #expect(
+            LimitationSwapHandoff.unavailableSwapMessage(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id)
+            ) == "Finish the current workout to swap today's plan"
+        )
+
+        currentVM.cancelWorkout()
+        currentVM.startWorkout(planned, sessionPlanOrigin: .workout(planned.id))
+        #expect(
+            LimitationSwapHandoff.canOpenSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id)
+            )
+        )
+        #expect(
+            LimitationSwapHandoff.requestSwap(
+                for: item,
+                currentVM: currentVM,
+                dataVM: dataVM,
+                plannedWorkout: planned,
+                planRef: .workout(planned.id),
+                openWorkoutSheet: nil
+            )
+        )
+        #expect(currentVM.pendingSwapExerciseIndex == 0)
+    }
+
     // MARK: - Helpers
 
     @MainActor
