@@ -541,7 +541,7 @@ enum MissedDayRescheduleEngine {
             kind: kind,
             missedDays: missed,
             diffs: diffs,
-            summary: diffs.isEmpty ? summary : diffs.map(\.summary).joined(separator: "; ")
+            summary: diffs.isEmpty ? summary : diffs.map(\.summary).joined(separator: "; "),
             overridePatch: patch
         )
     }
