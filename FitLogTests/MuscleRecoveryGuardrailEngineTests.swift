@@ -77,6 +77,57 @@ struct MuscleRecoveryGuardrailEngineTests {
         #expect(report.suggestedAlternative?.workoutName == "Legs Day")
     }
 
+    @Test func conditioningTemplatesAreNotSuggestedAsStrengthAlternatives() {
+        let bench = benchPress()
+        let squat = backSquat()
+        let run = Exercise(
+            id: UUID(),
+            name: "Easy Run",
+            description: "",
+            targetedMuscles: [],
+            modality: .cardio
+        )
+        let push = workout(name: "Push Day", exercises: [bench])
+        let legs = workout(name: "Legs Day", exercises: [squat])
+        let cardio = Workout(
+            id: UUID(),
+            name: "Conditioning",
+            exercises: [WorkoutExercise(id: UUID(), exercise: run)],
+            workoutKind: .cardio
+        )
+        let session = heavySession(exercise: bench, hoursAgo: 18, sets: 8)
+        let report = evaluate(
+            workout: push,
+            sessions: [session],
+            library: [bench.id: bench, squat.id: squat, run.id: run],
+            candidates: [push, cardio, legs]
+        )
+        #expect(report.suggestedAlternative?.workoutId == legs.id)
+        #expect(report.suggestedAlternative?.workoutName != "Conditioning")
+    }
+
+    @Test func futureTargetDateUsesTheSameClockTimeAsNow() {
+        let squat = backSquat()
+        let legs = workout(name: "Legs", exercises: [squat])
+        let session = heavySession(exercise: squat, hoursAgo: 30, sets: 6)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let report = MuscleRecoveryGuardrailEngine.evaluate(
+            workout: legs,
+            targetDate: tomorrow,
+            sessions: [session],
+            exercisesById: [squat.id: squat],
+            now: now,
+            calendar: calendar
+        )
+        let instant = MuscleRecoveryGuardrailEngine.evaluationInstant(
+            targetDate: tomorrow,
+            now: now,
+            calendar: calendar
+        )
+        #expect(calendar.component(.hour, from: instant) == calendar.component(.hour, from: now))
+        #expect(report.affectedMuscles.first { $0.group == .quads }?.state == .recovered)
+    }
+
     @Test func cardioAndConditioningTemplatesReturnClear() {
         let run = Exercise(
             id: UUID(),

@@ -61,7 +61,8 @@ enum MuscleRecoveryGuardrailEngine {
             currentSeverity: severity,
             candidates: candidateWorkouts,
             cardsByGroup: cardsByGroup,
-            exercisesById: exercisesById
+            exercisesById: exercisesById,
+            previousDayPrimaryMuscles: previousDayMuscles
         )
         let copy = coachingCopy(
             workout: workout,
@@ -157,7 +158,8 @@ enum MuscleRecoveryGuardrailEngine {
         let targetStart = calendar.startOfDay(for: targetDate)
         let todayStart = calendar.startOfDay(for: now)
         if targetStart > todayStart {
-            return targetStart
+            let elapsed = now.timeIntervalSince(todayStart)
+            return targetStart.addingTimeInterval(elapsed)
         }
         return now
     }
@@ -217,7 +219,8 @@ enum MuscleRecoveryGuardrailEngine {
         currentSeverity: MuscleRecoveryGuardrailSeverity,
         candidates: [Workout],
         cardsByGroup: [CanonicalMuscleGroup: MuscleVolumeCard],
-        exercisesById: [UUID: Exercise]
+        exercisesById: [UUID: Exercise],
+        previousDayPrimaryMuscles: Set<CanonicalMuscleGroup>
     ) -> MuscleRecoveryGuardrailAlternative? {
         guard currentSeverity != .clear else { return nil }
         let currentScore = freshnessScore(
@@ -227,7 +230,10 @@ enum MuscleRecoveryGuardrailEngine {
         )
 
         let ranked = candidates
-            .filter { $0.id != current.id }
+            .filter { candidate in
+                guard candidate.id != current.id else { return false }
+                return !muscleRoles(for: candidate, exercisesById: exercisesById).isConditioningOnly
+            }
             .map { candidate -> MuscleRecoveryGuardrailAlternative in
                 let score = freshnessScore(
                     for: candidate,
@@ -236,7 +242,10 @@ enum MuscleRecoveryGuardrailEngine {
                 )
                 let roles = muscleRoles(for: candidate, exercisesById: exercisesById)
                 let affected = affectedMuscles(roles: roles, cardsByGroup: cardsByGroup)
-                let candidateSeverity = severity(affected: affected, previousDayPrimaryMuscles: [])
+                let candidateSeverity = severity(
+                    affected: affected,
+                    previousDayPrimaryMuscles: previousDayPrimaryMuscles
+                )
                 return MuscleRecoveryGuardrailAlternative(
                     workoutId: candidate.id,
                     workoutName: candidate.name,
@@ -245,7 +254,11 @@ enum MuscleRecoveryGuardrailEngine {
                 )
             }
             .filter { $0.freshnessScore > currentScore + 0.5 }
+            .filter { $0.severity == .clear || $0.severity == .caution }
             .sorted { lhs, rhs in
+                if lhs.severity != rhs.severity {
+                    return severityRank(lhs.severity) < severityRank(rhs.severity)
+                }
                 if lhs.freshnessScore != rhs.freshnessScore {
                     return lhs.freshnessScore > rhs.freshnessScore
                 }
@@ -256,6 +269,15 @@ enum MuscleRecoveryGuardrailEngine {
             }
 
         return ranked.first
+    }
+
+    private static func severityRank(_ severity: MuscleRecoveryGuardrailSeverity) -> Int {
+        switch severity {
+        case .clear: return 0
+        case .caution: return 1
+        case .recoveryConflict: return 2
+        case .highFatigue: return 3
+        }
     }
 
     private static func coachingCopy(

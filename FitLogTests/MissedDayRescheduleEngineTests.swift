@@ -48,6 +48,27 @@ struct MissedDayRescheduleEngineTests {
         #expect(!missed.contains { $0.dayKey == "2026-12-18" })
     }
 
+    @Test func unfrozenPastDayIsNotInventedAsMissed() {
+        var fixture = pushPullLegsFixture()
+        fixture.program.frozenCalendarDays = [:]
+        let missed = MissedDayRescheduleEngine.missedDays(
+            program: fixture.program,
+            completedSessions: [],
+            workoutsById: fixture.workoutsById,
+            now: now,
+            calendar: calendar
+        )
+        #expect(missed.isEmpty)
+        #expect(
+            MissedDayRescheduleEngine.resolve(
+                date: date(year: 2026, month: 12, day: 14, hour: 0),
+                program: fixture.program,
+                now: now,
+                calendar: calendar
+            ) == .unscheduled
+        )
+    }
+
     @Test func restDayIsNotMissed() {
         let fixture = pushPullLegsFixture()
         let missed = MissedDayRescheduleEngine.missedDays(
@@ -145,6 +166,12 @@ struct MissedDayRescheduleEngineTests {
         if let noOp = proposals.first(where: { $0.kind == .noOp }) {
             #expect(noOp.diffs.isEmpty)
             #expect(noOp.overridePatch.isEmpty)
+        }
+        if let swap = proposals.first(where: { $0.kind == .swapWithFresherDay }) {
+            let movedKeys = Set(swap.missedDays.map(\.dayKey))
+            #expect(movedKeys == ["2026-12-14", "2026-12-15"])
+            #expect(swap.diffs.contains { $0.dayKey == "2026-12-14" && $0.after == .rest })
+            #expect(swap.diffs.contains { $0.dayKey == "2026-12-15" && $0.after == .rest })
         }
     }
 
@@ -271,7 +298,10 @@ struct MissedDayRescheduleEngineTests {
             skippedCycleTrainingDayKeys: [],
             dayOverrides: [:],
             weekOverrides: [:],
-            frozenCalendarDays: [:]
+            frozenCalendarDays: [
+                "2026-12-14": FrozenPlanDay(kind: .workout, workoutRef: .workout(push.id)),
+                "2026-12-15": FrozenPlanDay(kind: .rest),
+            ]
         )
         return Fixture(
             program: program,
