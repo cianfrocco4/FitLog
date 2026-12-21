@@ -286,7 +286,8 @@ enum AdaptiveOverloadEngine {
 
     static func recommend(
         _ input: AdaptiveOverloadInput,
-        calendar: Calendar = Calendar(identifier: .gregorian)
+        calendar: Calendar = Calendar(identifier: .gregorian),
+        incrementConfiguration: LoadIncrementConfiguration = .default
     ) -> AdaptiveOverloadRecommendation {
         let usableSessions = Array(
             input.recentSessions.filter { !$0.workingSets.isEmpty }.prefix(4)
@@ -329,7 +330,13 @@ enum AdaptiveOverloadEngine {
 
         if input.blockContext?.isDeloadWeek == true {
             kind = .deload
-            targetWeight = rounded(topWeight * 0.88, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight * 0.88,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: topWeight
+            )
             targetReps = lastReps
             targetSets = reducedSets(lastSets)
             targetRPE = 6.5
@@ -340,7 +347,13 @@ enum AdaptiveOverloadEngine {
         } else if comeback != .none {
             kind = .holdOrReduce
             let longBreak = comeback == .long
-            targetWeight = rounded(topWeight * (longBreak ? 0.85 : 0.90), unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight * (longBreak ? 0.85 : 0.90),
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: topWeight
+            )
             targetReps = range.lowerBound
             targetSets = reducedSets(lastSets)
             targetRPE = longBreak ? 6.5 : 7.0
@@ -360,7 +373,13 @@ enum AdaptiveOverloadEngine {
             band: band
         ) {
             kind = .proactiveDeload
-            targetWeight = rounded(topWeight * 0.88, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight * 0.88,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: topWeight
+            )
             targetReps = range.lowerBound
             targetSets = reducedSets(lastSets)
             targetRPE = 7.0
@@ -370,7 +389,13 @@ enum AdaptiveOverloadEngine {
             )
         } else if band == .low {
             kind = .holdOrReduce
-            targetWeight = rounded(topWeight * 0.95, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight * 0.95,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: topWeight
+            )
             let mid = (range.lowerBound + range.upperBound) / 2
             targetReps = min(max(lastReps, range.lowerBound), mid)
             let multiplier = input.readinessAdjustment?.setMultiplier ?? 0.75
@@ -390,9 +415,17 @@ enum AdaptiveOverloadEngine {
                 lastWeightLb: topWeight,
                 lastRPE: latestRPE,
                 readinessBand: band,
-                displayUnit: input.displayUnit
+                displayUnit: input.displayUnit,
+                incrementConfiguration: incrementConfiguration
             )
-            targetWeight = rounded(topWeight + increment, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight + increment,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .nearest,
+                currentWeightLb: topWeight,
+                increaseEarned: topWeight > 0
+            )
             targetReps = range.lowerBound
             targetSets = lastSets
             targetRPE = 8.0
@@ -405,7 +438,13 @@ enum AdaptiveOverloadEngine {
         {
             if lastReps >= range.upperBound {
                 kind = .maintain
-                targetWeight = rounded(topWeight, unit: input.displayUnit)
+                targetWeight = snapTarget(
+                    topWeight,
+                    input: input,
+                    configuration: incrementConfiguration,
+                    mode: .nearest,
+                    currentWeightLb: topWeight
+                )
                 targetReps = lastReps
                 targetSets = lastSets
                 targetRPE = 8.0
@@ -415,7 +454,13 @@ enum AdaptiveOverloadEngine {
                 )
             } else {
                 kind = .increaseReps
-                targetWeight = rounded(topWeight, unit: input.displayUnit)
+                targetWeight = snapTarget(
+                    topWeight,
+                    input: input,
+                    configuration: incrementConfiguration,
+                    mode: .nearest,
+                    currentWeightLb: topWeight
+                )
                 targetReps = min(lastReps + 1, range.upperBound)
                 targetSets = lastSets
                 targetRPE = 8.0
@@ -426,7 +471,13 @@ enum AdaptiveOverloadEngine {
             }
         } else if trend == .plateaued && band != .low {
             kind = .techniqueReset
-            targetWeight = rounded(topWeight * 0.95, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight * 0.95,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: topWeight
+            )
             targetReps = range.upperBound
             targetSets = lastSets
             targetRPE = 8.0
@@ -436,7 +487,13 @@ enum AdaptiveOverloadEngine {
             )
         } else {
             kind = .maintain
-            targetWeight = rounded(topWeight, unit: input.displayUnit)
+            targetWeight = snapTarget(
+                topWeight,
+                input: input,
+                configuration: incrementConfiguration,
+                mode: .nearest,
+                currentWeightLb: topWeight
+            )
             targetReps = lastReps == 0 ? range.lowerBound : lastReps
             targetSets = lastSets
             targetRPE = 8.0
@@ -538,31 +595,20 @@ enum AdaptiveOverloadEngine {
         lastWeightLb: Double,
         lastRPE: Double?,
         readinessBand: ReadinessBand?,
-        displayUnit: WeightDisplayUnit
+        displayUnit: WeightDisplayUnit,
+        incrementConfiguration: LoadIncrementConfiguration = .default
     ) -> Double {
-        let displayIncrement: Double
-        if isDumbbell(exercise) || exercise.exerciseRole != .compound {
-            displayIncrement = accessoryIncrement(
-                lastWeightLb: lastWeightLb,
-                displayUnit: displayUnit
-            )
-        } else if isLowerBodyCompound(exercise) {
-            let easy = (lastRPE ?? 99) <= 6.5 && readinessBand == .optimal
-            switch displayUnit {
-            case .pounds:
-                displayIncrement = easy ? 10.0 : 5.0
-            case .kilograms:
-                displayIncrement = easy ? 5.0 : 2.5
-            }
-        } else {
-            switch displayUnit {
-            case .pounds:
-                displayIncrement = 5.0
-            case .kilograms:
-                displayIncrement = 2.5
-            }
+        _ = lastRPE
+        _ = readinessBand
+        if lastWeightLb <= 0,
+           EquipmentLoadIncrementResolver.profile(for: exercise) == .bodyweightAssisted {
+            return 0
         }
-        return WeightStoreConversion.storedPounds(displayValue: displayIncrement, unit: displayUnit)
+        return EquipmentLoadIncrementResolver.resolvedIncrementStoredPounds(
+            exercise: exercise,
+            unit: displayUnit,
+            configuration: incrementConfiguration
+        )
     }
 
     // MARK: Private helpers
@@ -669,34 +715,23 @@ enum AdaptiveOverloadEngine {
         return Double(misses) / Double(session.workingSets.count) >= 0.5
     }
 
-    private static func isDumbbell(_ exercise: Exercise) -> Bool {
-        let name = exercise.name.lowercased()
-        return name.contains("dumbbell") || name.contains("db ") || name.hasPrefix("db")
-    }
-
-    private static func isLowerBodyCompound(_ exercise: Exercise) -> Bool {
-        if exercise.movementPattern == .squat || exercise.movementPattern == .hinge {
-            return true
-        }
-        let lower: Set<MuscleGroup> = [.quads, .hamstrings, .glutes]
-        if let primary = exercise.targetedMuscles.first, lower.contains(primary) {
-            return true
-        }
-        return false
-    }
-
-    private static func accessoryIncrement(lastWeightLb: Double, displayUnit: WeightDisplayUnit) -> Double {
-        let display = WeightStoreConversion.displayValue(storedPounds: lastWeightLb, unit: displayUnit)
-        switch displayUnit {
-        case .pounds:
-            return display >= 40.0 ? 5.0 : 2.5
-        case .kilograms:
-            return display >= 20.0 ? 2.5 : 1.25
-        }
-    }
-
-    private static func rounded(_ storedPounds: Double, unit: WeightDisplayUnit) -> Double {
-        WeightStoreConversion.roundedStoredPounds(max(0, storedPounds), displayUnit: unit)
+    private static func snapTarget(
+        _ storedPounds: Double,
+        input: AdaptiveOverloadInput,
+        configuration: LoadIncrementConfiguration,
+        mode: LoadSnapMode,
+        currentWeightLb: Double,
+        increaseEarned: Bool = false
+    ) -> Double {
+        EquipmentLoadIncrementResolver.snapStoredPounds(
+            storedPounds,
+            exercise: input.exercise,
+            unit: input.displayUnit,
+            configuration: configuration,
+            mode: mode,
+            currentWeightLb: currentWeightLb,
+            increaseEarned: increaseEarned
+        )
     }
 
     private static func reducedSets(_ sets: Int) -> Int {

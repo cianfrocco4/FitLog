@@ -32,12 +32,14 @@ enum LimitationOverloadAdjuster {
         lastTopWeightLb: Double,
         lastReps: Int,
         lastSets: Int? = nil,
-        displayUnit: WeightDisplayUnit
+        displayUnit: WeightDisplayUnit,
+        exercise: Exercise? = nil,
+        incrementConfiguration: LoadIncrementConfiguration = .default
     ) -> Outcome {
-        _ = displayUnit
+        let outcome: Outcome
         switch match {
         case .none:
-            return Outcome(
+            outcome = Outcome(
                 recommendation: recommendation,
                 notice: nil,
                 suppressBeatPrevious: false,
@@ -57,7 +59,7 @@ enum LimitationOverloadAdjuster {
             )
             var adjusted = recommendation
             adjusted.headline = headline
-            return Outcome(
+            outcome = Outcome(
                 recommendation: adjusted,
                 notice: notice,
                 suppressBeatPrevious: true,
@@ -66,7 +68,7 @@ enum LimitationOverloadAdjuster {
             )
 
         case .modifyCapLoad(let regions):
-            return applyModify(
+            outcome = applyModify(
                 recommendation: recommendation,
                 regions: regions,
                 lastTopWeightLb: lastTopWeightLb,
@@ -74,6 +76,14 @@ enum LimitationOverloadAdjuster {
                 lastSets: lastSets
             )
         }
+        guard case .modifyCapLoad = match else { return outcome }
+        return reround(
+            outcome,
+            lastTopWeightLb: lastTopWeightLb,
+            displayUnit: displayUnit,
+            exercise: exercise,
+            incrementConfiguration: incrementConfiguration
+        )
     }
 
     private static func applyModify(
@@ -175,5 +185,43 @@ enum LimitationOverloadAdjuster {
         if !recommendation.factors.contains(factor) {
             recommendation.factors.append(factor)
         }
+    }
+
+    /// Re-round computed limitation targets onto loadable increments.
+    /// Holding the last logged load is left unchanged so a previously logged
+    /// off-step weight is not rewritten.
+    private static func reround(
+        _ outcome: Outcome,
+        lastTopWeightLb: Double,
+        displayUnit: WeightDisplayUnit,
+        exercise: Exercise?,
+        incrementConfiguration: LoadIncrementConfiguration
+    ) -> Outcome {
+        var adjusted = outcome
+        let current = adjusted.recommendation.targetWeightLb
+        if abs(current - lastTopWeightLb) < 0.000_1 {
+            return adjusted
+        }
+        let classified = exercise ?? EquipmentLoadIncrementResolver.exerciseForClassification(
+            id: nil,
+            name: ""
+        )
+        let snapped = EquipmentLoadIncrementResolver.snapStoredPounds(
+            current,
+            exercise: classified,
+            unit: displayUnit,
+            configuration: incrementConfiguration,
+            mode: current + 0.000_1 < lastTopWeightLb ? .floor : .nearest,
+            currentWeightLb: lastTopWeightLb,
+            increaseEarned: false
+        )
+        adjusted.recommendation.targetWeightLb = min(snapped, max(0, lastTopWeightLb.isFinite ? lastTopWeightLb : snapped))
+        if lastTopWeightLb > 0, current + 0.000_1 < lastTopWeightLb {
+            adjusted.recommendation.targetWeightLb = min(
+                adjusted.recommendation.targetWeightLb,
+                lastTopWeightLb
+            )
+        }
+        return adjusted
     }
 }

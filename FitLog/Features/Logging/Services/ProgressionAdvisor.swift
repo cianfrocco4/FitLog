@@ -37,6 +37,9 @@ enum ProgressionAdvisor {
     ///   - blockContext: When set (dynamic program), scales targets with block volume and deload flags.
     ///   - daysSinceLastPerformed: Calendar days since this exercise was last trained. `nil` keeps prior linear / double-progression behavior.
     ///   - limitationMatch: Saved training limitation match. Defaults to `.none` so existing call sites stay unchanged.
+    ///   - displayUnit: Active logging unit. Defaults to pounds so existing call sites stay unchanged.
+    ///   - incrementConfiguration: Pure override snapshot. Defaults to equipment defaults.
+    ///   - exercise: Optional library exercise for equipment classification. When nil, the log name is used.
     static func suggest(
         for exerciseLog: ExerciseLog,
         lastWorkingSets: [LoggedSet],
@@ -44,7 +47,10 @@ enum ProgressionAdvisor {
         consecutiveMissed: Int = 0,
         blockContext: BlockContext? = nil,
         daysSinceLastPerformed: Int? = nil,
-        limitationMatch: LimitationMatch = .none
+        limitationMatch: LimitationMatch = .none,
+        displayUnit: WeightDisplayUnit = .pounds,
+        incrementConfiguration: LoadIncrementConfiguration = .default,
+        exercise: Exercise? = nil
     ) -> InlineProgressionTarget? {
         if case .avoid = limitationMatch {
             return nil
@@ -57,6 +63,18 @@ enum ProgressionAdvisor {
         let lastReps   = lastWorking.first?.reps ?? 0
         guard lastWeight > 0 else { return nil }
 
+        let classified = exercise ?? classificationExercise(from: exerciseLog)
+        let incrementLb = EquipmentLoadIncrementResolver.resolvedIncrementStoredPounds(
+            exercise: classified,
+            unit: displayUnit,
+            configuration: incrementConfiguration
+        )
+        let incrementDisplay = EquipmentLoadIncrementResolver.resolvedIncrementDisplay(
+            exercise: classified,
+            unit: displayUnit,
+            configuration: incrementConfiguration
+        )
+
         let unrestricted = unrestrictedSuggestion(
             for: exerciseLog,
             lastWorking: lastWorking,
@@ -65,13 +83,26 @@ enum ProgressionAdvisor {
             exerciseRole: exerciseRole,
             consecutiveMissed: consecutiveMissed,
             blockContext: blockContext,
-            daysSinceLastPerformed: daysSinceLastPerformed
+            daysSinceLastPerformed: daysSinceLastPerformed,
+            exercise: classified,
+            displayUnit: displayUnit,
+            incrementConfiguration: incrementConfiguration,
+            incrementLb: incrementLb,
+            incrementDisplay: incrementDisplay
         )
-        return applyLimitationCap(
+        let capped = applyLimitationCap(
             unrestricted,
             match: limitationMatch,
             lastWeight: lastWeight,
             lastReps: lastReps
+        )
+        return reroundSuggestion(
+            capped,
+            exercise: classified,
+            displayUnit: displayUnit,
+            incrementConfiguration: incrementConfiguration,
+            lastWeight: lastWeight,
+            limitationMatch: limitationMatch
         )
     }
 
@@ -83,12 +114,24 @@ enum ProgressionAdvisor {
         exerciseRole: ExerciseRole,
         consecutiveMissed: Int,
         blockContext: BlockContext?,
-        daysSinceLastPerformed: Int?
+        daysSinceLastPerformed: Int?,
+        exercise: Exercise,
+        displayUnit: WeightDisplayUnit,
+        incrementConfiguration: LoadIncrementConfiguration,
+        incrementLb: Double,
+        incrementDisplay: Double
     ) -> InlineProgressionTarget? {
 
         // Deload after ≥2 missed sessions
         if consecutiveMissed >= 2 {
-            let deloadWeight = (lastWeight * 0.9).roundedToNearestStep(5)
+            let deloadWeight = snap(
+                lastWeight * 0.9,
+                exercise: exercise,
+                displayUnit: displayUnit,
+                configuration: incrementConfiguration,
+                mode: .floor,
+                currentWeightLb: lastWeight
+            )
             return applyBlockPolicy(
                 InlineProgressionTarget(
                     weight: deloadWeight,
@@ -98,7 +141,10 @@ enum ProgressionAdvisor {
                     suggestsPRAttempt: false
                 ),
                 blockContext: blockContext,
-                lastBaselineWeight: lastWeight
+                lastBaselineWeight: lastWeight,
+                exercise: exercise,
+                displayUnit: displayUnit,
+                incrementConfiguration: incrementConfiguration
             )
         }
 
@@ -106,7 +152,13 @@ enum ProgressionAdvisor {
         if let days = daysSinceLastPerformed, days >= 14 {
             let longBreak = days >= 28
             let multiplier = longBreak ? 0.85 : 0.90
-            let comebackWeight = conservativeComebackWeight(lastWeight: lastWeight, multiplier: multiplier)
+            let comebackWeight = conservativeComebackWeight(
+                lastWeight: lastWeight,
+                multiplier: multiplier,
+                exercise: exercise,
+                displayUnit: displayUnit,
+                incrementConfiguration: incrementConfiguration
+            )
             return InlineProgressionTarget(
                 weight: comebackWeight,
                 reps: lastReps,
@@ -121,9 +173,31 @@ enum ProgressionAdvisor {
             let band = compoundRepBand(for: blockContext?.focus.kind)
             let clampedReps = min(max(lastReps, band.lowerBound), band.upperBound)
             let prAttempt = shouldSuggestPRAttempt(blockContext: blockContext)
-            let baseLinear = (lastWeight + 5).roundedToNearestStep(5)
-            let suggestedWeight = prAttempt ? (baseLinear + 5).roundedToNearestStep(5) : baseLinear
-            let hintBase = prAttempt ? "PR week — top set attempt (+10 lb vs last)" : "Linear +5 lb"
+            let baseLinear = snap(
+                lastWeight + incrementLb,
+                exercise: exercise,
+                displayUnit: displayUnit,
+                configuration: incrementConfiguration,
+                mode: .nearest,
+                currentWeightLb: lastWeight,
+                increaseEarned: true
+            )
+            let suggestedWeight = prAttempt
+                ? snap(
+                    baseLinear + incrementLb,
+                    exercise: exercise,
+                    displayUnit: displayUnit,
+                    configuration: incrementConfiguration,
+                    mode: .nearest,
+                    currentWeightLb: lastWeight,
+                    increaseEarned: true
+                )
+                : baseLinear
+            let unitLabel = displayUnit.shortLabel
+            let incrementLabel = WeightStoreConversion.formatPlateDisplay(incrementDisplay)
+            let hintBase = prAttempt
+                ? "PR week — top set attempt (+\(WeightStoreConversion.formatPlateDisplay(incrementDisplay * 2)) \(unitLabel) vs last)"
+                : "Linear +\(incrementLabel) \(unitLabel)"
             return applyBlockPolicy(
                 InlineProgressionTarget(
                     weight: suggestedWeight,
@@ -133,7 +207,10 @@ enum ProgressionAdvisor {
                     suggestsPRAttempt: prAttempt
                 ),
                 blockContext: blockContext,
-                lastBaselineWeight: lastWeight
+                lastBaselineWeight: lastWeight,
+                exercise: exercise,
+                displayUnit: displayUnit,
+                incrementConfiguration: incrementConfiguration
             )
 
         default:
@@ -149,30 +226,52 @@ enum ProgressionAdvisor {
             // If all last sets hit or exceeded the rep ceiling, add weight
             let allHitCeiling = lastWorking.allSatisfy { $0.reps >= targetRepsTop }
             if allHitCeiling {
-                let suggestedWeight = (lastWeight + 5).roundedToNearestStep(5)
+                let suggestedWeight = snap(
+                    lastWeight + incrementLb,
+                    exercise: exercise,
+                    displayUnit: displayUnit,
+                    configuration: incrementConfiguration,
+                    mode: .nearest,
+                    currentWeightLb: lastWeight,
+                    increaseEarned: true
+                )
+                let incrementLabel = WeightStoreConversion.formatPlateDisplay(incrementDisplay)
                 return applyBlockPolicy(
                     InlineProgressionTarget(
                         weight: suggestedWeight,
                         reps: targetRepsBottom,
                         rpe: 8,
-                        hint: "Rep ceiling hit — +5 lb, drop reps",
+                        hint: "Rep ceiling hit — +\(incrementLabel) \(displayUnit.shortLabel), drop reps",
                         suggestsPRAttempt: false
                     ),
                     blockContext: blockContext,
-                    lastBaselineWeight: lastWeight
+                    lastBaselineWeight: lastWeight,
+                    exercise: exercise,
+                    displayUnit: displayUnit,
+                    incrementConfiguration: incrementConfiguration
                 )
             } else {
                 // Same weight, push for +1 rep
                 return applyBlockPolicy(
                     InlineProgressionTarget(
-                        weight: lastWeight,
+                        weight: snap(
+                            lastWeight,
+                            exercise: exercise,
+                            displayUnit: displayUnit,
+                            configuration: incrementConfiguration,
+                            mode: .nearest,
+                            currentWeightLb: lastWeight
+                        ),
                         reps: min(lastReps + 1, targetRepsTop),
                         rpe: 8,
                         hint: "Double progression — +1 rep",
                         suggestsPRAttempt: false
                     ),
                     blockContext: blockContext,
-                    lastBaselineWeight: lastWeight
+                    lastBaselineWeight: lastWeight,
+                    exercise: exercise,
+                    displayUnit: displayUnit,
+                    incrementConfiguration: incrementConfiguration
                 )
             }
         }
@@ -206,13 +305,33 @@ enum ProgressionAdvisor {
     private static func applyBlockPolicy(
         _ target: InlineProgressionTarget,
         blockContext: BlockContext?,
-        lastBaselineWeight: Double
+        lastBaselineWeight: Double,
+        exercise: Exercise,
+        displayUnit: WeightDisplayUnit,
+        incrementConfiguration: LoadIncrementConfiguration
     ) -> InlineProgressionTarget {
         guard let ctx = blockContext else { return target }
         let vol = max(0.45, min(1.25, ctx.volumeMultiplier))
-        var weight = (target.weight * vol).roundedToNearestStep(5)
+        var weight = snap(
+            target.weight * vol,
+            exercise: exercise,
+            displayUnit: displayUnit,
+            configuration: incrementConfiguration,
+            mode: .nearest,
+            currentWeightLb: lastBaselineWeight
+        )
         if ctx.isDeloadBlock {
-            weight = min(weight, (lastBaselineWeight * 0.92).roundedToNearestStep(5))
+            weight = min(
+                weight,
+                snap(
+                    lastBaselineWeight * 0.92,
+                    exercise: exercise,
+                    displayUnit: displayUnit,
+                    configuration: incrementConfiguration,
+                    mode: .floor,
+                    currentWeightLb: lastBaselineWeight
+                )
+            )
         }
         let tag = ctx.isDeloadBlock ? " · Deload block" : " · \(ctx.focus.displayTitle)"
         return InlineProgressionTarget(
@@ -250,11 +369,89 @@ enum ProgressionAdvisor {
         }
     }
 
-    /// Floor to the advisor's 5 lb step so a comeback target never exceeds `lastWeight * multiplier`.
-    private static func conservativeComebackWeight(lastWeight: Double, multiplier: Double) -> Double {
+    /// Floor onto the resolved increment so a comeback target never exceeds `lastWeight * multiplier`.
+    private static func conservativeComebackWeight(
+        lastWeight: Double,
+        multiplier: Double,
+        exercise: Exercise,
+        displayUnit: WeightDisplayUnit,
+        incrementConfiguration: LoadIncrementConfiguration
+    ) -> Double {
         let raw = lastWeight * multiplier
-        let floored = floor(raw / 5.0) * 5.0
+        let floored = snap(
+            raw,
+            exercise: exercise,
+            displayUnit: displayUnit,
+            configuration: incrementConfiguration,
+            mode: .floor,
+            currentWeightLb: lastWeight
+        )
         return min(lastWeight, max(0, floored))
+    }
+
+    private static func classificationExercise(from exerciseLog: ExerciseLog) -> Exercise {
+        let name = exerciseLog.workoutExercise.snapshot?.nameAtTimeOfLog
+            ?? exerciseLog.workoutExercise.slotLabel
+        return EquipmentLoadIncrementResolver.exerciseForClassification(
+            id: exerciseLog.workoutExercise.exerciseId,
+            name: name
+        )
+    }
+
+    private static func snap(
+        _ storedPounds: Double,
+        exercise: Exercise,
+        displayUnit: WeightDisplayUnit,
+        configuration: LoadIncrementConfiguration,
+        mode: LoadSnapMode,
+        currentWeightLb: Double,
+        increaseEarned: Bool = false
+    ) -> Double {
+        EquipmentLoadIncrementResolver.snapStoredPounds(
+            storedPounds,
+            exercise: exercise,
+            unit: displayUnit,
+            configuration: configuration,
+            mode: mode,
+            currentWeightLb: currentWeightLb,
+            increaseEarned: increaseEarned
+        )
+    }
+
+    private static func reroundSuggestion(
+        _ suggestion: InlineProgressionTarget?,
+        exercise: Exercise,
+        displayUnit: WeightDisplayUnit,
+        incrementConfiguration: LoadIncrementConfiguration,
+        lastWeight: Double,
+        limitationMatch: LimitationMatch
+    ) -> InlineProgressionTarget? {
+        guard let suggestion else { return nil }
+        if abs(suggestion.weight - lastWeight) < 0.000_1 {
+            return suggestion
+        }
+        let increaseEarned: Bool
+        if case .modifyCapLoad = limitationMatch {
+            increaseEarned = false
+        } else {
+            increaseEarned = suggestion.weight > lastWeight + 0.000_1
+        }
+        let snapped = snap(
+            suggestion.weight,
+            exercise: exercise,
+            displayUnit: displayUnit,
+            configuration: incrementConfiguration,
+            mode: increaseEarned ? .nearest : .floor,
+            currentWeightLb: lastWeight,
+            increaseEarned: increaseEarned
+        )
+        return InlineProgressionTarget(
+            weight: snapped,
+            reps: suggestion.reps,
+            rpe: suggestion.rpe,
+            hint: suggestion.hint,
+            suggestsPRAttempt: suggestion.suggestsPRAttempt
+        )
     }
 
     private static func shouldSuggestPRAttempt(blockContext: BlockContext?) -> Bool {
@@ -284,13 +481,6 @@ enum ProgressionAdvisor {
 }
 
 // MARK: - Helpers
-
-private extension Double {
-    func roundedToNearestStep(_ step: Double) -> Double {
-        guard step > 0 else { return self }
-        return (self / step).rounded() * step
-    }
-}
 
 private extension ExerciseLog {
     func recommendedRepsRange() -> ClosedRange<Int> {

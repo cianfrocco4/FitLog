@@ -220,8 +220,8 @@ struct AdaptiveOverloadEngineTests {
             storedPounds: accessoryResult.targetWeightLb,
             unit: .kilograms
         )
-        #expect(abs(accessoryDisplay - 13.75) < 0.001)
-        let accessorySteps = accessoryDisplay / 1.25
+        #expect(abs(accessoryDisplay - 15.0) < 0.001)
+        let accessorySteps = accessoryDisplay / 2.5
         #expect(abs(accessorySteps - accessorySteps.rounded()) < 0.001)
 
         let compound = benchPress()
@@ -246,7 +246,7 @@ struct AdaptiveOverloadEngineTests {
             unit: .kilograms
         )
         #expect(abs(compoundDisplay - 62.5) < 0.001)
-        let compoundSteps = compoundDisplay / 1.25
+        let compoundSteps = compoundDisplay / 2.5
         #expect(abs(compoundSteps - compoundSteps.rounded()) < 0.001)
     }
 
@@ -390,10 +390,17 @@ struct AdaptiveOverloadEngineTests {
             readiness: measured(band: .good, score: 72)
         )
         let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
-        let expected = WeightStoreConversion.roundedStoredPounds(135 * 0.90, displayUnit: .pounds)
+        let expected = EquipmentLoadIncrementResolver.snapStoredPounds(
+            135 * 0.90,
+            exercise: benchPress(),
+            unit: .pounds,
+            mode: .floor,
+            currentWeightLb: 135
+        )
         #expect(result.kind == .holdOrReduce)
         #expect(result.kind != .increaseLoad)
         #expect(abs(result.targetWeightLb - expected) < 0.001)
+        #expect(abs(expected - 120) < 0.001)
         #expect(result.targetReps == 8)
         #expect(result.targetRPE == 7.0)
         #expect(result.headline == "Welcome back — ease in with a lighter comeback load.")
@@ -412,10 +419,17 @@ struct AdaptiveOverloadEngineTests {
             readiness: measured(band: .good, score: 72)
         )
         let result = AdaptiveOverloadEngine.recommend(input, calendar: calendar)
-        let expected = WeightStoreConversion.roundedStoredPounds(135 * 0.85, displayUnit: .pounds)
+        let expected = EquipmentLoadIncrementResolver.snapStoredPounds(
+            135 * 0.85,
+            exercise: benchPress(),
+            unit: .pounds,
+            mode: .floor,
+            currentWeightLb: 135
+        )
         #expect(result.kind == .holdOrReduce)
         #expect(result.kind != .increaseLoad)
         #expect(abs(result.targetWeightLb - expected) < 0.001)
+        #expect(abs(expected - 110) < 0.001)
         #expect(result.targetReps == 8)
         #expect(result.targetRPE == 6.5)
         #expect(result.headline == "Welcome back — start light and rebuild momentum.")
