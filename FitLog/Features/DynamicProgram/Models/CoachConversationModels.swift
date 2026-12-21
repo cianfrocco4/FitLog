@@ -33,6 +33,40 @@ enum CoachIntakeTopic: String, CaseIterable, Sendable, Equatable {
     }
 }
 
+/// Shared skip / coach's-choice handling for Guided Coach intake answers.
+enum CoachIntakeAnswer {
+    /// Stored instead of a skip-button label so summary chips never show "Skip…".
+    static let coachChoiceSentinel = "__coach_choice__"
+
+    static let notedGoalFollowUpReply = "Noted — I'll prioritize that when I build your sessions."
+
+    static func isSkip(_ value: String) -> Bool {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("skip")
+    }
+
+    static func isCoachChoice(_ value: String) -> Bool {
+        value == coachChoiceSentinel
+    }
+
+    /// Optional skipped follow-ups stay in chat history but are omitted from the summary bar.
+    static func shouldHideSummaryChip(topic: CoachIntakeTopic, value: String) -> Bool {
+        topic == .goalFollowUp && (isCoachChoice(value) || isSkip(value))
+    }
+
+    static func skippedGoalFollowUpReply(primaryGoal: String, experienceLevel: String) -> String {
+        switch CoachGoalProgramming.resolve(from: primaryGoal, experienceLevel: experienceLevel).goal {
+        case .fatLoss:
+            return "Got it — I'll balance cardio around your lifting and schedule."
+        case .strength:
+            return "Got it — I'll balance the big lifts around your schedule."
+        case .performance:
+            return "Got it — I'll build a balanced athletic plan around your goal and schedule."
+        case .buildMuscle, .general:
+            return "Got it — I'll balance the split around your goal and schedule."
+        }
+    }
+}
+
 enum CoachQuestionResponseKind: Sendable, Equatable {
     case quickReplies
     case schedule

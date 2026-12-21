@@ -151,7 +151,13 @@ final class CoachConversationViewModel {
         appendUserMessage(value)
         selectionFeedbackCount += 1
         acknowledgeIntake(topic: topic, value: value)
-        markAnswered(topic: topic, value: value)
+        let storedValue: String
+        if topic == .goalFollowUp, CoachIntakeAnswer.isSkip(value) {
+            storedValue = CoachIntakeAnswer.coachChoiceSentinel
+        } else {
+            storedValue = value
+        }
+        markAnswered(topic: topic, value: storedValue)
         advancePast(topic)
     }
 
@@ -238,6 +244,15 @@ final class CoachConversationViewModel {
         answeredValues[topic]
     }
 
+    /// Summary-bar value for a topic. Skipped optional follow-ups return `nil` so the chip is hidden.
+    func answeredSummaryChipValue(for topic: CoachIntakeTopic) -> String? {
+        guard let value = answeredValues[topic] else { return nil }
+        if CoachIntakeAnswer.shouldHideSummaryChip(topic: topic, value: value) {
+            return nil
+        }
+        return value
+    }
+
     private func applyIntakeAnswer(topic: CoachIntakeTopic, value: String) {
         switch topic {
         case .goal:
@@ -260,7 +275,7 @@ final class CoachConversationViewModel {
     private func applyGoalFollowUp(_ value: String) {
         let programming = CoachGoalProgramming.resolve(from: intake.primaryGoal, experienceLevel: intake.experienceLevel)
         let lower = value.lowercased()
-        if lower.contains("skip") {
+        if CoachIntakeAnswer.isSkip(value) {
             return
         }
         if programming.goal == .fatLoss {
@@ -294,7 +309,16 @@ final class CoachConversationViewModel {
             let teaser = CoachGoalProgramming.resolve(from: value, experienceLevel: intake.experienceLevel).impactTeaser
             appendTrainerMessage("Got it — \(value.lowercased()) is a clear direction. \(teaser)")
         case .goalFollowUp:
-            appendTrainerMessage("Noted — I'll prioritize that when I build your sessions.")
+            if CoachIntakeAnswer.isSkip(value) {
+                appendTrainerMessage(
+                    CoachIntakeAnswer.skippedGoalFollowUpReply(
+                        primaryGoal: intake.primaryGoal,
+                        experienceLevel: intake.experienceLevel
+                    )
+                )
+            } else {
+                appendTrainerMessage(CoachIntakeAnswer.notedGoalFollowUpReply)
+            }
         case .experience:
             appendTrainerMessage("\(value) — perfect. I'll match the complexity to where you're at.")
         case .schedule:

@@ -29,15 +29,31 @@ enum CoachScheduleSync {
         clampSessions(sessions, to: Set(weekdays.filter { $0 >= 1 && $0 <= 7 }))
     }
 
+    /// Keep `sessionsPerWeek` aligned with the current weekday selection.
+    /// A non-empty selection sets sessions to that day count; clearing every day
+    /// keeps the current session count (clamped to 1…7).
+    static func syncedSessions(_ sessions: Int, to weekdays: Set<Int>) -> Int {
+        let cleaned = Set(weekdays.filter { $0 >= 1 && $0 <= 7 })
+        if cleaned.isEmpty {
+            return clampSessions(sessions, to: cleaned)
+        }
+        return cleaned.count
+    }
+
+    static func syncedSessions(_ sessions: Int, to weekdays: [Int]) -> Int {
+        syncedSessions(sessions, to: Set(weekdays.filter { $0 >= 1 && $0 <= 7 }))
+    }
+
     /// Toggle a weekday and return the reconciled sessions + weekdays pair.
-    /// Deselecting clamps sessions down; selecting never auto-bumps sessions up.
+    /// Selecting or deselecting days auto-syncs sessions to the remaining count.
+    /// Clearing every day keeps the current session count.
     static func toggleWeekday(
         _ day: Int,
         sessions: Int,
         weekdays: Set<Int>
     ) -> (sessions: Int, weekdays: Set<Int>) {
         guard (1 ... 7).contains(day) else {
-            return (clampSessions(sessions, to: weekdays), weekdays)
+            return (syncedSessions(sessions, to: weekdays), weekdays)
         }
         var next = weekdays
         if next.contains(day) {
@@ -45,7 +61,7 @@ enum CoachScheduleSync {
         } else {
             next.insert(day)
         }
-        return (clampSessions(sessions, to: next), next)
+        return (syncedSessions(sessions, to: next), next)
     }
 
     /// Final reconcile before persisting intake / blueprint schedule.

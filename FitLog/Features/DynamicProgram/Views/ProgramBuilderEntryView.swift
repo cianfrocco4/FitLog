@@ -15,13 +15,15 @@ enum ProgramBuilderRoute: Hashable {
 
 struct ProgramBuilderEntryView: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
+    var onDismissBuilder: (() -> Void)? = nil
     @Environment(DataManager.self) private var dataManager
 
     @State private var coachVM: CoachConversationViewModel
     @State private var highlightGuidedCoach = false
 
-    init(viewModel: DynamicProgramBuilderViewModel) {
+    init(viewModel: DynamicProgramBuilderViewModel, onDismissBuilder: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.onDismissBuilder = onDismissBuilder
         _coachVM = State(wrappedValue: CoachConversationViewModel(builderViewModel: viewModel))
     }
 
@@ -42,11 +44,15 @@ struct ProgramBuilderEntryView: View {
         .navigationDestination(for: ProgramBuilderRoute.self) { route in
             switch route {
             case .guidedCoach:
-                CoachConversationView(coachVM: coachVM)
+                CoachConversationView(coachVM: coachVM, onDismissBuilder: onDismissBuilder)
             case .quickStart:
-                ProgramTemplateGalleryView(viewModel: viewModel)
+                ProgramTemplateGalleryView(viewModel: viewModel, onDismissBuilder: onDismissBuilder)
             case .customBuild:
-                DynamicProgramBuilderView(viewModel: viewModel, hidesBuilderModePicker: false)
+                DynamicProgramBuilderView(
+                    viewModel: viewModel,
+                    hidesBuilderModePicker: false,
+                    onDismissBuilder: onDismissBuilder
+                )
             }
         }
         .onAppear {

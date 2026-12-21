@@ -9,6 +9,8 @@ import SwiftUI
 
 struct CoachConversationView: View {
     @Bindable var coachVM: CoachConversationViewModel
+    /// Dismisses the full program-builder sheet after Save → Done / View Plan.
+    var onDismissBuilder: (() -> Void)? = nil
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
@@ -30,7 +32,11 @@ struct CoachConversationView: View {
         .navigationTitle("Guided Coach")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $coachVM.navigateToReview) {
-            DynamicProgramBuilderView(viewModel: coachVM.builderViewModel, hidesBuilderModePicker: true)
+            DynamicProgramBuilderView(
+                viewModel: coachVM.builderViewModel,
+                hidesBuilderModePicker: true,
+                onDismissBuilder: onDismissBuilder
+            )
         }
         .onAppear {
             coachVM.bootstrap(dataManager: dataManager)
@@ -135,7 +141,7 @@ struct CoachConversationView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(coachVM.answeredTopics, id: \.self) { topic in
-                    if let value = coachVM.answeredValue(for: topic) {
+                    if let value = coachVM.answeredSummaryChipValue(for: topic) {
                         Button {
                             coachVM.revisitIntakeTopic(topic)
                         } label: {

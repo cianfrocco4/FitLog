@@ -10,6 +10,8 @@ import SwiftUI
 struct SplitBuilderView: View {
     /// When set, opens the wizard on the review step with this program loaded (edit / re-apply).
     var hydrateFromState: DynamicProgramState? = nil
+    /// Optional override for dismissing the full builder sheet. Defaults to environment `dismiss`.
+    var onDismissBuilder: (() -> Void)? = nil
 
     @Environment(DataManager.self) private var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
@@ -17,6 +19,14 @@ struct SplitBuilderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogAISplitCoachPrefill) private var coachPrefill
+
+    private func dismissBuilderSheet() {
+        if let onDismissBuilder {
+            onDismissBuilder()
+        } else {
+            dismiss()
+        }
+    }
 
     @State private var viewModel = DynamicProgramBuilderViewModel()
     @State private var didMergeCoachPrefill = false
@@ -27,9 +37,9 @@ struct SplitBuilderView: View {
         NavigationStack {
             Group {
                 if hydrateFromState != nil {
-                    DynamicProgramBuilderView(viewModel: viewModel)
+                    DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
                 } else {
-                    ProgramBuilderEntryView(viewModel: viewModel)
+                    ProgramBuilderEntryView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
                 }
             }
             .environment(dataVM)
@@ -42,7 +52,7 @@ struct SplitBuilderView: View {
                         if viewModel.hasUnsavedProgramChanges {
                             confirmDiscardUnsavedProgram = true
                         } else {
-                            dismiss()
+                            dismissBuilderSheet()
                         }
                     }
                     .accessibilityHint(
@@ -59,7 +69,7 @@ struct SplitBuilderView: View {
                 titleVisibility: .visible
             ) {
                 Button("Discard changes", role: .destructive) {
-                    dismiss()
+                    dismissBuilderSheet()
                 }
                 Button("Keep editing", role: .cancel) {}
             } message: {
@@ -78,5 +88,19 @@ struct SplitBuilderView: View {
                 }
             }
         }
+    }
+}
+
+/// Save-to-Plan alert actions for the full builder sheet.
+enum ProgramBuilderSavedAlertAction {
+    static func perform(
+        viewPlan: Bool,
+        selectPlanTab: () -> Void,
+        dismissBuilder: () -> Void
+    ) {
+        if viewPlan {
+            selectPlanTab()
+        }
+        dismissBuilder()
     }
 }
