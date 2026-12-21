@@ -61,16 +61,17 @@ struct OnboardingWelcomeView: View {
                     .padding(.vertical, 14)
             }
             .buttonStyle(.carbideProminent)
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-            .background(FitlogPalette.canvas)
             .accessibilityIdentifier("onboarding.next")
             .accessibilityLabel(OnboardingCopy.getStarted)
             .accessibilityHint("Continues to choose how you want to start")
             .accessibilityAddTraits(.isButton)
             .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.6), trigger: didTapGetStarted)
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .background(FitlogPalette.canvas)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("onboarding.welcome")
     }
 

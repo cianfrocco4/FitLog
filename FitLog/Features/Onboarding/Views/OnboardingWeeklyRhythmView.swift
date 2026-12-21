@@ -53,15 +53,16 @@ struct OnboardingWeeklyRhythmView: View {
                     .padding(.vertical, 14)
             }
             .buttonStyle(.carbideProminent)
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-            .background(FitlogPalette.canvas)
             .accessibilityIdentifier("onboarding.continuePlan")
             .accessibilityLabel("Continue")
             .accessibilityHint("Saves your weekly rhythm and opens the program builder")
             .accessibilityAddTraits(.isButton)
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+            .background(FitlogPalette.canvas)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("onboarding.frequency")
     }
 

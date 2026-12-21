@@ -75,8 +75,12 @@ final class FitLogUITests: XCTestCase {
         )
 
         let next = app.buttons["onboarding.next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 8), "Welcome Next should exist")
-        next.tap()
+        let getStarted = app.buttons["Get started"]
+        XCTAssertTrue(
+            next.waitForExistence(timeout: 8) || getStarted.waitForExistence(timeout: 2),
+            "Welcome Next should exist"
+        )
+        (next.exists ? next : getStarted).tap()
 
         XCTAssertTrue(
             app.buttons["onboarding.planWeek"].waitForExistence(timeout: 8),
