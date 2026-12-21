@@ -436,7 +436,7 @@ final class EntitlementStore {
         )
         let fingerprint = TrialPurchaseFingerprint.make(
             productID: entitlement?.productIdentifier ?? "",
-            originalPurchaseDate: entitlement?.originalPurchaseDate ?? entitlement?.latestPurchaseDate
+            originalPurchaseDate: entitlement?.originalPurchaseDate
         )
         let previous = fingerprint.flatMap { TrialPeriodMemoryStore.shared.snapshot(for: $0) }
         if let observation = TrialConversionDetector.observation(

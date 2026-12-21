@@ -44,6 +44,15 @@ final class TrialRecapNotificationScheduleStore {
         defaults.set(keys, forKey: Self.storageKey)
     }
 
+    func clearScheduled(productID: String, expirationDate: Date) {
+        clearScheduled(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
+    }
+
+    func clearScheduled(dedupeKey: String) {
+        let keys = scheduledKeys().filter { $0 != dedupeKey }
+        defaults.set(keys, forKey: Self.storageKey)
+    }
+
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
     }

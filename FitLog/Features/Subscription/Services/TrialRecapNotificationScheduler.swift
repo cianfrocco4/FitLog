@@ -134,6 +134,9 @@ enum TrialRecapNotificationScheduler {
     ) async {
         guard let request = makeRequest(details: details, policy: policy, alreadyShown: alreadyShown) else {
             center.clearTrialRecapNotifications(identifier: identifier)
+            if let expiration = details.trialExpirationDate ?? details.expirationDate {
+                scheduleStore.clearScheduled(productID: productID, expirationDate: expiration)
+            }
             return
         }
 

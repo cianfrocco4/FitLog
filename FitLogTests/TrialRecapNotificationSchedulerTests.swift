@@ -120,6 +120,22 @@ struct TrialRecapNotificationSchedulerTests {
         )
         #expect(harness.center.added.count == 1)
         #expect(!harness.center.pending)
+        #expect(
+            !harness.store.hasScheduled(
+                productID: RevenueCatConfig.monthlyProductID,
+                expirationDate: now.addingTimeInterval(5 * 24 * 3_600)
+            )
+        )
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.center.added.count == 2)
+        #expect(harness.center.pending)
     }
 
     @Test func sync_doesNotRescheduleAfterTheReminderWasAlreadyScheduled() async {

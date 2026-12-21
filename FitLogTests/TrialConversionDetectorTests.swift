@@ -109,6 +109,18 @@ struct TrialConversionDetectorTests {
         #expect(fingerprint != nil)
         #expect(fingerprint != otherFingerprint)
         #expect(fingerprint?.contains("rcanonymous") == false)
+        #expect(
+            TrialPurchaseFingerprint.make(
+                productID: RevenueCatConfig.monthlyProductID,
+                originalPurchaseDate: trialStart
+            ) == fingerprint
+        )
+        #expect(
+            TrialPurchaseFingerprint.make(
+                productID: RevenueCatConfig.monthlyProductID,
+                originalPurchaseDate: nil
+            ) == nil
+        )
 
         #expect(
             TrialConversionDetector.observation(
