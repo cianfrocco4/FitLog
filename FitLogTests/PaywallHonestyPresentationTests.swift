@@ -121,6 +121,35 @@ struct PaywallHonestyPresentationTests {
         expectAmount("$49.99/yr", 49.99)
         #expect(PaywallPlanPresentation.monthlyEquivalent(fromAnnualPriceLine: "49,99 €") == "4,17 €/mo")
         #expect(PaywallPlanPresentation.monthlyEquivalent(fromAnnualPriceLine: "$49.99/yr") == "$4.17/mo")
+        expectAmount("14.990", 14.99)
+        expectAmount("14,990", 14.99)
+        #expect(PaywallPlanPresentation.monthlyEquivalent(fromAnnualPriceLine: "14.990") == "1.25/mo")
+    }
+
+    @Test func fallbackAnnual_usesTheLiveMonthlyPriceWhenCurrenciesMatch() {
+        let plans = PaywallPlanPresentation.resolvedPlans(livePrices: [
+            PaywallPriceInput(
+                productID: RevenueCatConfig.monthlyProductID,
+                displayPrice: "$7.99",
+                freeTrialDays: 14
+            )
+        ])
+        #expect(plans[0].usesLivePrice == false)
+        #expect(plans[0].priceLine == "$49.99/yr")
+        #expect(plans[1].priceLine == "$7.99/mo")
+        #expect(plans[0].trailingCaption == "Save $45.89")
+    }
+
+    @Test func fallbackAnnual_doesNotMixADifferentMonthlyCurrency() {
+        let plans = PaywallPlanPresentation.resolvedPlans(livePrices: [
+            PaywallPriceInput(
+                productID: RevenueCatConfig.monthlyProductID,
+                displayPrice: "€6.99",
+                freeTrialDays: 14
+            )
+        ])
+        #expect(plans[1].priceLine == "€6.99/mo")
+        #expect(plans[0].trailingCaption == PaywallUpgradeCopy.bestValue)
     }
 
     private func expectAmount(_ text: String, _ amount: Double) {

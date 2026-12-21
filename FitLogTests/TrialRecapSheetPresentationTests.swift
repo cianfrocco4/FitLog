@@ -78,6 +78,41 @@ struct TrialRecapSheetPresentationTests {
         }
     }
 
+    @Test func presentationGate_retriesAnUnshownOfferAndIgnoresAProgrammaticReset() {
+        #expect(
+            TrialRecapPresentationGate.dropsUnpresentedOffer(
+                hasOffer: true,
+                sheetAppeared: false,
+                blocked: true
+            )
+        )
+        #expect(
+            !TrialRecapPresentationGate.dropsUnpresentedOffer(
+                hasOffer: true,
+                sheetAppeared: true,
+                blocked: true
+            )
+        )
+        #expect(
+            !TrialRecapPresentationGate.recordsDismissal(
+                sheetAppeared: false,
+                actionAlreadyTracked: false
+            )
+        )
+        #expect(
+            TrialRecapPresentationGate.recordsDismissal(
+                sheetAppeared: true,
+                actionAlreadyTracked: false
+            )
+        )
+        #expect(
+            !TrialRecapPresentationGate.recordsDismissal(
+                sheetAppeared: true,
+                actionAlreadyTracked: true
+            )
+        )
+    }
+
     @Test func offer_hidesWhenAlreadyShownAndBuildsSummaryInsideTheTrialWindow() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let expiration = now.addingTimeInterval(24 * 3_600)

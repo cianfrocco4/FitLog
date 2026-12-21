@@ -138,18 +138,18 @@ enum PaywallPlanPresentation {
         return next
     }
 
-    /// Savings compare two store quotes, or two catalog fallbacks. A live annual
-    /// price is not measured against the `$5.99` fallback.
+    /// Prefer the monthly price shown on the paywall. A live annual quote is not
+    /// compared with the catalog fallback when the monthly product did not load.
     static func comparableMonthlyPriceLine(
         for annualPlan: PaywallResolvedPlan,
         among livePrices: [PaywallPriceInput]
     ) -> String? {
         let monthlyLive = livePrices.first { $0.productID == RevenueCatConfig.monthlyProductID }?.displayPrice
         let monthlyUsable = monthlyLive.flatMap { isUsableLivePrice($0) ? $0 : nil }
-        if annualPlan.usesLivePrice {
-            guard let monthlyUsable else { return nil }
+        if let monthlyUsable {
             return priceLine(live: monthlyUsable, period: .monthly)
         }
+        guard !annualPlan.usesLivePrice else { return nil }
         return priceLine(live: nil, period: .monthly)
     }
 
@@ -162,10 +162,16 @@ enum PaywallPlanPresentation {
         guard let annual = parsePrice(annualPriceLine),
               let monthly = parsePrice(monthlyPriceLine)
         else { return nil }
+        guard currencyMark(annual) == currencyMark(monthly) else { return nil }
         let yearlyAtMonthly = monthly.amount * 12
         let saved = yearlyAtMonthly - annual.amount
         guard saved > 0.009 else { return nil }
         return "Save \(formatMoney(annual, amount: saved))"
+    }
+
+    static func currencyMark(_ parsed: ParsedStorePrice) -> String {
+        (parsed.prefix + parsed.suffix)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     struct ParsedStorePrice: Equatable {
@@ -215,6 +221,11 @@ enum PaywallPlanPresentation {
         guard let rightmost = separators.max(by: { $0.1 < $1.1 }) else { return nil }
         let trailingDigits = numeric[numeric.index(after: rightmost.1)...].filter(\.isNumber).count
         if trailingDigits == 1 || trailingDigits == 2 {
+            return rightmost.0
+        }
+        // A lone separator with three digits is a 3-decimal price (`14.990`),
+        // not a thousands group. Repeated separators stay grouping marks.
+        if trailingDigits == 3, numeric.filter({ $0 == rightmost.0 }).count == 1 {
             return rightmost.0
         }
         return nil

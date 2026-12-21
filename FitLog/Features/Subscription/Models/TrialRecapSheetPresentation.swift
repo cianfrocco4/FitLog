@@ -158,6 +158,20 @@ enum TrialRecapSheetPresentation {
     }
 }
 
+enum TrialRecapPresentationGate {
+    /// A dismissal event counts only after the sheet has appeared and the user
+    /// did not already take a primary or manage action.
+    static func recordsDismissal(sheetAppeared: Bool, actionAlreadyTracked: Bool) -> Bool {
+        sheetAppeared && !actionAlreadyTracked
+    }
+
+    /// Drop an offer that never appeared while something else is covering the screen,
+    /// so the next clear refresh can present it again.
+    static func dropsUnpresentedOffer(hasOffer: Bool, sheetAppeared: Bool, blocked: Bool) -> Bool {
+        hasOffer && !sheetAppeared && blocked
+    }
+}
+
 enum TrialRecapLifecycle {
     static let fallbackProductID = "subscription"
 
