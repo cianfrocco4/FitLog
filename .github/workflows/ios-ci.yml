@@ -138,6 +138,7 @@ jobs:
           DERIVED_DATA: ${{ runner.temp }}/DerivedData
         run: |
           set -euo pipefail
+          # Keep a single simulator destination to avoid Clone 2 simulator IPC crashes on macos-15.
           xcodebuild test-without-building \
             -project FitLog.xcodeproj \
             -scheme FitLog \
@@ -145,6 +146,8 @@ jobs:
             -destination "platform=iOS Simulator,id=${SIM_ID}" \
             -derivedDataPath "$DERIVED_DATA" \
             -only-testing:FitLogTests \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \

@@ -13,6 +13,9 @@ struct DataImportPresentationTests {
         let caption = DataImportPresentation.importSectionCaption
         #expect(caption.contains("Hevy"))
         #expect(caption.contains("Strong"))
+        #expect(caption.contains("Fitbod"))
+        #expect(caption.contains("JEFIT"))
+        #expect(caption.contains("Boostcamp"))
         #expect(caption.contains("merge"))
         #expect(caption.contains("Existing workouts, programs, and settings stay in place"))
         #expect(caption.contains("replace"))
