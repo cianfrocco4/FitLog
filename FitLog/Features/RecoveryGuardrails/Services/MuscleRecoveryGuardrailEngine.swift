@@ -237,46 +237,46 @@ enum MuscleRecoveryGuardrailEngine {
             exercisesById: exercisesById
         )
 
-        let ranked = candidates
-            .filter { candidate in
-                guard candidate.id != current.id else { return false }
-                return !muscleRoles(for: candidate, exercisesById: exercisesById).isConditioningOnly
-            }
-            .map { candidate -> MuscleRecoveryGuardrailAlternative in
-                let score = freshnessScore(
-                    for: candidate,
-                    cardsByGroup: cardsByGroup,
-                    exercisesById: exercisesById
-                )
-                let roles = muscleRoles(for: candidate, exercisesById: exercisesById)
-                let affected = affectedMuscles(roles: roles, cardsByGroup: cardsByGroup)
-                let candidateSeverity = severity(
-                    affected: affected,
-                    previousDayPrimaryMuscles: previousDayPrimaryMuscles
-                )
-                return MuscleRecoveryGuardrailAlternative(
+        var scored: [MuscleRecoveryGuardrailAlternative] = []
+        for candidate in candidates where candidate.id != current.id {
+            let roles = muscleRoles(for: candidate, exercisesById: exercisesById)
+            if roles.isConditioningOnly { continue }
+            let score = freshnessScore(
+                for: candidate,
+                cardsByGroup: cardsByGroup,
+                exercisesById: exercisesById
+            )
+            guard score > currentScore + 0.5 else { continue }
+            let affected = affectedMuscles(roles: roles, cardsByGroup: cardsByGroup)
+            let candidateSeverity = severity(
+                affected: affected,
+                previousDayPrimaryMuscles: previousDayPrimaryMuscles
+            )
+            guard candidateSeverity == .clear || candidateSeverity == .caution else { continue }
+            scored.append(
+                MuscleRecoveryGuardrailAlternative(
                     workoutId: candidate.id,
                     workoutName: candidate.name,
                     freshnessScore: score,
                     severity: candidateSeverity
                 )
-            }
-            .filter { $0.freshnessScore > currentScore + 0.5 }
-            .filter { $0.severity == .clear || $0.severity == .caution }
-            .sorted { lhs, rhs in
-                if lhs.severity != rhs.severity {
-                    return severityRank(lhs.severity) < severityRank(rhs.severity)
-                }
-                if lhs.freshnessScore != rhs.freshnessScore {
-                    return lhs.freshnessScore > rhs.freshnessScore
-                }
-                if lhs.workoutName != rhs.workoutName {
-                    return lhs.workoutName < rhs.workoutName
-                }
-                return lhs.workoutId.uuidString < rhs.workoutId.uuidString
-            }
+            )
+        }
 
-        return ranked.first
+        scored.sort { lhs, rhs in
+            if lhs.severity != rhs.severity {
+                return severityRank(lhs.severity) < severityRank(rhs.severity)
+            }
+            if lhs.freshnessScore != rhs.freshnessScore {
+                return lhs.freshnessScore > rhs.freshnessScore
+            }
+            if lhs.workoutName != rhs.workoutName {
+                return lhs.workoutName < rhs.workoutName
+            }
+            return lhs.workoutId.uuidString < rhs.workoutId.uuidString
+        }
+
+        return scored.first
     }
 
     private static func severityRank(_ severity: MuscleRecoveryGuardrailSeverity) -> Int {

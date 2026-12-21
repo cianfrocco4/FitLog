@@ -258,8 +258,11 @@ enum MissedDayRescheduleEngine {
                 now: now,
                 calendar: calendar
             )
-            var ignoring = Set(moved.map(\.dayKey))
-            ignoring.insert(miss.dayKey)
+            let remainingMisses = missed.filter { candidate in
+                !moved.contains { $0.dayKey == candidate.dayKey }
+            }
+            let vacating = remainingMisses.prefix(openDays.count)
+            let ignoring = Set(vacating.map(\.dayKey))
             guard let destination = bestOpenDay(
                 for: miss,
                 openDays: openDays,
@@ -806,6 +809,6 @@ enum MissedDayRescheduleEngine {
     }
 }
 
-extension WorkoutPlanRef: Sendable {}
-extension ScheduleDayIntent: Sendable {}
-extension ScheduleDayOverride: Sendable {}
+extension WorkoutPlanRef: @unchecked Sendable {}
+extension ScheduleDayIntent: @unchecked Sendable {}
+extension ScheduleDayOverride: @unchecked Sendable {}
