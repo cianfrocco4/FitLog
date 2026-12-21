@@ -14,8 +14,10 @@ struct OnboardingTelemetryTests {
     @Test func sessionClock_startsOnceAndMeasuresElapsedDuration() {
         var clock = OnboardingSessionClock()
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(clock.markStarted(now: start))
-        #expect(!clock.markStarted(now: start.addingTimeInterval(8)))
+        let firstStart = clock.markStarted(now: start)
+        let secondStart = clock.markStarted(now: start.addingTimeInterval(8))
+        #expect(firstStart)
+        #expect(!secondStart)
         #expect(clock.elapsed(now: start.addingTimeInterval(41)) == 41)
         #expect(OnboardingDurationBucket.bucket(for: clock.elapsed(now: start.addingTimeInterval(41))) == .from30to45s)
     }
@@ -50,7 +52,8 @@ struct OnboardingTelemetryTests {
 
         var clock = OnboardingSessionClock()
         let startedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(clock.markStarted(now: startedAt))
+        let didStart = clock.markStarted(now: startedAt)
+        #expect(didStart)
         #expect(service.trackOnboardingStarted())
         #expect(!service.trackOnboardingStarted())
         #expect(service.trackOnboardingStepCompleted(step: OnboardingTelemetryStep.welcome.rawValue))
