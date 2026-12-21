@@ -391,6 +391,8 @@ struct TrialRecapNotificationSchedulerTests {
         )
         #expect(await harness.center.addedCount == 1)
         #expect(harness.store.hasScheduled(productID: RevenueCatConfig.monthlyProductID, expirationDate: expiration))
+        // Scheduling clears any older banner first, so later syncs must not add another clear.
+        let clearsAfterSchedule = await harness.center.clearedIdentifiers.count
 
         await harness.center.markDelivered()
         await TrialRecapNotificationScheduler.sync(
@@ -402,7 +404,7 @@ struct TrialRecapNotificationSchedulerTests {
         )
         #expect(await harness.center.addedCount == 1)
         #expect(await harness.center.isDelivered)
-        #expect(await harness.center.clearedIdentifiers.isEmpty)
+        #expect(await harness.center.clearedIdentifiers.count == clearsAfterSchedule)
     }
 
     @Test(.timeLimit(.minutes(1)))
