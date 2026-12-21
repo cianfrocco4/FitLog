@@ -371,7 +371,10 @@ struct DynamicProgramBuilderView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showPhaseGoalsSheet = false }
+                        Button("Done") {
+                            fitlogDismissKeyboard()
+                            showPhaseGoalsSheet = false
+                        }
                     }
                 }
             }

@@ -23,11 +23,17 @@ struct ProgramPhaseGoalEditorSection: View {
                     TextField("Goal title", text: $titleDraft)
                         .accessibilityLabel("Phase goal title")
                         .onSubmit { commitCopy(blockIndex: viewModel.editableBlockIndex) }
+                        .onChange(of: titleDraft) { _, _ in
+                            commitDraftsIfEditingCurrentBlock(block.id)
+                        }
 
                     TextField("Summary", text: $summaryDraft, axis: .vertical)
                         .lineLimit(2...4)
                         .accessibilityLabel("Phase goal summary")
                         .onSubmit { commitCopy(blockIndex: viewModel.editableBlockIndex) }
+                        .onChange(of: summaryDraft) { _, _ in
+                            commitDraftsIfEditingCurrentBlock(block.id)
+                        }
 
                     ForEach(goal.targets, id: \.kind) { target in
                         targetStepper(blockIndex: viewModel.editableBlockIndex, target: target)
@@ -63,7 +69,10 @@ struct ProgramPhaseGoalEditorSection: View {
             }
             .onChange(of: block.id) { _, newId in
                 guard draftsBlockId != newId else { return }
-                syncDrafts(from: goal)
+                // Save the phase being left before drafts are replaced. This can run
+                // before the editableBlockIndex observer when the phase picker changes.
+                commitDraftsForLeavingBlock(fallbackIndex: viewModel.editableBlockIndex)
+                syncDrafts(from: viewModel.generatedProgram?.blocks.first(where: { $0.id == newId })?.phaseGoal)
                 draftsBlockId = newId
             }
             .onDisappear {
@@ -120,6 +129,11 @@ struct ProgramPhaseGoalEditorSection: View {
         }()
         guard let index else { return }
         commitCopy(blockIndex: index)
+    }
+
+    private func commitDraftsIfEditingCurrentBlock(_ blockId: UUID) {
+        guard draftsBlockId == blockId else { return }
+        commitCopy(blockIndex: viewModel.editableBlockIndex)
     }
 
     private func commitCopy(blockIndex: Int) {
