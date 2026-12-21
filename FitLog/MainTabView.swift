@@ -597,7 +597,11 @@ struct MainTabView: View {
         if FitLogUITestLaunch.shouldResetStore {
             dataVM.eraseAllAppData(createSafetyBackup: false)
             if let persona = FitLogUITestLaunch.persona {
-                FitLogSimulatedUserSeeder.seed(persona, into: dataVM)
+                FitLogSimulatedUserSeeder.seed(
+                    persona,
+                    into: dataVM,
+                    carbideScreenshotHome: FitLogUITestLaunch.isCarbideScreenshotCapture
+                )
             }
         } else {
             var tickOutcome: FitLogSimulatedUserLivingDay.Outcome?

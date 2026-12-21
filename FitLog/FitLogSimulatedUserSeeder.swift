@@ -14,7 +14,8 @@ enum FitLogSimulatedUserSeeder {
         _ persona: FitLogSimulatedUserPersona,
         into dataVM: DataManager,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        carbideScreenshotHome: Bool = false
     ) {
         switch persona {
         case .newFree:
@@ -50,6 +51,111 @@ enum FitLogSimulatedUserSeeder {
         case .planFollower:
             seedStrengthLibrary(into: dataVM, templates: Array(WorkoutQuickStartTemplate.all.prefix(1)))
             assignTodayPlan(into: dataVM, now: now, calendar: calendar)
+        }
+
+        if carbideScreenshotHome, persona == .premiumLifter {
+            // App Store Home hero: active PPL week, populated library, and this-week PRs.
+            // Leaves today's planned session unstarted so `01-readiness` can show Start.
+            let workouts = Array(dataVM.userWorkouts.prefix(3))
+            if workouts.count == 3 {
+                let templates: [BlockWeeklyTemplate] = workouts.map { workout in
+                    BlockWeeklyTemplate(
+                        dayName: workout.name,
+                        focus: workout.name,
+                        slots: [
+                            SplitBuilderEditableSlot(
+                                label: "Main lift",
+                                targetMuscleNames: [MuscleGroup.chest.rawValue],
+                                sets: 3,
+                                reps: "8"
+                            )
+                        ]
+                    )
+                }
+                var materialized: [UUID: UUID] = [:]
+                for (template, workout) in zip(templates, workouts) {
+                    materialized[template.id] = workout.id
+                }
+                let program = DynamicProgram(
+                    name: "Push / Pull / Legs",
+                    blocks: [
+                        ProgramBlock(
+                            name: "Hypertrophy",
+                            focus: BlockFocus(kind: .hypertrophy),
+                            durationWeeks: 8,
+                            weeklyTemplates: templates
+                        )
+                    ],
+                    defaultSessionsPerWeek: 7,
+                    preferredWeekdays: [1, 2, 3, 4, 5, 6, 7],
+                    busyDayPolicy: .skip
+                )
+                dataVM.setDynamicProgramState(
+                    DynamicProgramState(
+                        program: program,
+                        anchorDate: calendar.startOfDay(for: now),
+                        materializedTemplateWorkoutIds: materialized
+                    )
+                )
+            }
+
+            let todayIds = dataVM.completedSessions.compactMap { session -> UUID? in
+                guard let end = session.endTime, calendar.isDate(end, inSameDayAs: now) else { return nil }
+                return session.id
+            }
+            for id in todayIds {
+                _ = dataVM.deleteCompletedSession(id: id)
+            }
+
+            if let push = dataVM.userWorkouts.first(where: { $0.name == "Push A" }) ?? dataVM.userWorkouts.first,
+               let pull = dataVM.userWorkouts.first(where: { $0.name == "Pull A" }) ?? dataVM.userWorkouts.dropFirst().first {
+                if let yesterday = calendar.date(byAdding: .day, value: -1, to: now) {
+                    let endedAt = calendar.date(bySettingHour: 18, minute: 10, second: 0, of: yesterday) ?? yesterday
+                    _ = logCompletedWorkout(
+                        from: push,
+                        endedAt: endedAt,
+                        into: dataVM,
+                        cardio: false,
+                        workingWeight: 155
+                    )
+                }
+
+                let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
+                let yesterdayInCurrentWeek: Date? = {
+                    guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                          yesterday >= weekStart,
+                          !calendar.isDate(yesterday, inSameDayAs: now)
+                    else { return nil }
+                    return yesterday
+                }()
+                if let prDay = yesterdayInCurrentWeek {
+                    let prEndedAt = calendar.date(bySettingHour: 19, minute: 5, second: 0, of: prDay) ?? prDay
+                    _ = logCompletedWorkout(
+                        from: push,
+                        endedAt: prEndedAt,
+                        into: dataVM,
+                        cardio: false,
+                        workingWeight: 185
+                    )
+                } else {
+                    // Week starts today, so the PR has to land today. Use a workout other
+                    // than today's plan so Home still offers Start on the scheduled session.
+                    let plannedId: UUID? = {
+                        if case .workout(let ref) = dataVM.resolvedScheduleDay(for: now, calendar: calendar) {
+                            return ref.libraryWorkoutId
+                        }
+                        return nil
+                    }()
+                    let prWorkout = dataVM.userWorkouts.first(where: { $0.id != plannedId }) ?? pull
+                    _ = logCompletedWorkout(
+                        from: prWorkout,
+                        endedAt: now.addingTimeInterval(-600),
+                        into: dataVM,
+                        cardio: false,
+                        workingWeight: 185
+                    )
+                }
+            }
         }
     }
 
@@ -155,7 +261,12 @@ enum FitLogSimulatedUserSeeder {
         workingWeight: Double = 135
     ) -> Bool {
         guard let live = dataVM.workout(id: workout.id) else { return false }
-        let rows = Array(live.exercises.prefix(cardio ? 1 : 4))
+        // Library rows are flexible slots (`snapshot == nil`). Resolve them the same
+        // way a real session start does so Home Strength can read logged lifts.
+        let sessionWorkout = live.hasFlexibleSlots
+            ? dataVM.sessionInstance(from: live, applyBlockProgression: false)
+            : live
+        let rows = Array(sessionWorkout.exercises.prefix(cardio ? 1 : 4))
         guard !rows.isEmpty else { return false }
 
         let extraMinutes = dataVM.completedSessions.count
@@ -194,7 +305,7 @@ enum FitLogSimulatedUserSeeder {
         let start = endedAt.addingTimeInterval(-3600)
         let session = WorkoutSession(
             id: UUID(),
-            workout: live,
+            workout: sessionWorkout,
             startTime: start,
             endTime: endedAt,
             exerciseLogs: exerciseLogs,

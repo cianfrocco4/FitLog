@@ -62,6 +62,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         var app = launchCarbideApp(persona: "premiumLifter")
         waitForPopulatedReadiness(in: app)
         dismissTransientChrome(in: app)
+        scrollHomeToTop(in: app)
+        assertPopulatedHomeHero(in: app)
         capture("01-readiness.png", in: app)
 
         FitLogUITestSupport.tapTab("History", in: app)
@@ -222,6 +224,52 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
                     .waitForExistence(timeout: 4),
             "premiumLifter Home should show today's Push A workout or Start workout"
         )
+    }
+
+    /// Hero Home must be unscrolled, scheduled, and free of setup prompts / zeroed progress.
+    @MainActor
+    private func assertPopulatedHomeHero(in app: XCUIApplication) {
+        XCTAssertTrue(
+            app.staticTexts["Today's Workout"].waitForExistence(timeout: 8)
+                || app.staticTexts["TODAY'S WORKOUT"].waitForExistence(timeout: 2),
+            "01-readiness should show Today's Workout at the top of Home"
+        )
+        XCTAssertFalse(
+            app.staticTexts["Assign workouts to your week"].exists,
+            "01-readiness should not show the assign-week setup prompt"
+        )
+        XCTAssertFalse(
+            app.staticTexts["Build your program"].exists,
+            "01-readiness should not show the build-program setup prompt"
+        )
+        let workoutsHeader = app.staticTexts["Your workouts"]
+        let swipeHint = app.staticTexts["Swipe right on a row to start quickly."]
+        if workoutsHeader.exists, swipeHint.exists,
+           FitLogUITestSupport.hasOnScreenFrame(workoutsHeader, in: app),
+           FitLogUITestSupport.hasOnScreenFrame(swipeHint, in: app) {
+            XCTAssertGreaterThan(
+                swipeHint.frame.minY,
+                workoutsHeader.frame.maxY - 1,
+                "Swipe hint must sit below Your workouts, not on top of the header"
+            )
+        }
+    }
+
+    @MainActor
+    private func scrollHomeToTop(in app: XCUIApplication) {
+        FitLogUITestSupport.tapTab("Home", in: app)
+        for _ in 0..<4 {
+            if app.staticTexts["Today's Workout"].exists || app.staticTexts["TODAY'S WORKOUT"].exists {
+                let today = app.staticTexts["Today's Workout"].exists
+                    ? app.staticTexts["Today's Workout"]
+                    : app.staticTexts["TODAY'S WORKOUT"]
+                if FitLogUITestSupport.hasOnScreenFrame(today, in: app) {
+                    return
+                }
+            }
+            app.swipeDown()
+            settle(0.25)
+        }
     }
 
     @MainActor
