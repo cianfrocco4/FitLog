@@ -178,36 +178,7 @@ struct MainTabView: View {
             )
             .environment(entitlementStore)
         }
-        .sheet(item: $trialRecapOffer, onDismiss: {
-            trackTrialRecapDismissIfNeeded()
-        }) { offer in
-            TrialRecapSheetView(
-                model: TrialRecapSheetPresentation.model(
-                    recap: offer.presentation,
-                    summary: offer.summary,
-                    weightUnit: userPreferences.weightDisplayUnit
-                ),
-                onPrimary: {
-                    handleTrialRecapPrimary(offer)
-                },
-                onManageSubscription: {
-                    handleTrialRecapManage()
-                },
-                onDismiss: {
-                    trialRecapOffer = nil
-                },
-                onAppear: {
-                    recordTrialRecapShownIfNeeded(offer)
-                }
-            )
-        }
-        .sheet(isPresented: $showTrialRecapPaywall) {
-            PaywallView(
-                triggerFeature: nil,
-                analyticsSource: PaywallSource.subscriptionSettings.rawValue
-            )
-            .environment(entitlementStore)
-        }
+        .modifier(trialRecapHost)
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingFlowView(isPresented: $showOnboarding) { action in
                 handlePostOnboarding(action)
@@ -243,57 +214,7 @@ struct MainTabView: View {
             dataVM.freezeYesterdayPlanAssignmentIfNeeded()
             dataVM.reconcileSkippedCycleTrainingDays()
         }
-        .onAppear {
-            if FitLogUITestLaunch.isActive {
-                applyUITestStoreHarnessIfNeeded()
-                if FitLogUITestLaunch.shouldForceOnboarding {
-                    userPreferences.resetFirstRunExperience()
-                } else if FitLogUITestLaunch.shouldSkipOnboarding {
-                    userPreferences.applyUITestDefaults()
-                    if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
-                        userPreferences.prepareForUITestReviewProbe()
-                    }
-                }
-            } else {
-                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-            }
-            if FitLogUITestLaunch.shouldForceOnboarding {
-                showOnboarding = true
-            } else if !userPreferences.hasCompletedOnboarding, !dataVM.completedSessions.isEmpty {
-                userPreferences.markOnboardingComplete()
-            } else if !userPreferences.hasCompletedOnboarding {
-                showOnboarding = true
-            }
-            refreshTrialRecapPresentation()
-        }
-        .onChange(of: entitlementStore.premiumDetails) { _, _ in
-            refreshTrialRecapPresentation()
-        }
-        .onChange(of: entitlementStore.hasResolvedEntitlements) { _, resolved in
-            if resolved {
-                refreshTrialRecapPresentation()
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                refreshTrialRecapPresentation(resetUnpresentedOffer: true)
-            }
-        }
-        .onChange(of: showPostWorkoutPaywall) { _, showing in
-            if !showing {
-                refreshTrialRecapPresentation()
-            }
-        }
-        .onChange(of: quickLogYesterdaySession?.id) { _, sessionID in
-            if sessionID == nil {
-                refreshTrialRecapPresentation()
-            }
-        }
-        .onChange(of: currentVM.pendingWorkoutCompletionSummary?.id) { _, summaryID in
-            if summaryID == nil {
-                refreshTrialRecapPresentation()
-            }
-        }
+        .onAppear(perform: handleRootAppear)
         .alert(
             "Could not save",
             isPresented: Binding(
@@ -481,6 +402,51 @@ struct MainTabView: View {
             isPaywallPresented: showPostWorkoutPaywall || upcomingPaywall,
             preferences: userPreferences
         )
+    }
+
+    private var trialRecapHost: TrialRecapHostModifier {
+        TrialRecapHostModifier(
+            offer: $trialRecapOffer,
+            showPaywall: $showTrialRecapPaywall,
+            weightUnit: userPreferences.weightDisplayUnit,
+            entitlementStore: entitlementStore,
+            premiumDetails: entitlementStore.premiumDetails,
+            entitlementsResolved: entitlementStore.hasResolvedEntitlements,
+            isWorkoutInProgress: currentVM.isInProgress,
+            showPostWorkoutPaywall: showPostWorkoutPaywall,
+            quickLogSessionID: quickLogYesterdaySession?.id,
+            completionSummaryID: currentVM.pendingWorkoutCompletionSummary?.id,
+            onSheetAppear: { offer in recordTrialRecapShownIfNeeded(offer) },
+            onPrimary: { offer in handleTrialRecapPrimary(offer) },
+            onManage: { handleTrialRecapManage() },
+            onDismissOffer: { trialRecapOffer = nil },
+            onSheetDismiss: { trackTrialRecapDismissIfNeeded() },
+            onRefresh: { reset in refreshTrialRecapPresentation(resetUnpresentedOffer: reset) }
+        )
+    }
+
+    private func handleRootAppear() {
+        if FitLogUITestLaunch.isActive {
+            applyUITestStoreHarnessIfNeeded()
+            if FitLogUITestLaunch.shouldForceOnboarding {
+                userPreferences.resetFirstRunExperience()
+            } else if FitLogUITestLaunch.shouldSkipOnboarding {
+                userPreferences.applyUITestDefaults()
+                if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+                    userPreferences.prepareForUITestReviewProbe()
+                }
+            }
+        } else {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+        if FitLogUITestLaunch.shouldForceOnboarding {
+            showOnboarding = true
+        } else if !userPreferences.hasCompletedOnboarding, !dataVM.completedSessions.isEmpty {
+            userPreferences.markOnboardingComplete()
+        } else if !userPreferences.hasCompletedOnboarding {
+            showOnboarding = true
+        }
+        refreshTrialRecapPresentation()
     }
 
     private var trialRecapPresentationBlocked: Bool {
@@ -685,5 +651,73 @@ struct MainTabView: View {
         )
         _ = store.appendMessage(user, conversationID: conversationID)
         _ = store.appendMessage(coach, conversationID: conversationID)
+    }
+}
+
+/// Keeps the Day-12 recap sheets and refresh hooks out of `MainTabView.body`
+/// so the compiler can type-check the tab shell.
+private struct TrialRecapHostModifier: ViewModifier {
+    @Binding var offer: TrialRecapOffer?
+    @Binding var showPaywall: Bool
+    var weightUnit: WeightDisplayUnit
+    var entitlementStore: EntitlementStore
+    var premiumDetails: PremiumAccessDetails
+    var entitlementsResolved: Bool
+    var isWorkoutInProgress: Bool
+    var showPostWorkoutPaywall: Bool
+    var quickLogSessionID: UUID?
+    var completionSummaryID: UUID?
+    var onSheetAppear: (TrialRecapOffer) -> Void
+    var onPrimary: (TrialRecapOffer) -> Void
+    var onManage: () -> Void
+    var onDismissOffer: () -> Void
+    var onSheetDismiss: () -> Void
+    var onRefresh: (Bool) -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $offer, onDismiss: onSheetDismiss) { presented in
+                TrialRecapSheetView(
+                    model: TrialRecapSheetPresentation.model(
+                        recap: presented.presentation,
+                        summary: presented.summary,
+                        weightUnit: weightUnit
+                    ),
+                    onPrimary: { onPrimary(presented) },
+                    onManageSubscription: onManage,
+                    onDismiss: onDismissOffer,
+                    onAppear: { onSheetAppear(presented) }
+                )
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView(
+                    triggerFeature: nil,
+                    analyticsSource: PaywallSource.subscriptionSettings.rawValue
+                )
+                .environment(entitlementStore)
+            }
+            .onChange(of: premiumDetails) { _, _ in
+                onRefresh(false)
+            }
+            .onChange(of: entitlementsResolved) { _, resolved in
+                if resolved { onRefresh(false) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { onRefresh(true) }
+            }
+            .onChange(of: showPostWorkoutPaywall) { _, showing in
+                if !showing { onRefresh(false) }
+            }
+            .onChange(of: quickLogSessionID) { _, sessionID in
+                if sessionID == nil { onRefresh(false) }
+            }
+            .onChange(of: completionSummaryID) { _, summaryID in
+                if summaryID == nil { onRefresh(false) }
+            }
+            .onChange(of: isWorkoutInProgress) { _, inProgress in
+                if !inProgress { onRefresh(false) }
+            }
     }
 }
