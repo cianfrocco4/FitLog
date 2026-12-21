@@ -201,6 +201,47 @@ struct TrialRecapNotificationSchedulerTests {
         #expect(harness.center.pending)
     }
 
+    @Test func sync_doesNotRefireADeliveredReminderAfterATemporaryInactiveSnapshot() async {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let trialExpiration = now.addingTimeInterval(12 * 3_600)
+        let renewing = trialDetails(expiration: trialExpiration, willRenew: true)
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.center.added.count == 1)
+        harness.center.markDelivered()
+
+        await TrialRecapNotificationScheduler.sync(
+            details: .inactive,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(
+            harness.store.hasDelivered(
+                productID: RevenueCatConfig.monthlyProductID,
+                expirationDate: trialExpiration
+            )
+        )
+
+        await TrialRecapNotificationScheduler.sync(
+            details: renewing,
+            productID: RevenueCatConfig.monthlyProductID,
+            policy: .standard(now: now.addingTimeInterval(5)),
+            center: harness.center,
+            scheduleStore: harness.store
+        )
+        #expect(harness.center.added.count == 1)
+    }
+
     @Test func sync_doesNotRescheduleAfterTheReminderWasAlreadyScheduled() async {
         let harness = makeHarness()
         defer { harness.destroy() }
@@ -312,6 +353,10 @@ private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificatio
     private var addStarted = false
     private var addContinuation: CheckedContinuation<Void, Never>?
     private var startWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func hasDeliveredTrialRecap(identifier: String) async -> Bool {
+        delivered && identifier == TrialRecapNotificationScheduler.identifier
+    }
 
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws {
         addStarted = true

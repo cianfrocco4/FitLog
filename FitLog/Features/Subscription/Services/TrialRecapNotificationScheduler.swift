@@ -25,6 +25,7 @@ enum TrialRecapNotificationCopy {
 protocol TrialRecapNotificationCentering: AnyObject {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws
     func clearTrialRecapNotifications(identifier: String)
+    func hasDeliveredTrialRecap(identifier: String) async -> Bool
 }
 
 extension UNUserNotificationCenter: TrialRecapNotificationCentering {
@@ -35,6 +36,11 @@ extension UNUserNotificationCenter: TrialRecapNotificationCentering {
     func clearTrialRecapNotifications(identifier: String) {
         removePendingNotificationRequests(withIdentifiers: [identifier])
         removeDeliveredNotifications(withIdentifiers: [identifier])
+    }
+
+    func hasDeliveredTrialRecap(identifier: String) async -> Bool {
+        let delivered = await deliveredNotifications()
+        return delivered.contains { $0.request.identifier == identifier }
     }
 }
 
@@ -133,19 +139,25 @@ enum TrialRecapNotificationScheduler {
         generation: Int
     ) async {
         guard let request = makeRequest(details: details, policy: policy, alreadyShown: alreadyShown) else {
+            await rememberDeliveryIfNeeded(center: center, scheduleStore: scheduleStore)
             center.clearTrialRecapNotifications(identifier: identifier)
-            // Inactive snapshots have no expiration, and a paid conversion can
-            // carry a later date. Clear every marker so the same trial can
-            // schedule again if it returns.
+            // Drop pending markers so a trial that never fired can schedule again.
+            // Delivered tokens stay, so a temporary inactive snapshot cannot
+            // cause the same trial reminder to fire twice.
             scheduleStore.clearAllScheduled()
             return
         }
 
         let expiration = details.trialExpirationDate ?? details.expirationDate
-        if let expiration,
-           scheduleStore.hasScheduled(productID: productID, expirationDate: expiration) {
-            // Already scheduled or delivered for this trial window. Leave it in place.
-            return
+        if let expiration {
+            let key = TrialRecapDedupeKey.make(productID: productID, expirationDate: expiration)
+            if scheduleStore.hasDelivered(dedupeKey: key) {
+                return
+            }
+            if scheduleStore.hasScheduled(dedupeKey: key) {
+                // Already scheduled for this trial window. Leave it in place.
+                return
+            }
         }
 
         guard generation == syncGeneration else {
@@ -167,6 +179,17 @@ enum TrialRecapNotificationScheduler {
 
         if let expiration {
             scheduleStore.markScheduled(productID: productID, expirationDate: expiration)
+        }
+    }
+
+    @MainActor
+    private static func rememberDeliveryIfNeeded(
+        center: any TrialRecapNotificationCentering,
+        scheduleStore: TrialRecapNotificationScheduleStore
+    ) async {
+        guard await center.hasDeliveredTrialRecap(identifier: identifier) else { return }
+        if let lastKey = scheduleStore.lastScheduledKey {
+            scheduleStore.markDelivered(dedupeKey: lastKey)
         }
     }
 }

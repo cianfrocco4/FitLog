@@ -11,6 +11,8 @@ import Foundation
 @MainActor
 final class TrialRecapNotificationScheduleStore {
     static let storageKey = "fitlog.trial.recap.notification.v1"
+    static let deliveredStorageKey = "fitlog.trial.recap.notification.delivered.v1"
+    static let lastScheduledKeyStorageKey = "fitlog.trial.recap.notification.last.v1"
     static let shared = TrialRecapNotificationScheduleStore()
 
     private let defaults: UserDefaults
@@ -21,6 +23,10 @@ final class TrialRecapNotificationScheduleStore {
         self.keyLimit = max(1, keyLimit)
     }
 
+    var lastScheduledKey: String? {
+        defaults.string(forKey: Self.lastScheduledKeyStorageKey)
+    }
+
     func hasScheduled(productID: String, expirationDate: Date) -> Bool {
         hasScheduled(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
     }
@@ -29,19 +35,34 @@ final class TrialRecapNotificationScheduleStore {
         scheduledKeys().contains(dedupeKey)
     }
 
+    func hasDelivered(productID: String, expirationDate: Date) -> Bool {
+        hasDelivered(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
+    }
+
+    func hasDelivered(dedupeKey: String) -> Bool {
+        deliveredKeys().contains(dedupeKey)
+    }
+
     func markScheduled(productID: String, expirationDate: Date) {
         markScheduled(dedupeKey: TrialRecapDedupeKey.make(productID: productID, expirationDate: expirationDate))
     }
 
     func markScheduled(dedupeKey: String) {
         var keys = scheduledKeys()
+        if !keys.contains(dedupeKey) {
+            keys.append(dedupeKey)
+            trim(&keys)
+            defaults.set(keys, forKey: Self.storageKey)
+        }
+        defaults.set(dedupeKey, forKey: Self.lastScheduledKeyStorageKey)
+    }
+
+    func markDelivered(dedupeKey: String) {
+        var keys = deliveredKeys()
         guard !keys.contains(dedupeKey) else { return }
         keys.append(dedupeKey)
-        let overflow = keys.count - keyLimit
-        if overflow > 0 {
-            keys.removeFirst(overflow)
-        }
-        defaults.set(keys, forKey: Self.storageKey)
+        trim(&keys)
+        defaults.set(keys, forKey: Self.deliveredStorageKey)
     }
 
     func clearScheduled(productID: String, expirationDate: Date) {
@@ -53,17 +74,31 @@ final class TrialRecapNotificationScheduleStore {
         defaults.set(keys, forKey: Self.storageKey)
     }
 
-    /// Drops every Day-12 schedule marker. Used when the reminder is cleared
-    /// because the current snapshot is inactive, converted, or otherwise ineligible.
+    /// Drops pending schedule markers. Delivered tokens stay so a reminder that
+    /// already fired is not scheduled again for the same trial window.
     func clearAllScheduled() {
         defaults.removeObject(forKey: Self.storageKey)
+        defaults.removeObject(forKey: Self.lastScheduledKeyStorageKey)
     }
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: deliveredStorageKey)
+        defaults.removeObject(forKey: lastScheduledKeyStorageKey)
     }
 
     private func scheduledKeys() -> [String] {
         defaults.stringArray(forKey: Self.storageKey) ?? []
+    }
+
+    private func deliveredKeys() -> [String] {
+        defaults.stringArray(forKey: Self.deliveredStorageKey) ?? []
+    }
+
+    private func trim(_ keys: inout [String]) {
+        let overflow = keys.count - keyLimit
+        if overflow > 0 {
+            keys.removeFirst(overflow)
+        }
     }
 }
