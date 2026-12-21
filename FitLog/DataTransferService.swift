@@ -28,13 +28,16 @@ struct DataTransferPayload: Codable {
 }
 
 /// Where a workout-log CSV came from. FitLog files still take the full-restore path.
-enum CSVWorkoutLogSource: String, Equatable, Sendable {
+enum CSVWorkoutLogSource: String, Equatable, Hashable, Sendable {
     case fitlog
     case hevy
     case strong
+    case fitbod
+    case jefit
+    case boostcamp
 }
 
-/// One strength set normalized from a Hevy or Strong row. `weight` is stored pounds.
+/// One strength set normalized from a third-party CSV row. `weight` is stored pounds.
 struct ImportedSetRow: Equatable, Sendable {
     var date: Date
     var endTime: Date?
@@ -48,6 +51,8 @@ struct ImportedSetRow: Equatable, Sendable {
     var setType: ExerciseSetType
     var rpe: Double?
     var setOrder: Int?
+    var notes: String = ""
+    var cardioMetrics: CardioMetrics? = nil
 }
 
 /// Result of a Hevy or Strong CSV import. PR 3's summary sheet reads these fields directly.
@@ -73,7 +78,7 @@ struct ThirdPartyCSVImportSummary {
 enum DataImportApplyResult {
     /// FitLog JSON, `.fitlog`, or FitLog CSV replaced the on-device snapshot.
     case fullRestore
-    /// Hevy or Strong CSV was merged. Existing library, history, and programs stay.
+    /// Hevy, Strong, Fitbod, JEFIT, or Boostcamp CSV was merged. Existing library, history, and programs stay.
     case thirdParty(ThirdPartyCSVImportSummary)
 }
 
@@ -130,12 +135,13 @@ final class DataTransferServiceClient {
         dm.overwriteWithImportedSnapshot(snapshot)
     }
 
-    /// FitLog JSON and FitLog CSV replace the snapshot. Hevy and Strong CSV merge sessions.
+    /// FitLog JSON and FitLog CSV replace the snapshot. Third-party CSV merges sessions.
     @discardableResult
     func importData(
         _ data: Data,
         format: DataTransferFormat,
-        strongPlainWeightUnit: WeightDisplayUnit = .pounds
+        strongPlainWeightUnit: WeightDisplayUnit = .pounds,
+        sourceOverride: CSVWorkoutLogSource? = nil
     ) throws -> DataImportApplyResult {
         guard let dm = dataManager else { throw DataTransferError.unreadableFile }
         switch format {
@@ -144,11 +150,13 @@ final class DataTransferServiceClient {
             dm.overwriteWithImportedSnapshot(snapshot)
             return .fullRestore
         case .csv:
-            if let source = DataTransferService.detectCSVSource(in: data), source != .fitlog {
+            let detected = sourceOverride ?? DataTransferService.detectCSVSource(in: data)
+            if let source = detected, source != .fitlog {
                 let summary = try DataTransferService.importThirdPartyCSV(
                     data,
                     library: dm.globalExercises,
-                    strongPlainWeightUnit: strongPlainWeightUnit
+                    strongPlainWeightUnit: strongPlainWeightUnit,
+                    sourceOverride: source
                 )
                 dm.mergeImportedSessions(summary.sessions)
                 return .thirdParty(summary)
@@ -518,7 +526,11 @@ enum DataTransferService {
     // MARK: - CSV sniffing
 
     /// Header sniff. Accepts a UTF-8 BOM and either `,` or `;` as the delimiter.
+    /// Fitbod, JEFIT, and Boostcamp are recognized before Strong / Hevy / FitLog.
     static func detectCSVSource(in data: Data) -> CSVWorkoutLogSource? {
+        if let competitor = CompetitorCSVFormatDetector.detectCompetitor(in: data) {
+            return competitor
+        }
         guard let table = csvTable(from: data), let header = table.rows.first else { return nil }
         let names = Set(header.map(normalizeHeader))
         let hevyWeight = names.contains("weight_kg") || names.contains("weight_lbs")
@@ -533,6 +545,10 @@ enum DataTransferService {
             return .fitlog
         }
         return nil
+    }
+
+    static func inspectCSVSource(in data: Data) -> CSVSourceDetection {
+        CompetitorCSVFormatDetector.inspect(in: data)
     }
 
     struct CSVTable {

@@ -13,9 +13,23 @@ extension DataTransferService {
     static func importThirdPartyCSV(
         _ data: Data,
         library: [Exercise],
-        strongPlainWeightUnit: WeightDisplayUnit = .pounds
+        strongPlainWeightUnit: WeightDisplayUnit = .pounds,
+        sourceOverride: CSVWorkoutLogSource? = nil
     ) throws -> ThirdPartyCSVImportSummary {
-        guard let source = detectCSVSource(in: data), source == .hevy || source == .strong else {
+        guard let source = sourceOverride ?? detectCSVSource(in: data), source != .fitlog else {
+            throw DataTransferError.invalidCSV
+        }
+        switch source {
+        case .fitbod, .jefit, .boostcamp:
+            return try CompetitorCSVImportService.importSummary(
+                data: data,
+                library: library,
+                defaultUnit: strongPlainWeightUnit,
+                sourceOverride: source
+            )
+        case .hevy, .strong:
+            break
+        case .fitlog:
             throw DataTransferError.invalidCSV
         }
         guard let table = csvTable(from: data), table.rows.count > 1 else {
@@ -32,7 +46,7 @@ extension DataTransferService {
                 result = parseHevyRow(row, header: header)
             case .strong:
                 result = parseStrongRow(row, header: header, plainUnit: strongPlainWeightUnit)
-            case .fitlog:
+            case .fitlog, .fitbod, .jefit, .boostcamp:
                 throw DataTransferError.invalidCSV
             }
             switch result {
@@ -337,6 +351,16 @@ extension DataTransferService {
         var exercise: Exercise
     }
 
+    /// Groups normalized rows into completed sessions and links exercise names.
+    static func assembleImportedSessions(
+        source: CSVWorkoutLogSource,
+        rows: [ImportedSetRow],
+        skippedRows: Int,
+        library: [Exercise]
+    ) -> ThirdPartyCSVImportSummary {
+        makeSummary(source: source, rows: rows, skippedRows: skippedRows, library: library)
+    }
+
     private static func makeSummary(
         source: CSVWorkoutLogSource,
         rows: [ImportedSetRow],
@@ -424,6 +448,7 @@ extension DataTransferService {
         var exerciseOrder: [UUID] = []
         var workoutExercises: [UUID: WorkoutExercise] = [:]
         var setsByExercise: [UUID: [(order: Int?, set: LoggedSet)]] = [:]
+        var notesByExercise: [UUID: [String]] = [:]
 
         for row in rows {
             let resolved = resolve(row.exerciseName)
@@ -445,16 +470,22 @@ extension DataTransferService {
                 restTime: 90,
                 timestamp: row.date,
                 setType: row.setType,
-                rpe: row.rpe
+                rpe: row.rpe,
+                cardioMetrics: row.cardioMetrics
             )
             setsByExercise[exerciseID, default: []].append((row.setOrder, logged))
+            let note = row.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty, !(notesByExercise[exerciseID] ?? []).contains(note) {
+                notesByExercise[exerciseID, default: []].append(note)
+            }
         }
 
         let exercises = exerciseOrder.compactMap { workoutExercises[$0] }
         let logs: [ExerciseLog] = exerciseOrder.compactMap { id in
             guard let workoutExercise = workoutExercises[id] else { return nil }
             let ordered = orderedSets(setsByExercise[id] ?? [])
-            return ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: ordered)
+            let notes = (notesByExercise[id] ?? []).joined(separator: "\n")
+            return ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: ordered, notes: notes)
         }
         let workout = Workout(id: UUID(), name: rows[0].workoutName, exercises: exercises)
         return WorkoutSession(

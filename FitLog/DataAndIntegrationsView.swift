@@ -22,6 +22,7 @@ struct DataAndIntegrationsView: View {
     @State private var alertMessage: String?
     @State private var pendingImport: PendingFileImport?
     @State private var presentedSummary: PresentedImportSummary?
+    @State private var presentedPreview: PresentedImportPreview?
 
     var body: some View {
         @Bindable var dm = dataVM
@@ -109,7 +110,7 @@ struct DataAndIntegrationsView: View {
                     Label("Import data file", systemImage: "square.and.arrow.down")
                 }
                 .accessibilityLabel("Import data file")
-                .accessibilityHint("Opens a file picker. Hevy and Strong CSV files merge history. \(AppBrand.name) files replace data on this device.")
+                .accessibilityHint("Opens a file picker. Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV files merge history. \(AppBrand.name) files replace data on this device.")
                 .accessibilityAddTraits(.isButton)
                 Text(DataImportPresentation.importSectionCaption)
                     .font(.caption)
@@ -162,6 +163,25 @@ struct DataAndIntegrationsView: View {
         } message: {
             Text(DataImportPresentation.restoreConfirmMessage)
         }
+        .sheet(item: $presentedPreview) { presented in
+            CompetitorCSVImportPreviewSheet(
+                preview: presented.preview,
+                onChangeSource: { source in
+                    rebuildPreview(sourceOverride: source, unit: presented.preview.selectedWeightUnit)
+                },
+                onChangeWeightUnit: { unit in
+                    rebuildPreview(sourceOverride: presented.preview.source, unit: unit)
+                },
+                onImport: {
+                    presentedPreview = nil
+                    applyPendingImport()
+                },
+                onCancel: {
+                    pendingImport = nil
+                    presentedPreview = nil
+                }
+            )
+        }
         .sheet(item: $presentedSummary) { presented in
             ThirdPartyCSVImportSummarySheet(summary: presented.summary) {
                 presentedSummary = nil
@@ -192,11 +212,19 @@ struct DataAndIntegrationsView: View {
             pendingImport = PendingFileImport(
                 data: data,
                 format: format,
-                thirdPartySource: thirdPartySource
+                thirdPartySource: thirdPartySource,
+                sourceOverride: thirdPartySource,
+                weightUnit: userPreferences.weightDisplayUnit
             )
             // Present after the importer finishes dismissing so the dialog is not dropped.
             Task { @MainActor in
-                if thirdPartySource != nil {
+                if DataImportPresentation.isCompetitorCSV(thirdPartySource)
+                    || DataTransferService.inspectCSVSource(in: data).isAmbiguous {
+                    rebuildPreview(
+                        sourceOverride: thirdPartySource,
+                        unit: userPreferences.weightDisplayUnit
+                    )
+                } else if thirdPartySource != nil {
                     showMergeConfirm = true
                 } else {
                     showRestoreConfirm = true
@@ -212,7 +240,12 @@ struct DataAndIntegrationsView: View {
         guard let pendingImport else { return }
         self.pendingImport = nil
         do {
-            let result = try dataVM.dataTransferService.importData(pendingImport.data, format: pendingImport.format)
+            let result = try dataVM.dataTransferService.importData(
+                pendingImport.data,
+                format: pendingImport.format,
+                strongPlainWeightUnit: pendingImport.weightUnit,
+                sourceOverride: pendingImport.sourceOverride
+            )
             switch result {
             case .fullRestore:
                 alertMessage = DataImportPresentation.restoreCompleteMessage
@@ -223,15 +256,56 @@ struct DataAndIntegrationsView: View {
             alertMessage = "Import failed: \(error.localizedDescription)"
         }
     }
+
+    private func rebuildPreview(sourceOverride: CSVWorkoutLogSource?, unit: WeightDisplayUnit) {
+        guard let pending = pendingImport else { return }
+        let existingKeys = Set(
+            dataVM.completedSessions.map {
+                DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
+            }
+        )
+        do {
+            let preview = try CompetitorCSVImportService.preview(
+                data: pending.data,
+                library: dataVM.globalExercises,
+                existingSessionKeys: existingKeys,
+                defaultUnit: unit,
+                sourceOverride: sourceOverride
+            )
+            pendingImport?.sourceOverride = preview.source
+            pendingImport?.weightUnit = unit
+            if let existing = presentedPreview {
+                presentedPreview = PresentedImportPreview(id: existing.id, preview: preview)
+            } else {
+                presentedPreview = PresentedImportPreview(preview: preview)
+            }
+        } catch {
+            presentedPreview = nil
+            pendingImport = nil
+            alertMessage = "Import failed: \(error.localizedDescription)"
+        }
+    }
 }
 
 private struct PendingFileImport {
     var data: Data
     var format: DataTransferFormat
     var thirdPartySource: CSVWorkoutLogSource?
+    var sourceOverride: CSVWorkoutLogSource?
+    var weightUnit: WeightDisplayUnit
 }
 
 private struct PresentedImportSummary: Identifiable {
     let id = UUID()
     let summary: ThirdPartyCSVImportSummary
+}
+
+private struct PresentedImportPreview: Identifiable {
+    let id: UUID
+    let preview: CompetitorCSVImportPreview
+
+    init(id: UUID = UUID(), preview: CompetitorCSVImportPreview) {
+        self.id = id
+        self.preview = preview
+    }
 }

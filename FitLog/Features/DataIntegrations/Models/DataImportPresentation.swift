@@ -11,7 +11,7 @@ import Foundation
 
 enum DataImportPresentation {
     static let importSectionCaption =
-        "Hevy and Strong CSV files merge workout history into \(AppBrand.name). Existing workouts, programs, and settings stay in place. \(AppBrand.name) CSV, JSON, and .fitlog files replace the data on this device."
+        "Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV files merge workout history into \(AppBrand.name). Existing workouts, programs, and settings stay in place. \(AppBrand.name) CSV, JSON, and .fitlog files replace the data on this device."
 
     static let mergeConfirmTitle = "Merge imported history?"
 
@@ -40,6 +40,12 @@ enum DataImportPresentation {
             return "Hevy"
         case .strong:
             return "Strong"
+        case .fitbod:
+            return "Fitbod"
+        case .jefit:
+            return "JEFIT"
+        case .boostcamp:
+            return "Boostcamp"
         }
     }
 
@@ -87,12 +93,53 @@ enum DataImportPresentation {
             return nil
         }
         switch source {
-        case .hevy, .strong:
+        case .hevy, .strong, .fitbod, .jefit, .boostcamp:
             return source
         case .fitlog:
             return nil
         }
     }
+
+    static func isCompetitorCSV(_ source: CSVWorkoutLogSource?) -> Bool {
+        switch source {
+        case .fitbod, .jefit, .boostcamp:
+            return true
+        case .hevy, .strong, .fitlog, nil:
+            return false
+        }
+    }
+
+    static func previewTitle(for source: CSVWorkoutLogSource) -> String {
+        "Import from \(sourceDisplayName(source))"
+    }
+
+    static func workoutsToImportLabel(_ count: Int) -> String {
+        count == 1 ? "1 workout to import" : "\(count) workouts to import"
+    }
+
+    static func totalSetsLabel(_ count: Int) -> String {
+        count == 1 ? "1 set" : "\(count) sets"
+    }
+
+    static func matchedExercisesLabel(_ count: Int) -> String {
+        count == 1 ? "1 matched exercise" : "\(count) matched exercises"
+    }
+
+    static func newExercisesLabel(_ count: Int) -> String {
+        count == 1 ? "1 new exercise" : "\(count) new exercises"
+    }
+
+    static func duplicateWorkoutsLabel(_ count: Int) -> String {
+        count == 1 ? "1 duplicate workout skipped" : "\(count) duplicate workouts skipped"
+    }
+
+    static func warningsLabel(_ count: Int) -> String {
+        count == 1 ? "1 row warning" : "\(count) row warnings"
+    }
+
+    static let previewImportAction = "Import"
+    static let previewCancelAction = "Cancel"
+    static let importSuccessMessage = "Workout history was merged. Existing workouts, programs, and settings were left in place."
 
     private static func formattedDay(_ date: Date, locale: Locale, calendar: Calendar) -> String {
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
