@@ -97,7 +97,7 @@ struct DayPagerEditorView: View {
                             Text(day.name.isEmpty ? "Day \(index + 1)" : day.name)
                                 .font(.caption.weight(.semibold))
                                 .lineLimit(1)
-                            Text("\(day.slots.count) slots")
+                            Text(day.slots.count.slotsLabel)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -109,7 +109,7 @@ struct DayPagerEditorView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(day.name.isEmpty ? "Day \(index + 1)" : day.name), \(day.slots.count) slots")
+                    .accessibilityLabel("\(day.name.isEmpty ? "Day \(index + 1)" : day.name), \(day.slots.count.slotsLabel)")
                     .accessibilityAddTraits(selectedDayIndex == index ? .isSelected : [])
                 }
 

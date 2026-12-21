@@ -254,6 +254,38 @@ final class CardioProgramBuilderTests: XCTestCase {
         XCTAssertTrue(result[0].slots.contains { $0.modality != .cardio })
     }
 
+    func testApplyCardioPreference_overflowKeepsStrengthDays() {
+        let templates = (0 ..< 4).map { i in
+            BlockWeeklyTemplate(
+                dayName: "Day \(i + 1)",
+                focus: "",
+                slots: [
+                    SplitBuilderEditableSlot(
+                        label: "Lift",
+                        targetMuscleNames: [MuscleGroup.chest.rawValue],
+                        sets: 3,
+                        reps: "8-12"
+                    )
+                ]
+            )
+        }
+        let config = CardioProgramConfiguration(
+            goal: .fatLoss,
+            preference: .dedicatedDays,
+            dedicatedDayCount: 4
+        )
+        let result = DynamicProgramMapper.applyCardioPreference(
+            to: templates,
+            preference: .dedicatedDays,
+            sessionsPerWeek: 4,
+            library: [],
+            configuration: config
+        )
+        XCTAssertEqual(result.count, 7)
+        XCTAssertEqual(result.filter { $0.slots.contains { $0.modality != .cardio } }.count, 3)
+        XCTAssertEqual(result.filter { $0.slots.allSatisfy { $0.modality == .cardio } }.count, 4)
+    }
+
     func testDedicatedCardioDay_producesSingleCardioSlot() {
         let day = CardioProgramTemplates.dedicatedCardioDay(library: [], index: 1)
         XCTAssertEqual(day.slots.count, 1)

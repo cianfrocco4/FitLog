@@ -423,7 +423,7 @@ final class AIService: ObservableObject {
             - targetMuscleNames: each value MUST be exactly one string from the allowed muscle names JSON array (identical spelling). Use 1–3 muscles per slot when helpful; use ["Other"] if unclear.
             - suggestedExerciseName: when you want a specific default movement for this slot, set it to a string copied verbatim from the allowed exercise names JSON array (same characters and casing as one element). Omit suggestedExerciseName (or use null) for a generic open slot where the user picks a different exercise each session.
             - You may mix within one workout: some slots with suggestedExerciseName and some without.
-            - Each workout: at least 3 slots (or 3 exercises if you use exercises instead), at most 12 slot-like rows when reasonable.
+            - Each strength workout: at least 3 strength slots (or 3 exercises if you use exercises instead). Follow the session-duration budget below instead of packing up to 12 rows.
             - Order slots: compounds and priority patterns first, accessories after.
             - rationale: 1–3 short sentences on why this split fits the user JSON profile (goals, equipment, time, intensity, progression).
             - sessionsPerWeek: integer from 1 to \(maxSessions) inclusive (must not exceed \(maxSessions)).
@@ -433,7 +433,8 @@ final class AIService: ObservableObject {
 
             Programming quality:
             - Respect equipment: never imply machines or barbells the user cannot access (see JSON equipment).
-            - If sessionDurationMinutes is set, bias toward fewer slots and/or fewer sets so sessions are realistic.
+            - Session duration budget (authoritative): ≤30 min → 3–4 strength slots and ≤14 working sets; 31–45 min → 3–5 strength slots and ≤20 working sets; 46–60 min → 3–7 strength slots and ≤26 working sets; >60 min or unspecified → 3–9 strength slots and ≤32 working sets. A short post-workout cardio finisher does not count toward those strength caps.
+            - If sessionDurationMinutes is set, stay inside that budget so sessions are realistic.
             - Match intensityStyle (e.g. heavy vs moderate) and progressionStyle in rep ranges and set counts.
             - When goalProgrammingDirective is non-empty, treat it as authoritative programming intent for primaryGoal (rep ranges, rest bias, cardio density, accessory density). Do not dilute it into a generic balanced plan.
             - Include leg work when sessions/week >= 2 unless the user is upper-body only by explicit goal.
@@ -443,7 +444,7 @@ final class AIService: ObservableObject {
             Cardio integration (when cardioPreference in the user JSON is not "None — strength only"):
             - Honor cardioGoal when choosing modality, duration, and intensity (general health = easy steady; fat loss = HIIT/tempo mix; endurance/race prep = longer steady + structured intervals; active recovery = Zone 1–2 only).
             - Post-workout cardio: append a final cardio slot to each strength workout using cardioFinisherDurationMinutes and cardioFinisherZone when provided (default 10 min Zone 2).
-            - Dedicated cardio days: include pure cardio rotation days; use cardioDedicatedDayCount when set (1–4), otherwise balance with strength days across the week.
+            - Dedicated cardio days: return strength workouts only. The app appends dedicated cardio days after generation. Set workouts.length to desiredWorkoutRotationLength (strength sessions), not sessionsPerWeek. Use cardioDedicatedDayCount when set (1–4).
             - Mixed: combine dedicated cardio days AND optional short finishers on some strength days; keep total weekly volume realistic for sessionDurationMinutes.
             - Cardio slots use sets: 1, reps: "steady", "intervals", or "circuit", and descriptive labels (e.g. "Zone 2 finisher", "Tempo run", "HIIT intervals"). Prefer varied prescriptions (tempo, fartlek, pyramid intervals, EMOM) when the goal supports it.
             - When generating multi-phase programs, prefix each workouts[].name with the block phase label provided in adjustmentInstruction.
@@ -464,7 +465,7 @@ final class AIService: ObservableObject {
             VARIATION:
             - Variation means different emphasis, not random swaps. Change angle, movement pattern, equipment, rep range, or priority muscle while preserving the day's intent.
             - If variationMode is "Balanced variation" or "High variety", prefer A/B templates for repeated patterns when desiredWorkoutRotationLength allows it.
-            - A 4 sessions/week PPL plan may validly use a 6-workout rotation: the user trains 4 times each week while cycling through Push A, Pull A, Legs A, Push B, Pull B, Legs B across multiple weeks.
+            - Prefer workouts.length == desiredWorkoutRotationLength. A rolling 6-workout PPL cycle on a 4-day week is valid only when desiredWorkoutRotationLength is 6.
             - For PPL with balanced/high variation and desiredWorkoutRotationLength=6, return Push A, Pull A, Legs A, Push B, Pull B, Legs B.
             - For Upper/Lower with desiredWorkoutRotationLength=4+, return Upper A, Lower A, Upper B, Lower B before adding extra variants.
             - For Full Body with variation, return Full Body A/B/C with meaningfully different main patterns.

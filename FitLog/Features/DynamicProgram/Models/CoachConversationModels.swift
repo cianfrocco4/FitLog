@@ -305,6 +305,31 @@ struct CoachBlueprint: Equatable, Sendable {
         recommendations.first { $0.topic == topic }
     }
 
+    /// Guided Coach defaults to a weekly-repeating rotation unless Advanced Builder overrides it.
+    enum GuidedCoachRotationDefaults {
+        static let variationMode = SplitBuilderVariationMode.custom.rawValue
+
+        static func dedicatedCardioDayCount(cardio: CardioProgramConfiguration) -> Int {
+            guard cardio.preference.includesDedicatedCardioDays else { return 0 }
+            return min(max(1, cardio.dedicatedDayCount), 4)
+        }
+
+        /// Strength templates plus dedicated cardio days equals `sessionsPerWeek`.
+        static func strengthTemplateCount(sessionsPerWeek: Int, cardio: CardioProgramConfiguration) -> Int {
+            let sessions = min(max(1, sessionsPerWeek), 7)
+            let dedicated = dedicatedCardioDayCount(cardio: cardio)
+            if dedicated == 0 { return sessions }
+            return max(1, sessions - dedicated)
+        }
+
+        static func expectedTemplateCount(sessionsPerWeek: Int, cardio: CardioProgramConfiguration) -> Int {
+            let sessions = min(max(1, sessionsPerWeek), 7)
+            let dedicated = dedicatedCardioDayCount(cardio: cardio)
+            if dedicated == 0 { return sessions }
+            return min(7, strengthTemplateCount(sessionsPerWeek: sessions, cardio: cardio) + dedicated)
+        }
+    }
+
     /// Maps the confirmed blueprint into the existing generation request shape.
     func toGenerationRequest() -> DynamicProgramGenerationRequest {
         let programming = CoachGoalProgramming.resolve(from: primaryGoal, experienceLevel: experienceLevel)
@@ -333,8 +358,11 @@ struct CoachBlueprint: Equatable, Sendable {
             priorityMusclesOrLiftsNotes: priorityMusclesOrLiftsNotes,
             recoveryContextNotes: recoveryContextNotes,
             deloadPreference: deloadPreference,
-            variationMode: "Balanced variation",
-            desiredWorkoutRotationLength: nil,
+            variationMode: GuidedCoachRotationDefaults.variationMode,
+            desiredWorkoutRotationLength: GuidedCoachRotationDefaults.strengthTemplateCount(
+                sessionsPerWeek: sessionsPerWeek,
+                cardio: cardioConfiguration
+            ),
             variationNotes: "",
             adjustmentInstruction: nil,
             goalProgrammingDirective: directive

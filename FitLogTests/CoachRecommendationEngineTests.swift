@@ -124,6 +124,80 @@ final class CoachRecommendationEngineTests: XCTestCase {
         XCTAssertEqual(request.splitInput.priorityMusclesOrLiftsNotes, "Squat and deadlift")
         XCTAssertFalse(request.splitInput.goalProgrammingDirective.isEmpty)
         XCTAssertFalse(request.blockSpecs.isEmpty)
+        XCTAssertEqual(request.splitInput.desiredWorkoutRotationLength, 4)
+        XCTAssertEqual(request.splitInput.variationMode, SplitBuilderVariationMode.custom.rawValue)
+    }
+
+    func testGuidedCoachDefaultsTemplateCountToSessionsPerWeekForPPL() {
+        var intake = CoachIntakeSnapshot(
+            primaryGoal: CoachGoalPick.buildMuscle.rawValue,
+            experienceLevel: CoachExperiencePick.intermediate.rawValue,
+            sessionsPerWeek: 4
+        )
+        intake.cardioFollowUpPreference = .none
+        var blueprint = CoachRecommendationEngine.buildBlueprint(from: intake)
+        blueprint.splitPreference = CoachSplitPick.pushPullLegs.rawValue
+        blueprint.cardioConfiguration.preference = .none
+        let request = blueprint.toGenerationRequest()
+        XCTAssertEqual(request.splitInput.desiredWorkoutRotationLength, 4)
+
+        let library = StrengthExerciseSeed.allExercises()
+        let proposal = DynamicProgramMapper.localWorkoutSplitProposal(from: request.splitInput, library: library)
+        let program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: library)
+        XCTAssertEqual(program.blocks[0].weeklyTemplates.count, 4)
+    }
+
+    func testGuidedCoachCountsDedicatedCardioDaysInsideSessionsPerWeek() {
+        var intake = CoachIntakeSnapshot(
+            primaryGoal: CoachGoalPick.fatLoss.rawValue,
+            experienceLevel: CoachExperiencePick.intermediate.rawValue,
+            sessionsPerWeek: 5
+        )
+        intake.cardioFollowUpPreference = .dedicatedDays
+        var blueprint = CoachRecommendationEngine.buildBlueprint(from: intake)
+        blueprint.cardioConfiguration.preference = .dedicatedDays
+        blueprint.cardioConfiguration.dedicatedDayCount = 2
+        let request = blueprint.toGenerationRequest()
+        XCTAssertEqual(request.splitInput.desiredWorkoutRotationLength, 3)
+
+        let library = StrengthExerciseSeed.allExercises() + CardioExerciseSeed.allExercises()
+        let proposal = DynamicProgramMapper.localWorkoutSplitProposal(from: request.splitInput, library: library)
+        let program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: library)
+        XCTAssertEqual(program.blocks[0].weeklyTemplates.count, 5)
+        XCTAssertEqual(
+            program.blocks[0].weeklyTemplates.filter { $0.slots.allSatisfy { $0.modality == .cardio } }.count,
+            2
+        )
+    }
+
+    func testAdvancedBuilderRollingRotationIsPreservedWithDedicatedCardio() {
+        var input = DynamicProgramGenerationRequest.simpleDefault().splitInput
+        input.splitPreference = CoachSplitPick.pushPullLegs.rawValue
+        input.sessionsPerWeek = 4
+        input.variationMode = SplitBuilderVariationMode.balanced.rawValue
+        input.desiredWorkoutRotationLength = nil
+        input.cardioPreference = CardioProgramPreference.dedicatedDays.rawValue
+        input.cardioDedicatedDayCount = 2
+        let request = DynamicProgramGenerationRequest(
+            splitInput: input,
+            programName: "Rolling PPL",
+            isPeriodized: false,
+            blockSpecs: [
+                DynamicBlockGenerationSpec(title: "Block 1", focus: BlockFocus(kind: .general, emphasisLabel: ""))
+            ]
+        )
+        let library = StrengthExerciseSeed.allExercises() + CardioExerciseSeed.allExercises()
+        let proposal = DynamicProgramMapper.localWorkoutSplitProposal(from: request.splitInput, library: library)
+        XCTAssertEqual(proposal.workouts.count, 6)
+        let program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: library)
+        XCTAssertGreaterThan(program.blocks[0].weeklyTemplates.count, program.defaultSessionsPerWeek)
+        XCTAssertEqual(
+            RotationScheduleLabel.cadencePhrase(
+                templateCount: program.blocks[0].weeklyTemplates.count,
+                sessionsPerWeek: program.defaultSessionsPerWeek
+            ),
+            "Rolling \(program.blocks[0].weeklyTemplates.count)-workout rotation · 4 days/week"
+        )
     }
 
     func testUserOverrideWinsOverRecommendation() {

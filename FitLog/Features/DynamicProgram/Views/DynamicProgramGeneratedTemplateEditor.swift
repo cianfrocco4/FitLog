@@ -151,7 +151,7 @@ struct DynamicProgramGeneratedTemplateEditor: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.primary)
                                 Spacer(minLength: 0)
-                                Text("\(day.slots.count) slots")
+                                Text(day.slots.count.slotsLabel)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Image(systemName: "chevron.right")
@@ -175,7 +175,7 @@ struct DynamicProgramGeneratedTemplateEditor: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(day.name.isEmpty ? "Untitled day" : day.name), \(day.slots.count) slots")
+                    .accessibilityLabel("\(day.name.isEmpty ? "Untitled day" : day.name), \(day.slots.count.slotsLabel)")
                     .accessibilityHint("Opens the day editor")
                 }
             }
