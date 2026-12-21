@@ -195,11 +195,27 @@ struct HomeView: View {
     private var homeWorkoutFullListThreshold: Int { 8 }
     private var homeWorkoutPreviewCount: Int { 6 }
 
+    private var homeProgramSetupPrompt: HomeProgramSetupPrompt {
+        HomeProgramSetupPresentation.prompt(
+            isFirstRunHome: isFirstRunHome,
+            hasLibraryWorkouts: !dataVM.userWorkouts.isEmpty,
+            hasScheduledWeek: !dataVM.trainingProgram.cycleEntries.isEmpty,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            assignmentBannerDismissed: userPreferences.dismissedProgramAssignmentBanner
+        )
+    }
+
     private var shouldShowProgramAssignmentBanner: Bool {
-        !userPreferences.dismissedProgramAssignmentBanner
-            && !dataVM.userWorkouts.isEmpty
-            && dataVM.trainingProgram.cycleEntries.isEmpty
-            && dataVM.dynamicProgramState == nil
+        homeProgramSetupPrompt == .assignWeek
+    }
+
+    private var homeWorkoutsLibraryHeaderCaption: String? {
+        HomeWorkoutsLibraryPresentation.headerCaption(
+            workoutCount: dataVM.userWorkouts.count,
+            showsPreviewOnly: homeShowsWorkoutPreviewOnly,
+            previewCount: homeWorkoutPreviewCount,
+            isSearching: !workoutSearchTrimmed.isEmpty
+        )
     }
 
     private var homeShowsWorkoutPreviewOnly: Bool {
@@ -212,6 +228,29 @@ struct HomeView: View {
 
     private var homeDashboardListInsets: EdgeInsets {
         EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+    }
+
+    /// Title + caption share one header so iOS 26 sticky plain-list headers
+    /// cannot pin on top of a section footer after the library rows scroll away.
+    private var homeWorkoutsLibraryHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(HomeWorkoutsLibraryPresentation.title)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+            if let caption = homeWorkoutsLibraryHeaderCaption {
+                Text(caption)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .textCase(nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .background(FitlogPalette.canvas)
+        .accessibilityElement(children: .combine)
     }
 
     private var programAssignmentBannerCard: some View {
@@ -630,7 +669,7 @@ struct HomeView: View {
             }
         }
 
-        if !isFirstRunHome {
+        if !isFirstRunHome, dataVM.dynamicProgramState != nil || homeProgramSetupPrompt == .buildProgram {
             Section {
                 if let dyn = dataVM.dynamicProgramState {
                     HomeProgramSummaryCard(
@@ -733,21 +772,7 @@ struct HomeView: View {
                     }
                 }
             } header: {
-                Text("Your workouts")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-                    .textCase(nil)
-            } footer: {
-                Text(
-                    dataVM.userWorkouts.isEmpty
-                        ? "Workouts you create appear here and in Plan."
-                        : homeShowsWorkoutPreviewOnly
-                            ? "Showing the first \(homeWorkoutPreviewCount) in your list order. Open All workouts for the full library."
-                            : "Swipe right on a row to start quickly."
-                )
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                homeWorkoutsLibraryHeader
             }
             .spotlightAnchor(.workoutsList)
         }

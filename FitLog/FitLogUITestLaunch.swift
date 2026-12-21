@@ -101,8 +101,8 @@ enum FitLogUITestLaunch {
     /// Share-card tests read the same UI-test readiness override.
     static var readinessScore: Int? { uiTestingReadinessScoreOverride }
 
-    /// Carbide v1.1 App Store screenshot capture. Seeds Coach copy and is ignored
-    /// unless this process was launched as a UI test.
+    /// Carbide App Store screenshot capture. Seeds Coach copy plus a populated
+    /// Home program / progress fixture. Ignored unless this process was launched as a UI test.
     static var isCarbideScreenshotCapture: Bool {
         isUITestingProcess && (
             ProcessInfo.processInfo.arguments.contains("-fitlog-ui-carbide-screenshots")
