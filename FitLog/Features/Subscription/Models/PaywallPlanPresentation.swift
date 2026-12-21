@@ -42,6 +42,10 @@ struct PaywallResolvedPlan: Equatable, Identifiable, Sendable {
     var trialLine: String?
     var disclosure: String
     var usesLivePrice: Bool
+    /// Right-aligned per-month price. Annual plans show the monthly equivalent.
+    var trailingPrice: String
+    /// Right-aligned savings or value caption. Nil when there is nothing extra to show.
+    var trailingCaption: String?
 }
 
 enum PaywallPlanPresentation {
@@ -105,9 +109,146 @@ enum PaywallPlanPresentation {
                     livePriceLine: usableLive ? priceLine : nil,
                     trial: trial
                 ),
-                usesLivePrice: usableLive
+                usesLivePrice: usableLive,
+                trailingPrice: priceLine,
+                trailingCaption: nil
             )
+        }.map { plan in
+            decoratedTrailing(plan, among: livePrices)
         }
+    }
+
+    /// Annual rows show a per-month equivalent and savings versus monthly.
+    static func decoratedTrailing(
+        _ plan: PaywallResolvedPlan,
+        among livePrices: [PaywallPriceInput]
+    ) -> PaywallResolvedPlan {
+        var next = plan
+        switch plan.period {
+        case .monthly:
+            next.trailingPrice = plan.priceLine
+            next.trailingCaption = nil
+        case .annual:
+            next.trailingPrice = monthlyEquivalent(fromAnnualPriceLine: plan.priceLine) ?? plan.priceLine
+            let monthlyLine = comparableMonthlyPriceLine(for: plan, among: livePrices)
+            next.trailingCaption = monthlyLine.flatMap {
+                annualSavingsCaption(annualPriceLine: plan.priceLine, monthlyPriceLine: $0)
+            } ?? PaywallUpgradeCopy.bestValue
+        }
+        return next
+    }
+
+    /// Prefer the monthly price shown on the paywall. A live annual quote is not
+    /// compared with the catalog fallback when the monthly product did not load.
+    static func comparableMonthlyPriceLine(
+        for annualPlan: PaywallResolvedPlan,
+        among livePrices: [PaywallPriceInput]
+    ) -> String? {
+        let monthlyLive = livePrices.first { $0.productID == RevenueCatConfig.monthlyProductID }?.displayPrice
+        let monthlyUsable = monthlyLive.flatMap { isUsableLivePrice($0) ? $0 : nil }
+        if let monthlyUsable {
+            return priceLine(live: monthlyUsable, period: .monthly)
+        }
+        guard !annualPlan.usesLivePrice else { return nil }
+        return priceLine(live: nil, period: .monthly)
+    }
+
+    static func monthlyEquivalent(fromAnnualPriceLine priceLine: String) -> String? {
+        guard let parsed = parsePrice(priceLine) else { return nil }
+        return "\(formatMoney(parsed, amount: parsed.amount / 12))/mo"
+    }
+
+    static func annualSavingsCaption(annualPriceLine: String, monthlyPriceLine: String) -> String? {
+        guard let annual = parsePrice(annualPriceLine),
+              let monthly = parsePrice(monthlyPriceLine)
+        else { return nil }
+        guard currencyMark(annual) == currencyMark(monthly) else { return nil }
+        let yearlyAtMonthly = monthly.amount * 12
+        let saved = yearlyAtMonthly - annual.amount
+        guard saved > 0.009 else { return nil }
+        return "Save \(formatMoney(annual, amount: saved))"
+    }
+
+    static func currencyMark(_ parsed: ParsedStorePrice) -> String {
+        (parsed.prefix + parsed.suffix)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    struct ParsedStorePrice: Equatable {
+        var prefix: String
+        var suffix: String
+        var amount: Double
+        var decimalSeparator: Character
+    }
+
+    /// Reads StoreKit and RevenueCat display strings, including a trailing currency
+    /// mark and a comma decimal (`49,99 €`, `$1,234.56`).
+    static func parsePrice(_ text: String) -> ParsedStorePrice? {
+        let head = text.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map(String.init) ?? text
+        let trimmed = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let firstDigit = trimmed.firstIndex(where: \.isNumber),
+              let lastDigit = trimmed.lastIndex(where: \.isNumber)
+        else { return nil }
+        let prefix = String(trimmed[..<firstDigit])
+        let suffix = String(trimmed[trimmed.index(after: lastDigit)...])
+        let numeric = String(trimmed[firstDigit...lastDigit])
+        let decimalSeparator = decimalSeparator(in: numeric)
+        guard let amount = numericAmount(numeric, decimalSeparator: decimalSeparator), amount > 0 else {
+            return nil
+        }
+        return ParsedStorePrice(
+            prefix: prefix,
+            suffix: suffix,
+            amount: amount,
+            decimalSeparator: decimalSeparator ?? "."
+        )
+    }
+
+    static func formatMoney(_ parsed: ParsedStorePrice, amount: Double) -> String {
+        let formatted = String(format: "%.2f", amount)
+        let number = parsed.decimalSeparator == ","
+            ? formatted.replacingOccurrences(of: ".", with: ",")
+            : formatted
+        return parsed.prefix + number + parsed.suffix
+    }
+
+    private static func decimalSeparator(in numeric: String) -> Character? {
+        let separators: [(Character, String.Index)] = [
+            numeric.lastIndex(of: ",").map { (",", $0) },
+            numeric.lastIndex(of: ".").map { (".", $0) }
+        ].compactMap { $0 }
+        guard let rightmost = separators.max(by: { $0.1 < $1.1 }) else { return nil }
+        let trailingDigits = numeric[numeric.index(after: rightmost.1)...].filter(\.isNumber).count
+        if trailingDigits == 1 || trailingDigits == 2 {
+            return rightmost.0
+        }
+        // A lone separator with three digits is a 3-decimal price (`14.990`),
+        // not a thousands group. Repeated separators stay grouping marks.
+        if trailingDigits == 3, numeric.filter({ $0 == rightmost.0 }).count == 1 {
+            return rightmost.0
+        }
+        return nil
+    }
+
+    private static func numericAmount(_ numeric: String, decimalSeparator: Character?) -> Double? {
+        var cleaned = ""
+        for character in numeric {
+            if character.isNumber {
+                cleaned.append(character)
+            } else if character == decimalSeparator {
+                cleaned.append(".")
+            }
+        }
+        return Double(cleaned)
+    }
+
+    static func showsTrial(on plan: PaywallResolvedPlan?) -> Bool {
+        plan?.trialLine != nil
+    }
+
+    static func purchaseButtonTitle(showsTrial: Bool) -> String {
+        showsTrial ? PaywallUpgradeCopy.startTrialButton : PaywallUpgradeCopy.subscribeButton
     }
 
     static func priceLine(live: String?, period: PaywallBillingPeriod) -> String {
@@ -274,7 +415,11 @@ enum PaywallUpgradeCopy {
     static let paywallSubtitle = "Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice."
     static let bestValue = "Best value"
     static let plansHeading = "Choose a plan"
-    static let continueButton = "Continue"
+    static let startTrialButton = "Start 14-day free trial"
+    static let subscribeButton = "Subscribe"
+    static let continueButton = startTrialButton
+    static let trialCancelAnytime = "14-day free trial — cancel anytime"
+    static let day12Reminder = "We'll remind you on Day 12 before you're charged"
     static let plansUnavailable = "Plans could not be loaded from the App Store right now. Purchase stays disabled until they appear. US list prices for \(AppBrand.name) Premium:"
     static let purchaseWaiting = "Prices are shown from your store account. Purchase unlocks when the App Store products finish loading."
     static let plansPartial = "One or more plans could not be loaded from the App Store. Purchase is available for the plans that loaded."
@@ -296,7 +441,10 @@ enum PaywallUpgradeCopy {
             paywallSubtitle,
             bestValue,
             plansHeading,
-            continueButton,
+            startTrialButton,
+            subscribeButton,
+            trialCancelAnytime,
+            day12Reminder,
             plansUnavailable,
             purchaseWaiting,
             plansPartial,
@@ -305,10 +453,15 @@ enum PaywallUpgradeCopy {
             PaywallPlanPresentation.annualFallbackPrice,
             PaywallPlanPresentation.trialFallback
         ]
+        lines.append(contentsOf: PremiumFeature.paywallUserFacingLines)
         for plan in PaywallPlanPresentation.resolvedPlans(livePrices: []) {
             lines.append(plan.title)
             lines.append(plan.duration)
             lines.append(plan.priceLine)
+            lines.append(plan.trailingPrice)
+            if let caption = plan.trailingCaption {
+                lines.append(caption)
+            }
             if let trialLine = plan.trialLine {
                 lines.append(trialLine)
             }

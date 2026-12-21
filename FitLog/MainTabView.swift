@@ -5,7 +5,9 @@
 //  Created by Anthony Cianfrocco on 2/24/26.
 //
 
+import StoreKit
 import SwiftUI
+import UIKit
 import UserNotifications
 
 struct MainTabView: View {
@@ -18,6 +20,7 @@ struct MainTabView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showCurrentWorkoutPullUp = false
     @State private var workoutSheetDetent: PresentationDetent = FitlogWorkoutSheetDetent.defaultOpen
     /// Invalidates an in-flight collapsed-detent dismiss when the sheet moves or opens again.
@@ -33,6 +36,10 @@ struct MainTabView: View {
     @State private var didApplyUITestHarness = false
     @State private var quickLogYesterdaySession: WorkoutSession?
     @State private var pendingQuickLogRepeatReplace: PendingWorkoutReplace?
+    @State private var trialRecapOffer: TrialRecapOffer?
+    @State private var showTrialRecapPaywall = false
+    @State private var trialRecapActionTracked = false
+    @State private var trialRecapShownRecorded = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -171,6 +178,7 @@ struct MainTabView: View {
             )
             .environment(entitlementStore)
         }
+        .modifier(trialRecapHost)
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingFlowView(isPresented: $showOnboarding) { action in
                 handlePostOnboarding(action)
@@ -181,6 +189,9 @@ struct MainTabView: View {
             .interactiveDismissDisabled()
         }
         .onChange(of: showOnboarding) { _, presented in
+            if !presented {
+                refreshTrialRecapPresentation()
+            }
             guard !presented, !pendingFirstRunSheet else { return }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 400_000_000)
@@ -196,34 +207,14 @@ struct MainTabView: View {
                 if spotlightTour.hasQueuedTour {
                     startPendingSpotlight()
                 }
+                refreshTrialRecapPresentation()
             }
         }
         .onChange(of: dayMonitor.currentDayKey) { _, _ in
             dataVM.freezeYesterdayPlanAssignmentIfNeeded()
             dataVM.reconcileSkippedCycleTrainingDays()
         }
-        .onAppear {
-            if FitLogUITestLaunch.isActive {
-                applyUITestStoreHarnessIfNeeded()
-                if FitLogUITestLaunch.shouldForceOnboarding {
-                    userPreferences.resetFirstRunExperience()
-                } else if FitLogUITestLaunch.shouldSkipOnboarding {
-                    userPreferences.applyUITestDefaults()
-                    if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
-                        userPreferences.prepareForUITestReviewProbe()
-                    }
-                }
-            } else {
-                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-            }
-            if FitLogUITestLaunch.shouldForceOnboarding {
-                showOnboarding = true
-            } else if !userPreferences.hasCompletedOnboarding, !dataVM.completedSessions.isEmpty {
-                userPreferences.markOnboardingComplete()
-            } else if !userPreferences.hasCompletedOnboarding {
-                showOnboarding = true
-            }
-        }
+        .onAppear(perform: handleRootAppear)
         .alert(
             "Could not save",
             isPresented: Binding(
@@ -413,6 +404,180 @@ struct MainTabView: View {
         )
     }
 
+    private var trialRecapHost: TrialRecapHostModifier {
+        TrialRecapHostModifier(
+            offer: $trialRecapOffer,
+            showPaywall: $showTrialRecapPaywall,
+            weightUnit: userPreferences.weightDisplayUnit,
+            entitlementStore: entitlementStore,
+            premiumDetails: entitlementStore.premiumDetails,
+            entitlementsResolved: entitlementStore.hasResolvedEntitlements,
+            isWorkoutInProgress: currentVM.isInProgress,
+            showPostWorkoutPaywall: showPostWorkoutPaywall,
+            quickLogSessionID: quickLogYesterdaySession?.id,
+            completionSummaryID: currentVM.pendingWorkoutCompletionSummary?.id,
+            onSheetAppear: { offer in recordTrialRecapShownIfNeeded(offer) },
+            onPrimary: { offer in handleTrialRecapPrimary(offer) },
+            onManage: { handleTrialRecapManage() },
+            onDismissOffer: { trialRecapOffer = nil },
+            onSheetDismiss: { trackTrialRecapDismissIfNeeded() },
+            onRefresh: { reset in refreshTrialRecapPresentation(resetUnpresentedOffer: reset) }
+        )
+    }
+
+    private func handleRootAppear() {
+        if FitLogUITestLaunch.isActive {
+            applyUITestStoreHarnessIfNeeded()
+            if FitLogUITestLaunch.shouldForceOnboarding {
+                userPreferences.resetFirstRunExperience()
+            } else if FitLogUITestLaunch.shouldSkipOnboarding {
+                userPreferences.applyUITestDefaults()
+                if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
+                    userPreferences.prepareForUITestReviewProbe()
+                }
+            }
+        } else {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+        if FitLogUITestLaunch.shouldForceOnboarding {
+            showOnboarding = true
+        } else if !userPreferences.hasCompletedOnboarding, !dataVM.completedSessions.isEmpty {
+            userPreferences.markOnboardingComplete()
+        } else if !userPreferences.hasCompletedOnboarding {
+            showOnboarding = true
+        }
+        refreshTrialRecapPresentation()
+    }
+
+    private var trialRecapPresentationBlocked: Bool {
+        showOnboarding
+            || showPostWorkoutPaywall
+            || currentVM.isInProgress
+            || quickLogYesterdaySession != nil
+            || currentVM.pendingWorkoutCompletionSummary != nil
+    }
+
+    private func refreshTrialRecapPresentation(resetUnpresentedOffer: Bool = false) {
+        guard !FitLogUITestLaunch.isActive else { return }
+        guard entitlementStore.hasResolvedEntitlements else { return }
+        let details = entitlementStore.premiumDetails
+        let productID = entitlementStore.activeSubscriptionProductID
+        Task {
+            await TrialRecapLifecycle.syncNotifications(details: details, productID: productID)
+        }
+        if trialRecapOffer != nil {
+            if trialRecapShownRecorded {
+                return
+            }
+            if TrialRecapPresentationGate.dropsUnpresentedOffer(
+                hasOffer: true,
+                sheetAppeared: false,
+                blocked: trialRecapPresentationBlocked || resetUnpresentedOffer
+            ) {
+                trialRecapOffer = nil
+            } else {
+                return
+            }
+        }
+        guard !trialRecapPresentationBlocked else { return }
+
+        let alreadyShown = TrialRecapLifecycle.alreadyShown(
+            details: details,
+            productID: productID,
+            store: .shared
+        )
+        guard !alreadyShown else { return }
+        let records = dataVM.allTimePersonalRecords().map { record in
+            TrialRecapPRSnapshot(
+                exerciseName: record.exerciseName,
+                kind: record.kind.rawValue,
+                value: record.value,
+                achievedAt: record.achievedAt
+            )
+        }
+        guard let offer = TrialRecapSheetPresentation.offer(
+            details: details,
+            productID: productID,
+            policy: .standard(now: Date()),
+            alreadyShown: false,
+            workouts: TrialRecapSummary.workoutSnapshots(from: dataVM.completedSessions),
+            personalRecords: records
+        ) else { return }
+
+        trialRecapActionTracked = false
+        trialRecapShownRecorded = false
+        trialRecapOffer = offer
+    }
+
+    /// Records the once-per-trial recap only after the sheet is on screen.
+    /// A late appearance from a cleared offer does not consume the recap.
+    private func recordTrialRecapShownIfNeeded(_ offer: TrialRecapOffer) {
+        guard TrialRecapPresentationGate.acceptsAppearance(
+            currentOfferID: trialRecapOffer?.id,
+            appearingOfferID: offer.id
+        ) else { return }
+        guard !trialRecapShownRecorded else { return }
+        trialRecapShownRecorded = true
+        TrialRecapDedupeStore.shared.markShown(dedupeKey: offer.presentation.dedupeKey)
+        AnalyticsService.shared.trackTrialRecapShown(
+            willRenew: offer.presentation.willRenew,
+            dedupeKey: offer.presentation.dedupeKey
+        )
+        Task {
+            await TrialRecapLifecycle.syncNotifications(
+                details: entitlementStore.premiumDetails,
+                productID: entitlementStore.activeSubscriptionProductID
+            )
+        }
+    }
+
+    private func handleTrialRecapPrimary(_ offer: TrialRecapOffer) {
+        let model = TrialRecapSheetPresentation.model(
+            recap: offer.presentation,
+            summary: offer.summary,
+            weightUnit: userPreferences.weightDisplayUnit
+        )
+        trialRecapActionTracked = true
+        AnalyticsService.shared.trackTrialRecapAction(model.primaryAction)
+        trialRecapOffer = nil
+        if model.primaryAction == .viewPlans {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                showTrialRecapPaywall = true
+            }
+        }
+    }
+
+    private func handleTrialRecapManage() {
+        trialRecapActionTracked = true
+        AnalyticsService.shared.trackTrialRecapAction(.manageSubscription)
+        trialRecapOffer = nil
+        Task { await openManageSubscriptions() }
+    }
+
+    private func trackTrialRecapDismissIfNeeded() {
+        guard TrialRecapPresentationGate.recordsDismissal(
+            sheetAppeared: trialRecapShownRecorded,
+            actionAlreadyTracked: trialRecapActionTracked
+        ) else {
+            trialRecapActionTracked = false
+            return
+        }
+        trialRecapActionTracked = false
+        AnalyticsService.shared.trackTrialRecapAction(.dismissed)
+    }
+
+    @MainActor
+    private func openManageSubscriptions() async {
+        AnalyticsService.shared.track(.manageSubscriptionOpened)
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { return }
+        try? await AppStore.showManageSubscriptions(in: scene)
+    }
+
     private func maybePresentPostWorkoutPaywall() {
         guard PremiumPromptPolicy.shouldPresentPostWorkoutPaywall(
             isPremium: entitlementStore.isPremium,
@@ -486,5 +651,73 @@ struct MainTabView: View {
         )
         _ = store.appendMessage(user, conversationID: conversationID)
         _ = store.appendMessage(coach, conversationID: conversationID)
+    }
+}
+
+/// Keeps the Day-12 recap sheets and refresh hooks out of `MainTabView.body`
+/// so the compiler can type-check the tab shell.
+private struct TrialRecapHostModifier: ViewModifier {
+    @Binding var offer: TrialRecapOffer?
+    @Binding var showPaywall: Bool
+    var weightUnit: WeightDisplayUnit
+    var entitlementStore: EntitlementStore
+    var premiumDetails: PremiumAccessDetails
+    var entitlementsResolved: Bool
+    var isWorkoutInProgress: Bool
+    var showPostWorkoutPaywall: Bool
+    var quickLogSessionID: UUID?
+    var completionSummaryID: UUID?
+    var onSheetAppear: (TrialRecapOffer) -> Void
+    var onPrimary: (TrialRecapOffer) -> Void
+    var onManage: () -> Void
+    var onDismissOffer: () -> Void
+    var onSheetDismiss: () -> Void
+    var onRefresh: (Bool) -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $offer, onDismiss: onSheetDismiss) { presented in
+                TrialRecapSheetView(
+                    model: TrialRecapSheetPresentation.model(
+                        recap: presented.presentation,
+                        summary: presented.summary,
+                        weightUnit: weightUnit
+                    ),
+                    onPrimary: { onPrimary(presented) },
+                    onManageSubscription: onManage,
+                    onDismiss: onDismissOffer,
+                    onAppear: { onSheetAppear(presented) }
+                )
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView(
+                    triggerFeature: nil,
+                    analyticsSource: PaywallSource.subscriptionSettings.rawValue
+                )
+                .environment(entitlementStore)
+            }
+            .onChange(of: premiumDetails) { _, _ in
+                onRefresh(false)
+            }
+            .onChange(of: entitlementsResolved) { _, resolved in
+                if resolved { onRefresh(false) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { onRefresh(true) }
+            }
+            .onChange(of: showPostWorkoutPaywall) { _, showing in
+                if !showing { onRefresh(false) }
+            }
+            .onChange(of: quickLogSessionID) { _, sessionID in
+                if sessionID == nil { onRefresh(false) }
+            }
+            .onChange(of: completionSummaryID) { _, summaryID in
+                if summaryID == nil { onRefresh(false) }
+            }
+            .onChange(of: isWorkoutInProgress) { _, inProgress in
+                if !inProgress { onRefresh(false) }
+            }
     }
 }
