@@ -88,6 +88,23 @@ struct InjuryLimitationGuardrailEngineTests {
         if case .avoid = swapDecision {
             Issue.record("Substitution \(resolved.name) still matches the shoulder avoid rule")
         }
+
+        let lateral = catalogExercise("Lateral Raise")
+        let lateralSwap = try #require(
+            InjuryLimitationGuardrailEngine.suggestedSubstitution(
+                for: lateral,
+                library: library,
+                limitations: [shoulder]
+            )
+        )
+        let lateralDecision = InjuryLimitationGuardrailEngine.evaluate(
+            exercise: lateralSwap,
+            library: library,
+            limitations: [shoulder]
+        )
+        if case .avoid = lateralDecision {
+            Issue.record("Lateral Raise fallback \(lateralSwap.name) still matches the shoulder avoid rule")
+        }
     }
 
     @Test func modifyDoesNotHardBlockOrForceASwap() {

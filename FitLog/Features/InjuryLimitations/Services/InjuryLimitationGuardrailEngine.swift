@@ -118,15 +118,43 @@ enum InjuryLimitationGuardrailEngine {
             limit: 8,
             limitations: active
         )
-        return ranked.first { candidate in
-            if case .avoid = LimitationExerciseMatcher.match(
-                exercise: candidate,
-                limitations: active
-            ) {
-                return false
-            }
-            return candidate.id != exercise.id
+        if let match = ranked.first(where: { candidate in
+            candidate.id != exercise.id && !isAvoidMatch(candidate, limitations: active)
+        }) {
+            return match
         }
+        return fallbackSubstitution(for: exercise, library: library, limitations: active)
+    }
+
+    private static func fallbackSubstitution(
+        for exercise: Exercise,
+        library: [Exercise],
+        limitations: [TrainingLimitation]
+    ) -> Exercise? {
+        let safe = library.filter { candidate in
+            candidate.id != exercise.id
+                && candidate.modality == .strength
+                && !isAvoidMatch(candidate, limitations: limitations)
+        }
+        let sourcePattern = LimitationExerciseMatcher.inferredPattern(for: exercise)
+        let samePattern = safe.filter {
+            LimitationExerciseMatcher.inferredPattern(for: $0) == sourcePattern && sourcePattern != nil
+        }
+        if let match = samePattern.sorted(by: { $0.name < $1.name }).first {
+            return match
+        }
+        let sameRole = safe.filter { $0.exerciseRole == exercise.exerciseRole }
+        if let match = sameRole.sorted(by: { $0.name < $1.name }).first {
+            return match
+        }
+        return safe.sorted(by: { $0.name < $1.name }).first
+    }
+
+    private static func isAvoidMatch(_ exercise: Exercise, limitations: [TrainingLimitation]) -> Bool {
+        if case .avoid = LimitationExerciseMatcher.match(exercise: exercise, limitations: limitations) {
+            return true
+        }
+        return false
     }
 
     static func advisories(

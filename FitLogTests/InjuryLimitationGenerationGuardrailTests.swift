@@ -33,6 +33,18 @@ struct InjuryLimitationGenerationGuardrailTests {
                 Issue.record("Local proposal still includes contraindicated \(name)")
             }
         }
+        let originalAvoid = proposal.workouts.flatMap(\.slots).compactMap(\.suggestedExerciseName).filter { name in
+            guard let exercise = library.first(where: { $0.name == name }) else { return false }
+            if case .avoid = InjuryLimitationGuardrailEngine.evaluate(
+                exercise: exercise,
+                library: library,
+                limitations: [InjuryLimitation(region: .shoulder, severity: .avoid)]
+            ) {
+                return true
+            }
+            return false
+        }
+        #expect(!originalAvoid.isEmpty)
     }
 
     @Test func generatedProgramAvoidsKneeSquatWhenSeverityIsAvoid() {
