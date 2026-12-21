@@ -158,8 +158,16 @@ enum MuscleRecoveryGuardrailEngine {
         let targetStart = calendar.startOfDay(for: targetDate)
         let todayStart = calendar.startOfDay(for: now)
         if targetStart > todayStart {
-            let elapsed = now.timeIntervalSince(todayStart)
-            return targetStart.addingTimeInterval(elapsed)
+            let time = calendar.dateComponents([.hour, .minute, .second], from: now)
+            return calendar.date(
+                bySettingHour: time.hour ?? 0,
+                minute: time.minute ?? 0,
+                second: time.second ?? 0,
+                of: targetStart,
+                matchingPolicy: .nextTime,
+                repeatedTimePolicy: .first,
+                direction: .forward
+            ) ?? targetStart
         }
         return now
     }

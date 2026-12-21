@@ -249,7 +249,7 @@ enum MissedDayRescheduleEngine {
     ) -> MissedDayRescheduleProposal? {
         var working = program
         var patch: [String: ScheduleDayOverride?] = [:]
-        var movedAny = false
+        var moved: [MissedTrainingDay] = []
 
         for miss in missed {
             let openDays = openDaysInWeek(
@@ -269,7 +269,7 @@ enum MissedDayRescheduleEngine {
                 now: now,
                 calendar: calendar
             ) else {
-                return nil
+                continue
             }
 
             let missOverride = ScheduleDayOverride(intent: .rest)
@@ -279,13 +279,13 @@ enum MissedDayRescheduleEngine {
             working.dayOverrides[destKey] = destOverride
             patch[miss.dayKey] = missOverride
             patch[destKey] = destOverride
-            movedAny = true
+            moved.append(miss)
         }
 
-        guard movedAny, missed.allSatisfy({ patch.keys.contains($0.dayKey) }) else { return nil }
+        guard !moved.isEmpty else { return nil }
         return makeProposal(
             kind: .shiftToOpenDay,
-            missed: missed,
+            missed: moved,
             patch: patch,
             original: program,
             updated: working,
@@ -294,7 +294,9 @@ enum MissedDayRescheduleEngine {
             exercisesById: exercisesById,
             now: now,
             calendar: calendar,
-            summary: "Move missed sessions onto open days this week."
+            summary: moved.count == missed.count
+                ? "Move missed sessions onto open days this week."
+                : "Move as many missed sessions as open days allow this week."
         )
     }
 
@@ -491,6 +493,7 @@ enum MissedDayRescheduleEngine {
             let after = scheduleItem(for: afterResolved, workoutsById: workoutsById)
             guard before != after else { continue }
 
+            let ignoredNeighbors = Set(missed.map(\.dayKey))
             let beforeWarning = recoveryWarning(
                 item: before,
                 date: start,
@@ -498,6 +501,7 @@ enum MissedDayRescheduleEngine {
                 workoutsById: workoutsById,
                 exercisesById: exercisesById,
                 programWorkouts: original,
+                ignoringDayKeys: ignoredNeighbors,
                 now: now,
                 calendar: calendar
             )
@@ -508,6 +512,7 @@ enum MissedDayRescheduleEngine {
                 workoutsById: workoutsById,
                 exercisesById: exercisesById,
                 programWorkouts: updated,
+                ignoringDayKeys: ignoredNeighbors,
                 now: now,
                 calendar: calendar
             )
@@ -542,6 +547,7 @@ enum MissedDayRescheduleEngine {
         workoutsById: [UUID: Workout],
         exercisesById: [UUID: Exercise],
         programWorkouts: TrainingProgramState,
+        ignoringDayKeys: Set<String>,
         now: Date,
         calendar: Calendar
     ) -> Bool {
@@ -562,6 +568,11 @@ enum MissedDayRescheduleEngine {
         let roles = MuscleRecoveryGuardrailEngine.muscleRoles(for: workout, exercisesById: exercisesById)
         for offset in [-1, 1] {
             guard let neighbor = calendar.date(byAdding: .day, value: offset, to: date) else { continue }
+            let neighborKey = TrainingProgramState.dayKey(for: neighbor, calendar: calendar)
+            if ignoringDayKeys.contains(neighborKey),
+               !hasCompletedWorkout(on: neighbor, sessions: sessions, calendar: calendar) {
+                continue
+            }
             let neighborMuscles = primaryMuscles(
                 on: neighbor,
                 program: programWorkouts,

@@ -148,6 +148,34 @@ struct MissedDayRescheduleEngineTests {
         #expect(destination == "2026-12-20")
     }
 
+    @Test func partialShiftMovesWhatOpenDaysAllow() {
+        var fixture = pushPullLegsFixture()
+        fixture.program.frozenCalendarDays["2026-12-15"] = FrozenPlanDay(
+            kind: .workout,
+            workoutRef: .workout(fixture.pull.id)
+        )
+        fixture.program.dayOverrides = [
+            "2026-12-16": ScheduleDayOverride(intent: .workout, planRef: .workout(fixture.legs.id)),
+            "2026-12-17": ScheduleDayOverride(intent: .rest),
+            "2026-12-18": ScheduleDayOverride(intent: .workout, planRef: .workout(fixture.push.id)),
+            "2026-12-19": ScheduleDayOverride(intent: .workout, planRef: .workout(fixture.pull.id)),
+            "2026-12-20": ScheduleDayOverride(intent: .workout, planRef: .workout(fixture.legs.id)),
+        ]
+        let proposals = MissedDayRescheduleEngine.proposals(
+            program: fixture.program,
+            completedSessions: [],
+            workoutsById: fixture.workoutsById,
+            exercisesById: fixture.exercisesById,
+            now: now,
+            calendar: calendar
+        )
+        let shift = proposals.first { $0.kind == .shiftToOpenDay }
+        #expect(shift != nil)
+        #expect(shift?.missedDays.count == 1)
+        #expect(shift?.diffs.contains { $0.after == .rest } == true)
+        #expect(shift?.diffs.contains { $0.dayKey == "2026-12-17" } == true)
+    }
+
     @Test func fullyBookedWeekReturnsSwapOrNoOpWithoutCrashing() {
         let fixture = fullyBookedFixture()
         let proposals = MissedDayRescheduleEngine.proposals(

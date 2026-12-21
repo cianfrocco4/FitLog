@@ -128,6 +128,20 @@ struct MuscleRecoveryGuardrailEngineTests {
         #expect(report.affectedMuscles.first { $0.group == .quads }?.state == .recovered)
     }
 
+    @Test func futureEvaluationKeepsClockTimeAcrossDaylightSaving() {
+        var dstCalendar = Calendar(identifier: .gregorian)
+        dstCalendar.timeZone = TimeZone(identifier: "America/New_York") ?? .gmt
+        let now = dstCalendar.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 18)) ?? Date()
+        let target = dstCalendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 0)) ?? now
+        let instant = MuscleRecoveryGuardrailEngine.evaluationInstant(
+            targetDate: target,
+            now: now,
+            calendar: dstCalendar
+        )
+        #expect(dstCalendar.component(.hour, from: instant) == 18)
+        #expect(dstCalendar.component(.day, from: instant) == 8)
+    }
+
     @Test func cardioAndConditioningTemplatesReturnClear() {
         let run = Exercise(
             id: UUID(),
