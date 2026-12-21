@@ -163,6 +163,9 @@ enum CoachSnapshotBuilder {
         let dateStart = calendar.startOfDay(for: date)
         if dateStart < todayStart {
             let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            if let overridden = dataVM.trainingProgram.resolvedPastDayOverride(dayKey: key) {
+                return overridden
+            }
             if let frozen = dataVM.trainingProgram.frozenCalendarDays[key] {
                 return frozen.asResolved()
             }

@@ -921,6 +921,9 @@ final class DataManager {
         let dateStart = cal.startOfDay(for: date)
         if dateStart < todayStart {
             let key = TrainingProgramState.dayKey(for: date, calendar: cal)
+            if let overridden = trainingProgram.resolvedPastDayOverride(dayKey: key) {
+                return overridden
+            }
             if let frozen = trainingProgram.frozenCalendarDays[key] {
                 return frozen.asResolved()
             }
@@ -1906,6 +1909,17 @@ final class DataManager {
             trainingProgram: &program
         )
         trainingProgram = program
+    }
+
+    func replaceTrainingDayOverrides(_ overrides: [String: ScheduleDayOverride]) {
+        var program = trainingProgram
+        trainingProgramService.replaceTrainingDayOverrides(overrides, trainingProgram: &program)
+        trainingProgram = program
+    }
+
+    /// Today's stored readiness, used so Plan and Home evaluate recovery the same way.
+    func storedReadinessScore(dayKey: String) -> ReadinessScore? {
+        readinessStore.load(dayKey: dayKey)
     }
 
     func clearWeekOverride(weekKey: String) {
