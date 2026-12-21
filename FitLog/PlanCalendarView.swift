@@ -42,7 +42,7 @@ struct PlanCalendarView: View {
     @State private var blockTransitionToast: String?
     @State private var blockTransitionToastSerial = 0
     @State private var showMissedDayRescheduleSheet = false
-    @State private var missedDayRescheduleUndoToken: MissedDayRescheduleUndoToken?
+    @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
 
     private var calendar: Calendar { .current }
@@ -309,35 +309,49 @@ struct PlanCalendarView: View {
     }
 
     private var planMissedDayEvaluation: (missed: [MissedTrainingDay], recommended: MissedDayRescheduleProposal?) {
-        MissedDayReschedulePresentation.evaluate(
+        let now = Date()
+        return MissedDayReschedulePresentation.evaluate(
             program: dataVM.trainingProgram,
             completedSessions: dataVM.completedSessions,
             workouts: dataVM.userWorkouts,
             exercises: dataVM.globalExercises,
-            now: Date(),
-            calendar: calendar
+            now: now,
+            calendar: calendar,
+            visibleSchedule: MissedDayReschedulePresentation.visibleWeekSchedule(
+                now: now,
+                calendar: calendar,
+                resolve: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) }
+            )
         )
     }
 
     @ViewBuilder
     private var planMissedDayRescheduleChrome: some View {
-        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: missedDayRescheduleUndoToken != nil)
+        let undoVisible = planMissedDayUndoIsVisible
+        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: undoVisible)
         if undo.isVisible {
             MissedDayRescheduleUndoBanner(presentation: undo, onUndo: undoPlanMissedDayReschedule)
                 .padding(.horizontal)
-        } else {
-            let evaluation = planMissedDayEvaluation
-            let prompt = MissedDayReschedulePresentation.prompt(
-                missedDays: evaluation.missed,
-                recommended: evaluation.recommended
-            )
-            if prompt.isVisible {
-                MissedDayReschedulePromptView(presentation: prompt) {
-                    showMissedDayRescheduleSheet = true
-                }
-                .padding(.horizontal)
-            }
         }
+        let evaluation = planMissedDayEvaluation
+        let prompt = MissedDayReschedulePresentation.prompt(
+            missedDays: evaluation.missed,
+            recommended: evaluation.recommended
+        )
+        if prompt.isVisible {
+            MissedDayReschedulePromptView(presentation: prompt) {
+                showMissedDayRescheduleSheet = true
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private var planMissedDayUndoIsVisible: Bool {
+        guard let session = missedDayRescheduleUndo else { return false }
+        return MissedDayReschedulePresentation.undoIsStillValid(
+            session: session,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        )
     }
 
     private func applyPlanMissedDayReschedule() {
@@ -346,8 +360,22 @@ struct PlanCalendarView: View {
             proposal: proposal,
             to: dataVM.trainingProgram.dayOverrides
         )
-        dataVM.replaceTrainingDayOverrides(result.dayOverrides)
-        missedDayRescheduleUndoToken = result.undoToken
+        let skipKeys = proposal.missedDays.map(\.dayKey).filter {
+            dataVM.dynamicProgramState?.skippedProgramTrainingDayKeys.contains($0) == true
+        }
+        let session = MissedDayReschedulePresentation.sessionUndo(
+            applyResult: result,
+            priorFrozen: dataVM.trainingProgram.frozenCalendarDays,
+            clearedSkipKeys: skipKeys,
+            now: Date(),
+            calendar: calendar
+        )
+        dataVM.persistMissedDayReschedule(
+            dayOverrides: result.dayOverrides,
+            touchedDayKeys: result.undoToken.touchedDayKeys
+        )
+        dataVM.clearDynamicSkippedProgramDays(skipKeys)
+        missedDayRescheduleUndo = session
         missedDayRescheduleFeedbackSerial += 1
         showMissedDayRescheduleSheet = false
         rebuildResolvedDayCache()
@@ -355,13 +383,28 @@ struct PlanCalendarView: View {
     }
 
     private func undoPlanMissedDayReschedule() {
-        guard let token = missedDayRescheduleUndoToken else { return }
+        guard let session = missedDayRescheduleUndo else { return }
+        guard MissedDayReschedulePresentation.undoIsStillValid(
+            session: session,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        ) else {
+            missedDayRescheduleUndo = nil
+            return
+        }
         let restored = MissedDayReschedulePresentation.undoing(
-            token: token,
+            token: session.token,
             dayOverrides: dataVM.trainingProgram.dayOverrides
         )
-        dataVM.replaceTrainingDayOverrides(restored)
-        missedDayRescheduleUndoToken = nil
+        dataVM.persistMissedDayReschedule(
+            dayOverrides: restored,
+            touchedDayKeys: session.token.touchedDayKeys
+        )
+        dataVM.restoreFrozenCalendarDays(
+            priorFrozen: session.priorFrozenByDayKey,
+            touchedPastDayKeys: session.touchedPastDayKeys
+        )
+        dataVM.restoreDynamicSkippedProgramDays(session.clearedSkipKeys)
+        missedDayRescheduleUndo = nil
         missedDayRescheduleFeedbackSerial += 1
         rebuildResolvedDayCache()
         dataVM.publishWidgetSnapshot()
@@ -932,6 +975,9 @@ struct DayPlanSheet: View {
         }
         let completed = dataVM.primaryCompletedSession(on: date, calendar: calendar) != nil
         let isPast = calendar.startOfDay(for: date) < calendar.startOfDay(for: Date())
+        let readiness: ReadinessScore? = calendar.isDateInToday(date)
+            ? dataVM.storedReadinessScore(dayKey: dayKey)
+            : nil
         return MuscleRecoveryGuardrailNoticePresentation.evaluateNotice(
             workout: isPast ? nil : workout,
             targetDate: date,
@@ -943,7 +989,7 @@ struct DayPlanSheet: View {
                 workouts: dataVM.userWorkouts,
                 dynamicTemplateWorkoutIds: dataVM.dynamicProgramState.map { Array($0.materializedTemplateWorkoutIds.values) } ?? []
             ),
-            readiness: nil,
+            readiness: readiness,
             now: Date(),
             calendar: calendar
         )

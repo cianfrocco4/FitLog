@@ -920,11 +920,10 @@ final class DataManager {
         let todayStart = cal.startOfDay(for: Date())
         let dateStart = cal.startOfDay(for: date)
         if dateStart < todayStart {
-            let engine = TrainingScheduleEngine(calendar: cal)
-            if let overridden = engine.resolveOverriddenDay(date: date, program: trainingProgram) {
+            let key = TrainingProgramState.dayKey(for: date, calendar: cal)
+            if let overridden = trainingProgram.resolvedPastDayOverride(dayKey: key) {
                 return overridden
             }
-            let key = TrainingProgramState.dayKey(for: date, calendar: cal)
             if let frozen = trainingProgram.frozenCalendarDays[key] {
                 return frozen.asResolved()
             }
@@ -1916,6 +1915,63 @@ final class DataManager {
         var program = trainingProgram
         trainingProgramService.replaceTrainingDayOverrides(overrides, trainingProgram: &program)
         trainingProgram = program
+    }
+
+    /// Today's stored readiness, used so Plan and Home evaluate recovery the same way.
+    func storedReadinessScore(dayKey: String) -> ReadinessScore? {
+        readinessStore.load(dayKey: dayKey)
+    }
+
+    /// Persists reschedule overrides and keeps frozen past cells aligned with those date overrides.
+    func persistMissedDayReschedule(
+        dayOverrides: [String: ScheduleDayOverride],
+        touchedDayKeys: [String],
+        calendar: Calendar = .current
+    ) {
+        var program = trainingProgram
+        program.dayOverrides = dayOverrides
+        let todayStart = calendar.startOfDay(for: Date())
+        for key in touchedDayKeys {
+            guard let date = TrainingProgramState.date(fromDayKey: key, calendar: calendar) else { continue }
+            guard calendar.startOfDay(for: date) < todayStart else { continue }
+            if let resolved = program.resolvedPastDayOverride(dayKey: key) {
+                program.frozenCalendarDays[key] = FrozenPlanDay(resolved: resolved)
+            }
+        }
+        trainingProgram = program
+        saveTrainingProgram()
+    }
+
+    func restoreFrozenCalendarDays(
+        priorFrozen: [String: FrozenPlanDay],
+        touchedPastDayKeys: [String]
+    ) {
+        var program = trainingProgram
+        for key in touchedPastDayKeys {
+            if let prior = priorFrozen[key] {
+                program.frozenCalendarDays[key] = prior
+            } else {
+                program.frozenCalendarDays.removeValue(forKey: key)
+            }
+        }
+        trainingProgram = program
+        saveTrainingProgram()
+    }
+
+    func clearDynamicSkippedProgramDays(_ keys: [String]) {
+        guard var dynamic = dynamicProgramState, !keys.isEmpty else { return }
+        for key in keys {
+            dynamic.skippedProgramTrainingDayKeys.remove(key)
+        }
+        dynamicProgramState = dynamic
+        saveDynamicProgramState()
+    }
+
+    func restoreDynamicSkippedProgramDays(_ keys: [String]) {
+        guard var dynamic = dynamicProgramState, !keys.isEmpty else { return }
+        dynamic.skippedProgramTrainingDayKeys.formUnion(keys)
+        dynamicProgramState = dynamic
+        saveDynamicProgramState()
     }
 
     func clearWeekOverride(weekKey: String) {

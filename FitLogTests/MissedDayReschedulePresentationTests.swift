@@ -118,6 +118,98 @@ struct MissedDayReschedulePresentationTests {
         #expect(restored == fixture.program.dayOverrides)
     }
 
+    @Test func undoIsInvalidAfterALaterOverrideOnATouchedDay() {
+        let fixture = pushPullLegsFixture()
+        guard let proposal = MissedDayRescheduleEngine.recommendedProposal(
+            program: fixture.program,
+            completedSessions: [],
+            workoutsById: fixture.workoutsById,
+            exercisesById: fixture.exercisesById,
+            now: now,
+            calendar: calendar
+        ) else {
+            Issue.record("Expected a recommended proposal")
+            return
+        }
+        let applied = MissedDayReschedulePresentation.applying(
+            proposal: proposal,
+            to: fixture.program.dayOverrides
+        )
+        let session = MissedDayReschedulePresentation.sessionUndo(
+            applyResult: applied,
+            priorFrozen: fixture.program.frozenCalendarDays,
+            clearedSkipKeys: [],
+            now: now,
+            calendar: calendar
+        )
+        #expect(
+            MissedDayReschedulePresentation.undoIsStillValid(
+                session: session,
+                currentOverrides: applied.dayOverrides
+            )
+        )
+
+        var later = applied.dayOverrides
+        let touched = session.token.touchedDayKeys.first ?? "2026-12-14"
+        later[touched] = ScheduleDayOverride(intent: .workout, planRef: .workout(fixture.legs.id))
+        #expect(
+            MissedDayReschedulePresentation.undoIsStillValid(
+                session: session,
+                currentOverrides: later
+            ) == false
+        )
+    }
+
+    @Test func visibleScheduleOverlayKeepsDynamicOpenDaysOpen() {
+        var fixture = pushPullLegsFixture()
+        fixture.program.preferredWeekdays = [2, 3, 4, 5, 6]
+        let visible: [String: ResolvedScheduleDay] = [
+            "2026-12-14": .workout(.workout(fixture.push.id)),
+            "2026-12-15": .rest,
+            "2026-12-16": .rest,
+            "2026-12-17": .unscheduled,
+            "2026-12-18": .workout(.workout(fixture.legs.id)),
+            "2026-12-19": .rest,
+            "2026-12-20": .rest,
+        ]
+        let matched = MissedDayReschedulePresentation.programMatchingVisibleSchedule(
+            program: fixture.program,
+            visibleSchedule: visible,
+            now: now,
+            calendar: calendar
+        )
+        #expect(matched.dayOverrides["2026-12-16"]?.intent == .rest)
+        #expect(matched.dayOverrides["2026-12-17"]?.intent == .rest)
+        #expect(matched.frozenCalendarDays["2026-12-14"]?.workoutRef?.libraryWorkoutId == fixture.push.id)
+
+        let evaluation = MissedDayReschedulePresentation.evaluate(
+            program: fixture.program,
+            completedSessions: [],
+            workouts: [fixture.push, fixture.pull, fixture.legs],
+            exercises: Array(fixture.exercisesById.values),
+            now: now,
+            calendar: calendar,
+            visibleSchedule: visible
+        )
+        #expect(evaluation.missed.map(\.dayKey) == ["2026-12-14"])
+        #expect(evaluation.recommended?.kind != .noOp)
+    }
+
+    @Test func remainingMissedPromptCanShowAlongsideUndo() {
+        let missed = [
+            MissedTrainingDay(
+                dayKey: "2026-12-15",
+                date: date(year: 2026, month: 12, day: 15, hour: 0),
+                planRef: .workout(UUID()),
+                workoutName: "Pull Day"
+            )
+        ]
+        let prompt = MissedDayReschedulePresentation.prompt(missedDays: missed, recommended: nil)
+        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: true)
+        #expect(prompt.isVisible)
+        #expect(undo.isVisible)
+    }
+
     private struct Fixture {
         var program: TrainingProgramState
         var push: Workout

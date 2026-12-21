@@ -66,7 +66,7 @@ struct HomeView: View {
     @State private var homeFinisherQuickAddLogCountBefore: Int?
     @State private var showSkipRotationConfirm = false
     @State private var showMissedDayRescheduleSheet = false
-    @State private var missedDayRescheduleUndoToken: MissedDayRescheduleUndoToken?
+    @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
 
     private var homeRefreshKey: String {
@@ -1642,13 +1642,20 @@ struct HomeView: View {
     }
 
     private var homeMissedDayEvaluation: (missed: [MissedTrainingDay], recommended: MissedDayRescheduleProposal?) {
-        MissedDayReschedulePresentation.evaluate(
+        let now = Date()
+        let calendar = Calendar.current
+        return MissedDayReschedulePresentation.evaluate(
             program: dataVM.trainingProgram,
             completedSessions: dataVM.completedSessions,
             workouts: dataVM.userWorkouts,
             exercises: dataVM.globalExercises,
-            now: Date(),
-            calendar: .current
+            now: now,
+            calendar: calendar,
+            visibleSchedule: MissedDayReschedulePresentation.visibleWeekSchedule(
+                now: now,
+                calendar: calendar,
+                resolve: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) }
+            )
         )
     }
 
@@ -1664,19 +1671,27 @@ struct HomeView: View {
 
     @ViewBuilder
     private var homeMissedDayRescheduleChrome: some View {
-        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: missedDayRescheduleUndoToken != nil)
+        let undoVisible = homeMissedDayUndoIsVisible
+        let undo = MissedDayReschedulePresentation.undoBanner(hasUndoToken: undoVisible)
         if undo.isVisible {
             MissedDayRescheduleUndoBanner(presentation: undo, onUndo: undoHomeMissedDayReschedule)
-        } else {
-            let evaluation = homeMissedDayEvaluation
-            let prompt = MissedDayReschedulePresentation.prompt(
-                missedDays: evaluation.missed,
-                recommended: evaluation.recommended
-            )
-            MissedDayReschedulePromptView(presentation: prompt) {
-                showMissedDayRescheduleSheet = true
-            }
         }
+        let evaluation = homeMissedDayEvaluation
+        let prompt = MissedDayReschedulePresentation.prompt(
+            missedDays: evaluation.missed,
+            recommended: evaluation.recommended
+        )
+        MissedDayReschedulePromptView(presentation: prompt) {
+            showMissedDayRescheduleSheet = true
+        }
+    }
+
+    private var homeMissedDayUndoIsVisible: Bool {
+        guard let session = missedDayRescheduleUndo else { return false }
+        return MissedDayReschedulePresentation.undoIsStillValid(
+            session: session,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        )
     }
 
     private func applyHomeRecoverySwap(_ presentation: MuscleRecoveryGuardrailNoticePresentation) {
@@ -1686,6 +1701,7 @@ struct HomeView: View {
             intent: .workout,
             planRef: .workout(workoutId)
         )
+        missedDayRescheduleUndo = nil
         refreshCachedHomeData()
     }
 
@@ -1695,21 +1711,50 @@ struct HomeView: View {
             proposal: proposal,
             to: dataVM.trainingProgram.dayOverrides
         )
-        dataVM.replaceTrainingDayOverrides(result.dayOverrides)
-        missedDayRescheduleUndoToken = result.undoToken
+        let skipKeys = proposal.missedDays.map(\.dayKey).filter {
+            dataVM.dynamicProgramState?.skippedProgramTrainingDayKeys.contains($0) == true
+        }
+        let session = MissedDayReschedulePresentation.sessionUndo(
+            applyResult: result,
+            priorFrozen: dataVM.trainingProgram.frozenCalendarDays,
+            clearedSkipKeys: skipKeys,
+            now: Date(),
+            calendar: .current
+        )
+        dataVM.persistMissedDayReschedule(
+            dayOverrides: result.dayOverrides,
+            touchedDayKeys: result.undoToken.touchedDayKeys
+        )
+        dataVM.clearDynamicSkippedProgramDays(skipKeys)
+        missedDayRescheduleUndo = session
         missedDayRescheduleFeedbackSerial += 1
         showMissedDayRescheduleSheet = false
         refreshCachedHomeData()
     }
 
     private func undoHomeMissedDayReschedule() {
-        guard let token = missedDayRescheduleUndoToken else { return }
+        guard let session = missedDayRescheduleUndo else { return }
+        guard MissedDayReschedulePresentation.undoIsStillValid(
+            session: session,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        ) else {
+            missedDayRescheduleUndo = nil
+            return
+        }
         let restored = MissedDayReschedulePresentation.undoing(
-            token: token,
+            token: session.token,
             dayOverrides: dataVM.trainingProgram.dayOverrides
         )
-        dataVM.replaceTrainingDayOverrides(restored)
-        missedDayRescheduleUndoToken = nil
+        dataVM.persistMissedDayReschedule(
+            dayOverrides: restored,
+            touchedDayKeys: session.token.touchedDayKeys
+        )
+        dataVM.restoreFrozenCalendarDays(
+            priorFrozen: session.priorFrozenByDayKey,
+            touchedPastDayKeys: session.touchedPastDayKeys
+        )
+        dataVM.restoreDynamicSkippedProgramDays(session.clearedSkipKeys)
+        missedDayRescheduleUndo = nil
         missedDayRescheduleFeedbackSerial += 1
         refreshCachedHomeData()
     }

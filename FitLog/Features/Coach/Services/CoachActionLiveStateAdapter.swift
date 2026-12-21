@@ -158,6 +158,9 @@ enum CoachActionLiveStateAdapter {
     ) -> ResolvedScheduleDay {
         let todayStart = calendar.startOfDay(for: Date())
         guard calendar.startOfDay(for: date) < todayStart else { return live }
+        if let overridden = dataVM.trainingProgram.resolvedPastDayOverride(dayKey: dayKey) {
+            return overridden
+        }
         if let frozen = dataVM.trainingProgram.frozenCalendarDays[dayKey] {
             return frozen.asResolved()
         }

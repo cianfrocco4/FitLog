@@ -137,6 +137,21 @@ struct TrainingProgramState: Codable, Equatable {
         return String(format: "%d-W%02d", y, w)
     }
 
+    /// Past-day Plan cells honor an explicit date override, then frozen history.
+    /// Week overrides stay out of this path so editing the current week cannot rewrite a frozen day.
+    func resolvedPastDayOverride(dayKey: String) -> ResolvedScheduleDay? {
+        guard let override = dayOverrides[dayKey] else { return nil }
+        switch override.intent {
+        case .inherit:
+            return nil
+        case .rest:
+            return .rest
+        case .workout:
+            if let ref = override.planRef { return .workout(ref) }
+            return nil
+        }
+    }
+
     /// Start-of-day for each day in the `weekOfYear` interval containing `date`, ordered from `interval.start` (same as Plan tab / week override editor).
     static func orderedCalendarDaysInWeek(containing date: Date, calendar: Calendar = .current) -> [Date] {
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }

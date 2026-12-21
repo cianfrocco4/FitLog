@@ -44,6 +44,14 @@ struct MissedDayRescheduleDiffPresentation: Equatable, Sendable {
     var accessibilityLabel: String
 }
 
+struct MissedDayRescheduleSessionUndo: Equatable, Sendable {
+    var token: MissedDayRescheduleUndoToken
+    var appliedOverrides: [String: ScheduleDayOverride]
+    var priorFrozenByDayKey: [String: FrozenPlanDay]
+    var touchedPastDayKeys: [String]
+    var clearedSkipKeys: [String]
+}
+
 struct MissedDayRescheduleUndoPresentation: Equatable, Sendable {
     var isVisible: Bool
     var message: String
@@ -141,25 +149,110 @@ enum MissedDayReschedulePresentation {
         MissedDayRescheduleEngine.undo(token: token, dayOverrides: dayOverrides)
     }
 
+    /// Undo is valid only while every touched day still matches the applied override.
+    static func undoIsStillValid(
+        session: MissedDayRescheduleSessionUndo,
+        currentOverrides: [String: ScheduleDayOverride]
+    ) -> Bool {
+        session.token.touchedDayKeys.allSatisfy { key in
+            currentOverrides[key] == session.appliedOverrides[key]
+        }
+    }
+
+    static func sessionUndo(
+        applyResult: MissedDayRescheduleApplyResult,
+        priorFrozen: [String: FrozenPlanDay],
+        clearedSkipKeys: [String],
+        now: Date,
+        calendar: Calendar
+    ) -> MissedDayRescheduleSessionUndo {
+        var frozen: [String: FrozenPlanDay] = [:]
+        var pastKeys: [String] = []
+        let todayStart = calendar.startOfDay(for: now)
+        for key in applyResult.undoToken.touchedDayKeys {
+            if let day = priorFrozen[key] {
+                frozen[key] = day
+            }
+            if let date = TrainingProgramState.date(fromDayKey: key, calendar: calendar),
+               calendar.startOfDay(for: date) < todayStart {
+                pastKeys.append(key)
+            }
+        }
+        return MissedDayRescheduleSessionUndo(
+            token: applyResult.undoToken,
+            appliedOverrides: applyResult.dayOverrides,
+            priorFrozenByDayKey: frozen,
+            touchedPastDayKeys: pastKeys,
+            clearedSkipKeys: clearedSkipKeys
+        )
+    }
+
+    static func visibleWeekSchedule(
+        now: Date,
+        calendar: Calendar,
+        resolve: (Date) -> ResolvedScheduleDay
+    ) -> [String: ResolvedScheduleDay] {
+        var visible: [String: ResolvedScheduleDay] = [:]
+        for day in TrainingProgramState.orderedCalendarDaysInWeek(containing: now, calendar: calendar) {
+            visible[TrainingProgramState.dayKey(for: day, calendar: calendar)] = resolve(day)
+        }
+        return visible
+    }
+
+    /// Overlay the visible week so dynamic-program busy days, shifts, and frozen history match Plan.
+    static func programMatchingVisibleSchedule(
+        program: TrainingProgramState,
+        visibleSchedule: [String: ResolvedScheduleDay],
+        now: Date,
+        calendar: Calendar
+    ) -> TrainingProgramState {
+        var next = program
+        let todayStart = calendar.startOfDay(for: now)
+        for (key, resolved) in visibleSchedule {
+            switch resolved {
+            case .rest:
+                next.dayOverrides[key] = ScheduleDayOverride(intent: .rest)
+            case .workout(let ref):
+                next.dayOverrides[key] = ScheduleDayOverride(intent: .workout, planRef: ref)
+            case .unscheduled:
+                next.dayOverrides[key] = ScheduleDayOverride(intent: .rest)
+            }
+            if let date = TrainingProgramState.date(fromDayKey: key, calendar: calendar),
+               calendar.startOfDay(for: date) < todayStart {
+                next.frozenCalendarDays[key] = FrozenPlanDay(resolved: resolved)
+            }
+        }
+        return next
+    }
+
     static func evaluate(
         program: TrainingProgramState,
         completedSessions: [WorkoutSession],
         workouts: [Workout],
         exercises: [Exercise],
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        visibleSchedule: [String: ResolvedScheduleDay] = [:]
     ) -> (missed: [MissedTrainingDay], recommended: MissedDayRescheduleProposal?) {
+        let evaluationProgram = visibleSchedule.isEmpty
+            ? program
+            : programMatchingVisibleSchedule(
+                program: program,
+                visibleSchedule: visibleSchedule,
+                now: now,
+                calendar: calendar
+            )
         let workoutsById = MuscleRecoveryGuardrailNoticePresentation.workoutsById(workouts)
         let exercisesById = MuscleRecoveryGuardrailNoticePresentation.exercisesById(exercises)
         let missed = MissedDayRescheduleEngine.missedDays(
-            program: program,
+            program: evaluationProgram,
             completedSessions: completedSessions,
             workoutsById: workoutsById,
             now: now,
             calendar: calendar
         )
         let recommended = MissedDayRescheduleEngine.recommendedProposal(
-            program: program,
+            program: evaluationProgram,
             completedSessions: completedSessions,
             workoutsById: workoutsById,
             exercisesById: exercisesById,
