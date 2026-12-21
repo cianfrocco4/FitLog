@@ -17,6 +17,7 @@ struct HistoryExploreTab: View {
             exerciseAnalyticsSection
             muscleGroupAnalyticsSection
         }
+        .listRowSeparatorTint(FitlogPalette.cardBorder)
         .onAppear {
             viewModel.ensureExploreData(dataVM: dataVM)
         }
@@ -40,21 +41,23 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environment(currentVM)
                     ) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(name)
-                                    .font(.headline)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(FitlogPalette.primaryText)
                                 if let last {
                                     Text("Last: \(HistoryFormatters.formatDateTime(last))")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(FitlogPalette.secondaryText)
                                 }
                             }
-                            Spacer()
+                            Spacer(minLength: 8)
                             Text("\(sessions.count) session\(sessions.count == 1 ? "" : "s")")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(FitlogPalette.primaryText)
                         }
+                        .padding(.vertical, 6)
                     }
                 }
             }
@@ -82,22 +85,24 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environmentObject(userPreferences)
                     ) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(dataVM.resolvedDisplayName(for: stat.sampleExercise))
-                                .font(.headline)
-                            HStack(spacing: 16) {
-                                Label("\(stat.sessions) session\(stat.sessions == 1 ? "" : "s")", systemImage: "calendar")
-                                Label("\(stat.totalSets) sets", systemImage: "square.stack.3d.up")
-                                if stat.volume > 0 {
-                                    Label(
-                                        WeightStoreConversion.formatVolumeLbRep(stat.volume, unit: userPreferences.weightDisplayUnit),
-                                        systemImage: "scalemass"
-                                    )
-                                }
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(dataVM.resolvedDisplayName(for: stat.sampleExercise))
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                Text("\(stat.sessions) session\(stat.sessions == 1 ? "" : "s") · \(stat.totalSets) sets")
+                                    .font(.caption)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
                             }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            if stat.volume > 0 {
+                                Text(WeightStoreConversion.formatVolumeLbRep(stat.volume, unit: userPreferences.weightDisplayUnit))
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                    .multilineTextAlignment(.trailing)
+                            }
                         }
+                        .padding(.vertical, 6)
                     }
                 }
             }
@@ -124,18 +129,21 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environmentObject(userPreferences)
                     ) {
-                        HStack {
+                        HStack(alignment: .center, spacing: 12) {
                             Text(stat.name)
-                                .font(.headline)
-                            Spacer()
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.primaryText)
+                            Spacer(minLength: 8)
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(stat.sessions) session\(stat.sessions == 1 ? "" : "s")")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(FitlogPalette.primaryText)
                                 Text("\(stat.exerciseCount) exercise\(stat.exerciseCount == 1 ? "" : "s")")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
                             }
-                            .font(.subheadline)
                         }
+                        .padding(.vertical, 6)
                     }
                 }
             }

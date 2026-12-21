@@ -78,6 +78,26 @@ struct MoreTabRootView: View {
                             showsChevron: false
                         )
                     }
+                    NavigationLink {
+                        LoadIncrementsSettingsView(
+                            unit: userPreferences.weightDisplayUnit,
+                            exercises: dataVM.globalExercises.map { exercise in
+                                LoadIncrementExerciseChoice(
+                                    id: exercise.id,
+                                    name: dataVM.resolvedDisplayName(for: exercise)
+                                )
+                            }
+                        )
+                    } label: {
+                        MoreHairlineRow(
+                            title: MoreTabPresentation.loadIncrements,
+                            systemImage: "plus.forwardslash.minus",
+                            showsChevron: false
+                        )
+                    }
+                    .accessibilityLabel(MoreTabPresentation.loadIncrements)
+                    .accessibilityHint(LoadIncrementSettingsPresentation.moreRowHint)
+                    .accessibilityAddTraits(.isButton)
                 }
 
                 Section(MoreTabSection.accountAndPremium.title) {

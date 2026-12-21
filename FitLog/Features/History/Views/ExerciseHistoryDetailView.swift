@@ -191,9 +191,7 @@ struct ExerciseHistoryDetailView: View {
                                 x: .value("Session", pt.date),
                                 y: .value(volumeAxisLabel, volumeChartY(pt.volumeLbRep))
                             )
-                            .foregroundStyle(
-                                LinearGradient(colors: [.mint, .teal.opacity(0.85)], startPoint: .bottom, endPoint: .top)
-                            )
+                            .foregroundStyle(FitlogPalette.accent)
                         }
                         .chartXAxis {
                             AxisMarks(values: .stride(by: .day, count: max(1, volumeSeries.count / 3))) { _ in
@@ -272,6 +270,9 @@ struct ExerciseHistoryDetailView: View {
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(FitlogPalette.canvas)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) {

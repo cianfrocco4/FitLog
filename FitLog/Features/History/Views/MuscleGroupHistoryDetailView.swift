@@ -132,6 +132,9 @@ struct MuscleGroupHistoryDetailView: View {
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(FitlogPalette.canvas)
         .navigationTitle(muscleGroupName)
         .navigationBarTitleDisplayMode(.inline)
     }

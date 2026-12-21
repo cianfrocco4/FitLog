@@ -154,7 +154,9 @@ struct ExercisesLibraryView: View {
             }
         }
         .navigationTitle("Exercise Library")
+        .navigationBarTitleDisplayMode(.large)
         .searchable(text: $searchText, prompt: "Search by name, muscle, or activity")
+        .background(FitlogPalette.canvas)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 Picker("Modality", selection: $modalityFilter) {
@@ -168,7 +170,7 @@ struct ExercisesLibraryView: View {
                 .accessibilityLabel("Exercise modality filter")
                 ExerciseEquipmentFilterChips(selection: $equipmentChip)
             }
-            .background(.bar)
+            .background(FitlogPalette.canvas)
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -219,6 +221,10 @@ struct ExercisesLibraryView: View {
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .listRowSeparatorTint(FitlogPalette.cardBorder)
+        .background(FitlogPalette.canvas)
     }
 
     private var listByCategory: some View {
@@ -270,7 +276,10 @@ struct ExercisesLibraryView: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .listRowSeparatorTint(FitlogPalette.cardBorder)
+            .background(FitlogPalette.canvas)
             .safeAreaInset(edge: .trailing, spacing: 0) {
                 if categorySectionIds.count > 1 {
                     ExerciseSectionIndexStrip(proxy: proxy, ids: categorySectionIds)
@@ -291,6 +300,8 @@ struct ExercisesLibraryView: View {
                     }
                     HStack(spacing: 8) {
                         Text(dataVM.resolvedDisplayName(for: ex))
+                            .font(.body)
+                            .foregroundStyle(FitlogPalette.primaryText)
                         Spacer(minLength: 8)
                         statusBadges(for: ex)
                     }
@@ -303,7 +314,7 @@ struct ExercisesLibraryView: View {
                 toggleFavorite(ex.id)
             } label: {
                 Image(systemName: favoriteIds.contains(ex.id) ? "heart.fill" : "heart")
-                    .foregroundStyle(favoriteIds.contains(ex.id) ? .red : .secondary)
+                    .foregroundStyle(favoriteIds.contains(ex.id) ? FitlogPalette.destructive : FitlogPalette.secondaryText)
                     .font(.body)
                     .frame(minWidth: 36, minHeight: 36)
                     .contentShape(Rectangle())
@@ -391,8 +402,8 @@ private struct ExerciseLibraryBucketSectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.title3.weight(.bold))
-            .foregroundStyle(.primary)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(FitlogPalette.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
@@ -402,29 +413,17 @@ private struct ExerciseLibraryActivityHeader: View {
     let activity: CardioActivityKind
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             Image(systemName: activity.systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(FitlogPalette.chartSecondary)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(FitlogPalette.secondaryText)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Activity")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .textCase(.uppercase)
-                Text(activity.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
+            Text(activity.displayName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.secondaryText)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(FitlogPalette.chartSecondary.opacity(0.12))
-        }
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityLabel("Activity, \(activity.displayName)")
@@ -435,31 +434,12 @@ private struct ExerciseLibraryMuscleGroupHeader: View {
     let name: String
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "square.stack.3d.up.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Muscle group")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .textCase(.uppercase)
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.secondary.opacity(0.14))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel("Muscle group, \(name)")
+        Text(name)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityLabel("Muscle group, \(name)")
     }
 }

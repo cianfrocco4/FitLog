@@ -784,7 +784,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @ViewBuilder
     private func largeSheetWorkoutList(scrollProxy: ScrollViewProxy) -> some View {
                     List {
-                        if currentVM.remainingRestTime <= 0 {
+                        if showsInListCoachingBanner {
                             if sessionLoggedSetCount == 0 {
                                 Section {
                                     expandedListFirstSetBanner
@@ -850,24 +850,24 @@ struct CurrentWorkoutPullUpSheet: View {
                                                         .offset(x: -12)
                                                 }
                                                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
 
                                             if isSupersetLoggingContext(exerciseIndex: focusIndex) {
                                                 Text(supersetInlineHint(exerciseIndex: focusIndex))
                                                     .font(.caption.weight(.medium))
                                                     .foregroundStyle(.secondary)
                                                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-                                                    .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                    .listRowBackground(FitlogPalette.canvas)
 
                                                 supersetRoundSwitcher(exerciseIndex: focusIndex, logs: exerciseLogs)
                                                     .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 6, trailing: 16))
-                                                    .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                    .listRowBackground(FitlogPalette.canvas)
                                             }
                                             focusedExerciseActionsBar(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
 
                                             if let libraryExercise = libraryExercise(for: log),
                                                libraryExercise.modality != .cardio {
@@ -878,14 +878,14 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 }
                                                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             setupPickerRow(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
 
                                             if let performance = priorPerformance(for: log, exerciseIndex: focusIndex) {
                                                 LastSessionExerciseReviewCard(
@@ -902,20 +902,20 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                                                 .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             planAndCompletionRow(log: log)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
 
                                             if let limitationNotice = limitationNotice(for: log) {
                                                 limitationNoticeRow(notice: limitationNotice, log: log, exerciseIndex: focusIndex)
                                                     .moveDisabled(true)
                                                     .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
                                                     .listRowSeparator(.hidden)
-                                                    .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                    .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             if let overloadChip = adaptiveOverloadChipModel(for: log) {
@@ -925,7 +925,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
                                                 .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             // No swipe-to-change-exercise here: this row holds the
@@ -933,7 +933,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             inlineSetEntryRow(exerciseIndex: focusIndex, log: log)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
 
                                             if CardioWorkoutExerciseHelpers.isCardioLoggingRow(
                                                 log.workoutExercise,
@@ -942,7 +942,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 cardioLoggedSetsSection(exerciseIndex: focusIndex, log: log)
                                                     .moveDisabled(true)
                                                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
-                                                    .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                    .listRowBackground(FitlogPalette.canvas)
                                             } else {
                                                 currentAndPreviousSetsSection(
                                                     exerciseIndex: focusIndex,
@@ -952,7 +952,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 )
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             // Button + conditional instead of DisclosureGroup. Expanding a
@@ -960,7 +960,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             notesAndRestExpansionRow(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                                                .listRowBackground(FitlogPalette.success.opacity(0.04))
+                                                .listRowBackground(FitlogPalette.canvas)
                                         }
                                 }
                                 .id(log.id)
@@ -1119,8 +1119,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             }
                         }
                     )
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 4)
                 }
 
                 if let session = currentVM.currentSession {
@@ -1146,8 +1145,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .padding(.top, currentVM.remainingRestTime > 0 ? 0 : 4)
                 }
 
-                unresolvedSlotsBanner
-                restCompleteNextUpBanner
+                contextualBannerAboveExercise
 
                 if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
                     exercisePillStrip(logs: logs)
@@ -1161,16 +1159,26 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .navigationTitle("Current Workout")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Color(.systemBackground), for: .navigationBar)
+            .toolbarBackground(FitlogPalette.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .background(FitlogPalette.canvas)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Discard") {
-                        showDiscardWorkoutConfirmation = true
+                    Menu {
+                        Button("Discard workout", role: .destructive) {
+                            showDiscardWorkoutConfirmation = true
+                        }
+                        .accessibilityLabel("Discard workout")
+                        .accessibilityHint("Ends the workout without saving it to history")
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Discard workout")
-                    .accessibilityHint("Ends the workout without saving it to history")
+                    .accessibilityLabel("Workout actions")
+                    .accessibilityHint("Opens discard and other workout actions")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -1185,6 +1193,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         handleFinishTap()
                     }
                     .fontWeight(.semibold)
+                    .foregroundStyle(FitlogPalette.accent)
                     .accessibilityLabel("Finish workout")
                     .accessibilityHint("Starts finish checks; saves to history if you confirm")
                 }
@@ -1715,14 +1724,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FitlogPalette.success.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(FitlogPalette.success.opacity(0.35), lineWidth: 1)
-        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Log your first set. Tap an exercise below, then enter weight and reps.")
     }
@@ -1751,9 +1754,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(12)
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Expands the next exercise and scrolls to it")
@@ -3495,7 +3496,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 52, minHeight: 36)
                         .padding(fieldPadding)
-                        .background(Color(.systemGray6))
+                        .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text("reps")
                         .font(.caption2)
@@ -3537,7 +3538,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 48, minHeight: 32)
                         .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
-                        .background(Color(.systemGray6))
+                        .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text("−")
                         .font(.caption.weight(.semibold))
@@ -3548,7 +3549,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 48, minHeight: 32)
                         .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
-                        .background(Color(.systemGray6))
+                        .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text(unitLabel)
                         .font(.caption2)
@@ -3574,7 +3575,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 44, minHeight: 36)
                         .padding(fieldPadding)
-                        .background(Color(.systemGray6))
+                        .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("Weight, \(unitLabel)")
                     TextField("Reps", text: repsTextBinding)
@@ -3583,7 +3584,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 36, minHeight: 36)
                         .padding(fieldPadding)
-                        .background(Color(.systemGray6))
+                        .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Button {
                         fitlogDismissKeyboard()
@@ -4027,18 +4028,9 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                 }
             }
-            .padding(6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(FitlogPalette.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isHighlighted ? FitlogPalette.ice : FitlogPalette.cardBorder,
-                        lineWidth: isHighlighted ? 1.5 : 1
-                    )
-            )
+            .padding(.vertical, 8)
+            .padding(.horizontal, 2)
+            .background(isHighlighted ? FitlogPalette.ice.opacity(0.08) : Color.clear)
             .animation(.easeOut(duration: 0.45), value: isHighlighted)
         }
     }
@@ -4255,59 +4247,95 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    // MARK: - Unresolved slots banner
+    // MARK: - Contextual banners
 
-    @ViewBuilder
-    private var unresolvedSlotsBanner: some View {
-        if let session = currentVM.currentSession {
-            let unresolvedCount = session.exerciseLogs.filter { $0.workoutExercise.isSlotPlaceholder }.count
-            if unresolvedCount > 0 {
-                HStack {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(.orange)
-                    Text(
-                        unresolvedCount == 1
-                            ? "1 exercise still needs choosing"
-                            : "\(unresolvedCount) exercises still need choosing"
-                    )
-                        .font(.subheadline.weight(.medium))
-                    Spacer()
-                    Button("Choose") {
-                        if let first = session.exerciseLogs.first(where: { $0.workoutExercise.isSlotPlaceholder }) {
-                            resolveSlotSelection = ResolveSlotWE(workoutExerciseId: first.workoutExercise.id, templateSlotId: first.workoutExercise.templateSlotId)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.orange)
-                    .accessibilityLabel("Choose exercise for open row")
-                    .accessibilityHint("Opens the exercise picker for the next open exercise")
-                }
-                .padding()
-                .background(Color.orange.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal)
-                .accessibilityElement(children: .contain)
-            }
+    private var unresolvedSlotCount: Int {
+        currentVM.currentSession?.exerciseLogs.filter { $0.workoutExercise.isSlotPlaceholder }.count ?? 0
+    }
+
+    private var visibleContextualBanner: ActiveWorkoutContextualBanner? {
+        ActiveWorkoutBannerArbitration.visibleBanner(
+            unresolvedCount: unresolvedSlotCount,
+            restCompleteMessage: restCompleteBannerMessage,
+            restTimerActive: currentVM.remainingRestTime > 0,
+            sessionLoggedSetCount: sessionLoggedSetCount,
+            hasPrimaryExercise: primaryExerciseLogIndex != nil
+        )
+    }
+
+    private var showsInListCoachingBanner: Bool {
+        switch visibleContextualBanner {
+        case .firstSet, .nextExercise:
+            return true
+        case .unresolvedSlots, .restComplete, .none:
+            return false
         }
     }
 
+    @ViewBuilder
+    private var contextualBannerAboveExercise: some View {
+        switch visibleContextualBanner {
+        case .unresolvedSlots:
+            unresolvedSlotsBanner
+        case .restComplete:
+            restCompleteNextUpBanner
+        case .firstSet, .nextExercise, .none:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var unresolvedSlotsBanner: some View {
+        if let session = currentVM.currentSession, unresolvedSlotCount > 0 {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(FitlogPalette.caution)
+                    .accessibilityHidden(true)
+                Text(ActiveWorkoutBannerArbitration.unresolvedSlotsCopy(count: unresolvedSlotCount))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                Spacer(minLength: 8)
+                Button("Choose") {
+                    if let first = session.exerciseLogs.first(where: { $0.workoutExercise.isSlotPlaceholder }) {
+                        resolveSlotSelection = ResolveSlotWE(workoutExerciseId: first.workoutExercise.id, templateSlotId: first.workoutExercise.templateSlotId)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .accessibilityLabel("Choose exercise for open row")
+                .accessibilityHint("Opens the exercise picker for the next open exercise")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(FitlogPalette.cardBorder)
+                    .frame(height: 1)
+            }
+            .accessibilityElement(children: .contain)
+        }
+    }
 
     @ViewBuilder
     private var restCompleteNextUpBanner: some View {
         if let msg = restCompleteBannerMessage {
             HStack(spacing: 10) {
-                Image(systemName: "bell.fill")
-                    .foregroundStyle(.orange)
+                Image(systemName: "bell")
+                    .foregroundStyle(FitlogPalette.accent)
+                    .accessibilityHidden(true)
                 Text(msg)
                     .font(.subheadline.weight(.medium))
+                    .foregroundStyle(FitlogPalette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
             }
-            .padding()
-            .background(Color.orange.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal)
-            .padding(.top, 8)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(FitlogPalette.cardBorder)
+                    .frame(height: 1)
+            }
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(msg)
@@ -4458,7 +4486,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 .foregroundStyle(.secondary)
                 .italic()
         } else {
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {
                 ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in
                     interactiveLoggedSetRow(
                         exerciseIndex: exerciseIndex,
@@ -4477,6 +4505,11 @@ struct CurrentWorkoutPullUpSheet: View {
                             )
                         }
                     )
+                    if setIndex < log.loggedSets.count - 1 {
+                        Rectangle()
+                            .fill(FitlogPalette.cardBorder)
+                            .frame(height: 1)
+                    }
                 }
             }
         }

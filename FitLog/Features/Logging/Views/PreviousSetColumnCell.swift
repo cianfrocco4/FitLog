@@ -55,7 +55,7 @@ struct PreviousSetColumnCell: View {
     private var labelText: some View {
         Text(compactValue)
             .font(.caption.weight(isFillable ? .semibold : .regular).monospacedDigit())
-            .foregroundStyle(isFillable ? Color.primary : Color.secondary.opacity(0.7))
+            .foregroundStyle(isFillable ? FitlogPalette.primaryText : FitlogPalette.secondaryText.opacity(0.7))
             .lineLimit(1)
             .minimumScaleFactor(0.65)
             .multilineTextAlignment(.center)
@@ -86,7 +86,7 @@ struct ActiveWorkoutSetTableHeader: View {
             }
         }
         .font(.caption2.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(FitlogPalette.secondaryText)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .accessibilityElement(children: .contain)
