@@ -376,6 +376,50 @@ final class ProgramBuilderValidationTests: XCTestCase {
         XCTAssertTrue(SplitProposalProgramAnalyzer.isThinStrengthDay(days[0]))
     }
 
+    func testConditioningNameTokensDoNotExemptStrengthDays() {
+        let day = SplitProposalProgramAnalyzer.DayInput(
+            name: "Tempo Push",
+            focus: "Intervals and chest",
+            slots: [
+                .init(label: "Bench", targetMuscleNames: [MuscleGroup.chest.rawValue], sets: 4),
+                .init(label: "OHP", targetMuscleNames: [MuscleGroup.frontDelts.rawValue], sets: 3)
+            ]
+        )
+        XCTAssertFalse(day.isConditioningDay)
+        XCTAssertTrue(SplitProposalProgramAnalyzer.isThinStrengthDay(day))
+        let warnings = SplitProposalProgramAnalyzer.warnings(
+            stats: SplitProposalProgramAnalyzer.stats(for: [day]),
+            days: [day],
+            context: .init()
+        )
+        XCTAssertTrue(warnings.contains { $0.message.contains("fewer than 3 slots") })
+    }
+
+    func testNormalizerReducesCompoundSetsWhenDayIsOverSetBudget() {
+        let template = BlockWeeklyTemplate(
+            dayName: "Upper A",
+            focus: "Upper",
+            slots: [
+                .init(label: "Bench", targetMuscleNames: [MuscleGroup.chest.rawValue], sets: 5, reps: "6", suggestedExerciseName: "Barbell Bench Press"),
+                .init(label: "Row", targetMuscleNames: [MuscleGroup.upperBack.rawValue], sets: 5, reps: "6", suggestedExerciseName: "Bent-Over Barbell Row"),
+                .init(label: "OHP", targetMuscleNames: [MuscleGroup.frontDelts.rawValue], sets: 5, reps: "6", suggestedExerciseName: "Overhead Barbell Press"),
+                .init(label: "Pulldown", targetMuscleNames: [MuscleGroup.lats.rawValue], sets: 5, reps: "8", suggestedExerciseName: "Lat Pulldown (Wide Grip)"),
+                .init(label: "Incline", targetMuscleNames: [MuscleGroup.upperChest.rawValue], sets: 5, reps: "8", suggestedExerciseName: "Incline Dumbbell Press")
+            ]
+        )
+        XCTAssertEqual(template.slots.reduce(0) { $0 + $1.sets }, 25)
+        let result = GeneratedProgramNormalizer.normalize(
+            templates: [template],
+            input: .init(sessionDurationMinutes: 45, library: StrengthExerciseSeed.allExercises())
+        )
+        let days = GeneratedProgramNormalizer.analyzerDays(from: result.templates)
+        XCTAssertLessThanOrEqual(days[0].strengthSlots.reduce(0) { $0 + $1.sets }, 20)
+        XCTAssertTrue(
+            GeneratedProgramNormalizer.crowdedOrThinWarnings(days: days, sessionDurationMinutes: 45).isEmpty
+        )
+        XCTAssertEqual(result.templates[0].slots.first?.label, "Bench")
+    }
+
     func testNormalizerTrimsSixStrengthSlotsAt45MinutesAndKeepsFirstCompound() {
         let slots: [SplitBuilderEditableSlot] = [
             .init(label: "Bench", targetMuscleNames: [MuscleGroup.chest.rawValue], sets: 4, reps: "6-8", suggestedExerciseName: "Barbell Bench Press"),

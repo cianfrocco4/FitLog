@@ -104,18 +104,16 @@ enum DynamicProgramMapper {
             let dedicatedDays = (0 ..< cardioDayCount).map { index in
                 CardioProgramTemplates.dedicatedCardioDay(library: library, index: index, configuration: config)
             }
-            // Dedicated cardio days occupy weekly sessions; they are not extra rotation entries.
-            var strength = result.filter { day in
-                day.slots.isEmpty || !day.slots.allSatisfy { $0.modality == .cardio }
-            }
-            if strength.isEmpty { strength = result }
-            let maxStrength = max(1, min(sessionsPerWeek, 7) - cardioDayCount)
-            if strength.count > maxStrength {
-                strength = Array(strength.prefix(maxStrength))
-            }
-            result = strength + dedicatedDays
-            if result.count > 7 {
-                result = Array(result.prefix(7))
+            // Keep rolling strength rotations intact. Guided Coach already requests
+            // `sessionsPerWeek - dedicatedDayCount` strength templates before this append.
+            if result.count + dedicatedDays.count <= 7 {
+                result.append(contentsOf: dedicatedDays)
+            } else {
+                let replaceCount = min(dedicatedDays.count, result.count)
+                let keepCount = result.count - replaceCount
+                var updated = Array(result.prefix(keepCount))
+                updated.append(contentsOf: dedicatedDays.prefix(replaceCount))
+                result = updated
             }
         }
 
@@ -589,16 +587,31 @@ enum GeneratedProgramNormalizer {
         limits: SessionBudget.Limits
     ) -> BlockWeeklyTemplate {
         var next = day
-        while strengthSlots(in: next).count > limits.maxStrengthSlots
-            || strengthSets(in: next) > limits.maxStrengthWorkingSets {
+        var guardCounter = 0
+        while (strengthSlots(in: next).count > limits.maxStrengthSlots
+            || strengthSets(in: next) > limits.maxStrengthWorkingSets),
+              guardCounter < 64 {
+            guardCounter += 1
             if strengthSlots(in: next).count > limits.maxStrengthSlots,
                let removeIndex = lastRemovableAccessoryIndex(in: next) {
                 next.slots.remove(at: removeIndex)
                 continue
             }
             if strengthSets(in: next) > limits.maxStrengthWorkingSets,
-               let reduceIndex = lastAccessoryIndexWithSetsAboveTwo(in: next) {
-                next.slots[reduceIndex] = next.slots[reduceIndex].updatingSets(2)
+               let reduceIndex = lastStrengthIndexWithSetsAbove(in: next, minimumSets: 2) {
+                let slot = next.slots[reduceIndex]
+                next.slots[reduceIndex] = slot.updatingSets(slot.sets - 1)
+                continue
+            }
+            if strengthSets(in: next) > limits.maxStrengthWorkingSets,
+               let removeIndex = lastRemovableAccessoryIndex(in: next) {
+                next.slots.remove(at: removeIndex)
+                continue
+            }
+            if strengthSets(in: next) > limits.maxStrengthWorkingSets,
+               let reduceIndex = lastStrengthIndexWithSetsAbove(in: next, minimumSets: 1) {
+                let slot = next.slots[reduceIndex]
+                next.slots[reduceIndex] = slot.updatingSets(slot.sets - 1)
                 continue
             }
             break
@@ -625,11 +638,16 @@ enum GeneratedProgramNormalizer {
         return nil
     }
 
-    private static func lastAccessoryIndexWithSetsAboveTwo(in day: BlockWeeklyTemplate) -> Int? {
+    private static func lastStrengthIndexWithSetsAbove(in day: BlockWeeklyTemplate, minimumSets: Int) -> Int? {
         for index in day.slots.indices.reversed() {
             let slot = day.slots[index]
-            guard slot.modality != .cardio, slot.sets > 2 else { continue }
+            guard slot.modality != .cardio, slot.sets > minimumSets else { continue }
             if isAccessorySlot(slot) { return index }
+        }
+        for index in day.slots.indices.reversed() {
+            let slot = day.slots[index]
+            guard slot.modality != .cardio, slot.sets > minimumSets else { continue }
+            return index
         }
         return nil
     }

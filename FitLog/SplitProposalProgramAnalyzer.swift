@@ -159,6 +159,8 @@ enum SplitProposalProgramAnalyzer {
 
     static func isConditioningDay(name: String, focus: String, slots: [SlotInput]) -> Bool {
         if !slots.isEmpty, slots.allSatisfy(\.isCardio) { return true }
+        // Name tokens only classify empty / unlabeled days. A day with any strength slot stays a strength day.
+        if slots.contains(where: { !$0.isCardio }) { return false }
         let haystack = (name + " " + focus).lowercased()
         let tokens = ["hiit", "cardio", "zone 2", "tempo", "emom", "conditioning", "intervals"]
         return tokens.contains { haystack.contains($0) }
