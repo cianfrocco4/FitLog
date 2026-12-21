@@ -263,6 +263,7 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.createWorkout` | New-workout sheet **Create** |
 | `fitlog.quickStart.pushA` | Quick-start template **Push A** |
 | `fitlog.startLibrary.{name}` | Start-sheet row for a saved workout |
+| `fitlog.history.repeatYesterday` | History Overview/Sessions “Repeat yesterday” |
 | `fitlog.completion.imageShare` | Completion toolbar **Image** |
 | `fitlog.pr.dismiss` | Personal-record banner dismiss control |
 | `fitlog.share.preview` | Share-card preview sheet |

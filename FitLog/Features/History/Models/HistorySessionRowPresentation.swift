@@ -49,9 +49,15 @@ enum HistorySessionRowPresentation {
         dateText: String,
         setCount: Int,
         primaryMetric: String,
-        secondaryMetric: String
+        secondaryMetric: String,
+        yesterdayCaption: String? = nil
     ) -> String {
-        var parts = [workoutName, dateText, "\(setCount) sets"]
+        var parts = [workoutName]
+        if let yesterdayCaption, !yesterdayCaption.isEmpty {
+            parts.append(yesterdayCaption)
+        }
+        parts.append(dateText)
+        parts.append("\(setCount) sets")
         if !primaryMetric.isEmpty, primaryMetric != "—" {
             parts.append(primaryMetric)
         }

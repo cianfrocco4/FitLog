@@ -83,5 +83,18 @@ import Testing
         #expect(summary.contains("12 sets"))
         #expect(summary.contains("8.4k lb·rep"))
         #expect(summary.contains("2 PRs"))
+        #expect(!summary.contains("Yesterday"))
+    }
+
+    @Test func accessibilitySummary_includesYesterdayCaption() {
+        let summary = HistorySessionRowPresentation.accessibilitySummary(
+            workoutName: "Push A",
+            dateText: "Dec 20, 2026 at 6:12 PM",
+            setCount: 12,
+            primaryMetric: "8.4k lb·rep",
+            secondaryMetric: "48m",
+            yesterdayCaption: "Yesterday"
+        )
+        #expect(summary.hasPrefix("Push A, Yesterday,"))
     }
 }

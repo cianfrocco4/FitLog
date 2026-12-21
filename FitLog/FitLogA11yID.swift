@@ -34,6 +34,7 @@ enum FitLogA11yID {
     static let homePremiumCard = "fitlog.home.premiumCard"
     static let homePremiumUpgrade = "fitlog.home.premiumUpgrade"
     static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
+    static let historyRepeatYesterday = "fitlog.history.repeatYesterday"
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }

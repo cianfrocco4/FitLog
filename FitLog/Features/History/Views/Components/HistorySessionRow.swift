@@ -9,6 +9,7 @@ struct HistorySessionRow: View {
     let session: WorkoutSession
     let summary: HistorySessionSummary
     let volumeUnit: WeightDisplayUnit
+    var showsYesterdayBadge = false
 
     private var dateText: String {
         HistoryFormatters.formatDateTime(session.endTime ?? session.startTime)
@@ -42,10 +43,21 @@ struct HistorySessionRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(session.workout.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.primaryText)
-                    .lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(session.workout.name)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(FitlogPalette.primaryText)
+                        .lineLimit(2)
+                    if showsYesterdayBadge {
+                        Text(HistoryRepeatYesterdaySummary.caption)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(FitlogPalette.accent.opacity(0.15), in: Capsule())
+                            .accessibilityLabel(HistoryRepeatYesterdaySummary.caption)
+                    }
+                }
                 Text(dateText)
                     .font(.caption)
                     .foregroundStyle(FitlogPalette.secondaryText)
@@ -77,7 +89,8 @@ struct HistorySessionRow: View {
                 dateText: dateText,
                 setCount: summary.setCount,
                 primaryMetric: primaryMetric,
-                secondaryMetric: secondaryMetric
+                secondaryMetric: secondaryMetric,
+                yesterdayCaption: showsYesterdayBadge ? HistoryRepeatYesterdaySummary.caption : nil
             )
         )
     }

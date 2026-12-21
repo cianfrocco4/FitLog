@@ -125,10 +125,17 @@ struct WorkoutHistoryDetailView: View {
                                 setPendingReplace: { pendingStartAgainReplace = $0 }
                             )
                         } label: {
-                            Label("Repeat workout", systemImage: "arrow.counterclockwise")
+                            Label(
+                                HistoryRepeatYesterdaySummary.repeatActionTitle(for: session),
+                                systemImage: "arrow.counterclockwise"
+                            )
                         }
                         .tint(FitlogPalette.accent)
-                        .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
+                        .accessibilityHint(
+                            HistoryRepeatYesterdaySummary.isYesterday(session)
+                                ? HistoryRepeatYesterdaySummary.accessibilityHint
+                                : "Starts a new workout today with these exercises and last sets. This history entry stays unchanged."
+                        )
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
