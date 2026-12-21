@@ -22,6 +22,7 @@ enum TrialRecapNotificationCopy {
     }
 }
 
+@MainActor
 protocol TrialRecapNotificationCentering: AnyObject {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws
     func clearTrialRecapNotifications(identifier: String)
@@ -29,7 +30,7 @@ protocol TrialRecapNotificationCentering: AnyObject {
     func hasPendingTrialRecap(identifier: String) async -> Bool
 }
 
-extension UNUserNotificationCenter: TrialRecapNotificationCentering {
+extension UNUserNotificationCenter: @MainActor TrialRecapNotificationCentering {
     func addTrialRecapRequest(_ request: UNNotificationRequest) async throws {
         try await add(request)
     }

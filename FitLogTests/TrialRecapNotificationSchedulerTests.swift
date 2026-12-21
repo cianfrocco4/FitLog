@@ -475,6 +475,7 @@ struct TrialRecapNotificationSchedulerTests {
     }
 }
 
+@MainActor
 private final class RecordingTrialRecapNotificationCenter: TrialRecapNotificationCentering {
     private(set) var added: [UNNotificationRequest] = []
     private(set) var cleared: [String] = []
