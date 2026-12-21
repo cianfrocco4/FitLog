@@ -23,17 +23,11 @@ struct ProgramPhaseGoalEditorSection: View {
                     TextField("Goal title", text: $titleDraft)
                         .accessibilityLabel("Phase goal title")
                         .onSubmit { commitCopy(blockIndex: viewModel.editableBlockIndex) }
-                        .onChange(of: titleDraft) { _, _ in
-                            commitDraftsIfEditingCurrentBlock(block.id)
-                        }
 
                     TextField("Summary", text: $summaryDraft, axis: .vertical)
                         .lineLimit(2...4)
                         .accessibilityLabel("Phase goal summary")
                         .onSubmit { commitCopy(blockIndex: viewModel.editableBlockIndex) }
-                        .onChange(of: summaryDraft) { _, _ in
-                            commitDraftsIfEditingCurrentBlock(block.id)
-                        }
 
                     ForEach(goal.targets, id: \.kind) { target in
                         targetStepper(blockIndex: viewModel.editableBlockIndex, target: target)
@@ -129,11 +123,6 @@ struct ProgramPhaseGoalEditorSection: View {
         }()
         guard let index else { return }
         commitCopy(blockIndex: index)
-    }
-
-    private func commitDraftsIfEditingCurrentBlock(_ blockId: UUID) {
-        guard draftsBlockId == blockId else { return }
-        commitCopy(blockIndex: viewModel.editableBlockIndex)
     }
 
     private func commitCopy(blockIndex: Int) {
