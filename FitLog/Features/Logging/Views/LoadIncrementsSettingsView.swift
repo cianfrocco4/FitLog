@@ -227,7 +227,7 @@ struct LoadIncrementsSettingsView: View {
             case .equipment(let profile):
                 try store.removeEquipmentOverride(for: profile, unit: unit)
             case .exercise(let id, _):
-                try store.removeExerciseOverride(for: id, unit: unit)
+                try removeExerciseOverrideFromStore(id)
             }
             reload()
         } catch {
@@ -236,8 +236,14 @@ struct LoadIncrementsSettingsView: View {
     }
 
     private func removeExerciseOverride(_ exerciseId: UUID) {
-        try? store.removeExerciseOverride(for: exerciseId, unit: unit)
+        try? removeExerciseOverrideFromStore(exerciseId)
         reload()
+    }
+
+    /// Exercise rows represent the lift, not one display unit, so removal clears both `lb` and `kg`.
+    private func removeExerciseOverrideFromStore(_ exerciseId: UUID) throws {
+        try store.removeExerciseOverride(for: exerciseId, unit: .pounds)
+        try store.removeExerciseOverride(for: exerciseId, unit: .kilograms)
     }
 }
 

@@ -119,4 +119,28 @@ import Testing
                 .first { $0.profile == .barbell }?.increment == 5.0
         )
     }
+
+    @Test func removingExerciseOverrideClearsBothDisplayUnits() throws {
+        let suite = "LoadIncrementSettingsPresentationTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = UserDefaultsLoadIncrementStore(defaults: defaults)
+        let exerciseId = UUID()
+        try store.setExerciseOverride(2.5, for: exerciseId, unit: .pounds)
+        try store.setExerciseOverride(1.25, for: exerciseId, unit: .kilograms)
+
+        try store.removeExerciseOverride(for: exerciseId, unit: .pounds)
+        try store.removeExerciseOverride(for: exerciseId, unit: .kilograms)
+
+        let snapshot = store.currentConfiguration()
+        #expect(snapshot.exerciseOverrides[exerciseId] == nil)
+        #expect(
+            LoadIncrementSettingsPresentation.exerciseOverrideRows(
+                unit: .pounds,
+                configuration: snapshot,
+                exercises: [LoadIncrementExerciseChoice(id: exerciseId, name: "Bench Press")]
+            ).isEmpty
+        )
+    }
 }
