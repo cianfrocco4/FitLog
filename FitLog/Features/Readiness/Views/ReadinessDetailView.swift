@@ -145,7 +145,7 @@ struct ReadinessDetailView: View {
                             _ = LimitationSwapHandoff.requestSwap(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: plannedWorkout,
                                 planRef: plannedPlanRef,
                                 openWorkoutSheet: openCurrentWorkoutSheet
@@ -155,7 +155,7 @@ struct ReadinessDetailView: View {
                             LimitationSwapHandoff.canOpenSwap(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: plannedWorkout,
                                 planRef: plannedPlanRef
                             )
@@ -164,7 +164,7 @@ struct ReadinessDetailView: View {
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: plannedWorkout,
                                 planRef: plannedPlanRef
                             )

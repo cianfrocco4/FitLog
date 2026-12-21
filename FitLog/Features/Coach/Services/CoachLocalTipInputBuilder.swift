@@ -23,11 +23,23 @@ enum CoachLocalTipInputBuilder {
         let trainedDays = HistoryAggregator.trainedDays(from: completed, calendar: calendar)
         let sessionsLast7Days = trainedDays.filter { $0 >= weekStart && $0 <= today }.count
         let lastSessionDate = completed.compactMap(\.endTime).max()
+        let todaysWorkout: Workout? = {
+            let resolved = TrainingScheduleEngine(calendar: calendar).resolve(
+                date: now,
+                program: dataVM.trainingProgram
+            )
+            guard case .workout(let ref) = resolved else { return nil }
+            return dataVM.workout(id: ref.libraryWorkoutId)
+        }()
         let flaggedAvoid = flaggedAvoidToday(
-            dataVM: dataVM,
+            workout: todaysWorkout,
             limitations: activeLimitations,
-            now: now,
-            calendar: calendar
+            displayName: { dataVM.displayName(for: $0) },
+            resolveExercise: { row in
+                if let snapshot = row.snapshot { return dataVM.resolveExercise(for: snapshot) }
+                if let id = row.exerciseId { return dataVM.globalExercises.first { $0.id == id } }
+                return nil
+            }
         )
 
         return CoachLocalTipInput(
@@ -56,32 +68,23 @@ enum CoachLocalTipInputBuilder {
     }
 
     private static func flaggedAvoidToday(
-        dataVM: DataManager,
+        workout: Workout?,
         limitations: [TrainingLimitation],
-        now: Date,
-        calendar: Calendar
+        displayName: (WorkoutExercise) -> String,
+        resolveExercise: (WorkoutExercise) -> Exercise?
     ) -> (name: String, region: String)? {
-        guard !limitations.isEmpty else { return nil }
+        guard !limitations.isEmpty, let workout else { return nil }
         let flagged = LimitationCoachSnapshot.flaggedToday(
-            dataVM: dataVM,
+            workout: workout,
             limitations: limitations,
-            now: now,
-            calendar: calendar
+            displayName: displayName,
+            resolveExercise: resolveExercise
         )
         guard let first = flagged.first(where: { $0.mode == .avoid }) else { return nil }
-        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(date: now, program: dataVM.trainingProgram)
-        guard case .workout(let ref) = resolved,
-              let workout = dataVM.workout(id: ref.libraryWorkoutId)
-        else { return (first.name, "saved") }
         for row in workout.exercises {
-            let name = dataVM.displayName(for: row)
+            let name = displayName(row)
             guard name == first.name else { continue }
-            let exercise: Exercise? = {
-                if let snapshot = row.snapshot { return dataVM.resolveExercise(for: snapshot) }
-                if let id = row.exerciseId { return dataVM.globalExercises.first { $0.id == id } }
-                return nil
-            }()
-            guard let exercise else { continue }
+            guard let exercise = resolveExercise(row) else { continue }
             if case .avoid(let regions) = LimitationExerciseMatcher.match(
                 exercise: exercise,
                 displayName: name,

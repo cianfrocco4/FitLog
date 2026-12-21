@@ -86,7 +86,7 @@ struct DailyAdjustSheet: View {
                             LimitationSwapHandoff.canOpenSwap(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: plannedWorkout,
                                 planRef: plannedPlanRef
                             )
@@ -95,7 +95,7 @@ struct DailyAdjustSheet: View {
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: plannedWorkout,
                                 planRef: plannedPlanRef
                             )
@@ -179,7 +179,7 @@ struct DailyAdjustSheet: View {
         guard LimitationSwapHandoff.canOpenSwap(
             for: item,
             currentVM: currentVM,
-            dataVM: dataVM,
+            displayName: { dataVM.displayName(for: $0) },
             plannedWorkout: plannedWorkout,
             planRef: plannedPlanRef
         ) else { return }
@@ -193,7 +193,7 @@ struct DailyAdjustSheet: View {
             _ = LimitationSwapHandoff.requestSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: plannedWorkout,
                 planRef: plannedPlanRef,
                 openWorkoutSheet: openCurrentWorkoutSheet

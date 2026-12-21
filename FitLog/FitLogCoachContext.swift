@@ -121,7 +121,10 @@ extension DataManager {
         if text.count > maxCharacters {
             text = String(text.prefix(maxCharacters)) + "\n… (snapshot truncated)"
         }
-        return LimitationCoachSnapshot.appendingBlock(to: text, dataVM: self)
+        return LimitationCoachSnapshot.appendingBlock(
+            to: text,
+            flaggedToday: limitationFlaggedToday()
+        )
     }
 
     /// Compact, cache-friendly snapshot. `stablePrefix` stays byte-identical across turns and calendar days when workout data is unchanged.
@@ -216,9 +219,40 @@ extension DataManager {
         if !grounding.isEmpty {
             volatileTail += "\n" + grounding
         }
-        volatileTail = LimitationCoachSnapshot.appendingBlock(to: volatileTail, dataVM: self)
+        volatileTail = LimitationCoachSnapshot.appendingBlock(
+            to: volatileTail,
+            flaggedToday: limitationFlaggedToday(now: now, calendar: calendar)
+        )
 
         return CoachContextPayload(stablePrefix: stablePrefix, volatileTail: volatileTail)
+    }
+
+    fileprivate func limitationFlaggedToday(
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [(name: String, mode: LimitationMode)] {
+        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(
+            date: now,
+            program: trainingProgram
+        )
+        let workout: Workout? = {
+            guard case .workout(let ref) = resolved else { return nil }
+            return self.workout(id: ref.libraryWorkoutId)
+        }()
+        return LimitationCoachSnapshot.flaggedToday(
+            workout: workout,
+            limitations: LimitationCoachSnapshot.activeLimitations(),
+            displayName: { self.displayName(for: $0) },
+            resolveExercise: { row in
+                if let snapshot = row.snapshot {
+                    return self.resolveExercise(for: snapshot)
+                }
+                if let exerciseId = row.exerciseId {
+                    return self.globalExercises.first { $0.id == exerciseId }
+                }
+                return nil
+            }
+        )
     }
 
     fileprivate static func weekdayLabel(_ weekday: Int, calendar: Calendar) -> String {

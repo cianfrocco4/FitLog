@@ -13,7 +13,7 @@ enum LimitationSwapHandoff {
     static func sessionIndex(
         for item: FlaggedPlannedExercise,
         logs: [ExerciseLog],
-        dataVM: DataManager
+        displayName: (WorkoutExercise) -> String
     ) -> Int? {
         if let exerciseId = item.exerciseId {
             let matches = logs.enumerated().filter { $0.element.workoutExercise.exerciseId == exerciseId }
@@ -21,7 +21,7 @@ enum LimitationSwapHandoff {
             return matches[item.occurrenceIndex].offset
         }
         let named = logs.enumerated().filter {
-            dataVM.displayName(for: $0.element.workoutExercise) == item.name
+            displayName($0.element.workoutExercise) == item.name
         }
         guard item.occurrenceIndex < named.count else { return nil }
         return named[item.occurrenceIndex].offset
@@ -30,7 +30,7 @@ enum LimitationSwapHandoff {
     static func unavailableSwapMessage(
         for item: FlaggedPlannedExercise,
         currentVM: CurrentWorkoutSessionViewModel,
-        dataVM: DataManager,
+        displayName: (WorkoutExercise) -> String,
         plannedWorkout: Workout?,
         planRef: WorkoutPlanRef?
     ) -> String {
@@ -48,7 +48,7 @@ enum LimitationSwapHandoff {
             if let exerciseId = item.exerciseId {
                 return logs.contains { $0.workoutExercise.exerciseId == exerciseId }
             }
-            return logs.contains { dataVM.displayName(for: $0.workoutExercise) == item.name }
+            return logs.contains { displayName($0.workoutExercise) == item.name }
         }()
         if stillPresent {
             return "That planned row is no longer in the current workout"
@@ -59,7 +59,7 @@ enum LimitationSwapHandoff {
     static func canOpenSwap(
         for item: FlaggedPlannedExercise,
         currentVM: CurrentWorkoutSessionViewModel,
-        dataVM: DataManager,
+        displayName: (WorkoutExercise) -> String,
         plannedWorkout: Workout?,
         planRef: WorkoutPlanRef?
     ) -> Bool {
@@ -72,13 +72,13 @@ enum LimitationSwapHandoff {
               ),
               let logs = currentVM.currentSession?.exerciseLogs
         else { return false }
-        return sessionIndex(for: item, logs: logs, dataVM: dataVM) != nil
+        return sessionIndex(for: item, logs: logs, displayName: displayName) != nil
     }
 
     static func requestSwap(
         for item: FlaggedPlannedExercise,
         currentVM: CurrentWorkoutSessionViewModel,
-        dataVM: DataManager,
+        displayName: (WorkoutExercise) -> String,
         plannedWorkout: Workout?,
         planRef: WorkoutPlanRef?,
         openWorkoutSheet: (() -> Void)?
@@ -86,12 +86,12 @@ enum LimitationSwapHandoff {
         guard canOpenSwap(
             for: item,
             currentVM: currentVM,
-            dataVM: dataVM,
+            displayName: displayName,
             plannedWorkout: plannedWorkout,
             planRef: planRef
         ),
               let logs = currentVM.currentSession?.exerciseLogs,
-              let index = sessionIndex(for: item, logs: logs, dataVM: dataVM)
+              let index = sessionIndex(for: item, logs: logs, displayName: displayName)
         else { return false }
         currentVM.pendingSwapExerciseIndex = index
         openWorkoutSheet?()

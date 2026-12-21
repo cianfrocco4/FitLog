@@ -338,7 +338,8 @@ struct TrainingLimitationsPR2Tests {
         dataVM.globalExercises = [bench, fly, curl]
 
         let empty = CoachSnapshotBuilder.swapCandidateCatalog(
-            dataVM: dataVM,
+            library: dataVM.globalExercises,
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
             seedMuscles: [.chest],
             excluding: [],
             activeLimitations: []
@@ -347,7 +348,8 @@ struct TrainingLimitationsPR2Tests {
         #expect(empty.contains(where: { $0.exerciseId == fly.id }))
 
         let avoided = CoachSnapshotBuilder.swapCandidateCatalog(
-            dataVM: dataVM,
+            library: dataVM.globalExercises,
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
             seedMuscles: [.chest],
             excluding: [],
             activeLimitations: [TrainingLimitation(region: .shoulder, mode: .avoid)]
@@ -389,7 +391,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.canOpenSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             ) == false
@@ -398,7 +400,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.unavailableSwapMessage(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             ) == "Start this workout to swap"
@@ -409,7 +411,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.canOpenSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             ) == false
@@ -418,7 +420,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.requestSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id),
                 openWorkoutSheet: nil
@@ -429,7 +431,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.unavailableSwapMessage(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             ) == "Finish the current workout to swap today's plan"
@@ -441,7 +443,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.canOpenSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             )
@@ -450,7 +452,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.requestSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id),
                 openWorkoutSheet: nil
@@ -499,7 +501,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.canOpenSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: .workout(planned.id)
             )
@@ -508,7 +510,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.canOpenSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: nil
             )
@@ -517,7 +519,7 @@ struct TrainingLimitationsPR2Tests {
             LimitationSwapHandoff.requestSwap(
                 for: item,
                 currentVM: currentVM,
-                dataVM: dataVM,
+                displayName: { dataVM.displayName(for: $0) },
                 plannedWorkout: planned,
                 planRef: nil,
                 openWorkoutSheet: nil

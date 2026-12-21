@@ -301,32 +301,36 @@ enum CoachSnapshotBuilder {
 
     /// Test seam for S7: same avoid-filter as the live swap catalog.
     static func swapCandidateCatalog(
-        dataVM: DataManager,
+        library: [Exercise],
+        displayName: (Exercise) -> String,
         seedMuscles: [MuscleGroup],
         excluding: Set<UUID>,
         activeLimitations: [TrainingLimitation] = []
     ) -> [CoachSnapshotExerciseRef] {
-        let rows = seedMuscles.map { muscle in
-            ExerciseRow(
-                ref: CoachSnapshotExerciseRef(exerciseId: UUID(), name: muscle.rawValue),
-                load: CoachSnapshotSessionLoad(
-                    exerciseId: UUID(),
-                    name: muscle.rawValue,
-                    workingWeightLb: nil,
-                    workingSets: 0,
-                    reps: nil,
-                    targetReps: "8",
-                    recommendedSets: 3
-                ),
-                muscles: [muscle]
+        var muscles = Set(seedMuscles)
+        guard !muscles.isEmpty else { return [] }
+        let ranked = library
+            .filter { exercise in
+                !excluding.contains(exercise.id)
+                    && exercise.targetedMuscles.contains(where: { muscles.contains($0) })
+                    && !LimitationActiveLookup.isAvoid(
+                        LimitationExerciseMatcher.match(
+                            exercise: exercise,
+                            displayName: displayName(exercise),
+                            limitations: activeLimitations
+                        )
+                    )
+            }
+            .sorted { lhs, rhs in
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        return Array(ranked.prefix(maxSwapCandidates)).map { exercise in
+            CoachSnapshotExerciseRef(
+                exerciseId: exercise.id,
+                name: displayName(exercise)
             )
         }
-        return swapCandidateCatalog(
-            dataVM: dataVM,
-            seedRows: rows,
-            excluding: excluding,
-            activeLimitations: activeLimitations
-        )
     }
 
     // MARK: - Mesocycle

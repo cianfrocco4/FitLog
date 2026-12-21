@@ -110,7 +110,7 @@ struct HomeView: View {
         LimitationSwapHandoff.canOpenSwap(
             for: item,
             currentVM: currentVM,
-            dataVM: dataVM,
+            displayName: { dataVM.displayName(for: $0) },
             plannedWorkout: scheduledWorkoutForToday,
             planRef: scheduledPlanRefForToday
         )
@@ -120,7 +120,7 @@ struct HomeView: View {
         _ = LimitationSwapHandoff.requestSwap(
             for: item,
             currentVM: currentVM,
-            dataVM: dataVM,
+            displayName: { dataVM.displayName(for: $0) },
             plannedWorkout: scheduledWorkoutForToday,
             planRef: scheduledPlanRefForToday,
             openWorkoutSheet: openCurrentWorkoutSheet
@@ -1444,7 +1444,7 @@ struct HomeView: View {
                             LimitationSwapHandoff.unavailableSwapMessage(
                                 for: item,
                                 currentVM: currentVM,
-                                dataVM: dataVM,
+                                displayName: { dataVM.displayName(for: $0) },
                                 plannedWorkout: scheduledWorkoutForToday,
                                 planRef: scheduledPlanRefForToday
                             )

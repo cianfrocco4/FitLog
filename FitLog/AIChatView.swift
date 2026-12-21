@@ -126,9 +126,11 @@ struct AIChatView: View {
                 )
             }
             .sheet(isPresented: $showContextSheet) {
-                CoachContextSheet(summary: viewModel.contextSummary)
+                CoachContextSheet(
+                    summary: viewModel.contextSummary,
+                    exerciseLibrary: dataVM.globalExercises
+                )
                     .environment(trainingLimitationsModel)
-                    .environment(dataVM)
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {

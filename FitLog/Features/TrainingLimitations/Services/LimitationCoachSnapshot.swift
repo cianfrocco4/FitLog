@@ -14,18 +14,16 @@ enum LimitationCoachSnapshot {
         LimitationActiveLookup.active(from: store)
     }
 
-    @MainActor
     static func flaggedToday(
-        dataVM: DataManager,
+        workout: Workout?,
         limitations: [TrainingLimitation],
-        now: Date = Date(),
-        calendar: Calendar = .current
+        displayName: (WorkoutExercise) -> String,
+        resolveExercise: (WorkoutExercise) -> Exercise?
     ) -> [(name: String, mode: LimitationMode)] {
-        guard !limitations.isEmpty else { return [] }
-        guard let workout = todaysWorkout(dataVM: dataVM, now: now, calendar: calendar) else { return [] }
+        guard !limitations.isEmpty, let workout else { return [] }
         return workout.exercises.compactMap { row in
-            let name = dataVM.displayName(for: row)
-            guard let exercise = resolvedExercise(row, dataVM: dataVM) else { return nil }
+            let name = displayName(row)
+            guard let exercise = resolveExercise(row) else { return nil }
             switch LimitationExerciseMatcher.match(
                 exercise: exercise,
                 displayName: name,
@@ -41,16 +39,14 @@ enum LimitationCoachSnapshot {
         }
     }
 
-    @MainActor
     static func appendingBlock(
         to snapshot: String,
-        dataVM: DataManager,
+        flaggedToday: [(name: String, mode: LimitationMode)],
         store: any LimitationStoring = UserDefaultsLimitationStore()
     ) -> String {
-        let active = activeLimitations(store: store)
         let block = LimitationPromptBlock.build(
-            active: active,
-            flaggedToday: flaggedToday(dataVM: dataVM, limitations: active)
+            active: activeLimitations(store: store),
+            flaggedToday: flaggedToday
         )
         guard !block.isEmpty else { return snapshot }
         if snapshot.isEmpty { return block }
@@ -63,30 +59,5 @@ enum LimitationCoachSnapshot {
         let block = LimitationPromptBlock.build(active: activeLimitations(store: store))
         guard !block.isEmpty else { return "" }
         return "\n\n" + block + "\n" + LimitationPromptBlock.guardrailInstruction
-    }
-
-    @MainActor
-    private static func todaysWorkout(
-        dataVM: DataManager,
-        now: Date,
-        calendar: Calendar
-    ) -> Workout? {
-        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(
-            date: now,
-            program: dataVM.trainingProgram
-        )
-        guard case .workout(let ref) = resolved else { return nil }
-        return dataVM.workout(id: ref.libraryWorkoutId)
-    }
-
-    @MainActor
-    private static func resolvedExercise(_ row: WorkoutExercise, dataVM: DataManager) -> Exercise? {
-        if let snapshot = row.snapshot {
-            return dataVM.resolveExercise(for: snapshot)
-        }
-        if let exerciseId = row.exerciseId {
-            return dataVM.globalExercises.first { $0.id == exerciseId }
-        }
-        return nil
     }
 }

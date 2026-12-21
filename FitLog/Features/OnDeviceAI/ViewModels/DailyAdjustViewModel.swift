@@ -70,30 +70,32 @@ final class DailyAdjustViewModel {
             activeLimitationsSummary: LimitationSummaryFormatter.activeLimitationsSummary(activeLimitations),
             flaggedPlannedExercises: flaggedPlannedExercises(
                 plannedWorkout: plannedWorkout,
-                dataVM: dataVM,
-                limitations: activeLimitations
+                limitations: activeLimitations,
+                displayName: { dataVM.displayName(for: $0) },
+                resolveExercise: { row in
+                    if let snapshot = row.snapshot {
+                        return dataVM.resolveExercise(for: snapshot)
+                    }
+                    if let exerciseId = row.exerciseId {
+                        return dataVM.globalExercises.first { $0.id == exerciseId }
+                    }
+                    return nil
+                }
             )
         )
     }
 
     private func flaggedPlannedExercises(
         plannedWorkout: Workout?,
-        dataVM: DataManager,
-        limitations: [TrainingLimitation]
+        limitations: [TrainingLimitation],
+        displayName: (WorkoutExercise) -> String,
+        resolveExercise: (WorkoutExercise) -> Exercise?
     ) -> [FlaggedPlannedExercise] {
         guard let plannedWorkout, !limitations.isEmpty else { return [] }
         var occurrenceByExercise: [UUID: Int] = [:]
         return plannedWorkout.exercises.compactMap { row in
-            let name = dataVM.displayName(for: row)
-            let exercise: Exercise? = {
-                if let snapshot = row.snapshot {
-                    return dataVM.resolveExercise(for: snapshot)
-                }
-                if let exerciseId = row.exerciseId {
-                    return dataVM.globalExercises.first { $0.id == exerciseId }
-                }
-                return nil
-            }()
+            let name = displayName(row)
+            let exercise = resolveExercise(row)
             guard let exercise else { return nil }
             let occurrence = occurrenceByExercise[exercise.id, default: 0]
             occurrenceByExercise[exercise.id] = occurrence + 1

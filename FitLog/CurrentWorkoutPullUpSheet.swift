@@ -2754,12 +2754,16 @@ struct CurrentWorkoutPullUpSheet: View {
         )
     }
 
+    private func storedReadiness(dayKey: String) -> ReadinessScore? {
+        dataVM.readinessStore.load(dayKey: dayKey)
+    }
+
     private func limitationNotice(for log: ExerciseLog) -> LimitationNotice? {
         guard LimitationActiveLookup.isConstrained(limitationMatch(for: log)) else { return nil }
         guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
         let now = Date()
         let dayKey = TrainingProgramState.dayKey(for: now)
-        let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+        let readiness = storedReadiness(dayKey: dayKey)
         let input = AdaptiveOverloadSessionLookup.makeInput(
             exercise: exercise,
             recommendedReps: log.workoutExercise.recommendedReps,
@@ -2886,7 +2890,7 @@ struct CurrentWorkoutPullUpSheet: View {
         guard let exercise = libraryExercise(for: log) else { return nil }
 
         let dayKey = TrainingProgramState.dayKey(for: Date())
-        let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+        let readiness = storedReadiness(dayKey: dayKey)
         let input = AdaptiveOverloadSessionLookup.makeInput(
             exercise: exercise,
             recommendedReps: log.workoutExercise.recommendedReps,
@@ -3135,7 +3139,7 @@ struct CurrentWorkoutPullUpSheet: View {
         let recommendation: AdaptiveOverloadRecommendation?
         if let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) {
             let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
-            let readiness = dataVM.readinessStore.load(dayKey: dayKey)
+            let readiness = storedReadiness(dayKey: dayKey)
             let input = AdaptiveOverloadSessionLookup.makeInput(
                 exercise: exercise,
                 recommendedReps: log.workoutExercise.recommendedReps,

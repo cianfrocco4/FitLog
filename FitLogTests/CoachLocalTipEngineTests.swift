@@ -309,7 +309,14 @@ struct CoachLocalTipEngineTests {
             engine.tip(for: input(trainedDays: Set((0..<4).map { day($0) }), lastSessionDate: day(0), sessionsLast7Days: 4)),
             engine.tip(for: input(completedSessionCount: 3, trainedDays: [day(1)], lastSessionDate: day(1), sessionsLast7Days: 1, bucketHardSets14d: ["Legs": 6])),
             engine.tip(for: input(progressionCandidate: sampleProgression)),
-            engine.tip(for: input(trainedDays: [day(1)], lastSessionDate: day(1), sessionsLast7Days: 2))
+            engine.tip(for: input(trainedDays: [day(1)], lastSessionDate: day(1), sessionsLast7Days: 2)),
+            engine.tip(for: input(
+                trainedDays: [day(1)],
+                lastSessionDate: day(1),
+                sessionsLast7Days: 2,
+                flaggedAvoidExerciseName: "Barbell Bench Press",
+                flaggedAvoidRegionTitle: "Shoulder"
+            ))
         ]
         #expect(Set(tips.map(\.kind)) == Set(CoachLocalTipKind.allCases))
         let banned = ["diagnos", "injur", "pain", "overtrain", "medical"]
@@ -475,7 +482,9 @@ struct CoachLocalTipEngineTests {
         bucketHardSets14d: [String: Int] = [:],
         progressionCandidate: CoachTipProgression? = nil,
         weightUnit: WeightDisplayUnit = .pounds,
-        hasSavedWorkoutsOrProgram: Bool = true
+        hasSavedWorkoutsOrProgram: Bool = true,
+        flaggedAvoidExerciseName: String? = nil,
+        flaggedAvoidRegionTitle: String? = nil
     ) -> CoachLocalTipInput {
         let days = trainedDays.isEmpty ? [day(1)] : trainedDays
         let last = lastSessionDate ?? day(1)
@@ -490,7 +499,9 @@ struct CoachLocalTipEngineTests {
             bucketHardSets14d: bucketHardSets14d,
             progressionCandidate: progressionCandidate,
             weightUnit: weightUnit,
-            hasSavedWorkoutsOrProgram: hasSavedWorkoutsOrProgram
+            hasSavedWorkoutsOrProgram: hasSavedWorkoutsOrProgram,
+            flaggedAvoidExerciseName: flaggedAvoidExerciseName,
+            flaggedAvoidRegionTitle: flaggedAvoidRegionTitle
         )
     }
 
