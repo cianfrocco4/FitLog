@@ -54,42 +54,19 @@ struct AccountSettingsView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
 
     @State private var showDeleteConfirmation = false
+    @State private var showEraseDataConfirm = false
 
     var body: some View {
         List {
-            Section {
-                LabeledContent("Sign-in") {
-                    Text("Sign in with Apple")
-                }
-                if !authVM.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    LabeledContent("Name") {
-                        Text(authVM.userName)
-                    }
-                }
-                if !authVM.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    LabeledContent("Email") {
-                        Text(authVM.userEmail)
-                    }
-                }
-            } footer: {
-                Text("Sign in is optional. Workout data stays on this device.")
-            }
-
-            Section {
-                Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    authVM.logout(entitlementStore: entitlementStore)
-                }
-                .accessibilityLabel("Sign Out")
-                .accessibilityHint("Signs out of Sign in with Apple. Workouts stay on this device.")
-                .accessibilityAddTraits(.isButton)
-            }
-
-            Section {
-                DeleteAccountButton(isConfirmationPresented: $showDeleteConfirmation)
-            } footer: {
-                Text("Delete Account permanently removes your Sign in with Apple details stored in \(AppBrand.name) and all workouts, history, programs, Coach chats, readiness, body metrics, and progress photos on this device. This cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage or cancel in iOS Settings or Subscription before deleting if needed. Workouts already saved to Apple Health stay in Health.")
+            if authVM.isLoggedIn {
+                signedInSections
+            } else {
+                localOnlySections
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(FitlogPalette.canvas)
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
         .deleteAccountConfirmation(isPresented: $showDeleteConfirmation) {
@@ -102,6 +79,80 @@ struct AccountSettingsView: View {
             }
         }
         .sensoryFeedback(.warning, trigger: showDeleteConfirmation)
+        .confirmationDialog(
+            "Erase all app data?",
+            isPresented: $showEraseDataConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Erase everything", role: .destructive) {
+                currentVM.cancelWorkout()
+                dataVM.eraseAllAppData()
+                authVM.logout()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently removes workouts, history, programs, Coach chats, readiness history, body metrics, and progress photos from this device. Workouts already written to Apple Health stay in Health until you delete them there. Export a backup first if you need one.")
+        }
+    }
+
+    @ViewBuilder
+    private var signedInSections: some View {
+        Section {
+            LabeledContent("Sign-in") {
+                Text("Sign in with Apple")
+            }
+            if !authVM.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                LabeledContent("Name") {
+                    Text(authVM.userName)
+                }
+            }
+            if !authVM.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                LabeledContent("Email") {
+                    Text(authVM.userEmail)
+                }
+            }
+        } footer: {
+            Text("Sign in is optional. Workout data stays on this device.")
+        }
+
+        Section {
+            Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                authVM.logout(entitlementStore: entitlementStore)
+            }
+            .accessibilityLabel("Sign Out")
+            .accessibilityHint("Signs out of Sign in with Apple. Workouts stay on this device.")
+            .accessibilityAddTraits(.isButton)
+        }
+
+        Section {
+            DeleteAccountButton(isConfirmationPresented: $showDeleteConfirmation)
+        } footer: {
+            Text("Delete Account permanently removes your Sign in with Apple details stored in \(AppBrand.name) and all workouts, history, programs, Coach chats, readiness, body metrics, and progress photos on this device. This cannot be undone. App Store subscriptions are billed by Apple and are not canceled automatically — manage or cancel in iOS Settings or Subscription before deleting if needed. Workouts already saved to Apple Health stay in Health.")
+        }
+    }
+
+    @ViewBuilder
+    private var localOnlySections: some View {
+        Section {
+            Button("Sign in with Apple", systemImage: "person.crop.circle.badge.plus") {
+                authVM.logout()
+            }
+            .accessibilityHint("Returns to the sign-in screen")
+            .accessibilityAddTraits(.isButton)
+        } footer: {
+            Text("Sign in is optional. Workout data stays on this device.")
+        }
+
+        Section {
+            Button("Erase all app data", systemImage: "trash", role: .destructive) {
+                showEraseDataConfirm = true
+            }
+            .accessibilityLabel("Erase all app data")
+            .accessibilityHint("Deletes workouts, history, Coach chats, readiness, photos, and other local data from this device")
+            .accessibilityAddTraits(.isButton)
+        } footer: {
+            Text("Erase all app data permanently removes workouts, history, programs, Coach chats, readiness, body metrics, and progress photos from this device.")
+        }
     }
 }
 

@@ -39,6 +39,9 @@ struct HistoryView: View {
                     HistoryExploreTab(viewModel: viewModel)
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(FitlogPalette.canvas)
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
             .contentMargins(.bottom, 36, for: .scrollContent)

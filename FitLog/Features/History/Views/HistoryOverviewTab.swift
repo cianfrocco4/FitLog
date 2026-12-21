@@ -10,7 +10,6 @@ struct HistoryOverviewTab: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var userPreferences: UserPreferences
     @Bindable var viewModel: HistoryViewModel
 
@@ -22,16 +21,12 @@ struct HistoryOverviewTab: View {
         HistoryFormatters.volumeUnitLabel(weightUnit: userPreferences.weightDisplayUnit)
     }
 
-    private var kpiColumns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            return [GridItem(.flexible())]
-        }
-        return [GridItem(.flexible()), GridItem(.flexible())]
-    }
-
     var body: some View {
         Group {
             kpiSection
+            if entitlementStore.hasAccess(to: .advancedAnalytics), !viewModel.sessionsInDateRange.isEmpty {
+                heroChartSection
+            }
             muscleVolumeRecoverySection
             if entitlementStore.hasAccess(to: .unlimitedHistory) {
                 heatmapSection
@@ -67,79 +62,7 @@ struct HistoryOverviewTab: View {
             if viewModel.sessionsInDateRange.isEmpty {
                 emptyOverviewMessage
             } else {
-                LazyVGrid(columns: kpiColumns, spacing: 10) {
-                    HistoryKPITile(
-                        title: "Sessions",
-                        value: "\(viewModel.currentKPIs.sessions)",
-                        deltaLine: viewModel.comparePriorPeriod
-                            ? HistoryAggregator.deltaLine(
-                                current: viewModel.currentKPIs.sessions,
-                                prior: viewModel.priorKPIs.sessions,
-                                invert: false
-                            )
-                            : nil,
-                        systemImage: "figure.strengthtraining.traditional"
-                    )
-                    HistoryKPITile(
-                        title: "Total sets",
-                        value: HistoryFormatters.formatCompactInt(viewModel.currentKPIs.totalSets),
-                        deltaLine: viewModel.comparePriorPeriod
-                            ? HistoryAggregator.deltaLine(
-                                current: viewModel.currentKPIs.totalSets,
-                                prior: viewModel.priorKPIs.totalSets,
-                                invert: false
-                            )
-                            : nil,
-                        systemImage: "square.stack.3d.up.fill"
-                    )
-                    HistoryKPITile(
-                        title: "Volume",
-                        value: "\(HistoryFormatters.formatCompact(viewModel.currentKPIs.totalVolume)) \(volumeUnit)",
-                        deltaLine: viewModel.comparePriorPeriod
-                            ? HistoryAggregator.deltaLine(
-                                current: Int(viewModel.currentKPIs.totalVolume.rounded()),
-                                prior: Int(viewModel.priorKPIs.totalVolume.rounded()),
-                                invert: false
-                            )
-                            : nil,
-                        systemImage: "scalemass.fill",
-                        showsInfoButton: true,
-                        onInfo: { showVolumeInfo = true }
-                    )
-                    HistoryKPITile(
-                        title: "Avg session",
-                        value: HistoryFormatters.formatAvgDuration(viewModel.currentKPIs.avgSessionSeconds),
-                        deltaLine: viewModel.comparePriorPeriod
-                            ? HistoryAggregator.deltaLine(
-                                current: viewModel.currentKPIs.avgSessionSeconds,
-                                prior: viewModel.priorKPIs.avgSessionSeconds,
-                                invert: true
-                            )
-                            : nil,
-                        systemImage: "clock.fill"
-                    )
-                    HistoryKPITile(
-                        title: "Days trained",
-                        value: "\(viewModel.currentKPIs.daysTrained)",
-                        deltaLine: viewModel.comparePriorPeriod
-                            ? HistoryAggregator.deltaLine(
-                                current: viewModel.currentKPIs.daysTrained,
-                                prior: viewModel.priorKPIs.daysTrained,
-                                invert: false
-                            )
-                            : nil,
-                        systemImage: "calendar"
-                    )
-                    HistoryKPITile(
-                        title: "Current streak",
-                        value: viewModel.currentTrainingStreak == 0
-                            ? "—"
-                            : "\(viewModel.currentTrainingStreak) day\(viewModel.currentTrainingStreak == 1 ? "" : "s")",
-                        deltaLine: nil,
-                        systemImage: "flame.fill"
-                    )
-                }
-                .padding(.vertical, 4)
+                HistoryStatsStrip(items: overviewStatItems)
             }
         } header: {
             Text("At a glance")
@@ -149,6 +72,88 @@ struct HistoryOverviewTab: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
+        }
+    }
+
+    private var overviewStatItems: [HistoryStatsStripItem] {
+        [
+            HistoryStatsStripItem(
+                id: "sessions",
+                title: "Sessions",
+                value: "\(viewModel.currentKPIs.sessions)",
+                deltaLine: viewModel.comparePriorPeriod
+                    ? HistoryAggregator.deltaLine(
+                        current: viewModel.currentKPIs.sessions,
+                        prior: viewModel.priorKPIs.sessions,
+                        invert: false
+                    )
+                    : nil
+            ),
+            HistoryStatsStripItem(
+                id: "volume",
+                title: "Volume",
+                value: "\(HistoryFormatters.formatCompact(viewModel.currentKPIs.totalVolume)) \(volumeUnit)",
+                deltaLine: viewModel.comparePriorPeriod
+                    ? HistoryAggregator.deltaLine(
+                        current: Int(viewModel.currentKPIs.totalVolume.rounded()),
+                        prior: Int(viewModel.priorKPIs.totalVolume.rounded()),
+                        invert: false
+                    )
+                    : nil,
+                showsInfoButton: true,
+                onInfo: { showVolumeInfo = true }
+            ),
+            HistoryStatsStripItem(
+                id: "avg",
+                title: "Avg session",
+                value: HistoryFormatters.formatAvgDuration(viewModel.currentKPIs.avgSessionSeconds),
+                deltaLine: viewModel.comparePriorPeriod
+                    ? HistoryAggregator.deltaLine(
+                        current: viewModel.currentKPIs.avgSessionSeconds,
+                        prior: viewModel.priorKPIs.avgSessionSeconds,
+                        invert: true
+                    )
+                    : nil
+            ),
+            HistoryStatsStripItem(
+                id: "sets",
+                title: "Total sets",
+                value: HistoryFormatters.formatCompactInt(viewModel.currentKPIs.totalSets),
+                deltaLine: viewModel.comparePriorPeriod
+                    ? HistoryAggregator.deltaLine(
+                        current: viewModel.currentKPIs.totalSets,
+                        prior: viewModel.priorKPIs.totalSets,
+                        invert: false
+                    )
+                    : nil
+            ),
+            HistoryStatsStripItem(
+                id: "days",
+                title: "Days trained",
+                value: "\(viewModel.currentKPIs.daysTrained)",
+                deltaLine: viewModel.comparePriorPeriod
+                    ? HistoryAggregator.deltaLine(
+                        current: viewModel.currentKPIs.daysTrained,
+                        prior: viewModel.priorKPIs.daysTrained,
+                        invert: false
+                    )
+                    : nil
+            ),
+            HistoryStatsStripItem(
+                id: "streak",
+                title: "Streak",
+                value: viewModel.currentTrainingStreak == 0
+                    ? "—"
+                    : "\(viewModel.currentTrainingStreak) day\(viewModel.currentTrainingStreak == 1 ? "" : "s")"
+            )
+        ]
+    }
+
+    private var heroChartSection: some View {
+        Section {
+            volumePerWeekChart
+        } header: {
+            Text("Volume")
         }
     }
 
@@ -231,7 +236,6 @@ struct HistoryOverviewTab: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     workoutsPerWeekChart
-                    volumePerWeekChart
                     cardioChart
                     setsPerWeekChart
                 }

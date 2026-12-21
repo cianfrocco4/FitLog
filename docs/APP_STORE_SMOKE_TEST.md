@@ -39,7 +39,7 @@ Exploratory bot (taps like a free user, screenshots, optional small UX PR): [aut
 ### Premium / subscriptions
 - [ ] More → Subscription shows Free / Active correctly
 - [ ] More → Subscription **Legal** section: **Terms of Use** and **Privacy Policy** open in Safari (EULA + GitHub Pages policy)
-- [ ] More → **Legal & Support**: Terms of Use, Privacy Policy, and Support open in Safari
+- [ ] More → **Legal**: Terms of Use, Privacy Policy, and Support open in Safari
 - [ ] Paywall is StoreKit **SubscriptionStoreView** (More → Subscription → Upgrade, or any Premium gate)
 - [ ] Store view shows subscription **title**, **duration**, and **price** on iPhone and iPad (not an empty / “Plans unavailable” only screen)
 - [ ] Restore purchases control is visible on the paywall
@@ -58,12 +58,12 @@ Exploratory bot (taps like a free user, screenshots, optional small UX PR): [aut
 - [ ] Daily AI soft-limit copy appears after heavy local use (“Daily AI limit reached…”)
 
 ### Erase / privacy
-- [ ] **Erase all app data** (local-only / not signed in) clears workouts, Coach chats, readiness, body metrics, and progress photos
+- [ ] **More → Account → Erase all app data** (local-only / not signed in) clears workouts, Coach chats, readiness, body metrics, and progress photos
 - [ ] Confirmation copy mentions Apple Health workouts may remain in Health
 
 ### Account deletion (Guideline 5.1.1(v) — signed in)
 - [ ] Sign in with Apple (or create a new SIWA account)
-- [ ] More shows an **Account** section with **Delete Account** (also More → Account → Delete Account)
+- [ ] More → Account shows **Delete Account**
 - [ ] Confirming Delete Account returns to the sign-in screen
 - [ ] After deletion, local workouts / Coach chats are gone (Sign Out alone must **not** erase workouts)
 - [ ] Copy states App Store subscriptions are not canceled automatically
