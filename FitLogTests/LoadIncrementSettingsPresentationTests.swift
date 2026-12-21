@@ -143,4 +143,27 @@ import Testing
             ).isEmpty
         )
     }
+
+    @Test func clearingCurrentUnitKeepsTheOtherUnitOverride() throws {
+        let suite = "LoadIncrementSettingsPresentationTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = UserDefaultsLoadIncrementStore(defaults: defaults)
+        let exerciseId = UUID()
+        try store.setExerciseOverride(2.5, for: exerciseId, unit: .pounds)
+        try store.setExerciseOverride(1.25, for: exerciseId, unit: .kilograms)
+        try store.removeExerciseOverride(for: exerciseId, unit: .pounds)
+
+        let snapshot = store.currentConfiguration()
+        #expect(snapshot.exerciseOverride(for: exerciseId, unit: .pounds) == nil)
+        #expect(snapshot.exerciseOverride(for: exerciseId, unit: .kilograms) == 1.25)
+        let rows = LoadIncrementSettingsPresentation.exerciseOverrideRows(
+            unit: .pounds,
+            configuration: snapshot,
+            exercises: [LoadIncrementExerciseChoice(id: exerciseId, name: "Bench Press")]
+        )
+        #expect(rows.count == 1)
+        #expect(rows.first?.incrementLabel == "Other unit")
+    }
 }

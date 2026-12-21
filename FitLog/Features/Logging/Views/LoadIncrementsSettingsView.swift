@@ -227,7 +227,7 @@ struct LoadIncrementsSettingsView: View {
             case .equipment(let profile):
                 try store.removeEquipmentOverride(for: profile, unit: unit)
             case .exercise(let id, _):
-                try removeExerciseOverrideFromStore(id)
+                try store.removeExerciseOverride(for: id, unit: unit)
             }
             reload()
         } catch {
@@ -352,7 +352,7 @@ private struct LoadIncrementEditorSheet: View {
                     }
                     .foregroundStyle(FitlogPalette.accent)
                     .accessibilityLabel("Use default increment")
-                    .accessibilityHint("Removes the custom increment for this row")
+                    .accessibilityHint("Removes the custom \(unit.shortLabel) increment for this row")
                 }
             }
             .listStyle(.plain)
