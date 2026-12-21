@@ -482,13 +482,13 @@ enum SplitBuilderSharedFactory {
         case .pushPullLegs:
             if count == 4 {
                 let ab = pplABDays(library: library)
-                // Include both squat (Legs A) and hinge (Legs B) so weekly leg balance holds.
-                return [ab[0], ab[1], ab[2], ab[5]]
-            }
-            if count == 5 {
-                let ab = pplABDays(library: library)
-                // Keep pull days ≥ push days and include both squat and hinge emphasis.
-                return [ab[0], ab[1], ab[2], ab[4], ab[5]]
+                // Keep one push, one pull, one legs day, then a balanced upper day.
+                return [
+                    ab[0],
+                    ab[1],
+                    ab[2],
+                    day(name: "Upper", focus: "Balanced upper body", focus: .upper, library: library)
+                ]
             }
             if variationMode != .simple || count >= 6 {
                 return repeatPattern(pplABDays(library: library), count: count)
