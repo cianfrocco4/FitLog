@@ -823,7 +823,11 @@ final class DynamicProgramBuilderViewModel {
             program = DynamicProgramMapper.singleBlock(from: proposal, request: request, library: library)
         }
         program.generatedWithAI = false
-        program = InjuryLimitationGuardrailEngine.applyUsingSavedProfile(to: program, library: library)
+        program = InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
+            to: program,
+            library: library,
+            sessionDurationMinutes: request.splitInput.sessionDurationMinutes
+        )
         generationBlockCompleted = 1
         generatedProgram = normalizedFreshProgram(program, library: library)
         applyErrorMessage = nil
@@ -1170,7 +1174,11 @@ final class DynamicProgramBuilderViewModel {
                 experienceLevel: request.splitInput.experienceLevel
             )
         ).program
-        return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(to: normalized, library: library)
+        return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
+            to: normalized,
+            library: library,
+            sessionDurationMinutes: request.splitInput.sessionDurationMinutes
+        )
     }
 
     private func assertFreshPlanParityIfNeeded() {

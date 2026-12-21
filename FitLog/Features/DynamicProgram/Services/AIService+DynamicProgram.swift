@@ -29,7 +29,8 @@ extension AIService {
             program.generatedWithAI = false
             return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
                 to: program,
-                library: exerciseLibrary
+                library: exerciseLibrary,
+                sessionDurationMinutes: request.splitInput.sessionDurationMinutes
             )
         }
 
@@ -44,7 +45,8 @@ extension AIService {
             program.generatedWithAI = true
             return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
                 to: program,
-                library: exerciseLibrary
+                library: exerciseLibrary,
+                sessionDurationMinutes: request.splitInput.sessionDurationMinutes
             )
         }
 
@@ -57,7 +59,8 @@ extension AIService {
         program.generatedWithAI = true
         return InjuryLimitationGuardrailEngine.applyUsingSavedProfile(
             to: program,
-            library: exerciseLibrary
+            library: exerciseLibrary,
+            sessionDurationMinutes: request.splitInput.sessionDurationMinutes
         )
     }
 

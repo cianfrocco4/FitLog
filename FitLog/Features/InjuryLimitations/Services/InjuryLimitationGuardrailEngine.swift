@@ -254,19 +254,22 @@ enum InjuryLimitationGuardrailEngine {
     static func apply(
         to program: DynamicProgram,
         library: [Exercise],
-        limitations: [InjuryLimitation]
+        limitations: [InjuryLimitation],
+        sessionDurationMinutes: Int? = nil
     ) -> DynamicProgram {
         apply(
             to: program,
             library: library,
-            trainingLimitations: trainingLimitations(from: limitations.filter(\.isActive))
+            trainingLimitations: trainingLimitations(from: limitations.filter(\.isActive)),
+            sessionDurationMinutes: sessionDurationMinutes
         )
     }
 
     static func apply(
         to program: DynamicProgram,
         library: [Exercise],
-        trainingLimitations: [TrainingLimitation]
+        trainingLimitations: [TrainingLimitation],
+        sessionDurationMinutes: Int? = nil
     ) -> DynamicProgram {
         let active = trainingLimitations.filter { $0.status == .active }
         guard !active.isEmpty else { return program }
@@ -282,7 +285,12 @@ enum InjuryLimitationGuardrailEngine {
                 }
                 if !removalNotes.isEmpty {
                     day.dayNotes = appendedNotes(day.dayNotes, removalNotes)
-                    day = refillThinDay(day, library: library, limitations: active)
+                    day = refillThinDay(
+                        day,
+                        library: library,
+                        limitations: active,
+                        sessionDurationMinutes: sessionDurationMinutes
+                    )
                 }
                 return day
             }
@@ -294,9 +302,15 @@ enum InjuryLimitationGuardrailEngine {
     static func applyUsingSavedProfile(
         to program: DynamicProgram,
         library: [Exercise],
-        store: any LimitationStoring = UserDefaultsLimitationStore()
+        store: any LimitationStoring = UserDefaultsLimitationStore(),
+        sessionDurationMinutes: Int? = nil
     ) -> DynamicProgram {
-        apply(to: program, library: library, trainingLimitations: activeTrainingLimitations(store: store))
+        apply(
+            to: program,
+            library: library,
+            trainingLimitations: activeTrainingLimitations(store: store),
+            sessionDurationMinutes: sessionDurationMinutes
+        )
     }
 
     static func applyUsingSavedProfile(
@@ -484,15 +498,19 @@ enum InjuryLimitationGuardrailEngine {
     }
 
     /// Restores a day to 3 strength slots using only exercises that do not match Avoid.
+    /// A leftover cardio finisher does not skip refill; conditioning-only days never reach this path.
     private static func refillThinDay(
         _ day: BlockWeeklyTemplate,
         library: [Exercise],
-        limitations: [TrainingLimitation]
+        limitations: [TrainingLimitation],
+        sessionDurationMinutes: Int?
     ) -> BlockWeeklyTemplate {
         var next = day
-        let strengthCount = { next.slots.filter { $0.modality != .cardio }.count }
+        let limits = SessionBudget.limits(forSessionMinutes: sessionDurationMinutes)
+        let strengthSlots = { next.slots.filter { $0.modality != .cardio } }
+        let strengthCount = { strengthSlots().count }
+        let strengthSets = { strengthSlots().reduce(0) { $0 + max(0, $1.sets) } }
         guard strengthCount() < 3 else { return next }
-        if !next.slots.isEmpty, next.slots.allSatisfy({ $0.modality == .cardio }) { return next }
 
         var used = Set(
             next.slots.compactMap { $0.suggestedExerciseName?.lowercased() }
@@ -518,13 +536,15 @@ enum InjuryLimitationGuardrailEngine {
                 return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
 
-        while strengthCount() < 3 {
+        while strengthCount() < 3, strengthCount() < limits.maxStrengthSlots {
+            let remainingBudget = limits.maxStrengthWorkingSets - strengthSets()
+            guard remainingBudget >= 1 else { break }
             guard let exercise = safe.first(where: { !used.contains($0.name.lowercased()) }) else { break }
             used.insert(exercise.name.lowercased())
             let slot = SplitBuilderEditableSlot(
                 label: exercise.name,
                 targetMuscleNames: exercise.targetedMuscles.map(\.rawValue),
-                sets: 3,
+                sets: min(3, remainingBudget),
                 reps: "8-12",
                 suggestedExerciseName: exercise.name,
                 suggestedExerciseOverrideId: exercise.id
