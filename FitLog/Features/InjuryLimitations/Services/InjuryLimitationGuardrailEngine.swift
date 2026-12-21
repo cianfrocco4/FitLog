@@ -537,12 +537,12 @@ enum InjuryLimitationGuardrailEngine {
             }
 
         while strengthCount() < 3, strengthCount() < limits.maxStrengthSlots {
+            guard let exercise = safe.first(where: { !used.contains($0.name.lowercased()) }) else { break }
             while strengthSets() >= limits.maxStrengthWorkingSets {
                 guard freeWorkingSetBudget(&next) else { break }
             }
             let remainingBudget = limits.maxStrengthWorkingSets - strengthSets()
             guard remainingBudget >= 1 else { break }
-            guard let exercise = safe.first(where: { !used.contains($0.name.lowercased()) }) else { break }
             used.insert(exercise.name.lowercased())
             let slot = SplitBuilderEditableSlot(
                 label: exercise.name,

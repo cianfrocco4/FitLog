@@ -779,4 +779,87 @@ struct InjuryLimitationGenerationGuardrailTests {
         #expect(workingSets <= SessionBudget.limits(forSessionMinutes: 30).maxStrengthWorkingSets)
         #expect(!strength.contains { $0.suggestedExerciseName == avoided.name })
     }
+
+    @Test func refillDoesNotTrimSetsWhenNoSafeCandidateRemains() {
+        let avoided = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-AAAAAAAAAAAA")!,
+            name: "Custom Avoid Lift",
+            description: "",
+            targetedMuscles: [.other]
+        )
+        let keepA = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-BBBBBBBBBBBB")!,
+            name: "Safe Keep A",
+            description: "",
+            targetedMuscles: [.chest]
+        )
+        let keepB = Exercise(
+            id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-CCCCCCCCCCCC")!,
+            name: "Safe Keep B",
+            description: "",
+            targetedMuscles: [.lats]
+        )
+        let library = [avoided, keepA, keepB]
+        let program = DynamicProgram(
+            name: "No refill candidate",
+            blocks: [
+                ProgramBlock(
+                    name: "Block 1",
+                    focus: BlockFocus(kind: .strength),
+                    durationWeeks: 4,
+                    weeklyTemplates: [
+                        BlockWeeklyTemplate(
+                            dayName: "Full",
+                            focus: "Full",
+                            slots: [
+                                SplitBuilderEditableSlot(
+                                    label: "Keep A",
+                                    targetMuscleNames: ["Chest"],
+                                    sets: 7,
+                                    reps: "8-12",
+                                    suggestedExerciseName: keepA.name,
+                                    suggestedExerciseOverrideId: keepA.id
+                                ),
+                                SplitBuilderEditableSlot(
+                                    label: "Keep B",
+                                    targetMuscleNames: ["Lats"],
+                                    sets: 7,
+                                    reps: "8-12",
+                                    suggestedExerciseName: keepB.name,
+                                    suggestedExerciseOverrideId: keepB.id
+                                ),
+                                SplitBuilderEditableSlot(
+                                    label: "Custom",
+                                    targetMuscleNames: ["Other"],
+                                    sets: 3,
+                                    reps: "8-12",
+                                    suggestedExerciseName: avoided.name,
+                                    suggestedExerciseOverrideId: avoided.id
+                                )
+                            ]
+                        )
+                    ],
+                    progressionStrategy: .doubleProgression,
+                    isDeloadBlock: false,
+                    volumeMultiplier: 1
+                )
+            ],
+            defaultSessionsPerWeek: 3
+        )
+        let limitation = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [avoided.id],
+            excludedExerciseNames: [avoided.name]
+        )
+        let filtered = InjuryLimitationGuardrailEngine.apply(
+            to: program,
+            library: library,
+            trainingLimitations: [limitation],
+            sessionDurationMinutes: 30
+        )
+        let strength = filtered.blocks[0].weeklyTemplates[0].slots.filter { $0.modality != .cardio }
+        #expect(strength.map(\.suggestedExerciseName) == [keepA.name, keepB.name])
+        #expect(strength.map(\.sets) == [7, 7])
+    }
 }
