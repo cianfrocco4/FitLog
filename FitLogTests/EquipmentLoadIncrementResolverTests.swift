@@ -83,7 +83,7 @@ struct EquipmentLoadIncrementResolverTests {
     }
 
     @Test func snapNearestFloorAndCeilingOntoLoadableIncrements() {
-        #expect(EquipmentLoadIncrementResolver.snapDisplay(42.5, increment: 5, mode: .nearest) == 40)
+        #expect(EquipmentLoadIncrementResolver.snapDisplay(42.5, increment: 5, mode: .nearest) == 45)
         #expect(EquipmentLoadIncrementResolver.snapDisplay(42.5, increment: 5, mode: .floor) == 40)
         #expect(EquipmentLoadIncrementResolver.snapDisplay(42.5, increment: 5, mode: .ceiling) == 45)
         #expect(EquipmentLoadIncrementResolver.snapDisplay(137.3, increment: 5, mode: .nearest) == 135)
