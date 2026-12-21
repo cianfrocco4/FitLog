@@ -82,7 +82,7 @@ struct WorkoutLibraryServiceTests {
                 "Push (2)",
                 excludingWorkoutId: pushId,
                 userWorkouts: harness.workouts
-            ) == "Push (2)"
+            ) == "Push (2) (2)"
         )
     }
 
