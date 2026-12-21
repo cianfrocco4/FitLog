@@ -52,7 +52,7 @@ struct TrialRecapSummaryTests {
         #expect(summary.setsLogged == 3)
         #expect(summary.totalVolumeLbRep == 3_000)
         #expect(summary.personalRecordCount == 1)
-        #expect(summary.topLifts.map(\.exerciseName) == ["Squat", "Bench Press"])
+        #expect(summary.topLifts.map { $0.exerciseName } == ["Squat", "Bench Press"])
         #expect(summary.topLifts.first?.weightLb == 225)
         #expect(summary.hasTrainingProgress)
     }
@@ -111,8 +111,22 @@ struct TrialRecapSummaryTests {
                     id: UUID(),
                     workoutExercise: workoutExercise,
                     loggedSets: [
-                        LoggedSet(id: UUID(), weight: 135, reps: 8, restTime: 90, timestamp: completedAt, isWarmup: true),
-                        LoggedSet(id: UUID(), weight: 185, reps: 5, restTime: 90, timestamp: completedAt)
+                        LoggedSet(
+                            id: UUID(),
+                            weight: 135,
+                            reps: 8,
+                            restTime: 90,
+                            timestamp: completedAt,
+                            setType: .warmup
+                        ),
+                        LoggedSet(
+                            id: UUID(),
+                            weight: 185,
+                            reps: 5,
+                            restTime: 90,
+                            timestamp: completedAt,
+                            setType: .working
+                        )
                     ]
                 )
             ]
@@ -127,8 +141,8 @@ struct TrialRecapSummaryTests {
 
         let snapshots = TrialRecapSummary.workoutSnapshots(from: [completed, incomplete])
         #expect(snapshots.count == 1)
-        #expect(snapshots[0].sets.filter(\.countsTowardVolume).count == 1)
-        #expect(snapshots[0].topLifts.map(\.exerciseName) == ["Bench Press"])
+        #expect(snapshots[0].sets.filter { $0.countsTowardVolume }.count == 1)
+        #expect(snapshots[0].topLifts.map { $0.exerciseName } == ["Bench Press"])
         #expect(snapshots[0].topLifts.first?.weightLb == 185)
     }
 }
