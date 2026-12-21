@@ -19,8 +19,9 @@ struct CompetitorCSVImportTests {
     @Test func readerHandlesBOMCRLFQuotedCommasEscapedQuotesAndBlankLines() throws {
         let csv = "\u{FEFF}Date,Exercise,Note\r\n\"2026-12-18 07:30:52 +0000\",\"Bench, Press\",\"Said \"\"go\"\"\"\r\n\r\n"
         let document = try #require(RFC4180CSVReader.read(Data(csv.utf8)))
-        #expect(document.records.count == 2)
+        try #require(document.records.count == 2)
         #expect(document.records[0].fields == ["Date", "Exercise", "Note"])
+        try #require(document.records[1].fields.count == 3)
         #expect(document.records[1].fields[1] == "Bench, Press")
         #expect(document.records[1].fields[2] == "Said \"go\"")
     }

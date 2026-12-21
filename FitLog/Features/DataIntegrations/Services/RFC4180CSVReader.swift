@@ -40,21 +40,23 @@ enum RFC4180CSVReader {
         var commas = 0
         var semicolons = 0
         var inQuotes = false
-        var index = line.startIndex
-        while index < line.endIndex {
-            let character = line[index]
-            if character == "\"" {
-                let next = line.index(after: index)
-                if inQuotes, next < line.endIndex, line[next] == "\"" {
+        // Iterate scalars so a CRLF grapheme is not treated as ordinary text.
+        let scalars = line.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == "\"" {
+                let next = scalars.index(after: index)
+                if inQuotes, next < scalars.endIndex, scalars[next] == "\"" {
                     index = next
                 } else {
                     inQuotes.toggle()
                 }
             } else if !inQuotes {
-                if character == "," { commas += 1 }
-                else if character == ";" { semicolons += 1 }
+                if scalar == "," { commas += 1 }
+                else if scalar == ";" { semicolons += 1 }
             }
-            index = line.index(after: index)
+            index = scalars.index(after: index)
         }
         return semicolons > commas ? ";" : ","
     }
@@ -99,7 +101,10 @@ enum RFC4180CSVReader {
         var atFieldStart = true
         var rowNumber = 1
         var recordStartRow = 1
-        var index = text.startIndex
+        // Swift treats CRLF as one Character, so CSV line breaks must be read as scalars.
+        let scalars = text.unicodeScalars
+        let delimiterScalar: Unicode.Scalar = delimiter == ";" ? ";" : ","
+        var index = scalars.startIndex
         var sawContent = false
 
         func finishField() {
@@ -120,12 +125,12 @@ enum RFC4180CSVReader {
             sawContent = false
         }
 
-        while index < text.endIndex {
-            let character = text[index]
-            if character == "\"" {
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar == "\"" {
                 sawContent = true
-                let next = text.index(after: index)
-                if inQuotes, next < text.endIndex, text[next] == "\"" {
+                let next = scalars.index(after: index)
+                if inQuotes, next < scalars.endIndex, scalars[next] == "\"" {
                     current.append("\"")
                     index = next
                 } else if inQuotes {
@@ -134,7 +139,7 @@ enum RFC4180CSVReader {
                 } else if atFieldStart {
                     inQuotes = true
                 } else {
-                    current.append(character)
+                    current.unicodeScalars.append(scalar)
                     atFieldStart = false
                     warnings.append(
                         CSVImportWarning(
@@ -143,13 +148,13 @@ enum RFC4180CSVReader {
                         )
                     )
                 }
-            } else if !inQuotes, character == delimiter {
+            } else if !inQuotes, scalar == delimiterScalar {
                 sawContent = true
                 finishField()
-            } else if !inQuotes, character == "\n" || character == "\r" {
-                if character == "\r" {
-                    let next = text.index(after: index)
-                    if next < text.endIndex, text[next] == "\n" {
+            } else if !inQuotes, scalar == "\n" || scalar == "\r" {
+                if scalar == "\r" {
+                    let next = scalars.index(after: index)
+                    if next < scalars.endIndex, scalars[next] == "\n" {
                         index = next
                     }
                 }
@@ -160,12 +165,12 @@ enum RFC4180CSVReader {
                 recordStartRow = rowNumber
             } else {
                 sawContent = true
-                current.append(character)
-                if !inQuotes, !(atFieldStart && character.isWhitespace) {
+                current.unicodeScalars.append(scalar)
+                if !inQuotes, !(atFieldStart && scalar.properties.isWhitespace) {
                     atFieldStart = false
                 }
             }
-            index = text.index(after: index)
+            index = scalars.index(after: index)
         }
 
         if inQuotes {
@@ -185,9 +190,9 @@ enum RFC4180CSVReader {
 
     private static func firstPhysicalLine(in text: String) -> String {
         var line = ""
-        for character in text {
-            if character == "\n" || character == "\r" { break }
-            line.append(character)
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" { break }
+            line.unicodeScalars.append(scalar)
         }
         return line
     }
