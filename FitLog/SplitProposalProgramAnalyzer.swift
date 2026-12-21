@@ -341,7 +341,8 @@ enum SplitProposalProgramAnalyzer {
         if let goal = context.primaryGoal?.lowercased(),
            goal.contains("strength"),
            stats.pushOrientedSets + stats.pullOrientedSets + stats.legOrientedSets > 0,
-           stats.distinctMuscleGroupsTouched > 16 {
+           stats.distinctMuscleGroupsTouched > 16,
+           (stats.pushOrientedSets == 0 || stats.pullOrientedSets == 0 || stats.legOrientedSets == 0) {
             out.append(SplitProposalProgramWarning(
                 severity: .note,
                 message: "Strength-focused plans often work best with fewer priorities per block. Make sure the main lifts are early and accessory volume does not crowd recovery."
