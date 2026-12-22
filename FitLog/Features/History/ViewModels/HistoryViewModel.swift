@@ -142,7 +142,16 @@ final class HistoryViewModel {
         priorKPIs = HistoryAggregator.computeKPIs(priorSessions, periodCutoff: cutoff)
 
         let allTrainedDays = HistoryAggregator.trainedDays(from: all, calendar: calendar)
-        currentTrainingStreak = HistoryAggregator.currentTrainingStreak(trainedDays: allTrainedDays, calendar: calendar)
+        let pauseWindows = ConsistencyLockRuntime.reconciledWindows(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: all),
+            now: Date(),
+            calendar: calendar
+        )
+        currentTrainingStreak = HistoryAggregator.currentTrainingStreak(
+            trainedDays: allTrainedDays,
+            calendar: calendar,
+            pauseWindows: pauseWindows
+        )
 
         weeklyWorkouts = HistoryAggregator.weeklyWorkouts(from: sessionsInDateRange, calendar: calendar)
         weeklyVolume = HistoryAggregator.weeklyVolume(from: sessionsInDateRange, calendar: calendar)

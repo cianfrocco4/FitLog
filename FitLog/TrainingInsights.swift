@@ -579,42 +579,37 @@ extension DataManager {
                 .filter(\.isCompleted)
                 .map { calendar.startOfDay(for: $0.endTime ?? $0.startTime) }
         )
-        guard !doneDays.isEmpty else { return 0 }
-
-        let today = calendar.startOfDay(for: referenceDate)
-        let anchor: Date = doneDays.contains(today)
-            ? today
-            : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)
-
-        var streak = 0
-        var cursor = anchor
-        while doneDays.contains(cursor) {
-            streak += 1
-            guard let prev = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = prev
-        }
-        return streak
+        let windows = ConsistencyLockRuntime.reconciledWindows(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completedSessions),
+            now: referenceDate,
+            calendar: calendar
+        )
+        return ConsistencyLockStreakEngine.dayStreak(
+            trainedDays: doneDays,
+            windows: windows,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            allowsYesterdayGrace: true
+        )
     }
 
     func currentWorkoutWeekStreak(referenceDate: Date = Date(), calendar: Calendar = .current) -> Int {
-        let sessionsByWeek = Dictionary(grouping: completedSessions.filter(\.isCompleted)) {
-            TrainingProgramState.isoWeekKey(for: $0.endTime ?? $0.startTime, calendar: calendar)
-        }
-        guard !sessionsByWeek.isEmpty else { return 0 }
-
-        var streak = 0
-        var cursor = calendar.startOfDay(for: referenceDate)
-        while true {
-            let key = TrainingProgramState.isoWeekKey(for: cursor, calendar: calendar)
-            if let rows = sessionsByWeek[key], !rows.isEmpty {
-                streak += 1
-                guard let prevWeek = calendar.date(byAdding: .weekOfYear, value: -1, to: cursor) else { break }
-                cursor = prevWeek
-            } else {
-                break
-            }
-        }
-        return streak
+        let doneDays = Set(
+            completedSessions
+                .filter(\.isCompleted)
+                .map { calendar.startOfDay(for: $0.endTime ?? $0.startTime) }
+        )
+        let windows = ConsistencyLockRuntime.reconciledWindows(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completedSessions),
+            now: referenceDate,
+            calendar: calendar
+        )
+        return ConsistencyLockStreakEngine.weekStreak(
+            trainedDays: doneDays,
+            windows: windows,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
     }
 
     func latestUnlockedMilestone() -> ProgressMilestone? {

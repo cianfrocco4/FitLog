@@ -174,6 +174,11 @@ final class CurrentWorkoutSessionViewModel {
 
         // Persist first so the streak counters include the session that just finished.
         dataManager.appendCompletedSession(session)
+        try? UserDefaultsConsistencyLockStore().reconcile(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: dataManager.completedSessions),
+            now: finishedAt,
+            calendar: .current
+        )
 
         let summary: WorkoutCompletionSummary? = showCompletionSummary
             ? dataManager.buildWorkoutCompletionSummary(

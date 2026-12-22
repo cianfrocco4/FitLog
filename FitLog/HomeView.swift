@@ -17,7 +17,10 @@ struct HomeView: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @State private var showTrainingLimitations = false
+    @State private var showConsistencyLock = false
+    @State private var consistencyLockResumeFeedback = 0
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
     @Environment(\.openPullUpToExerciseLogIndex) private var openPullUpToExerciseLogIndex
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
@@ -348,6 +351,7 @@ struct HomeView: View {
     }
 
     private func refreshCachedHomeData() {
+        consistencyLockModel.reload()
         cachedTodayPlan = dataVM.resolvedScheduleDay(for: Date(), calendar: .current)
         cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
         cachedWeekGlance = dataVM.weekAtAGlance(referenceDate: Date(), calendar: .current)
@@ -524,6 +528,27 @@ struct HomeView: View {
                 .listRowInsets(homeDashboardListInsets)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var homeConsistencyLockSection: some View {
+        if let active = consistencyLockModel.activeLock {
+            Section {
+                ConsistencyLockHomeStatusView(
+                    window: active,
+                    onManage: { showConsistencyLock = true },
+                    onResume: {
+                        consistencyLockModel.resume()
+                        consistencyLockResumeFeedback += 1
+                        refreshCachedHomeData()
+                    }
+                )
+                .listRowInsets(homeDashboardListInsets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .sensoryFeedback(.success, trigger: consistencyLockResumeFeedback)
             }
         }
     }
@@ -806,6 +831,7 @@ struct HomeView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
                 homeUrgentSection
+                homeConsistencyLockSection
                 homeFirstRunSection
                 homeTodaySection
                 homeWorkoutsLibrarySection
@@ -1028,6 +1054,12 @@ struct HomeView: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
+            }
+            .sheet(isPresented: $showConsistencyLock) {
+                NavigationStack {
+                    ConsistencyLockView()
+                }
+                .environment(consistencyLockModel)
             }
             .sheet(isPresented: $showNewExercise) {
                 NewExerciseSheet()

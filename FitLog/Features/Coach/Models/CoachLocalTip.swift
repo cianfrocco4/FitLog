@@ -56,6 +56,7 @@ struct CoachLocalTipInput: Equatable, Sendable {
     var hasSavedWorkoutsOrProgram: Bool
     var flaggedAvoidExerciseName: String? = nil
     var flaggedAvoidRegionTitle: String? = nil
+    var pauseWindows: [ConsistencyLockWindow] = []
 
     init(
         now: Date,
@@ -70,7 +71,8 @@ struct CoachLocalTipInput: Equatable, Sendable {
         weightUnit: WeightDisplayUnit,
         hasSavedWorkoutsOrProgram: Bool,
         flaggedAvoidExerciseName: String? = nil,
-        flaggedAvoidRegionTitle: String? = nil
+        flaggedAvoidRegionTitle: String? = nil,
+        pauseWindows: [ConsistencyLockWindow] = []
     ) {
         self.now = now
         self.calendar = calendar
@@ -85,5 +87,6 @@ struct CoachLocalTipInput: Equatable, Sendable {
         self.hasSavedWorkoutsOrProgram = hasSavedWorkoutsOrProgram
         self.flaggedAvoidExerciseName = flaggedAvoidExerciseName
         self.flaggedAvoidRegionTitle = flaggedAvoidRegionTitle
+        self.pauseWindows = pauseWindows
     }
 }

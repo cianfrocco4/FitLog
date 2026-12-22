@@ -70,16 +70,19 @@ enum HistoryAggregator {
         return trainedDays
     }
 
-    static func currentTrainingStreak(trainedDays: Set<Date>, calendar: Calendar = .current) -> Int {
-        guard !trainedDays.isEmpty else { return 0 }
-        var streak = 0
-        var cursor = calendar.startOfDay(for: Date())
-        while trainedDays.contains(cursor) {
-            streak += 1
-            guard let prev = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = prev
-        }
-        return streak
+    static func currentTrainingStreak(
+        trainedDays: Set<Date>,
+        calendar: Calendar = .current,
+        referenceDate: Date = Date(),
+        pauseWindows: [ConsistencyLockWindow] = []
+    ) -> Int {
+        ConsistencyLockStreakEngine.dayStreak(
+            trainedDays: trainedDays,
+            windows: pauseWindows,
+            referenceDate: referenceDate,
+            calendar: calendar,
+            allowsYesterdayGrace: false
+        )
     }
 
     // MARK: - Session summary

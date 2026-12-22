@@ -31,10 +31,12 @@ import Testing
             "Subscription"
         ])
         #expect(MoreTabPresentation.injuriesAndLimitations == "Injuries & limitations")
+        #expect(MoreTabPresentation.consistencyLock == "Consistency Lock")
         #expect(MoreTabPresentation.exerciseLibrary == "Exercise library")
         #expect(MoreTabPresentation.loadIncrements == "Load increments")
         #expect(MoreTabPresentation.rowTitles(in: .training) == [
             "Injuries & limitations",
+            "Consistency Lock",
             "Exercise library",
             "Load increments"
         ])

@@ -40,6 +40,8 @@ enum ProgressionAdvisor {
     ///   - displayUnit: Active logging unit. Defaults to pounds so existing call sites stay unchanged.
     ///   - incrementConfiguration: Pure override snapshot. Defaults to equipment defaults.
     ///   - exercise: Optional library exercise for equipment classification. When nil, the log name is used.
+    ///   - consistencyLockActive: When true, consecutive-miss deloads are suppressed. Comeback ramps still use `daysSinceLastPerformed`.
+    ///   - shortPlannedBreak: When true, a covered short pause does not trigger consecutive-miss deloads.
     static func suggest(
         for exerciseLog: ExerciseLog,
         lastWorkingSets: [LoggedSet],
@@ -50,7 +52,9 @@ enum ProgressionAdvisor {
         limitationMatch: LimitationMatch = .none,
         displayUnit: WeightDisplayUnit = .pounds,
         incrementConfiguration: LoadIncrementConfiguration = .default,
-        exercise: Exercise? = nil
+        exercise: Exercise? = nil,
+        consistencyLockActive: Bool = false,
+        shortPlannedBreak: Bool = false
     ) -> InlineProgressionTarget? {
         if case .avoid = limitationMatch {
             return nil
@@ -75,13 +79,14 @@ enum ProgressionAdvisor {
             configuration: incrementConfiguration
         )
 
+        let protectedMisses = (consistencyLockActive || shortPlannedBreak) ? 0 : consecutiveMissed
         let unrestricted = unrestrictedSuggestion(
             for: exerciseLog,
             lastWorking: lastWorking,
             lastWeight: lastWeight,
             lastReps: lastReps,
             exerciseRole: exerciseRole,
-            consecutiveMissed: consecutiveMissed,
+            consecutiveMissed: protectedMisses,
             blockContext: blockContext,
             daysSinceLastPerformed: daysSinceLastPerformed,
             exercise: classified,

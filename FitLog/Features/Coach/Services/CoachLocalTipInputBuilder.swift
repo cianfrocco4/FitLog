@@ -63,7 +63,12 @@ enum CoachLocalTipInputBuilder {
             weightUnit: preferences.weightDisplayUnit,
             hasSavedWorkoutsOrProgram: !dataVM.userWorkouts.isEmpty || dataVM.dynamicProgramState != nil,
             flaggedAvoidExerciseName: flaggedAvoid?.name,
-            flaggedAvoidRegionTitle: flaggedAvoid?.region
+            flaggedAvoidRegionTitle: flaggedAvoid?.region,
+            pauseWindows: ConsistencyLockRuntime.reconciledWindows(
+                completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completed),
+                now: now,
+                calendar: calendar
+            )
         )
     }
 
