@@ -14,6 +14,7 @@ struct MoreTabRootView: View {
     @EnvironmentObject var authVM: AuthViewModel
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(ConsistencyLockModel.self) private var consistencyLockModel
 
     var body: some View {
         NavigationStack {
@@ -68,6 +69,19 @@ struct MoreTabRootView: View {
                     }
                     .accessibilityLabel(MoreTabPresentation.injuriesAndLimitations)
                     .accessibilityHint(InjuryLimitationCopy.moreRowHint)
+                    .accessibilityAddTraits(.isButton)
+                    NavigationLink {
+                        ConsistencyLockView()
+                    } label: {
+                        MoreHairlineRow(
+                            title: MoreTabPresentation.consistencyLock,
+                            systemImage: "lock.rotation",
+                            value: ConsistencyLockPresentation.moreRowValue(active: consistencyLockModel.activeLock),
+                            showsChevron: false
+                        )
+                    }
+                    .accessibilityLabel(MoreTabPresentation.consistencyLock)
+                    .accessibilityHint(ConsistencyLockCopy.moreRowHint)
                     .accessibilityAddTraits(.isButton)
                     NavigationLink {
                         ExercisesLibraryView()

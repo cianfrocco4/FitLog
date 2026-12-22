@@ -26,6 +26,7 @@ struct FitLogApp: App {
     @StateObject private var userPreferences = UserPreferences()
     @State private var entitlementStore = EntitlementStore()
     @State private var trainingLimitationsModel: TrainingLimitationsModel
+    @State private var consistencyLockModel: ConsistencyLockModel
 
     /// Live container backing `dataVM`; replaced after a successful disk restore from backup.
     @State private var activeModelContainer: ModelContainer
@@ -58,6 +59,7 @@ struct FitLogApp: App {
         _currentVM = State(wrappedValue: vm)
         _migrationError = State(wrappedValue: migError)
         _trainingLimitationsModel = State(initialValue: TrainingLimitationsModel())
+        _consistencyLockModel = State(initialValue: ConsistencyLockModel())
     }
 
     var body: some Scene {
@@ -79,14 +81,20 @@ struct FitLogApp: App {
                         .environmentObject(aiService)
                         .environment(formGuideService)
                         .environment(trainingLimitationsModel)
+                        .environment(consistencyLockModel)
                         .environmentObject(dayMonitor)
                         .environmentObject(userPreferences)
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
                             userPreferences.resetFirstRunExperience()
                             trainingLimitationsModel.reload()
+                            consistencyLockModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidRestoreUserBackup)) { _ in
                             trainingLimitationsModel.reload()
+                            consistencyLockModel.reload()
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
+                            consistencyLockModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
                             userPreferences.recordPurchaseFailure()
@@ -118,6 +126,7 @@ struct FitLogApp: App {
                             dataVM.healthSyncStatusMessage = dataVM.healthSyncService.statusMessage
                             dataVM.publishIntentExerciseLibrary()
                             dataVM.publishWidgetSnapshot()
+                            consistencyLockModel.reload()
                             currentVM.processPendingIntentActions()
                             if !FitLogUITestLaunch.isActive {
                                 aiService.wakeProxyHostIfNeeded()
@@ -200,6 +209,7 @@ struct FitLogApp: App {
                     let ctx = ModelContext(fresh)
                     if (try? V2MigrationDecoder.decode(snapshot: snapshot, into: ctx)) != nil {
                         TrainingLimitationBackupSanitizer.restoreFromBackupSnapshot(snapshot)
+                        ConsistencyLockBackup.restoreFromBackupSnapshot(snapshot)
                         log.notice("Migration failed but auto-recovered from backup")
                         return (fresh, nil)
                     }
@@ -300,8 +310,10 @@ struct FitLogApp: App {
         }
 
         TrainingLimitationBackupSanitizer.restoreFromBackupSnapshot(snapshot)
+        ConsistencyLockBackup.restoreFromBackupSnapshot(snapshot)
         let freshDM = DataManager(modelContainer: freshContainer)
         trainingLimitationsModel.reload()
+        consistencyLockModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
         activeModelContainer = freshContainer
         dataVM = freshDM

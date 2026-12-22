@@ -3204,6 +3204,18 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         let context = siblingComebackContext(for: log)
         let library = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
+        let lockStore = UserDefaultsConsistencyLockStore()
+        let lockWindows = lockStore.reload()
+        let lockActive = lockWindows.contains { $0.endedAt == nil }
+        let lastPerformed = context.days.flatMap { days in
+            Calendar.current.date(byAdding: .day, value: -days, to: Date())
+        }
+        let shortBreak = ConsistencyLockProgressionPolicy.isShortPlannedBreak(
+            windows: lockWindows,
+            lastPerformed: lastPerformed,
+            now: Date(),
+            calendar: .current
+        )
         let advisor = ProgressionAdvisor.suggest(
             for: log,
             lastWorkingSets: lastWorkingSets,
@@ -3213,7 +3225,9 @@ struct CurrentWorkoutPullUpSheet: View {
             limitationMatch: context.limitationMatch,
             displayUnit: userPreferences.weightDisplayUnit,
             incrementConfiguration: currentLoadIncrementConfiguration(),
-            exercise: library
+            exercise: library,
+            consistencyLockActive: lockActive,
+            shortPlannedBreak: shortBreak
         )
         let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
             exerciseId: exId,

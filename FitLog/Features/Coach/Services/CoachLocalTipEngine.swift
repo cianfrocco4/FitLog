@@ -157,24 +157,13 @@ struct CoachLocalTipEngine: Sendable {
     private func recentTrainingStreak(_ input: CoachLocalTipInput) -> Int {
         let calendar = input.calendar
         let days = Set(input.trainedDays.map { calendar.startOfDay(for: $0) })
-        let today = calendar.startOfDay(for: input.now)
-        let todayStreak = consecutiveCount(endingOn: today, trainedDays: days, calendar: calendar)
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else {
-            return todayStreak
-        }
-        let yesterdayStreak = consecutiveCount(endingOn: yesterday, trainedDays: days, calendar: calendar)
-        return max(todayStreak, yesterdayStreak)
-    }
-
-    private func consecutiveCount(endingOn day: Date, trainedDays: Set<Date>, calendar: Calendar) -> Int {
-        var count = 0
-        var cursor = calendar.startOfDay(for: day)
-        while trainedDays.contains(cursor) {
-            count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = calendar.startOfDay(for: previous)
-        }
-        return count
+        return ConsistencyLockStreakEngine.dayStreak(
+            trainedDays: days,
+            windows: input.pauseWindows,
+            referenceDate: input.now,
+            calendar: calendar,
+            allowsYesterdayGrace: true
+        )
     }
 
     /// First of Push / Pull / Legs with no hard sets, when some other bucket has at least 6.

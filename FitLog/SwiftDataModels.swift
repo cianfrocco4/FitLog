@@ -77,6 +77,9 @@ struct BackupSnapshot: Codable {
     /// Optional so backups written before Training Limitations still decode.
     /// `nil` means the key was absent; restore then preserves the on-device store.
     let trainingLimitations: TrainingLimitationEnvelopeV1?
+    /// Optional so backups written before Consistency Lock still decode.
+    /// `nil` means the key was absent; restore then preserves the on-device store.
+    let consistencyLock: ConsistencyLockEnvelopeV1?
 
     init(
         schemaVersion: Int,
@@ -88,7 +91,8 @@ struct BackupSnapshot: Codable {
         dynamicProgram: DynamicProgramState? = nil,
         splitPresets: [BackupSplitPreset] = [],
         personalRecords: [BackupPersonalRecord] = [],
-        trainingLimitations: TrainingLimitationEnvelopeV1? = nil
+        trainingLimitations: TrainingLimitationEnvelopeV1? = nil,
+        consistencyLock: ConsistencyLockEnvelopeV1? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.exercises = exercises
@@ -100,11 +104,12 @@ struct BackupSnapshot: Codable {
         self.splitPresets = splitPresets
         self.personalRecords = personalRecords
         self.trainingLimitations = trainingLimitations
+        self.consistencyLock = consistencyLock
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, exercises, workouts, templates, sessions, program, displayNames
-        case dynamicProgram, splitPresets, personalRecords, trainingLimitations
+        case dynamicProgram, splitPresets, personalRecords, trainingLimitations, consistencyLock
     }
 
     init(from decoder: Decoder) throws {
@@ -146,6 +151,11 @@ struct BackupSnapshot: Codable {
         } else {
             trainingLimitations = nil
         }
+        if c.contains(.consistencyLock) {
+            consistencyLock = try? c.decode(ConsistencyLockEnvelopeV1.self, forKey: .consistencyLock)
+        } else {
+            consistencyLock = nil
+        }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -164,6 +174,7 @@ struct BackupSnapshot: Codable {
             try c.encode(personalRecords, forKey: .personalRecords)
         }
         try c.encodeIfPresent(trainingLimitations, forKey: .trainingLimitations)
+        try c.encodeIfPresent(consistencyLock, forKey: .consistencyLock)
     }
 }
 

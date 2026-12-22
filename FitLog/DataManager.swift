@@ -1976,7 +1976,8 @@ final class DataManager {
             dynamicProgram: dynamicProgramState,
             splitPresets: MigrationSnapshotExtras.splitPresets(from: splitPresetStore.loadPresets()),
             personalRecords: prStore.loadAllForBackup(),
-            trainingLimitations: limitationStore.loadEnvelope()
+            trainingLimitations: limitationStore.loadEnvelope(),
+            consistencyLock: UserDefaultsConsistencyLockStore().loadEnvelope()
         )
     }
 
@@ -1985,6 +1986,14 @@ final class DataManager {
     func restoreTrainingLimitations(from snapshot: BackupSnapshot) {
         guard let envelope = snapshot.trainingLimitations else { return }
         try? limitationStore.saveEnvelope(TrainingLimitationBackupSanitizer.sanitize(envelope))
+        NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
+    }
+
+    /// Applies Consistency Lock windows from a backup snapshot.
+    /// Missing `consistencyLock` (legacy backups) leaves the current store unchanged.
+    func restoreConsistencyLock(from snapshot: BackupSnapshot) {
+        guard let envelope = snapshot.consistencyLock else { return }
+        try? UserDefaultsConsistencyLockStore().saveEnvelope(envelope)
         NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
     }
 
@@ -2017,6 +2026,7 @@ final class DataManager {
         splitPresetStore.replaceAllFromBackup(snapshot.splitPresets)
         prStore.replaceAllFromBackup(snapshot.personalRecords)
         restoreTrainingLimitations(from: snapshot)
+        restoreConsistencyLock(from: snapshot)
         reconcileSkippedCycleTrainingDays()
         publishIntentExerciseLibrary()
     }
@@ -2205,6 +2215,7 @@ final class DataManager {
         } else {
             try? limitationStore.saveEnvelope(.empty)
         }
+        UserDefaultsConsistencyLockStore().clear()
 
         preloadFullExerciseLibrary()
         preloadCardioExerciseLibraryIfNeeded()
@@ -2236,6 +2247,7 @@ final class DataManager {
         defaults.removeObject(forKey: ExercisePickerPersistence.recentKey)
         defaults.removeObject(forKey: UserDefaultsLimitationStore.storageKey)
         defaults.removeObject(forKey: LimitationCopy.firstSaveNoticeShownKey)
+        defaults.removeObject(forKey: UserDefaultsConsistencyLockStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }
