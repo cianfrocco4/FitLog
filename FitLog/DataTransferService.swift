@@ -108,13 +108,37 @@ enum DataTransferError: LocalizedError {
 @MainActor
 final class DataTransferServiceClient {
     private weak var dataManager: DataManager?
+    let localSnapshots: LocalDataSnapshotService
 
-    init(dataManagerProvider: @escaping () -> DataManager?) {
+    init(
+        dataManagerProvider: @escaping () -> DataManager?,
+        localSnapshots: LocalDataSnapshotService? = nil
+    ) {
         self.dataManager = dataManagerProvider()
+        // Default arguments are evaluated in a nonisolated context, so construct
+        // the MainActor snapshot service inside this initializer.
+        self.localSnapshots = localSnapshots ?? LocalDataSnapshotService()
     }
 
     func attachDataManager(_ dataManager: DataManager) {
         self.dataManager = dataManager
+        bindLocalSnapshots()
+    }
+
+    func useLocalSnapshotDirectory(_ directoryURL: URL, retentionLimit: Int = LocalDataSnapshotStore.defaultRetentionLimit) {
+        localSnapshots.useStore(
+            LocalDataSnapshotStore(directoryURL: directoryURL, retentionLimit: retentionLimit)
+        )
+        bindLocalSnapshots()
+    }
+
+    func captureDestructiveActionSnapshot(label: String) {
+        localSnapshots.captureBestEffort(reason: .preDestructiveAction(label: label))
+        localSnapshots.clearUndoLastImport()
+    }
+
+    func purgeLocalSnapshots() {
+        localSnapshots.deleteAllSnapshots()
     }
 
     func makeArchiveData() throws -> Data {
@@ -132,7 +156,9 @@ final class DataTransferServiceClient {
     func importArchiveData(_ data: Data) throws {
         guard let dm = dataManager else { throw DataTransferError.unreadableFile }
         let snapshot = try DataTransferService.importSnapshot(from: data, format: .json)
+        localSnapshots.captureBestEffort(reason: .preRestore)
         dm.overwriteWithImportedSnapshot(snapshot)
+        localSnapshots.clearUndoLastImport()
     }
 
     /// FitLog JSON and FitLog CSV replace the snapshot. Third-party CSV merges sessions.
@@ -147,7 +173,9 @@ final class DataTransferServiceClient {
         switch format {
         case .json:
             let snapshot = try DataTransferService.importSnapshot(from: data, format: .json)
+            localSnapshots.captureBestEffort(reason: .preRestore)
             dm.overwriteWithImportedSnapshot(snapshot)
+            localSnapshots.clearUndoLastImport()
             return .fullRestore
         case .csv:
             let detected = sourceOverride ?? DataTransferService.detectCSVSource(in: data)
@@ -158,11 +186,16 @@ final class DataTransferServiceClient {
                     strongPlainWeightUnit: strongPlainWeightUnit,
                     sourceOverride: source
                 )
+                localSnapshots.captureBestEffort(
+                    reason: .preImport(sourceName: DataImportPresentation.sourceDisplayName(source))
+                )
                 dm.mergeImportedSessions(summary.sessions)
                 return .thirdParty(summary)
             }
             let snapshot = try DataTransferService.importSnapshot(from: data, format: .csv)
+            localSnapshots.captureBestEffort(reason: .preRestore)
             dm.overwriteWithImportedSnapshot(snapshot)
+            localSnapshots.clearUndoLastImport()
             return .fullRestore
         }
     }
@@ -181,6 +214,21 @@ final class DataTransferServiceClient {
         let url = temporaryExportURL(fileName: name)
         try Data(text.utf8).write(to: url, options: .atomic)
         return url
+    }
+
+    private func bindLocalSnapshots() {
+        localSnapshots.bind(
+            provider: { [weak self] in
+                guard let snapshot = self?.dataManager?.backupSnapshot() else {
+                    throw DataTransferError.unreadableFile
+                }
+                return snapshot
+            },
+            restorer: { [weak self] snapshot in
+                guard let dm = self?.dataManager else { throw DataTransferError.unreadableFile }
+                dm.overwriteWithImportedSnapshot(snapshot)
+            }
+        )
     }
 
     private func temporaryExportURL(fileName: String) -> URL {

@@ -9,9 +9,13 @@ import SwiftUI
 
 struct ThirdPartyCSVImportSummarySheet: View {
     let summary: ThirdPartyCSVImportSummary
+    var undoSnapshot: LocalDataSnapshotMetadata? = nil
+    var onUndoLastImport: (() -> Void)? = nil
     var onDismiss: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
+    @State private var showUndoConfirm = false
+    @State private var undoErrorMessage: String?
 
     private var presentation: ThirdPartyCSVImportSummaryPresentation {
         ThirdPartyCSVImportSummaryPresentation(summary: summary)
@@ -26,6 +30,9 @@ struct ThirdPartyCSVImportSummarySheet: View {
                     skippedCard
                 }
                 Spacer(minLength: 0)
+                if undoSnapshot != nil, onUndoLastImport != nil {
+                    undoButton
+                }
                 doneButton
             }
             .padding(20)
@@ -42,6 +49,30 @@ struct ThirdPartyCSVImportSummarySheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .confirmationDialog(
+            LocalDataSnapshotPresentation.undoConfirmTitle(),
+            isPresented: $showUndoConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(LocalDataSnapshotPresentation.undoLastImportTitle, role: .destructive) {
+                onUndoLastImport?()
+                close()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(undoSnapshot.map { LocalDataSnapshotPresentation.undoConfirmMessage(metadata: $0) } ?? "")
+        }
+        .alert(
+            LocalDataSnapshotPresentation.undoLastImportTitle,
+            isPresented: Binding(
+                get: { undoErrorMessage != nil },
+                set: { if !$0 { undoErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(undoErrorMessage ?? "")
+        }
     }
 
     private var header: some View {
@@ -131,6 +162,27 @@ struct ThirdPartyCSVImportSummarySheet: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(value)")
+    }
+
+    private var undoButton: some View {
+        Button {
+            showUndoConfirm = true
+        } label: {
+            Text(LocalDataSnapshotPresentation.undoLastImportTitle)
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .foregroundStyle(FitlogPalette.primaryText)
+                .background(FitlogPalette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocalDataSnapshotPresentation.undoLastImportTitle)
+        .accessibilityHint(LocalDataSnapshotPresentation.undoLastImportHint)
+        .accessibilityAddTraits(.isButton)
     }
 
     private var doneButton: some View {
