@@ -276,9 +276,12 @@ struct LocalDataSnapshotServiceTests {
             configurationFields: [],
             recommendedConfigBySet: []
         ))
+        let squat = try #require(dm.globalExercises.first { $0.name == "Back Squat (High Bar)" })
+        dm.prStore.replaceAllFromBackup([
+            DataManagerTestSupport.samplePersonalRecord(exerciseId: squat.id)
+        ])
         let snapshot = try dm.dataTransferService.localSnapshots.createManualSnapshot()
 
-        let squat = try #require(dm.globalExercises.first { $0.name == "Back Squat (High Bar)" })
         let liveWorkout = try #require(dm.workout(id: workoutId))
         let squatRow = try #require(dm.addExercise(
             to: liveWorkout,
@@ -319,8 +322,54 @@ struct LocalDataSnapshotServiceTests {
 
         let restoredWorkout = try #require(dm.workout(id: workoutId))
         #expect(restoredWorkout.exercises.contains { $0.id == squatRow.id })
+        #expect(restoredWorkout.exercises.filter { $0.exerciseId == squat.id }.count == 1)
         #expect(dm.sessionStore.loadActiveSession()?.exerciseLogs.contains { $0.workoutExercise.id == squatRow.id } == true)
         #expect(!dm.prStore.currentBests(forExerciseId: bench.id).isEmpty)
+        #expect(!dm.prStore.currentBests(forExerciseId: squat.id).isEmpty)
+    }
+
+    @Test func restoreReattachesCustomFlexibleExerciseWithLiveMetadata() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        let workoutId = dm.createWorkout(name: "Live Custom")
+        let snapshot = try dm.dataTransferService.localSnapshots.createManualSnapshot()
+
+        let custom = dm.addNewExercise(
+            name: "Snapshot Cable Special",
+            description: "Keep this metadata",
+            muscles: [.chest]
+        )
+        dm.setLocalExerciseDisplayName(for: custom.id, customName: "Cable Alias")
+        let liveWorkout = try #require(dm.workout(id: workoutId))
+        let customRow = try #require(dm.addExercise(
+            to: liveWorkout,
+            exercise: custom,
+            recommendedSets: 3,
+            recommendedReps: "10",
+            configurationFields: [],
+            recommendedConfigBySet: []
+        ))
+        var active = DataManagerTestSupport.inProgressSession(
+            workout: try #require(dm.workout(id: workoutId)),
+            startTime: Date(timeIntervalSince1970: 1_800_200_000)
+        )
+        active.exerciseLogs = [
+            ExerciseLog(id: UUID(), workoutExercise: customRow, loggedSets: [])
+        ]
+        #expect(dm.sessionStore.upsertActiveSession(active))
+
+        try dm.dataTransferService.localSnapshots.restoreSnapshot(id: snapshot.id)
+
+        let restored = try #require(dm.globalExercises.first { $0.id == custom.id })
+        #expect(restored.name == "Snapshot Cable Special")
+        #expect(restored.description == "Keep this metadata")
+        #expect(restored.isCustom)
+        #expect(dm.resolvedDisplayName(for: restored) == "Cable Alias")
+        #expect(dm.workout(id: workoutId)?.exercises.contains { $0.id == customRow.id } == true)
     }
 
     @Test func deleteAccountPurgesLocalSnapshots() async throws {
