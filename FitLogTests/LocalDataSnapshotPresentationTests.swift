@@ -26,7 +26,7 @@ struct LocalDataSnapshotPresentationTests {
         #expect(LocalDataSnapshotPresentation.snapshotCountLabel(3) == "3 snapshots")
         #expect(LocalDataSnapshotPresentation.emptyMessage.contains("offline"))
         #expect(LocalDataSnapshotPresentation.sectionCaption.contains("offline"))
-        #expect(LocalDataSnapshotPresentation.offlineFooter.contains("safety snapshot") || LocalDataSnapshotPresentation.offlineFooter.contains("saving the current data first"))
+        #expect(LocalDataSnapshotPresentation.offlineFooter.contains("saves the current data first"))
         #expect(LocalDataSnapshotPresentation.undoLastImportTitle == "Undo last import")
     }
 
