@@ -385,7 +385,7 @@ struct LocalDataSnapshotServiceTests {
         let custom = dm.addNewExercise(
             name: "Unused Live Lift",
             description: "Still on the template",
-            muscles: [.back]
+            muscles: [.lats]
         )
         let liveWorkout = try #require(dm.workout(id: workoutId))
         let customRow = try #require(dm.addExercise(
