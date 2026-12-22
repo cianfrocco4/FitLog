@@ -112,10 +112,12 @@ final class DataTransferServiceClient {
 
     init(
         dataManagerProvider: @escaping () -> DataManager?,
-        localSnapshots: LocalDataSnapshotService = LocalDataSnapshotService()
+        localSnapshots: LocalDataSnapshotService? = nil
     ) {
         self.dataManager = dataManagerProvider()
-        self.localSnapshots = localSnapshots
+        // Default arguments are evaluated in a nonisolated context, so construct
+        // the MainActor snapshot service inside this initializer.
+        self.localSnapshots = localSnapshots ?? LocalDataSnapshotService()
     }
 
     func attachDataManager(_ dataManager: DataManager) {
