@@ -372,6 +372,43 @@ struct LocalDataSnapshotServiceTests {
         #expect(dm.workout(id: workoutId)?.exercises.contains { $0.id == customRow.id } == true)
     }
 
+    @Test func restoreKeepsLiveWorkoutExercisesMissingFromTheSession() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        let workoutId = dm.createWorkout(name: "Live Template")
+        let snapshot = try dm.dataTransferService.localSnapshots.createManualSnapshot()
+
+        let custom = dm.addNewExercise(
+            name: "Unused Live Lift",
+            description: "Still on the template",
+            muscles: [.back]
+        )
+        let liveWorkout = try #require(dm.workout(id: workoutId))
+        let customRow = try #require(dm.addExercise(
+            to: liveWorkout,
+            exercise: custom,
+            recommendedSets: 3,
+            recommendedReps: "8",
+            configurationFields: [],
+            recommendedConfigBySet: []
+        ))
+        let staleSessionWorkout = Workout(id: workoutId, name: "Live Template", exercises: [])
+        let active = DataManagerTestSupport.inProgressSession(
+            workout: staleSessionWorkout,
+            startTime: Date(timeIntervalSince1970: 1_800_300_000)
+        )
+        #expect(dm.sessionStore.upsertActiveSession(active))
+
+        try dm.dataTransferService.localSnapshots.restoreSnapshot(id: snapshot.id)
+
+        #expect(dm.globalExercises.contains { $0.id == custom.id })
+        #expect(dm.workout(id: workoutId)?.exercises.contains { $0.id == customRow.id } == true)
+    }
+
     @Test func deleteAccountPurgesLocalSnapshots() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

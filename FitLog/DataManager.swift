@@ -2053,7 +2053,8 @@ final class DataManager {
                 referencedExerciseIDs.insert(exerciseID)
             }
         }
-        for exercise in session.workout.exercises {
+        let workoutToKeep = liveWorkouts.first(where: { $0.id == session.workout.id }) ?? session.workout
+        for exercise in workoutToKeep.exercises {
             if let exerciseID = exercise.exerciseId {
                 referencedExerciseIDs.insert(exerciseID)
             }
@@ -2065,7 +2066,7 @@ final class DataManager {
                 let name = session.exerciseLogs
                     .first { $0.workoutExercise.exerciseId == exerciseID }?
                     .workoutExercise.snapshot?.nameAtTimeOfLog
-                    ?? session.workout.exercises.first { $0.exerciseId == exerciseID }?.slotLabel
+                    ?? workoutToKeep.exercises.first { $0.exerciseId == exerciseID }?.slotLabel
                     ?? "Exercise"
                 globalExercises.append(
                     Exercise(
