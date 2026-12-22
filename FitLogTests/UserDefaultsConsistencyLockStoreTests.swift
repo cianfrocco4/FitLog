@@ -222,6 +222,40 @@ struct UserDefaultsConsistencyLockStoreTests {
         #expect(!paused.contains(ConsistencyLockCalendar.date(fromDayKey: "2026-06-15", calendar: pacific)!))
     }
 
+    @Test func backupRestorePreservesDayKeysAcrossTimeZones() throws {
+        let suite = "fitlog.tests.consistencyLock.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+
+        let tokyoStore = UserDefaultsConsistencyLockStore(defaults: defaults, calendar: tokyo)
+        _ = try tokyoStore.start(
+            reason: .travel,
+            plannedEndDate: tokyo.date(from: DateComponents(year: 2026, month: 6, day: 14))!,
+            note: nil,
+            now: tokyo.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 9))!,
+            calendar: tokyo
+        )
+        let backup = tokyoStore.loadEnvelope()
+
+        let pacificDefaults = UserDefaults(suiteName: "\(suite).pacific")!
+        defer { pacificDefaults.removePersistentDomain(forName: "\(suite).pacific") }
+        let pacificStore = UserDefaultsConsistencyLockStore(defaults: pacificDefaults, calendar: pacific)
+        try pacificStore.saveEnvelope(backup)
+
+        let restored = try #require(pacificStore.loadAll().first)
+        #expect(restored.startDayKey == "2026-06-10")
+        #expect(restored.plannedEndDayKey == "2026-06-14")
+        #expect(pacificStore.activeLock(
+            asOf: pacific.date(from: DateComponents(year: 2026, month: 6, day: 14, hour: 20))!,
+            calendar: pacific
+        ) != nil)
+    }
+
     @Test func startWhileActiveThrows() throws {
         let store = InMemoryConsistencyLockStore(calendar: calendar)
         _ = try store.start(

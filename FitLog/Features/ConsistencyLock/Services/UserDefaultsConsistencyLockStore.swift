@@ -19,13 +19,17 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
     private let defaults: UserDefaults
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
-    private let calendar: Calendar
+    private let calendarOverride: Calendar?
 
-    init(defaults: UserDefaults = .standard, calendar: Calendar = .current) {
+    init(defaults: UserDefaults = .standard, calendar: Calendar? = nil) {
         self.defaults = defaults
         self.encoder = JSONEncoder()
         self.decoder = JSONDecoder()
-        self.calendar = calendar
+        self.calendarOverride = calendar
+    }
+
+    private var calendar: Calendar {
+        calendarOverride ?? Calendar.autoupdatingCurrent
     }
 
     func loadEnvelope() -> ConsistencyLockEnvelopeV1 {
@@ -34,7 +38,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
         }
         do {
             var envelope = try decoder.decode(ConsistencyLockEnvelopeV1.self, from: data)
-            envelope.windows = envelope.windows.map { $0.rehydrated(using: calendar) }
+            envelope.windows = envelope.windows.map { $0.preservingDayKeys(using: calendar) }
             return envelope
         } catch {
             consistencyLockStoreLog.error("Consistency Lock payload unreadable; returning empty envelope")
@@ -45,7 +49,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
     func saveEnvelope(_ envelope: ConsistencyLockEnvelopeV1) throws {
         var payload = envelope
         payload.schemaVersion = ConsistencyLockEnvelopeV1.currentSchemaVersion
-        payload.windows = payload.windows.map { $0.stamped(using: calendar) }
+        payload.windows = payload.windows.map { $0.preservingDayKeys(using: calendar) }
         do {
             let data = try encoder.encode(payload)
             defaults.set(data, forKey: Self.storageKey)
@@ -238,7 +242,7 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
     func saveEnvelope(_ envelope: ConsistencyLockEnvelopeV1) throws {
         var payload = envelope
         payload.schemaVersion = ConsistencyLockEnvelopeV1.currentSchemaVersion
-        payload.windows = payload.windows.map { $0.stamped(using: calendar) }
+        payload.windows = payload.windows.map { $0.preservingDayKeys(using: calendar) }
         self.envelope = payload
     }
 

@@ -123,6 +123,14 @@ struct ConsistencyLockWindow: Codable, Equatable, Sendable, Identifiable {
         return next
     }
 
+    /// Keep stored civil day keys when present so backup restore cannot rewrite them from absolute dates.
+    func preservingDayKeys(using calendar: Calendar) -> ConsistencyLockWindow {
+        if ConsistencyLockCalendar.date(fromDayKey: startDayKey, calendar: calendar) != nil {
+            return rehydrated(using: calendar)
+        }
+        return stamped(using: calendar)
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, startDate, startedAt, plannedEndDate, endedAt, reason, note
         case startDayKey, plannedEndDayKey, endedDayKey, timeZoneIdentifier

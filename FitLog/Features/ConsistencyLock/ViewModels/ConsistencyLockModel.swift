@@ -13,16 +13,20 @@ final class ConsistencyLockModel {
     private(set) var lastErrorMessage: String?
 
     private let store: any ConsistencyLockStore
-    private let calendar: Calendar
+    private let calendarOverride: Calendar?
 
     init(
         store: any ConsistencyLockStore = UserDefaultsConsistencyLockStore(),
-        calendar: Calendar = .current
+        calendar: Calendar? = nil
     ) {
         self.store = store
-        self.calendar = calendar
+        self.calendarOverride = calendar
         self.windows = store.loadAll()
         reload()
+    }
+
+    private var calendar: Calendar {
+        calendarOverride ?? Calendar.autoupdatingCurrent
     }
 
     var activeLock: ConsistencyLockWindow? {
