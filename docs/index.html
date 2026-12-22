@@ -3,51 +3,139 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Carbide: AI Workout &amp; Gym Log for iPhone with Daily Readiness</title>
-  <meta name="description" content="A local-first strength and lifting log for iPhone. Logging is free, with no account required. Get a daily readiness score from training load plus optional Apple Health sleep, HRV, and resting heart rate. Optional Premium AI Coach.">
+  <title>Carbide — Free Local-First Workout Log for iPhone</title>
+  <meta name="description" content="Local-first iPhone workout log. Free set logging, Prev column, Live Activity rest timer, readiness, and CSV export. No account required to log.">
   <link rel="canonical" href="https://cianfrocco4.github.io/FitLog/">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 68'%3E%3Crect width='64' height='68' fill='%230B0F14'/%3E%3Cdefs%3E%3ClinearGradient id='s' x1='6' y1='4' x2='58' y2='64' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23F7FBFF'/%3E%3Cstop offset='.48' stop-color='%239AA6B4'/%3E%3Cstop offset='.56' stop-color='%23F3F6FA'/%3E%3Cstop offset='1' stop-color='%2366717E'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='64' height='68' fill='%23000'/%3E%3Cpolygon fill='%23fff' points='32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19'/%3E%3Cpolygon fill='%23000' points='32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25'/%3E%3Cpolygon fill='%23000' points='57.98,19 57.98,49 47.16,42.75 47.16,25.25'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='64' height='68' fill='url(%23s)' mask='url(%23m)'/%3E%3Cline x1='6.4' y1='32' x2='17.4' y2='45' stroke='%23F8FBFF' stroke-width='1.5' mask='url(%23m)'/%3E%3C/svg%3E">
+  <meta name="apple-itunes-app" content="app-id=6759616774">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0B0F14">
+
+  <!-- OpenGraph -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Carbide">
-  <meta property="og:title" content="Carbide: Hardened under pressure. Train by how recovered you are today.">
-  <meta property="og:description" content="Your log, not a social network. Free logging, no account required, workouts stored on your iPhone. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach that suggests while you decide.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Carbide — Free Local-First Workout Log for iPhone">
+  <meta property="og:description" content="Log sets free on iPhone with no account required. Prev column, Live Activity rest timer, plate-aware double progression, muscle-recovery guardrails, and free CSV export.">
   <meta property="og:url" content="https://cianfrocco4.github.io/FitLog/">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Carbide: Hardened under pressure. Train by how recovered you are today.">
-  <meta name="twitter:description" content="Free logging, no account required. Daily readiness from sleep, HRV, and resting heart rate. Optional AI Coach.">
-  <meta name="apple-itunes-app" content="app-id=6759616774">
+  <meta property="og:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Carbide dark-mode iPhone workout log showing Barbell Bench Press with Prev column and Home muscle-recovery guardrail.">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@carbideapp">
+  <meta name="twitter:creator" content="@carbideapp">
+  <meta name="twitter:title" content="Carbide — Free Local-First Workout Log for iPhone">
+  <meta name="twitter:description" content="Free local-first iPhone lifting log. No account required, Live Activity rest timer, plate-aware progression, fatigue guardrails, and free CSV export.">
+  <meta name="twitter:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
+  <meta name="twitter:image:alt" content="Carbide dark-mode iPhone workout log showing Barbell Bench Press with Prev column and Home muscle-recovery guardrail.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 68'%3E%3Crect width='64' height='68' fill='%230B0F14'/%3E%3Cdefs%3E%3ClinearGradient id='s' x1='6' y1='4' x2='58' y2='64' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23F7FBFF'/%3E%3Cstop offset='.48' stop-color='%239AA6B4'/%3E%3Cstop offset='.56' stop-color='%23F3F6FA'/%3E%3Cstop offset='1' stop-color='%2366717E'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='64' height='68' fill='%23000'/%3E%3Cpolygon fill='%23fff' points='32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19'/%3E%3Cpolygon fill='%23000' points='32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25'/%3E%3Cpolygon fill='%23000' points='57.98,19 57.98,49 47.16,42.75 47.16,25.25'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='64' height='68' fill='url(%23s)' mask='url(%23m)'/%3E%3Cline x1='6.4' y1='32' x2='17.4' y2='45' stroke='%23F8FBFF' stroke-width='1.5' mask='url(%23m)'/%3E%3C/svg%3E">
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Carbide",
-    "alternateName": "Workout Log AI",
-    "operatingSystem": "iOS 18.0 or later",
-    "applicationCategory": "HealthApplication",
-    "url": "https://apps.apple.com/app/id6759616774",
-    "offers": [
-      {
-        "@type": "Offer",
-        "name": "Free",
-        "price": "0",
-        "priceCurrency": "USD"
-      },
-      {
-        "@type": "Offer",
-        "name": "Premium Monthly",
-        "price": "5.99",
-        "priceCurrency": "USD"
-      },
-      {
-        "@type": "Offer",
-        "name": "Premium Annual",
-        "price": "49.99",
-        "priceCurrency": "USD"
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Carbide",
+  "alternateName": "Carbide — Workout Log",
+  "operatingSystem": "iOS",
+  "applicationCategory": "HealthApplication",
+  "isAccessibleForFree": true,
+  "url": "https://cianfrocco4.github.io/FitLog/",
+  "downloadUrl": "https://apps.apple.com/app/id6759616774",
+  "installUrl": "https://apps.apple.com/app/id6759616774",
+  "description": "Local-first strength training and workout log for iPhone. Core set logging, Prev column, Lock Screen Live Activity rest timer, today's readiness, full history, and CSV export are free with no account required to log. Optional Premium adds AI Coach, Guided Coach, program builder, readiness trends, and advanced analytics.",
+  "offers": [
+    {
+      "@type": "Offer",
+      "name": "Free",
+      "price": "0",
+      "priceCurrency": "USD",
+      "description": "Free core workout logging on iPhone with Prev column, Live Activity rest timer, today's readiness, full history, and CSV export. No account required to log."
+    },
+    {
+      "@type": "Offer",
+      "name": "Optional Premium Monthly",
+      "price": "5.99",
+      "priceCurrency": "USD",
+      "description": "Optional Premium ($5.99/month) with AI Coach, Guided Coach, program builder, readiness trends, and advanced analytics. Includes a 14-day free trial with a Day-12 reminder before you're charged."
+    },
+    {
+      "@type": "Offer",
+      "name": "Optional Premium Annual",
+      "price": "49.99",
+      "priceCurrency": "USD",
+      "description": "Optional Premium ($49.99/year) with AI Coach, Guided Coach, program builder, readiness trends, and advanced analytics. Includes a 14-day free trial with a Day-12 reminder before you're charged."
+    }
+  ],
+  "featureList": [
+    "Local-first workout storage on iPhone with offline logging",
+    "No account required to log (optional Sign in with Apple)",
+    "Last-session Prev column beside every active set",
+    "Lock Screen and Dynamic Island Live Activity rest timer",
+    "Equipment-aware double progression matched to real plate and dumbbell increments",
+    "Home muscle-recovery guardrails with estimated recovery percentage and one-tap workout swap",
+    "Daily readiness score from training load plus optional Apple Health sleep, HRV, and resting heart rate",
+    "Full workout history and free CSV export",
+    "Personal record tracking and shareable PR cards",
+    "Optional Premium AI Coach with editable plan previews, Guided Coach, program builder, readiness trends, and advanced analytics"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What is free in Carbide vs. Optional Premium?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Core workout logging stays free: unlimited set logging with the Prev column, rest timer with Lock Screen and Dynamic Island Live Activity, templates and custom exercises, today's readiness score, full workout history, PR tracking, and CSV export. Optional Premium is $5.99/month or $49.99/year and adds AI Coach, Guided Coach, program builder, readiness trends, and advanced analytics. Both Premium plans include a 14-day free trial with a Day-12 reminder before you're charged."
       }
-    ]
-  }
+    },
+    {
+      "@type": "Question",
+      "name": "Are my workouts stored locally on my iPhone, and does Carbide work offline?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Carbide is local-first: your workouts, templates, history, body metrics, and progress photos are stored on your iPhone with SwiftData, so logging works offline with no waiting on a server. Today's readiness is computed on your device. If you choose to use optional Premium AI features, Carbide sends relevant workout context (such as exercise names and session structure) to generate responses, as detailed in the Privacy Policy."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do I need an account to log workouts?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. There is no account required to log and no signup wall when you open Carbide. You can start logging sets right away on your iPhone. Sign in with Apple is optional."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is CSV export really free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Free CSV export is included for everyone—no subscription required. You can export your workout history anytime from Data & Integrations to keep a backup or analyze your training in a spreadsheet."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does equipment-aware double progression work?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Instead of suggesting arbitrary decimal weights like 187.5 lb that your gym cannot load, Carbide rounds double-progression targets to the real barbell plate and dumbbell increments you actually have. Once you hit the top of your target rep range across your working sets, Carbide suggests the next loadable jump."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do muscle-recovery guardrails work on Home?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Before you load the bar, Home checks whether today's planned workout hits muscle groups that are still fatigued from recent heavy training. If so, Carbide flags those muscles with an estimated recovery percentage and offers a one-tap swap—such as switching a fatigued Push day to Legs A. It is a heads-up and you always decide. Recovery guardrails and readiness scores are general fitness guidance, not medical advice."
+      }
+    }
+  ]
+}
   </script>
   <style>
     :root {
@@ -284,6 +372,27 @@
       color: var(--line);
     }
 
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .trust-strip li {
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 650;
+    }
+
     figure { margin: 0; }
 
     .stage {
@@ -445,6 +554,25 @@
     .coach-card p { margin: 0; font-size: 0.78rem; }
     .coach-card .k { margin-bottom: 2px; }
 
+    .guardrail-card {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      border-left: 2px solid var(--emerald-2);
+    }
+    .guardrail-card p { margin: 0; font-size: 0.74rem; color: var(--muted); }
+    .guardrail-card .k {
+      margin-bottom: 2px;
+      color: var(--emerald-2);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .guardrail-card strong { color: var(--text); }
+
     .fake-cta {
       margin-top: 10px;
       min-height: 36px;
@@ -479,7 +607,7 @@
     .feature .copy .kicker-label { color: var(--ice-2); }
     .card h3, .feature h3 { color: var(--text); }
 
-    .pill {
+    .pill, .callout {
       margin: 16px 0 8px;
       padding: 14px 16px;
       border-radius: 14px;
@@ -487,6 +615,8 @@
       border: 1px solid rgba(56, 189, 248, 0.28);
       color: var(--text);
     }
+    .callout { color: var(--muted); }
+    .callout strong { color: var(--text); }
 
     .workflow { display: grid; gap: 28px; }
     .feature {
@@ -543,15 +673,16 @@
     .ex-name { margin: 2px 4px 6px; letter-spacing: 0.04em; }
     .cols, .set {
       display: grid;
-      grid-template-columns: 1.5rem minmax(0, 1fr) 2.2rem 1rem;
-      column-gap: 8px;
+      grid-template-columns: 1.4rem minmax(0, 1.15fr) minmax(0, 1fr) 1.8rem 1rem;
+      column-gap: 6px;
       align-items: center;
       padding: 4px 6px;
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       font-variant-numeric: tabular-nums;
     }
     .cols { padding-bottom: 2px; }
     .set { border-radius: 8px; }
+    .set .prev { color: var(--muted); }
     .set.selected {
       border: 1px solid var(--ice);
       background: rgba(56, 189, 248, 0.08);
@@ -718,6 +849,7 @@
       color: var(--text);
       list-style: none;
     }
+    summary h3 { margin: 0; font-size: 1rem; font-weight: 650; }
     summary::-webkit-details-marker { display: none; }
     summary::after {
       content: "+";
@@ -735,11 +867,17 @@
       padding: 28px 0 40px;
       border-top: 1px solid var(--line);
     }
+    .footer-groups {
+      display: grid;
+      gap: 16px 28px;
+      margin: 18px 0 12px;
+    }
+    .footer-groups p.kicker-label { margin-bottom: 4px; }
     .footer-links {
       display: flex;
       flex-wrap: wrap;
       gap: 8px 18px;
-      margin: 18px 0 12px;
+      margin: 0;
       padding: 0;
       min-width: 0;
       max-width: 100%;
@@ -765,6 +903,7 @@
       }
       .feature .visual { order: 0; }
       .feature:nth-child(even) .visual { order: -1; }
+      .footer-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
     @media (max-width: 480px) {
@@ -819,10 +958,11 @@
         <span class="wordmark">Carbide</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
         <a href="support.html">Support</a>
-        <a href="privacy-policy.html">Privacy</a>
-        <a href="terms-of-use.html">Terms</a>
-        <a class="button" href="https://apps.apple.com/app/id6759616774">Download<span class="sr-only"> Carbide free on the App Store</span></a>
+        <a class="button" href="https://apps.apple.com/app/id6759616774">Download Free<span class="sr-only"> on the App Store</span></a>
       </nav>
     </div>
   </header>
@@ -831,24 +971,27 @@
     <div class="wrap">
       <section class="hero" aria-labelledby="hero-title">
         <div>
-          <p class="eyebrow">Carbide: AI Workout &amp; Gym Log · Hardened under pressure.</p>
-          <h1 id="hero-title">Built to take the load. Log every set for free. Train by how recovered you are today.</h1>
-          <!-- HOLD #63: local-first, stored on your iPhone, no account required to log. No privacy-label claims. -->
-          <p class="lede">Carbide, formerly Workout Log AI, is a local-first lifting log for iPhone. Logging is free and needs no account. Your workouts are stored on your iPhone with SwiftData. Each day you get a readiness score from your training load, plus sleep, HRV, and resting heart rate from Apple Health if you choose to connect it.</p>
+          <p class="eyebrow">iPhone Strength &amp; Workout Log · Hardened under pressure.</p>
+          <h1 id="hero-title">Stop paying $15/mo just to log sets.</h1>
+          <p class="lede">I'm a solo dev building Carbide for iPhone—a local-first lifting log with no account wall. Core logging, last session's Prev column, a Lock Screen Live Activity rest timer, today's readiness, full history, and CSV export stay free. Workouts are stored on your iPhone.</p>
           <p class="cta-row">
-            <a class="button" href="https://apps.apple.com/app/id6759616774">Download free on the App Store</a>
+            <a class="button" href="https://apps.apple.com/app/id6759616774">Download on the App Store</a>
           </p>
-          <p class="cta-note">Try it without a card. Keep logging free.</p>
           <ul class="micro">
-            <li>No account required to log</li>
-            <li>Rest timer with Live Activity</li>
-            <li>Readiness widget</li>
+            <li>Free to log</li>
+            <li>No account required</li>
+            <li>No card needed</li>
             <li>iOS 18 or later</li>
           </ul>
-          <p class="hint">Can’t find it in App Store search? Open the link above or search <strong>Carbide</strong> (or <strong>Carbide workout</strong> while v1.1 search indexing settles).</p>
+          <ul class="trust-strip" aria-label="Quick trust highlights">
+            <li>Local-first on iPhone</li>
+            <li>Live Activity rest timer</li>
+            <li>Free CSV export</li>
+            <li>No social feed</li>
+          </ul>
         </div>
         <figure class="stage">
-          <figcaption class="sr-only">Carbide Home screen with today's readiness score.</figcaption>
+          <figcaption class="sr-only">Carbide Home screen with today's readiness score and a muscle-recovery guardrail.</figcaption>
           <div class="phone" aria-hidden="true">
             <div class="screen">
               <div class="status"><span>9:41</span><span class="sig"></span></div>
@@ -889,9 +1032,9 @@
                 <li><span>Sleep</span><strong>7h 48m</strong></li>
                 <li><span>RHR</span><strong>51 bpm</strong></li>
               </ul>
-              <div class="coach-card">
-                <p class="k">AI Coach</p>
-                <p>Upper Push · Push +5 lb on Bench today</p>
+              <div class="guardrail-card">
+                <p class="k">High fatigue</p>
+                <p><strong>Chest 35% recovered.</strong> Swap to Legs A</p>
               </div>
               <div class="fake-cta">Start Workout</div>
             </div>
@@ -899,62 +1042,54 @@
         </figure>
       </section>
 
-      <section class="band-section" aria-labelledby="switch-title">
+      <section class="band-section" id="features" aria-labelledby="features-title">
         <div class="section-head">
-          <h2 id="switch-title">Why lifters switch</h2>
-          <p class="section-intro">A log should help you train, not get in your way.</p>
+          <h2 id="features-title">Built for the time between sets.</h2>
+          <p class="section-intro">Your log, not a social network. Open Carbide, see what you lifted last time, log your set, and get back to the bar—even in a basement gym with zero signal.</p>
         </div>
         <div class="columns">
           <article class="card">
-            <h3>Your log, not a social network.</h3>
-            <p>No social feed, no followers, no discovery tab. Open the app, log your sets, see your progress, get back to the bar.</p>
+            <h3>Prev column right beside today's sets</h3>
+            <p>Last workout's weights and reps sit next to every active set, with one-tap Match previous when you want to repeat or beat last week's numbers.</p>
           </article>
           <article class="card">
-            <!-- HOLD #63: no forced account / optional sign-in only. Do not tie this to health-data consent or privacy labels. -->
-            <h3>No consent wall to log a workout.</h3>
-            <p>Start logging right away. Sign in with Apple is optional, and you never need an account to log a workout.</p>
+            <h3>Lock Screen &amp; Dynamic Island Live Activity rest timer</h3>
+            <p>Check off a set and your rest timer counts down on your Lock Screen and Dynamic Island. Tap the pill to jump straight back to your active exercise—or log hands-free with Siri and App Shortcuts.</p>
           </article>
           <article class="card">
-            <h3>AI that suggests, you decide.</h3>
-            <p>The optional Premium AI Coach and program generator make suggestions. Programs arrive as previews you review, edit, and apply. Your plan stays yours, and nothing changes unless you say so.</p>
+            <h3>Workouts stored on your iPhone + free CSV export</h3>
+            <p>Carbide is local-first with SwiftData. No account required to log, no forced cloud lock-in, and free CSV export whenever you want a copy of your history.</p>
           </article>
         </div>
-        <p class="pill"><strong>Try it without a card. Keep logging free.</strong> Logging, the rest timer, plans, today's readiness score, and the widget don't cost anything.</p>
       </section>
 
-      <section class="workflow" aria-labelledby="workflow-title">
-        <div class="section-head">
-          <h2 id="workflow-title">Built for the time between sets</h2>
-        </div>
-
-        <article class="feature">
+      <section class="workflow" aria-label="Carbide training features">
+        <article class="feature" id="progression">
           <div class="copy">
-            <h3>See last time's numbers while you log today's</h3>
-            <p>While you log, Carbide shows what you did for that exercise last session, so you know exactly what to beat. Tap to log a set, and the rest timer starts with a Live Activity on your Lock Screen and Dynamic Island. When rest ends, it moves you on, with Stay, Done, or Skip if you want to change course. Prefer hands-free? Siri and Shortcuts can start a workout, log a set, or start the rest timer.</p>
+            <h2>Progression targets your gym can actually load.</h2>
+            <p>Nothing kills momentum like an app telling you to bench 187.5 lb when your smallest plates are 2.5 lb. Carbide's equipment-aware double progression tracks your rep ranges and suggests the next jump in real barbell plate and dumbbell increments—so every target matches the iron in front of you.</p>
             <ul>
-              <li>Last-session sets beside today's</li>
-              <li>Rest timer + Live Activity</li>
-              <li>App Shortcuts and Siri logging</li>
-              <li>Templates, custom exercises, and split builder</li>
-              <li>Cardio logging with intervals</li>
+              <li>Real barbell plate and dumbbell step increments (no impossible decimals)</li>
+              <li>Clear rep-range progression once you hit the top of your working sets</li>
+              <li>Works with your own templates, splits, and custom exercises</li>
             </ul>
           </div>
           <figure class="visual">
-            <figcaption class="sr-only">Logging a set with last session's sets shown for comparison.</figcaption>
+            <figcaption class="sr-only">Logging Barbell Bench Press with last session's Prev column beside today's sets.</figcaption>
             <div class="phone" aria-hidden="true">
               <div class="screen">
                 <div class="status"><span>9:41</span><span class="sig"></span></div>
                 <div class="log-head"><span>‹</span><span>Active Workout Log</span><span></span></div>
                 <div class="session-row">
-                  <strong>Upper Push</strong>
+                  <strong>Push A</strong>
                   <span class="timer-pill">01:45</span>
                 </div>
                 <div class="ex-card">
                   <p class="ex-name">Barbell Bench Press</p>
-                  <div class="cols"><span>Set</span><span>Lb</span><span>Reps</span><span></span></div>
-                  <div class="set"><span>1</span><span>225 lb</span><span>5</span><span class="ok">✓</span></div>
-                  <div class="set"><span>2</span><span>235 lb</span><span>5</span><span class="ok">✓</span></div>
-                  <div class="set selected"><span>3</span><span>245 lb</span><span>5</span><span class="ok">✓</span></div>
+                  <div class="cols"><span>Set</span><span>Prev</span><span>Lb</span><span>Reps</span><span></span></div>
+                  <div class="set"><span>1</span><span class="prev">185×8</span><span>185 lb</span><span>8</span><span class="ok">✓</span></div>
+                  <div class="set"><span>2</span><span class="prev">185×8</span><span>185 lb</span><span>8</span><span class="ok">✓</span></div>
+                  <div class="set selected"><span>3</span><span class="prev">185×8</span><span>185 lb</span><span>8</span><span class="ok">✓</span></div>
                 </div>
                 <p class="rest-bar">Rest Timer <strong>01:45</strong></p>
               </div>
@@ -962,16 +1097,16 @@
           </figure>
         </article>
 
-        <article class="feature">
+        <article class="feature" id="recovery">
           <div class="copy">
-            <h3>Train by how recovered you are today.</h3>
-            <p>Every day, Carbide gives you a Readiness Score based on your recent training load. If you connect Apple Health, it also factors in your sleep, heart rate variability (HRV), and resting heart rate, compared against your own baseline. The score is calculated on your iPhone. Add the readiness widget to your Home Screen to see it at a glance and jump straight into the app.</p>
-            <p class="note">Apple Health is optional. Without it, readiness still works from your training load. Readiness is general fitness guidance, not medical advice.</p>
+            <h2>Catch fried muscles before you load the bar.</h2>
+            <p>Before you start a session, Home checks your recent training load against today's planned workout. If key muscles are still fatigued—like Chest at 35% recovered after heavy pressing—Carbide surfaces a clear heads-up and offers a one-tap swap (for example, "Swap to Legs A"). You also get today's readiness score on-device from your training load plus optional Apple Health sleep, HRV, and resting heart rate.</p>
+            <p class="callout"><strong>A heads-up, you decide.</strong> Recovery guardrails and readiness scores are general fitness guidance, not medical advice.</p>
             <ul>
-              <li>Free for everyone</li>
-              <li>Training load + optional sleep, HRV, resting HR</li>
-              <li>Computed on device</li>
-              <li>Home Screen widget with shortcut into the app</li>
+              <li>Home fatigue guardrail with estimated % recovered per muscle group</li>
+              <li>One-tap workout swap to a fresher session when needed</li>
+              <li>Today's readiness score + Home Screen widget included free</li>
+              <li>Optional Apple Health sync (works from training load alone if you skip Health)</li>
             </ul>
           </div>
           <figure class="visual">
@@ -988,216 +1123,142 @@
           </figure>
         </article>
 
-        <article class="feature">
+        <article class="feature" id="premium">
           <div class="copy">
-            <p class="kicker-label">Premium</p>
-            <h3>AI that suggests, you decide.</h3>
-            <p>Premium adds an AI Coach you can ask about your training, plus program generation, daily plan adjustments, exercise substitutions, and form tips. Suggestions are there for you to accept, change, or ignore. Generated programs show up as previews you review and edit before applying them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed.</p>
-            <ul>
-              <li>Coach chat</li>
-              <li>Program generation with editable previews</li>
-              <li>Adjust today's plan</li>
-              <li>Form tips and substitutions</li>
-            </ul>
+            <p class="kicker-label">Optional Premium</p>
+            <h2>Optional AI Coach when you want a second pair of eyes.</h2>
+            <p>Need a new split, a smart swap around a sore shoulder, or a deeper look at 90-day readiness trends? Optional Premium adds AI Coach, Guided Coach, the program builder, readiness trends, and advanced analytics. Every generated program or session tweak arrives as an editable preview—nothing changes in your plan until you review it and tap Apply.</p>
             <p class="note">AI coaching is general fitness guidance, not medical advice.</p>
           </div>
           <figure class="visual">
             <figcaption class="sr-only">AI Coach suggestion shown for review.</figcaption>
             <div class="panel" aria-hidden="true">
               <p class="panel-kicker">AI Coach</p>
-              <h3 class="panel-title">Suggestion</h3>
+              <p class="panel-title">Suggestion</p>
               <ul class="chat">
                 <li><span class="who">You</span>How should I train today?</li>
-                <li class="coach"><span class="who">Coach</span>Upper Push. Push +5 lb on bench. Review and edit the preview before you apply it.</li>
+                <li class="coach"><span class="who">Coach</span>Legs A. Chest is still recovering from Push A. Review and edit the preview before you apply it.</li>
               </ul>
             </div>
           </figure>
         </article>
-
-        <article class="feature">
-          <div class="copy">
-            <h3>Know when you hit a PR, and share it</h3>
-            <p>Carbide tracks personal records for max weight, estimated 1RM, and best set volume, plus cardio records for distance, pace, duration, and calories. When you finish a workout, you get a summary you can share as text or as an image card. Streaks on the Home screen keep your consistency visible.</p>
-            <ul>
-              <li>Max weight, estimated 1RM, best set volume</li>
-              <li>Cardio PRs</li>
-              <li>Text and image share</li>
-              <li>Day, week, and cardio streaks</li>
-            </ul>
-          </div>
-          <figure class="visual">
-            <figcaption class="sr-only">Workout summary card with a new personal record. The card does not include a link.</figcaption>
-            <div class="share" aria-hidden="true">
-              <p class="pr-pill"><span>New PR</span></p>
-              <p class="lift">Barbell Bench Press</p>
-              <p class="load">245 <span>LB × 5</span></p>
-              <div class="hairline"></div>
-              <p class="share-meta">14,820 LB volume · 52 min · Readiness <em>88</em></p>
-              <div class="share-brand">
-                <svg class="mark mark-lg" viewBox="0 0 64 68" focusable="false">
-                  <defs>
-                    <linearGradient id="steel-s" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
-                      <stop offset="0" stop-color="#F7FBFF"/>
-                      <stop offset="0.34" stop-color="#C9D3DE"/>
-                      <stop offset="0.48" stop-color="#8E9BAB"/>
-                      <stop offset="0.55" stop-color="#F4F7FB"/>
-                      <stop offset="1" stop-color="#66717E"/>
-                    </linearGradient>
-                    <linearGradient id="facet-s" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
-                      <stop offset="0" stop-color="#EEF3F8"/>
-                      <stop offset="0.5" stop-color="#556270"/>
-                      <stop offset="1" stop-color="#C5D0DC"/>
-                    </linearGradient>
-                    <filter id="glow-s" x="-40%" y="-40%" width="180%" height="180%">
-                      <feDropShadow dx="0" dy="0" stdDeviation="0.8" flood-color="#38BDF8" flood-opacity="0.75"/>
-                    </filter>
-                    <mask id="cmask-s">
-                      <rect width="64" height="68" fill="#000"/>
-                      <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
-                      <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
-                      <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
-                    </mask>
-                  </defs>
-                  <g filter="url(#glow-s)">
-                    <g mask="url(#cmask-s)">
-                      <rect width="64" height="68" fill="url(#steel-s)"/>
-                      <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
-                      <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-s)"/>
-                      <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.45"/>
-                      <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.3"/>
-                    </g>
-                  </g>
-                </svg>
-                <span>Carbide</span>
-              </div>
-            </div>
-          </figure>
-        </article>
       </section>
 
-      <section class="pricing" aria-labelledby="pricing-title">
+      <section class="pricing" id="pricing" aria-labelledby="pricing-title">
         <div class="section-head">
           <h2 id="pricing-title">Logging stays free. Premium is optional.</h2>
-          <p class="section-intro">Try it without a card. Keep logging free. Upgrade only if you want the AI Coach and deeper analysis.</p>
+          <p class="section-intro">Start logging with no account and no card. Upgrade only if you want AI Coach, Guided Coach, and deeper analytics—backed by a 14-day free trial and a Day-12 reminder before you're charged.</p>
         </div>
         <div class="table-scroll">
           <table>
-            <caption class="sr-only">Free and Premium compared. Prices in US dollars.</caption>
+            <caption class="sr-only">Free and Optional Premium compared. Prices in US dollars.</caption>
             <thead>
               <tr>
                 <th scope="col">Feature</th>
-                <th scope="col">Free</th>
-                <th scope="col">Premium</th>
+                <th scope="col">Free ($0)</th>
+                <th scope="col">Optional Premium ($5.99/mo or $49.99/yr)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Price</th>
-                <td class="price">$0</td>
-                <td class="price"><strong>$5.99/month</strong> or <strong>$49.99/year</strong>, each with a 14-day free trial</td>
-              </tr>
-              <tr>
-                <th scope="row">Account</th>
+                <th scope="row">Account required to log</th>
                 <td>Not required</td>
-                <td>Not required</td>
+                <td>Not required (Sign in with Apple optional)</td>
               </tr>
               <tr>
-                <th scope="row">Workout logging, rest timer, Live Activity</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Unlimited set logging + Prev column</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Last-session context while logging</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Rest timer + Lock Screen / Dynamic Island Live Activity</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Templates, manual plans, custom exercises, split builder</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Equipment-aware double progression</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Cardio logging</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Home muscle-recovery guardrails &amp; one-tap swap</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Today's readiness score</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Templates, splits, custom exercises &amp; cardio logging</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Home Screen readiness widget</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">Today's readiness score + Home Screen widget</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">History</th>
-                <td>Full workout history</td>
-                <td>Full workout history</td>
+                <th scope="row">Full workout history &amp; PR share cards</th>
+                <td class="yes">Included</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">PR tracking and workout summary sharing</th>
-                <td class="yes">Yes</td>
-                <td class="yes">Yes</td>
+                <th scope="row">CSV data export</th>
+                <td class="yes">Included (Free)</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">AI Coach chat</th>
+                <th scope="row">AI Coach chat (with editable plan previews)</th>
                 <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
-                <td class="yes">Yes</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Program generation, form tips, workout suggestions</th>
+                <th scope="row">Guided Coach &amp; program builder</th>
                 <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
-                <td class="yes">Yes</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Readiness trends (7–90 days)</th>
+                <th scope="row">Readiness trends (7–90 days) &amp; advanced analytics</th>
                 <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
-                <td class="yes">Yes</td>
+                <td class="yes">Included</td>
               </tr>
               <tr>
-                <th scope="row">Advanced analytics</th>
+                <th scope="row">Free trial &amp; reminder</th>
                 <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
-                <td class="yes">Yes</td>
-              </tr>
-              <tr>
-                <th scope="row">Data export</th>
-                <td class="no"><span class="sr-only">Not included</span><span aria-hidden="true">—</span></td>
-                <td class="yes">Yes</td>
+                <td>14-day free trial + Day-12 reminder before you're charged</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="footnote">Prices are in US dollars and may vary by country or region. Premium is an auto-renewing subscription billed through the App Store. The 14-day free trial applies to new subscribers where offered. Manage or cancel anytime in iOS Settings. <a href="terms-of-use.html">Terms of Use</a> · <a href="privacy-policy.html">Privacy Policy</a></p>
+        <p class="footnote">Prices in USD (may vary by region). Premium is an auto-renewing App Store subscription. Manage or cancel anytime in iOS Settings. See <a href="terms-of-use.html">Terms of Use</a> and <a href="privacy-policy.html">Privacy Policy</a>.</p>
       </section>
 
-      <section class="faq" aria-labelledby="faq-title">
+      <section class="faq" id="faq" aria-labelledby="faq-title">
         <div class="section-head">
-          <h2 id="faq-title">Questions lifters ask</h2>
+          <h2 id="faq-title">Questions lifters ask.</h2>
         </div>
         <div class="faq-list">
           <details name="faq">
-            <summary>Do I need an account?</summary>
-            <!-- HOLD #63: accounts only. Optional sign-in. No privacy-label claims. -->
-            <p>No. No consent wall to log a workout: you can start logging right away without signing in. Sign in with Apple is optional.</p>
+            <summary><h3>What is free in Carbide vs. Optional Premium?</h3></summary>
+            <p>Core workout logging stays free: unlimited set logging with the Prev column, rest timer with Lock Screen and Dynamic Island Live Activity, templates and custom exercises, today's readiness score, full workout history, PR tracking, and CSV export. Optional Premium is $5.99/month or $49.99/year and adds AI Coach, Guided Coach, program builder, readiness trends, and advanced analytics. Both Premium plans include a 14-day free trial with a Day-12 reminder before you're charged.</p>
           </details>
           <details name="faq">
-            <summary>Is logging really free?</summary>
-            <p>Yes. Try it without a card. Keep logging free. Workout logging, the rest timer and Live Activity, plans and templates, today's readiness score, the widget, and full workout history are free. Premium is optional and adds the AI Coach, program generation, readiness trends, advanced analytics, and export, for $5.99/month or $49.99/year with a 14-day free trial.</p>
+            <summary><h3>Are my workouts stored locally on my iPhone, and does Carbide work offline?</h3></summary>
+            <p>Yes. Carbide is local-first: your workouts, templates, history, body metrics, and progress photos are stored on your iPhone with SwiftData, so logging works offline with no waiting on a server. Today's readiness is computed on your device. If you choose to use optional Premium AI features, Carbide sends relevant workout context (such as exercise names and session structure) to generate responses, as detailed in the Privacy Policy.</p>
           </details>
           <details name="faq">
-            <summary>Does it need an Apple Watch?</summary>
-            <p>No. Carbide is an iPhone app (iOS 18 or later), and it doesn't have an Apple Watch app. If you wear an Apple Watch or another device that writes sleep, HRV, or resting heart rate to Apple Health, the app can read that data on your iPhone to improve your readiness score, if you choose to connect Apple Health. Without any Health data, readiness still works from your training load.</p>
+            <summary><h3>Do I need an account to log workouts?</h3></summary>
+            <p>No. There is no account required to log and no signup wall when you open Carbide. You can start logging sets right away on your iPhone. Sign in with Apple is optional.</p>
           </details>
           <details name="faq">
-            <summary>How does the AI Coach work?</summary>
-            <p>The AI Coach is part of Premium. It suggests: coach chat answers, program previews, daily plan adjustments, substitutions, and form tips. You decide what to use, and programs only apply after you review them. On iPhones with Apple Intelligence (iOS 26 or later), coaching runs on your device first and falls back to the cloud when needed. It's general fitness guidance, not medical advice.</p>
+            <summary><h3>Is CSV export really free?</h3></summary>
+            <p>Yes. Free CSV export is included for everyone—no subscription required. You can export your workout history anytime from Data &amp; Integrations to keep a backup or analyze your training in a spreadsheet.</p>
           </details>
           <details name="faq">
-            <summary>Where is my data stored?</summary>
-            <!-- HOLD #63: local-first, workouts stored on your iPhone, optional sign-in. Do not say zero data linked, collects nothing, nothing leaves your phone, or refer to the privacy label. -->
-            <p>Your workouts, history, programs, body measurements, and progress photos are stored on your iPhone with SwiftData. Readiness is calculated on your device. If you use optional Premium AI features, the app may send workout context such as exercise names and workout structure to our AI service to generate a response. For full details, see the <a href="privacy-policy.html">Privacy Policy</a>.</p>
+            <summary><h3>How does equipment-aware double progression work?</h3></summary>
+            <p>Instead of suggesting arbitrary decimal weights like 187.5 lb that your gym cannot load, Carbide rounds double-progression targets to the real barbell plate and dumbbell increments you actually have. Once you hit the top of your target rep range across your working sets, Carbide suggests the next loadable jump.</p>
+          </details>
+          <details name="faq">
+            <summary><h3>How do muscle-recovery guardrails work on Home?</h3></summary>
+            <p>Before you load the bar, Home checks whether today's planned workout hits muscle groups that are still fatigued from recent heavy training. If so, Carbide flags those muscles with an estimated recovery percentage and offers a one-tap swap—such as switching a fatigued Push day to Legs A. It is a heads-up and you always decide. Recovery guardrails and readiness scores are general fitness guidance, not medical advice.</p>
           </details>
         </div>
       </section>
@@ -1240,20 +1301,37 @@
           </svg>
           <span class="wordmark">Carbide</span>
         </a>
-        <h2>Ready to log your next session?</h2>
+        <h2>Built to take the load.</h2>
+        <p class="section-intro">Local-first iPhone workout logging. Free forever for core tracking—no account required.</p>
         <p class="cta-row">
-          <a class="button" href="https://apps.apple.com/app/id6759616774">Download free on the App Store</a>
+          <a class="button" href="https://apps.apple.com/app/id6759616774">Download on the App Store</a>
         </p>
-        <p class="hint">Can’t find it? Search <strong>Carbide</strong> (or <strong>Carbide workout</strong> while v1.1 search indexing settles).</p>
-        <ul class="footer-links">
-          <li><a href="https://apps.apple.com/app/id6759616774">App Store</a></li>
-          <li><a href="support.html">Support</a></li>
-          <li><a href="privacy-policy.html">Privacy Policy</a></li>
-          <li><a href="terms-of-use.html">Terms of Use</a></li>
-          <li><a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></li>
-        </ul>
-        <p class="legal">Terms of Use points to Apple’s Standard EULA, the same terms the app links to.</p>
-        <p class="legal">Carbide provides general fitness guidance only. Readiness scores and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program.</p>
+        <div class="footer-groups">
+          <div>
+            <p class="kicker-label">Product</p>
+            <ul class="footer-links">
+              <li><a href="https://apps.apple.com/app/id6759616774">App Store</a></li>
+              <li><a href="support.html">Support</a></li>
+              <li><a href="privacy-policy.html">Privacy Policy</a></li>
+              <li><a href="terms-of-use.html">Terms of Use</a></li>
+            </ul>
+          </div>
+          <div>
+            <p class="kicker-label">Official Channels</p>
+            <ul class="footer-links">
+              <li><a href="https://x.com/carbideapp">X (@carbideapp)</a></li>
+              <li><a href="https://instagram.com/carbidegym">Instagram (@carbidegym)</a></li>
+              <li><a href="https://www.reddit.com/user/carbideapp">Reddit (u/carbideapp)</a></li>
+            </ul>
+          </div>
+          <div>
+            <p class="kicker-label">Contact</p>
+            <ul class="footer-links">
+              <li><a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></li>
+            </ul>
+          </div>
+        </div>
+        <p class="legal">Carbide provides general fitness guidance only. Readiness scores, muscle-recovery guardrails, and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program. Terms of Use points to Apple's Standard EULA.</p>
         <p class="legal">© 2026 Anthony Cianfrocco · Carbide</p>
       </footer>
     </div>

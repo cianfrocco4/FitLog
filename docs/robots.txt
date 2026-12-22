@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+
+# Explicitly welcome AI search & assistant discovery crawlers
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+Sitemap: https://cianfrocco4.github.io/FitLog/sitemap.xml
