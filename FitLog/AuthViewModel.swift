@@ -84,6 +84,7 @@ final class AuthViewModel: ObservableObject {
         currentWorkout.cancelWorkout()
         dataManager.eraseAllAppData(createSafetyBackup: false)
         dataManager.purgeRotatingUserBackups()
+        dataManager.dataTransferService.purgeLocalSnapshots()
         clearAccountIdentity()
         await entitlementStore.logOut()
     }

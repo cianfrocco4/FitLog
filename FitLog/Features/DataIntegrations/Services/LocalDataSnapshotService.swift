@@ -46,9 +46,22 @@ final class LocalDataSnapshotService {
     }
 
     /// Best-effort capture used by automatic hooks. Failures never throw.
+    /// A new third-party import always clears the previous undo pointer first so a
+    /// failed capture cannot reuse an older `.preImport` snapshot.
     @discardableResult
     func captureBestEffort(reason: LocalDataSnapshotReason) -> LocalDataSnapshotMetadata? {
-        try? captureSnapshot(reason: reason)
+        if case .preImport = reason {
+            clearUndoLastImport()
+        }
+        return try? captureSnapshot(reason: reason)
+    }
+
+    func clearUndoLastImport() {
+        try? store.setLastUndoablePreImportSnapshotID(nil)
+    }
+
+    func deleteAllSnapshots() {
+        store.deleteAll()
     }
 
     @discardableResult
@@ -84,9 +97,7 @@ final class LocalDataSnapshotService {
             throw LocalDataSnapshotError.safetySnapshotFailed
         }
         try snapshotRestorer(snapshot)
-        if store.loadManifest().lastUndoablePreImportSnapshotID == id {
-            try? store.setLastUndoablePreImportSnapshotID(nil)
-        }
+        clearUndoLastImport()
     }
 
     /// Restores the most recent unused `.preImport` snapshot and clears 1-tap undo.

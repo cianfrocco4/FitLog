@@ -132,6 +132,11 @@ final class DataTransferServiceClient {
 
     func captureDestructiveActionSnapshot(label: String) {
         localSnapshots.captureBestEffort(reason: .preDestructiveAction(label: label))
+        localSnapshots.clearUndoLastImport()
+    }
+
+    func purgeLocalSnapshots() {
+        localSnapshots.deleteAllSnapshots()
     }
 
     func makeArchiveData() throws -> Data {
@@ -151,6 +156,7 @@ final class DataTransferServiceClient {
         let snapshot = try DataTransferService.importSnapshot(from: data, format: .json)
         localSnapshots.captureBestEffort(reason: .preRestore)
         dm.overwriteWithImportedSnapshot(snapshot)
+        localSnapshots.clearUndoLastImport()
     }
 
     /// FitLog JSON and FitLog CSV replace the snapshot. Third-party CSV merges sessions.
@@ -167,6 +173,7 @@ final class DataTransferServiceClient {
             let snapshot = try DataTransferService.importSnapshot(from: data, format: .json)
             localSnapshots.captureBestEffort(reason: .preRestore)
             dm.overwriteWithImportedSnapshot(snapshot)
+            localSnapshots.clearUndoLastImport()
             return .fullRestore
         case .csv:
             let detected = sourceOverride ?? DataTransferService.detectCSVSource(in: data)
@@ -186,6 +193,7 @@ final class DataTransferServiceClient {
             let snapshot = try DataTransferService.importSnapshot(from: data, format: .csv)
             localSnapshots.captureBestEffort(reason: .preRestore)
             dm.overwriteWithImportedSnapshot(snapshot)
+            localSnapshots.clearUndoLastImport()
             return .fullRestore
         }
     }

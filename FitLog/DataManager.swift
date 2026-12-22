@@ -1989,6 +1989,8 @@ final class DataManager {
     }
 
     func overwriteWithImportedSnapshot(_ snapshot: BackupSnapshot) {
+        // `saveSessions` rewrites every session row, including the in-progress workout.
+        let activeSession = sessionStore.loadActiveSession()
         globalExercises = snapshot.exercises
         userWorkouts = snapshot.workouts
         completedSessions = snapshot.sessions
@@ -2012,6 +2014,9 @@ final class DataManager {
         saveExercises()
         saveWorkouts()
         saveSessions()
+        if let activeSession {
+            _ = sessionStore.upsertActiveSession(activeSession)
+        }
         saveTrainingProgram()
         saveExerciseLocalDisplayNames()
         splitPresetStore.replaceAllFromBackup(snapshot.splitPresets)

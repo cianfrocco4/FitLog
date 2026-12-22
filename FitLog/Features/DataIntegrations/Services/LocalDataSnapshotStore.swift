@@ -16,6 +16,7 @@ protocol LocalDataSnapshotStoring: AnyObject {
     func payload(for id: UUID) throws -> Data
     func deleteSnapshot(id: UUID) throws
     func setLastUndoablePreImportSnapshotID(_ id: UUID?) throws
+    func deleteAll()
 }
 
 final class LocalDataSnapshotStore: LocalDataSnapshotStoring {
@@ -120,6 +121,12 @@ final class LocalDataSnapshotStore: LocalDataSnapshotStoring {
             manifest.lastUndoablePreImportSnapshotID = id
         }
         try writeManifest(manifest)
+    }
+
+    func deleteAll() {
+        try? fileManager.removeItem(at: directoryURL)
+        try? ensureDirectory()
+        try? writeManifest(LocalDataSnapshotManifest())
     }
 
     static func fileName(for id: UUID) -> String {
