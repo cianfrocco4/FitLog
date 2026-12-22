@@ -1,0 +1,212 @@
+//
+//  LocalDataSnapshotServiceTests.swift
+//  FitLogTests
+//
+//  Capture, pre-import undo, and safe restore against an isolated snapshot directory.
+//
+
+import Foundation
+import SwiftData
+import Testing
+@testable import FitLog
+
+@Suite(.serialized)
+@MainActor
+struct LocalDataSnapshotServiceTests {
+
+    @Test func captureRecordsReasonCountsAndReloadsFromDisk() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "Snapshot Push")
+        _ = dm.addNewExercise(name: "Snapshot Lift", description: "", muscles: [.chest])
+
+        let createdAt = Date(timeIntervalSince1970: 1_810_000_000)
+        let service = LocalDataSnapshotService(
+            store: LocalDataSnapshotStore(directoryURL: directory),
+            now: { createdAt }
+        )
+        service.bind(
+            provider: { dm.backupSnapshot() },
+            restorer: { dm.overwriteWithImportedSnapshot($0) }
+        )
+
+        let saved = try service.captureSnapshot(reason: .preImport(sourceName: "Fitbod"))
+        #expect(saved.createdAt == createdAt)
+        #expect(saved.reason == .preImport(sourceName: "Fitbod"))
+        #expect(saved.workoutCount == dm.userWorkouts.count)
+        #expect(saved.exerciseCount == dm.globalExercises.count)
+        #expect(saved.byteSize > 0)
+
+        let reloadedStore = LocalDataSnapshotStore(directoryURL: directory)
+        let listed = reloadedStore.listSnapshots()
+        #expect(listed.count == 1)
+        #expect(listed[0].id == saved.id)
+        #expect(listed[0].reason == .preImport(sourceName: "Fitbod"))
+        #expect(service.undoablePreImportSnapshot()?.id == saved.id)
+    }
+
+    @Test func csvImportCapturesPreImportSnapshotAndUndoRestoresExactHistory() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+
+        let workoutId = dm.createWorkout(name: "Original Push")
+        dm.appendCompletedSession(
+            DataManagerTestSupport.completedSession(
+                workout: Workout(id: workoutId, name: "Original Push", exercises: []),
+                startTime: Date(timeIntervalSince1970: 1_800_000_600)
+            )
+        )
+        let originalWorkoutIDs = dm.userWorkouts.map(\.id)
+        let originalSessionIDs = dm.completedSessions.map(\.id)
+        let originalExerciseIDs = Set(dm.globalExercises.map(\.id))
+
+        let hevy = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Hevy Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Imported Bench,0,normal,135,8,
+        """
+        let result = try dm.dataTransferService.importData(Data(hevy.utf8), format: .csv)
+        guard case .thirdParty = result else {
+            Issue.record("Expected a third-party merge")
+            return
+        }
+        #expect(dm.completedSessions.count == originalSessionIDs.count + 1)
+        #expect(dm.userWorkouts.contains { $0.name == "Hevy Push" })
+
+        let snapshots = dm.dataTransferService.localSnapshots.listSnapshots()
+        #expect(snapshots.contains { $0.reason == .preImport(sourceName: "Hevy") })
+        let undoable = try #require(dm.dataTransferService.localSnapshots.undoablePreImportSnapshot())
+        #expect(undoable.reason == .preImport(sourceName: "Hevy"))
+        #expect(undoable.workoutCount == originalWorkoutIDs.count)
+
+        try dm.dataTransferService.localSnapshots.undoLastImport()
+
+        #expect(dm.userWorkouts.map(\.id) == originalWorkoutIDs)
+        #expect(dm.completedSessions.map(\.id) == originalSessionIDs)
+        #expect(Set(dm.globalExercises.map(\.id)).isSuperset(of: originalExerciseIDs))
+        #expect(dm.completedSessions.contains { $0.workout.name == "Hevy Push" } == false)
+        #expect(dm.userWorkouts.contains { $0.name == "Hevy Push" } == false)
+        #expect(dm.dataTransferService.localSnapshots.undoablePreImportSnapshot() == nil)
+        #expect(throws: LocalDataSnapshotError.noUndoableImport) {
+            try dm.dataTransferService.localSnapshots.undoLastImport()
+        }
+
+        let afterUndo = dm.dataTransferService.localSnapshots.listSnapshots()
+        #expect(afterUndo.contains { $0.reason == .preRestore })
+        #expect(afterUndo.contains { $0.id == undoable.id })
+    }
+
+    @Test func restoreSnapshotWritesPreRestoreSafetyCopyThenOverwrites() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "Before Restore")
+
+        let original = try dm.dataTransferService.localSnapshots.createManualSnapshot()
+        _ = dm.createWorkout(name: "After Manual Snapshot")
+        #expect(dm.userWorkouts.contains { $0.name == "After Manual Snapshot" })
+
+        try dm.dataTransferService.localSnapshots.restoreSnapshot(id: original.id)
+
+        #expect(dm.userWorkouts.contains { $0.name == "Before Restore" })
+        #expect(dm.userWorkouts.contains { $0.name == "After Manual Snapshot" } == false)
+
+        let snapshots = dm.dataTransferService.localSnapshots.listSnapshots()
+        let safety = try #require(snapshots.first { $0.reason == .preRestore })
+        let safetyPayload = try LocalDataSnapshotStore(directoryURL: directory).payload(for: safety.id)
+        let safetySnapshot = try DataTransferService.importSnapshot(from: safetyPayload, format: .json)
+        #expect(safetySnapshot.workouts.contains { $0.name == "After Manual Snapshot" })
+        #expect(safetySnapshot.workouts.contains { $0.name == "Before Restore" })
+    }
+
+    @Test func jsonImportCapturesPreRestoreSnapshotOfLiveData() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let sourceContainer = try DataManagerTestSupport.inMemoryContainer()
+        let source = DataManagerTestSupport.makeManager(container: sourceContainer)
+        _ = source.createWorkout(name: "Imported Archive")
+        let archive = try source.dataTransferService.makeArchiveData()
+
+        let destinationContainer = try DataManagerTestSupport.inMemoryContainer()
+        let destination = DataManagerTestSupport.makeManager(container: destinationContainer)
+        destination.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = destination.createWorkout(name: "Live Before Import")
+
+        _ = try destination.dataTransferService.importData(archive, format: .json)
+        #expect(destination.userWorkouts.contains { $0.name == "Imported Archive" })
+
+        let snapshots = destination.dataTransferService.localSnapshots.listSnapshots()
+        let preRestore = try #require(snapshots.first { $0.reason == .preRestore })
+        let payload = try LocalDataSnapshotStore(directoryURL: directory).payload(for: preRestore.id)
+        let captured = try DataTransferService.importSnapshot(from: payload, format: .json)
+        #expect(captured.workouts.contains { $0.name == "Live Before Import" })
+    }
+
+    @Test func captureFailureDoesNotThrowFromBestEffortHook() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        let service = LocalDataSnapshotService(store: FailingSnapshotStore())
+        service.bind(
+            provider: { dm.backupSnapshot() },
+            restorer: { dm.overwriteWithImportedSnapshot($0) }
+        )
+        #expect(service.captureBestEffort(reason: .manual) == nil)
+
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "Still Imports")
+        let hevy = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Hevy Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Imported Bench,0,normal,135,8,
+        """
+        _ = try dm.dataTransferService.importData(Data(hevy.utf8), format: .csv)
+        #expect(dm.completedSessions.contains { $0.workout.name == "Hevy Push" })
+    }
+
+    @Test func destructiveCaptureRecordsLabel() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "Keep Until Erase")
+        dm.dataTransferService.captureDestructiveActionSnapshot(label: "Erase all app data")
+
+        let snapshot = try #require(dm.dataTransferService.localSnapshots.listSnapshots().first)
+        #expect(snapshot.reason == .preDestructiveAction(label: "Erase all app data"))
+        #expect(snapshot.workoutCount == dm.userWorkouts.count)
+    }
+
+    private func makeDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "CarbideSnapshotServiceTests_\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+}
+
+private final class FailingSnapshotStore: LocalDataSnapshotStoring {
+    var retentionLimit: Int { 10 }
+    func loadManifest() -> LocalDataSnapshotManifest { LocalDataSnapshotManifest() }
+    func listSnapshots() -> [LocalDataSnapshotMetadata] { [] }
+    func saveSnapshot(payload: Data, metadata: LocalDataSnapshotMetadata) throws -> LocalDataSnapshotMetadata {
+        throw LocalDataSnapshotError.writeFailed
+    }
+    func payload(for id: UUID) throws -> Data { throw LocalDataSnapshotError.snapshotNotFound }
+    func deleteSnapshot(id: UUID) throws { throw LocalDataSnapshotError.snapshotNotFound }
+    func setLastUndoablePreImportSnapshotID(_ id: UUID?) throws {}
+}

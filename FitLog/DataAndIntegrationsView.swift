@@ -27,6 +27,10 @@ struct DataAndIntegrationsView: View {
     @State private var pendingAlertAfterPreview: String?
     @State private var previewErrorMessage: String?
     @State private var previewSelectionEpoch = 0
+    @State private var showRecoverySheet = false
+    @State private var showUndoImportConfirm = false
+    @State private var snapshotSummaries: [LocalDataSnapshotMetadata] = []
+    @State private var undoableImportSnapshot: LocalDataSnapshotMetadata?
 
     var body: some View {
         @Bindable var dm = dataVM
@@ -120,9 +124,59 @@ struct DataAndIntegrationsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section(LocalDataSnapshotPresentation.sectionTitle) {
+                Button {
+                    showRecoverySheet = true
+                } label: {
+                    LabeledContent(LocalDataSnapshotPresentation.recoveryRowTitle) {
+                        Text(
+                            LocalDataSnapshotPresentation.recoveryRowValue(
+                                count: snapshotSummaries.count,
+                                latest: snapshotSummaries.first?.createdAt
+                            )
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityLabel(LocalDataSnapshotPresentation.recoveryRowTitle)
+                .accessibilityValue(
+                    LocalDataSnapshotPresentation.recoveryRowValue(
+                        count: snapshotSummaries.count,
+                        latest: snapshotSummaries.first?.createdAt
+                    )
+                )
+                .accessibilityHint(LocalDataSnapshotPresentation.recoveryRowHint)
+                .accessibilityAddTraits(.isButton)
+
+                if undoableImportSnapshot != nil {
+                    Button {
+                        showUndoImportConfirm = true
+                    } label: {
+                        Label(LocalDataSnapshotPresentation.undoLastImportTitle, systemImage: "arrow.uturn.backward")
+                    }
+                    .accessibilityLabel(LocalDataSnapshotPresentation.undoLastImportTitle)
+                    .accessibilityHint(LocalDataSnapshotPresentation.undoLastImportHint)
+                    .accessibilityAddTraits(.isButton)
+                }
+
+                Button {
+                    createManualSnapshot()
+                } label: {
+                    Label(LocalDataSnapshotPresentation.createSnapshotTitle, systemImage: "externaldrive.badge.plus")
+                }
+                .accessibilityLabel(LocalDataSnapshotPresentation.createSnapshotTitle)
+                .accessibilityHint(LocalDataSnapshotPresentation.createSnapshotHint)
+                .accessibilityAddTraits(.isButton)
+
+                Text(LocalDataSnapshotPresentation.sectionCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .navigationTitle("Data & Integrations")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refreshSnapshots)
         .sheet(isPresented: $showPaywall) {
             PaywallView(triggerFeature: .dataExport, analyticsSource: PaywallSource.dataExport.rawValue)
                 .environment(entitlementStore)
@@ -190,9 +244,33 @@ struct DataAndIntegrationsView: View {
             )
         }
         .sheet(item: $presentedSummary) { presented in
-            ThirdPartyCSVImportSummarySheet(summary: presented.summary) {
+            ThirdPartyCSVImportSummarySheet(
+                summary: presented.summary,
+                undoSnapshot: undoableImportSnapshot,
+                onUndoLastImport: {
+                    undoLastImport()
+                }
+            ) {
                 presentedSummary = nil
+                refreshSnapshots()
             }
+        }
+        .sheet(isPresented: $showRecoverySheet, onDismiss: refreshSnapshots) {
+            LocalSnapshotsRecoverySheet(service: dataVM.dataTransferService.localSnapshots) {
+                refreshSnapshots()
+            }
+        }
+        .confirmationDialog(
+            LocalDataSnapshotPresentation.undoConfirmTitle(),
+            isPresented: $showUndoImportConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(LocalDataSnapshotPresentation.undoLastImportTitle, role: .destructive) {
+                undoLastImport()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(undoableImportSnapshot.map { LocalDataSnapshotPresentation.undoConfirmMessage(metadata: $0) } ?? "")
         }
         .alert(
             "Data & Integrations",
@@ -262,6 +340,7 @@ struct DataAndIntegrationsView: View {
                 strongPlainWeightUnit: unit,
                 sourceOverride: pendingImport.sourceOverride
             )
+            refreshSnapshots()
             switch result {
             case .fullRestore:
                 presentImportMessage(DataImportPresentation.restoreCompleteMessage, deferred: deferPresentation)
@@ -293,6 +372,31 @@ struct DataAndIntegrationsView: View {
         if let message = pendingAlertAfterPreview {
             pendingAlertAfterPreview = nil
             alertMessage = message
+        }
+        refreshSnapshots()
+    }
+
+    private func refreshSnapshots() {
+        snapshotSummaries = dataVM.dataTransferService.localSnapshots.listSnapshots()
+        undoableImportSnapshot = dataVM.dataTransferService.localSnapshots.undoablePreImportSnapshot()
+    }
+
+    private func createManualSnapshot() {
+        do {
+            _ = try dataVM.dataTransferService.localSnapshots.createManualSnapshot()
+            refreshSnapshots()
+        } catch {
+            alertMessage = "Could not create a snapshot: \(error.localizedDescription)"
+        }
+    }
+
+    private func undoLastImport() {
+        do {
+            try dataVM.dataTransferService.localSnapshots.undoLastImport()
+            refreshSnapshots()
+            alertMessage = "Last import undone. Your pre-import data is restored."
+        } catch {
+            alertMessage = "Could not undo the last import: \(error.localizedDescription)"
         }
     }
 

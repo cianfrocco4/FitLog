@@ -86,6 +86,7 @@ struct AccountSettingsView: View {
         ) {
             Button("Erase everything", role: .destructive) {
                 currentVM.cancelWorkout()
+                dataVM.dataTransferService.captureDestructiveActionSnapshot(label: "Erase all app data")
                 dataVM.eraseAllAppData()
                 authVM.logout()
             }
