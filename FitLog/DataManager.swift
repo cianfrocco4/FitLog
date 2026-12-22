@@ -2021,9 +2021,64 @@ final class DataManager {
         saveExerciseLocalDisplayNames()
         splitPresetStore.replaceAllFromBackup(snapshot.splitPresets)
         prStore.replaceAllFromBackup(snapshot.personalRecords)
+        if let activeSession {
+            reattachPreservedActiveSession(activeSession)
+        }
         restoreTrainingLimitations(from: snapshot)
         reconcileSkippedCycleTrainingDays()
         publishIntentExerciseLibrary()
+    }
+
+    /// Keeps the live workout, its library rows, and PRs consistent after a snapshot overwrite.
+    private func reattachPreservedActiveSession(_ session: WorkoutSession) {
+        var existingExerciseIDs = Set(globalExercises.map(\.id))
+        var addedExercise = false
+        for log in session.exerciseLogs {
+            guard let snapshot = log.workoutExercise.snapshot else { continue }
+            if existingExerciseIDs.contains(snapshot.exerciseId) { continue }
+            existingExerciseIDs.insert(snapshot.exerciseId)
+            globalExercises.append(
+                Exercise(
+                    id: snapshot.exerciseId,
+                    name: snapshot.nameAtTimeOfLog,
+                    description: "",
+                    targetedMuscles: [.other],
+                    isCustom: true
+                )
+            )
+            addedExercise = true
+        }
+        if addedExercise {
+            _ = saveExercises()
+        }
+
+        if let index = userWorkouts.firstIndex(where: { $0.id == session.workout.id }) {
+            var workout = userWorkouts[index]
+            var rowIDs = Set(workout.exercises.map(\.id))
+            for exercise in session.workout.exercises where !rowIDs.contains(exercise.id) {
+                workout.exercises.append(exercise)
+                rowIDs.insert(exercise.id)
+            }
+            for log in session.exerciseLogs where !rowIDs.contains(log.workoutExercise.id) {
+                workout.exercises.append(log.workoutExercise)
+                rowIDs.insert(log.workoutExercise.id)
+            }
+            userWorkouts[index] = workout
+            _ = saveWorkouts()
+        } else {
+            userWorkouts.append(session.workout)
+            _ = saveWorkouts()
+        }
+
+        var touchedExerciseIDs = Set<UUID>()
+        for log in session.exerciseLogs {
+            if let exerciseID = log.workoutExercise.exerciseId {
+                touchedExerciseIDs.insert(exerciseID)
+            }
+        }
+        for exerciseID in touchedExerciseIDs {
+            reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: session)
+        }
     }
 
     /// Appends Hevy/Strong sessions without replacing the library, history, or programs.

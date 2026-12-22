@@ -257,6 +257,72 @@ struct LocalDataSnapshotServiceTests {
         #expect(dm.userWorkouts.contains { $0.name == "After Snapshot" } == false)
     }
 
+    @Test func restoreKeepsLiveWorkoutRowsAndPersonalRecords() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+
+        let workoutId = dm.createWorkout(name: "Live Push")
+        let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
+        let workout = try #require(dm.workout(id: workoutId))
+        let benchRow = try #require(dm.addExercise(
+            to: workout,
+            exercise: bench,
+            recommendedSets: 3,
+            recommendedReps: "8-12",
+            configurationFields: [],
+            recommendedConfigBySet: []
+        ))
+        let snapshot = try dm.dataTransferService.localSnapshots.createManualSnapshot()
+
+        let squat = try #require(dm.globalExercises.first { $0.name == "Back Squat (High Bar)" })
+        let liveWorkout = try #require(dm.workout(id: workoutId))
+        let squatRow = try #require(dm.addExercise(
+            to: liveWorkout,
+            exercise: squat,
+            recommendedSets: 3,
+            recommendedReps: "5",
+            configurationFields: [],
+            recommendedConfigBySet: []
+        ))
+        var active = DataManagerTestSupport.inProgressSession(
+            workout: try #require(dm.workout(id: workoutId)),
+            startTime: Date(timeIntervalSince1970: 1_800_100_000)
+        )
+        active.exerciseLogs = [
+            ExerciseLog(
+                id: UUID(),
+                workoutExercise: benchRow,
+                loggedSets: [
+                    LoggedSet(
+                        id: UUID(),
+                        weight: 315,
+                        reps: 1,
+                        restTime: 90,
+                        timestamp: Date(timeIntervalSince1970: 1_800_100_100),
+                        isWarmup: false,
+                        configuration: [:],
+                        dropSegments: []
+                    )
+                ]
+            ),
+            ExerciseLog(id: UUID(), workoutExercise: squatRow, loggedSets: [])
+        ]
+        #expect(dm.sessionStore.upsertActiveSession(active))
+        dm.reconcilePersonalRecords(forExerciseId: bench.id, activeSession: active)
+        #expect(!dm.prStore.currentBests(forExerciseId: bench.id).isEmpty)
+
+        try dm.dataTransferService.localSnapshots.restoreSnapshot(id: snapshot.id)
+
+        let restoredWorkout = try #require(dm.workout(id: workoutId))
+        #expect(restoredWorkout.exercises.contains { $0.id == squatRow.id })
+        #expect(dm.sessionStore.loadActiveSession()?.exerciseLogs.contains { $0.workoutExercise.id == squatRow.id } == true)
+        #expect(!dm.prStore.currentBests(forExerciseId: bench.id).isEmpty)
+    }
+
     @Test func deleteAccountPurgesLocalSnapshots() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
