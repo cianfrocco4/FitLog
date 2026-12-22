@@ -260,6 +260,8 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.startWorkout` | Home FAB “Start workout” |
 | `fitlog.newWorkout` | Empty Home / start-sheet “New workout” |
 | `fitlog.fromTemplate` | Empty Home “From template” |
+| `fitlog.addSecondTemplate` | One-workout Home “From template” second-day nudge |
+| `fitlog.home.alreadyTrained` | Home Today heading when a session is already logged |
 | `fitlog.createWorkout` | New-workout sheet **Create** |
 | `fitlog.quickStart.pushA` | Quick-start template **Push A** |
 | `fitlog.startLibrary.{name}` | Start-sheet row for a saved workout |

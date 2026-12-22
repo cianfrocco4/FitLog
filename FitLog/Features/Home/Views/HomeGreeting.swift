@@ -17,45 +17,72 @@ enum HomeGreeting {
     /// Date-line subtitle for the Home Today card.
     /// When nothing is scheduled, this is the single "nothing scheduled" line so the
     /// card body can show either catch-up guidance or the empty-state heading without repeating it.
+    /// When a session is already logged today, that takes priority over start/catch-up copy.
     static func contextualSubtitle(
         plan: ResolvedScheduleDay,
         weekGlance: DataManager.WeekAtAGlance?,
         scheduledWorkoutName: String?,
-        hasCatchUpMakeup: Bool = false
+        hasCatchUpMakeup: Bool = false,
+        trainedTodayWorkoutName: String? = nil
     ) -> String {
+        let trainedName = cleanedName(trainedTodayWorkoutName)
         switch plan {
         case .rest:
+            if let trainedName {
+                return "Rest day — you already logged \(trainedName) today."
+            }
             if let glance = weekGlance, glance.completedCount > 0 {
-                return "Rest day — you've logged \(glance.completedCount) workout\(glance.completedCount == 1 ? "" : "s") this week."
+                return "Rest day — you've logged \(glance.completedCount) workout\(pluralS(glance.completedCount)) this week."
             }
             return "Rest day — recovery is part of the program."
         case .unscheduled:
+            if let trainedName {
+                if let glance = weekGlance, glance.completedCount > 0 {
+                    return "You already logged \(trainedName) today · \(glance.completedCount) workout\(pluralS(glance.completedCount)) this week."
+                }
+                return "You already logged \(trainedName) today."
+            }
             return unscheduledSubtitle(weekGlance: weekGlance, hasCatchUpMakeup: hasCatchUpMakeup)
         case .workout:
-            if let name = scheduledWorkoutName, !name.isEmpty {
+            if let trainedName {
+                return "You already logged \(trainedName) today."
+            }
+            if let name = cleanedName(scheduledWorkoutName) {
                 return "\(name) is on the schedule today."
             }
             return "You have a workout planned for today."
         }
     }
 
-    /// Extra "Nothing scheduled" heading under the date. Hidden when a catch-up
-    /// workout is already the focus of the card, and whenever the subtitle already
-    /// carries that empty-state message.
+    /// Extra heading under the date. Hidden when a catch-up workout is already the
+    /// focus of the card (subtitle carries that message). Still shown when the user
+    /// already trained so the card says "Already trained today" instead of looking empty.
     static func showsUnscheduledEmptyHeading(
         plan: ResolvedScheduleDay,
-        hasCatchUpMakeup: Bool
+        hasCatchUpMakeup: Bool,
+        trainedTodayWorkoutName: String? = nil
     ) -> Bool {
         guard case .unscheduled = plan else { return false }
+        if cleanedName(trainedTodayWorkoutName) != nil { return true }
         return !hasCatchUpMakeup
     }
 
-    static func unscheduledEmptyHeading() -> String {
-        "Nothing scheduled"
+    static func unscheduledEmptyHeading(trainedToday: Bool = false) -> String {
+        trainedToday ? "Already trained today" : "Nothing scheduled"
     }
 
-    static func unscheduledEmptyDetail() -> String {
-        "Set your split in the Plan tab, or start a workout below."
+    static func unscheduledEmptyDetail(trainedTodayWorkoutName: String? = nil) -> String {
+        if let name = cleanedName(trainedTodayWorkoutName) {
+            return "You logged \(name). Start another workout below if you want a second session."
+        }
+        return "Set your split in the Plan tab, or start a workout below."
+    }
+
+    static func restDayDetail(trainedTodayWorkoutName: String? = nil) -> String {
+        if let name = cleanedName(trainedTodayWorkoutName) {
+            return "You still logged \(name) today. Recovery can stay on the calendar."
+        }
+        return "Recovery is part of the program. Adjust today in the Plan tab if needed."
     }
 
     static func navigationTitle(firstName: String?) -> String {
@@ -81,5 +108,15 @@ enum HomeGreeting {
         guard let glance = weekGlance, glance.completedCount > 0 else { return "" }
         let noun = glance.completedCount == 1 ? "workout" : "workouts"
         return "\(glance.completedCount) \(noun) this week."
+    }
+
+    private static func cleanedName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func pluralS(_ count: Int) -> String {
+        count == 1 ? "" : "s"
     }
 }
