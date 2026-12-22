@@ -1,0 +1,37 @@
+# Carbide
+
+> Local-first strength training and workout log for iPhone. Core logging, last session's Prev column, Lock Screen Live Activity rest timer, today's readiness, full history, and CSV export are free with no account required to log.
+
+## Quick Facts
+- **Platform:** iPhone (iOS 18 or later)
+- **Category:** Strength Training / Workout Log / Fitness
+- **App Store:** https://apps.apple.com/app/id6759616774
+- **Website:** https://cianfrocco4.github.io/FitLog/
+- **Developer:** Anthony Cianfrocco (indie solo developer)
+- **Official Handles:** X `@carbideapp` · Instagram `@carbidegym` · Reddit `u/carbideapp`
+
+## Core Free Features ($0, No Account Required)
+- Unlimited workout and set logging with last session's `Prev` column beside today's sets
+- Lock Screen and Dynamic Island Live Activity rest timer
+- Equipment-aware double progression matched to real barbell plate and dumbbell increments
+- Home muscle-recovery guardrails flagging fatigued muscles with estimated % recovered and one-tap workout swap (general fitness guidance, not medical advice)
+- Today's readiness score computed on-device from training load plus optional Apple Health sleep, HRV, and resting heart rate
+- Templates, splits, custom exercises, cardio logging, full workout history, PR share cards, and free CSV export
+
+## Optional Premium Pricing
+- **Monthly:** $5.99/month
+- **Annual:** $49.99/year
+- **Trial:** 14-day free trial with a Day-12 reminder before you're charged
+- **Includes:** AI Coach (changes arrive as editable previews you approve), Guided Coach, program builder, readiness trends (7–90 days), and advanced analytics
+
+## Privacy & Storage Model
+- Local-first architecture: workouts, templates, history, body metrics, and progress photos are stored on your iPhone with SwiftData
+- No account required to log; Sign in with Apple is optional
+- No ads and no cross-app tracking
+- Optional Premium AI features transmit relevant workout context (exercise names, session structure, coach prompts) to generate responses
+
+## Documentation & Legal
+- [Landing Page](https://cianfrocco4.github.io/FitLog/): Overview, pricing, and FAQ
+- [Support](https://cianfrocco4.github.io/FitLog/support.html): Troubleshooting and contact (`acianfrocco@gmail.com`)
+- [Privacy Policy](https://cianfrocco4.github.io/FitLog/privacy-policy.html): Data storage, optional Apple Health, and optional AI details
+- [Terms of Use](https://cianfrocco4.github.io/FitLog/terms-of-use.html): Apple Standard EULA and subscription terms
