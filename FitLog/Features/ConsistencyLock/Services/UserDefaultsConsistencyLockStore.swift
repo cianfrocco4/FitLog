@@ -34,7 +34,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
         }
         do {
             var envelope = try decoder.decode(ConsistencyLockEnvelopeV1.self, from: data)
-            envelope.windows = envelope.windows.map { $0.sanitized() }
+            envelope.windows = envelope.windows.map { $0.rehydrated(using: calendar) }
             return envelope
         } catch {
             consistencyLockStoreLog.error("Consistency Lock payload unreadable; returning empty envelope")
@@ -45,7 +45,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
     func saveEnvelope(_ envelope: ConsistencyLockEnvelopeV1) throws {
         var payload = envelope
         payload.schemaVersion = ConsistencyLockEnvelopeV1.currentSchemaVersion
-        payload.windows = payload.windows.map { $0.sanitized() }
+        payload.windows = payload.windows.map { $0.stamped(using: calendar) }
         do {
             let data = try encoder.encode(payload)
             defaults.set(data, forKey: Self.storageKey)
@@ -66,13 +66,14 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
     func activeLock(asOf now: Date, calendar: Calendar) -> ConsistencyLockWindow? {
         try? expireElapsed(now: now, calendar: calendar)
         return loadEnvelope().windows.first { window in
-            window.endedAt == nil && calendar.startOfDay(for: window.startDate) <= calendar.startOfDay(for: now)
+            window.endedAt == nil
+                && ConsistencyLockCalendar.resolvedStart(of: window, calendar: calendar) <= calendar.startOfDay(for: now)
         }
     }
 
     func upsert(_ window: ConsistencyLockWindow) throws {
         var envelope = loadEnvelope()
-        let cleaned = window.sanitized()
+        let cleaned = window.stamped(using: calendar)
         if let index = envelope.windows.firstIndex(where: { $0.id == cleaned.id }) {
             envelope.windows[index] = cleaned
         } else {
@@ -116,11 +117,13 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
         }
         let window = ConsistencyLockWindow(
             startDate: start,
+            startedAt: now,
             plannedEndDate: planned,
             endedAt: nil,
             reason: reason,
-            note: note
-        )
+            note: note,
+            calendar: calendar
+        ).stamped(using: calendar)
         var envelope = loadEnvelope()
         envelope.windows.append(window)
         try saveEnvelope(envelope)
@@ -134,6 +137,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
             throw ConsistencyLockStoreError.noActiveLock
         }
         envelope.windows[index].endedAt = now
+        envelope.windows[index] = envelope.windows[index].stamped(using: calendar)
         try saveEnvelope(envelope)
         return envelope.windows[index]
     }
@@ -145,13 +149,16 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
         let today = calendar.startOfDay(for: now)
         for index in envelope.windows.indices {
             guard envelope.windows[index].endedAt == nil,
-                  let planned = envelope.windows[index].plannedEndDate else {
+                  let plannedDay = ConsistencyLockCalendar.resolvedPlannedEnd(
+                    of: envelope.windows[index],
+                    calendar: calendar
+                  ) else {
                 continue
             }
-            let plannedDay = calendar.startOfDay(for: planned)
             if today > plannedDay {
                 let expiry = calendar.date(byAdding: .day, value: 1, to: plannedDay) ?? plannedDay
                 envelope.windows[index].endedAt = expiry
+                envelope.windows[index] = envelope.windows[index].stamped(using: calendar)
                 changed = true
             }
         }
@@ -163,7 +170,7 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
 
     @discardableResult
     func autoResumeIfWorkoutLogged(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws -> ConsistencyLockWindow? {
@@ -171,32 +178,32 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
         guard var active = activeLockIgnoringExpiry(asOf: now, calendar: calendar) else {
             return nil
         }
-        let start = calendar.startOfDay(for: active.startDate)
-        let trainedDuringLock = completedWorkoutDays
-            .map { calendar.startOfDay(for: $0) }
-            .filter { $0 >= start && $0 <= calendar.startOfDay(for: now) }
+        let startedAt = active.startedAt
+        let laterWorkouts = completedWorkouts
+            .filter { $0 > startedAt && $0 <= now }
             .sorted()
-        guard let resumeDay = trainedDuringLock.first else {
+        guard let resumeAt = laterWorkouts.first else {
             return nil
         }
         var envelope = loadEnvelope()
         guard let index = envelope.windows.firstIndex(where: { $0.id == active.id }) else {
             return nil
         }
-        envelope.windows[index].endedAt = resumeDay
+        envelope.windows[index].endedAt = calendar.startOfDay(for: resumeAt)
+        envelope.windows[index] = envelope.windows[index].stamped(using: calendar)
         try saveEnvelope(envelope)
         active = envelope.windows[index]
         return active
     }
 
     func reconcile(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws {
         try expireElapsed(now: now, calendar: calendar)
         _ = try autoResumeIfWorkoutLogged(
-            completedWorkoutDays: completedWorkoutDays,
+            completedWorkouts: completedWorkouts,
             now: now,
             calendar: calendar
         )
@@ -208,7 +215,8 @@ final class UserDefaultsConsistencyLockStore: ConsistencyLockStore, @unchecked S
 
     private func activeLockIgnoringExpiry(asOf now: Date, calendar: Calendar) -> ConsistencyLockWindow? {
         loadEnvelope().windows.first { window in
-            window.endedAt == nil && calendar.startOfDay(for: window.startDate) <= calendar.startOfDay(for: now)
+            window.endedAt == nil
+                && ConsistencyLockCalendar.resolvedStart(of: window, calendar: calendar) <= calendar.startOfDay(for: now)
         }
     }
 }
@@ -221,7 +229,7 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
         windows: [ConsistencyLockWindow] = [],
         calendar: Calendar = .current
     ) {
-        self.envelope = ConsistencyLockEnvelopeV1(windows: windows)
+        self.envelope = ConsistencyLockEnvelopeV1(windows: windows.map { $0.rehydrated(using: calendar) })
         self.calendar = calendar
     }
 
@@ -230,7 +238,7 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
     func saveEnvelope(_ envelope: ConsistencyLockEnvelopeV1) throws {
         var payload = envelope
         payload.schemaVersion = ConsistencyLockEnvelopeV1.currentSchemaVersion
-        payload.windows = payload.windows.map { $0.sanitized() }
+        payload.windows = payload.windows.map { $0.stamped(using: calendar) }
         self.envelope = payload
     }
 
@@ -243,13 +251,14 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
     func activeLock(asOf now: Date, calendar: Calendar) -> ConsistencyLockWindow? {
         try? expireElapsed(now: now, calendar: calendar)
         return envelope.windows.first { window in
-            window.endedAt == nil && calendar.startOfDay(for: window.startDate) <= calendar.startOfDay(for: now)
+            window.endedAt == nil
+                && ConsistencyLockCalendar.resolvedStart(of: window, calendar: calendar) <= calendar.startOfDay(for: now)
         }
     }
 
     func upsert(_ window: ConsistencyLockWindow) throws {
         var next = envelope
-        let cleaned = window.sanitized()
+        let cleaned = window.stamped(using: calendar)
         if let index = next.windows.firstIndex(where: { $0.id == cleaned.id }) {
             next.windows[index] = cleaned
         } else {
@@ -290,10 +299,12 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
         }
         let window = ConsistencyLockWindow(
             startDate: start,
+            startedAt: now,
             plannedEndDate: planned,
             reason: reason,
-            note: note
-        )
+            note: note,
+            calendar: calendar
+        ).stamped(using: calendar)
         envelope.windows.append(window)
         return window
     }
@@ -304,6 +315,7 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
             throw ConsistencyLockStoreError.noActiveLock
         }
         envelope.windows[index].endedAt = now
+        envelope.windows[index] = envelope.windows[index].stamped(using: calendar)
         return envelope.windows[index]
     }
 
@@ -312,12 +324,15 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
         let today = calendar.startOfDay(for: now)
         for index in envelope.windows.indices {
             guard envelope.windows[index].endedAt == nil,
-                  let planned = envelope.windows[index].plannedEndDate else {
+                  let plannedDay = ConsistencyLockCalendar.resolvedPlannedEnd(
+                    of: envelope.windows[index],
+                    calendar: calendar
+                  ) else {
                 continue
             }
-            let plannedDay = calendar.startOfDay(for: planned)
             if today > plannedDay {
                 envelope.windows[index].endedAt = calendar.date(byAdding: .day, value: 1, to: plannedDay) ?? plannedDay
+                envelope.windows[index] = envelope.windows[index].stamped(using: calendar)
             }
         }
         return envelope.windows
@@ -325,7 +340,7 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
 
     @discardableResult
     func autoResumeIfWorkoutLogged(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws -> ConsistencyLockWindow? {
@@ -333,26 +348,26 @@ final class InMemoryConsistencyLockStore: ConsistencyLockStore, @unchecked Senda
         guard let activeIndex = envelope.windows.firstIndex(where: { $0.endedAt == nil }) else {
             return nil
         }
-        let start = calendar.startOfDay(for: envelope.windows[activeIndex].startDate)
-        let trainedDuringLock = completedWorkoutDays
-            .map { calendar.startOfDay(for: $0) }
-            .filter { $0 >= start && $0 <= calendar.startOfDay(for: now) }
+        let startedAt = envelope.windows[activeIndex].startedAt
+        let laterWorkouts = completedWorkouts
+            .filter { $0 > startedAt && $0 <= now }
             .sorted()
-        guard let resumeDay = trainedDuringLock.first else {
+        guard let resumeAt = laterWorkouts.first else {
             return nil
         }
-        envelope.windows[activeIndex].endedAt = resumeDay
+        envelope.windows[activeIndex].endedAt = calendar.startOfDay(for: resumeAt)
+        envelope.windows[activeIndex] = envelope.windows[activeIndex].stamped(using: calendar)
         return envelope.windows[activeIndex]
     }
 
     func reconcile(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws {
         try expireElapsed(now: now, calendar: calendar)
         _ = try autoResumeIfWorkoutLogged(
-            completedWorkoutDays: completedWorkoutDays,
+            completedWorkouts: completedWorkouts,
             now: now,
             calendar: calendar
         )

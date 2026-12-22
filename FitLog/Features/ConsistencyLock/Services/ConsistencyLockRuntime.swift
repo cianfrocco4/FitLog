@@ -15,13 +15,13 @@ enum ConsistencyLockRuntime {
     }
 
     static func reconciledWindows(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date = Date(),
         calendar: Calendar = .current,
         store: any ConsistencyLockStore = UserDefaultsConsistencyLockStore()
     ) -> [ConsistencyLockWindow] {
         try? store.reconcile(
-            completedWorkoutDays: completedWorkoutDays,
+            completedWorkouts: completedWorkouts,
             now: now,
             calendar: calendar
         )
@@ -37,5 +37,11 @@ enum ConsistencyLockRuntime {
                 .filter(\.isCompleted)
                 .map { calendar.startOfDay(for: $0.endTime ?? $0.startTime) }
         )
+    }
+
+    static func completedWorkoutTimes(from sessions: [WorkoutSession]) -> [Date] {
+        sessions
+            .filter(\.isCompleted)
+            .map { $0.endTime ?? $0.startTime }
     }
 }

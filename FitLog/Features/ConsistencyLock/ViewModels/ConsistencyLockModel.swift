@@ -39,9 +39,9 @@ final class ConsistencyLockModel {
         lastErrorMessage = nil
     }
 
-    func reconcile(completedWorkoutDays: Set<Date>, now: Date = Date()) {
+    func reconcile(completedWorkouts: [Date], now: Date = Date()) {
         try? store.reconcile(
-            completedWorkoutDays: completedWorkoutDays,
+            completedWorkouts: completedWorkouts,
             now: now,
             calendar: calendar
         )

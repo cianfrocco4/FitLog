@@ -28,12 +28,12 @@ protocol ConsistencyLockStore: Sendable {
     func expireElapsed(now: Date, calendar: Calendar) throws -> [ConsistencyLockWindow]
     @discardableResult
     func autoResumeIfWorkoutLogged(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws -> ConsistencyLockWindow?
     func reconcile(
-        completedWorkoutDays: Set<Date>,
+        completedWorkouts: [Date],
         now: Date,
         calendar: Calendar
     ) throws

@@ -580,7 +580,7 @@ extension DataManager {
                 .map { calendar.startOfDay(for: $0.endTime ?? $0.startTime) }
         )
         let windows = ConsistencyLockRuntime.reconciledWindows(
-            completedWorkoutDays: doneDays,
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completedSessions),
             now: referenceDate,
             calendar: calendar
         )
@@ -600,7 +600,7 @@ extension DataManager {
                 .map { calendar.startOfDay(for: $0.endTime ?? $0.startTime) }
         )
         let windows = ConsistencyLockRuntime.reconciledWindows(
-            completedWorkoutDays: doneDays,
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completedSessions),
             now: referenceDate,
             calendar: calendar
         )

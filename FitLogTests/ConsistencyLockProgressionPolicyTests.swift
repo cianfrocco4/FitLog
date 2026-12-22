@@ -43,7 +43,8 @@ struct ConsistencyLockProgressionPolicyTests {
             startDate: day(2026, 6, 9),
             plannedEndDate: day(2026, 6, 12),
             endedAt: day(2026, 6, 13),
-            reason: .plannedBreak
+            reason: .plannedBreak,
+            calendar: calendar
         )
         #expect(
             ConsistencyLockProgressionPolicy.isShortPlannedBreak(

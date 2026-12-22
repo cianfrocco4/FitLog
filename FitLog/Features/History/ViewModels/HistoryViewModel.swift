@@ -143,7 +143,7 @@ final class HistoryViewModel {
 
         let allTrainedDays = HistoryAggregator.trainedDays(from: all, calendar: calendar)
         let pauseWindows = ConsistencyLockRuntime.reconciledWindows(
-            completedWorkoutDays: allTrainedDays,
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: all),
             now: Date(),
             calendar: calendar
         )

@@ -8,22 +8,66 @@
 import Foundation
 
 enum ConsistencyLockCalendar {
+    static func dayKey(for date: Date, calendar: Calendar) -> String {
+        let day = calendar.startOfDay(for: date)
+        let year = calendar.component(.year, from: day)
+        let month = calendar.component(.month, from: day)
+        let value = calendar.component(.day, from: day)
+        return String(format: "%04d-%02d-%02d", year, month, value)
+    }
+
+    static func date(fromDayKey key: String, calendar: Calendar) -> Date? {
+        let parts = key.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else {
+            return nil
+        }
+        var components = DateComponents()
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.year = year
+        components.month = month
+        components.day = day
+        guard let date = calendar.date(from: components) else { return nil }
+        return calendar.startOfDay(for: date)
+    }
+
+    static func resolvedStart(of window: ConsistencyLockWindow, calendar: Calendar) -> Date {
+        date(fromDayKey: window.startDayKey, calendar: calendar) ?? calendar.startOfDay(for: window.startDate)
+    }
+
+    static func resolvedPlannedEnd(of window: ConsistencyLockWindow, calendar: Calendar) -> Date? {
+        if let key = window.plannedEndDayKey {
+            return date(fromDayKey: key, calendar: calendar)
+        }
+        return window.plannedEndDate.map { calendar.startOfDay(for: $0) }
+    }
+
+    static func resolvedEndedDay(of window: ConsistencyLockWindow, calendar: Calendar) -> Date? {
+        if let key = window.endedDayKey {
+            return date(fromDayKey: key, calendar: calendar)
+        }
+        return window.endedAt.map { calendar.startOfDay(for: $0) }
+    }
+
     /// Inclusive start-of-day through exclusive end-of-coverage for a window.
     static func coverage(
         of window: ConsistencyLockWindow,
         asOf now: Date,
         calendar: Calendar
     ) -> (start: Date, endExclusive: Date)? {
-        let start = calendar.startOfDay(for: window.startDate)
+        let start = resolvedStart(of: window, calendar: calendar)
         let endExclusive: Date
-        if let endedAt = window.endedAt {
-            endExclusive = calendar.startOfDay(for: endedAt)
-        } else if let planned = window.plannedEndDate,
-                  calendar.startOfDay(for: now) > calendar.startOfDay(for: planned) {
+        if let endedDay = resolvedEndedDay(of: window, calendar: calendar) {
+            endExclusive = endedDay
+        } else if let planned = resolvedPlannedEnd(of: window, calendar: calendar),
+                  calendar.startOfDay(for: now) > planned {
             guard let dayAfterPlanned = calendar.date(
                 byAdding: .day,
                 value: 1,
-                to: calendar.startOfDay(for: planned)
+                to: planned
             ) else {
                 return nil
             }
@@ -102,12 +146,12 @@ enum ConsistencyLockCalendar {
         calendar: Calendar
     ) -> [ConsistencyLockWindow] {
         let cleaned = windows.map { window -> ConsistencyLockWindow in
-            var next = window.sanitized()
-            next.startDate = calendar.startOfDay(for: window.startDate)
-            if let planned = window.plannedEndDate {
-                next.plannedEndDate = calendar.startOfDay(for: planned)
+            var next = window.rehydrated(using: calendar)
+            next.startDate = resolvedStart(of: next, calendar: calendar)
+            if let planned = resolvedPlannedEnd(of: next, calendar: calendar) {
+                next.plannedEndDate = planned
             }
-            return next
+            return next.stamped(using: calendar)
         }
         .sorted { $0.startDate < $1.startDate }
 
@@ -120,10 +164,11 @@ enum ConsistencyLockCalendar {
             if shouldMerge(last, window, calendar: calendar) {
                 last.plannedEndDate = later(last.plannedEndDate, window.plannedEndDate)
                 last.endedAt = mergedEndedAt(last, window)
+                last.startedAt = min(last.startedAt, window.startedAt)
                 if last.note == nil {
                     last.note = window.note
                 }
-                merged[merged.count - 1] = last
+                merged[merged.count - 1] = last.stamped(using: calendar)
             } else {
                 merged.append(window)
             }
@@ -137,7 +182,7 @@ enum ConsistencyLockCalendar {
         calendar: Calendar
     ) -> Bool {
         let leftEnd = mergeBoundary(lhs, calendar: calendar)
-        let rightStart = calendar.startOfDay(for: rhs.startDate)
+        let rightStart = resolvedStart(of: rhs, calendar: calendar)
         guard let dayAfterLeft = calendar.date(byAdding: .day, value: 1, to: leftEnd) else {
             return rightStart <= leftEnd
         }
@@ -145,14 +190,13 @@ enum ConsistencyLockCalendar {
     }
 
     private static func mergeBoundary(_ window: ConsistencyLockWindow, calendar: Calendar) -> Date {
-        if let endedAt = window.endedAt {
-            let endedDay = calendar.startOfDay(for: endedAt)
+        if let endedDay = resolvedEndedDay(of: window, calendar: calendar) {
             return calendar.date(byAdding: .day, value: -1, to: endedDay) ?? endedDay
         }
-        if let planned = window.plannedEndDate {
-            return calendar.startOfDay(for: planned)
+        if let planned = resolvedPlannedEnd(of: window, calendar: calendar) {
+            return planned
         }
-        return calendar.startOfDay(for: window.startDate)
+        return resolvedStart(of: window, calendar: calendar)
     }
 
     private static func later(_ lhs: Date?, _ rhs: Date?) -> Date? {

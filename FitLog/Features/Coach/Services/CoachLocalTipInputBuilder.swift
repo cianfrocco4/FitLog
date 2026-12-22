@@ -65,7 +65,7 @@ enum CoachLocalTipInputBuilder {
             flaggedAvoidExerciseName: flaggedAvoid?.name,
             flaggedAvoidRegionTitle: flaggedAvoid?.region,
             pauseWindows: ConsistencyLockRuntime.reconciledWindows(
-                completedWorkoutDays: trainedDays,
+                completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completed),
                 now: now,
                 calendar: calendar
             )

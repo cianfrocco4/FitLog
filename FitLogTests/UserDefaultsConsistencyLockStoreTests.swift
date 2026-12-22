@@ -61,19 +61,22 @@ struct UserDefaultsConsistencyLockStoreTests {
                 startDate: day(2026, 6, 1),
                 plannedEndDate: day(2026, 6, 3),
                 endedAt: day(2026, 6, 4),
-                reason: .plannedBreak
+                reason: .plannedBreak,
+                calendar: calendar
             ),
             ConsistencyLockWindow(
                 startDate: day(2026, 6, 4),
                 plannedEndDate: day(2026, 6, 6),
                 endedAt: day(2026, 6, 7),
-                reason: .travel
+                reason: .travel,
+                calendar: calendar
             ),
             ConsistencyLockWindow(
                 startDate: day(2026, 6, 5),
                 plannedEndDate: day(2026, 6, 8),
                 endedAt: day(2026, 6, 9),
-                reason: .other
+                reason: .other,
+                calendar: calendar
             )
         ])
         #expect(store.loadAll().count == 1)
@@ -124,7 +127,7 @@ struct UserDefaultsConsistencyLockStoreTests {
             calendar: calendar
         )
         let resumed = try store.autoResumeIfWorkoutLogged(
-            completedWorkoutDays: [day(2026, 6, 13)],
+            completedWorkouts: [day(2026, 6, 13, hour: 18)],
             now: day(2026, 6, 13, hour: 19),
             calendar: calendar
         )
@@ -150,6 +153,73 @@ struct UserDefaultsConsistencyLockStoreTests {
         let store = UserDefaultsConsistencyLockStore(defaults: defaults, calendar: calendar)
         #expect(store.reload().isEmpty)
         #expect(store.activeLock(asOf: Date(), calendar: calendar) == nil)
+    }
+
+    @Test func sameDayWorkoutBeforeLockDoesNotAutoResume() throws {
+        let store = InMemoryConsistencyLockStore(calendar: calendar)
+        _ = try store.start(
+            reason: .travel,
+            plannedEndDate: day(2026, 6, 18),
+            note: nil,
+            now: day(2026, 6, 10, hour: 15),
+            calendar: calendar
+        )
+        let resumed = try store.autoResumeIfWorkoutLogged(
+            completedWorkouts: [day(2026, 6, 10, hour: 8)],
+            now: day(2026, 6, 10, hour: 16),
+            calendar: calendar
+        )
+        #expect(resumed == nil)
+        #expect(store.activeLock(asOf: day(2026, 6, 10, hour: 16), calendar: calendar) != nil)
+
+        let later = try store.autoResumeIfWorkoutLogged(
+            completedWorkouts: [day(2026, 6, 10, hour: 8), day(2026, 6, 10, hour: 18)],
+            now: day(2026, 6, 10, hour: 19),
+            calendar: calendar
+        )
+        #expect(later?.endedAt == day(2026, 6, 10))
+    }
+
+    @Test func dayKeysSurviveTimeZoneChange() throws {
+        let suite = "fitlog.tests.consistencyLock.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+
+        let tokyoStore = UserDefaultsConsistencyLockStore(defaults: defaults, calendar: tokyo)
+        let started = tokyo.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 9))!
+        let planned = tokyo.date(from: DateComponents(year: 2026, month: 6, day: 14))!
+        _ = try tokyoStore.start(
+            reason: .travel,
+            plannedEndDate: planned,
+            note: nil,
+            now: started,
+            calendar: tokyo
+        )
+
+        let pacificStore = UserDefaultsConsistencyLockStore(defaults: defaults, calendar: pacific)
+        let loaded = try #require(pacificStore.loadAll().first)
+        #expect(loaded.startDayKey == "2026-06-10")
+        #expect(loaded.plannedEndDayKey == "2026-06-14")
+        #expect(pacificStore.activeLock(asOf: pacific.date(from: DateComponents(year: 2026, month: 6, day: 14, hour: 20))!, calendar: pacific) != nil)
+
+        try pacificStore.expireElapsed(
+            now: pacific.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 1))!,
+            calendar: pacific
+        )
+        #expect(pacificStore.activeLock(asOf: pacific.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 2))!, calendar: pacific) == nil)
+        let paused = ConsistencyLockCalendar.pausedDays(
+            windows: pacificStore.loadAll(),
+            asOf: pacific.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: 2))!,
+            calendar: pacific
+        )
+        #expect(paused.contains(ConsistencyLockCalendar.date(fromDayKey: "2026-06-10", calendar: pacific)!))
+        #expect(paused.contains(ConsistencyLockCalendar.date(fromDayKey: "2026-06-14", calendar: pacific)!))
+        #expect(!paused.contains(ConsistencyLockCalendar.date(fromDayKey: "2026-06-15", calendar: pacific)!))
     }
 
     @Test func startWhileActiveThrows() throws {

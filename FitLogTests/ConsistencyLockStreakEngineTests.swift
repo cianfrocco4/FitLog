@@ -32,7 +32,8 @@ struct ConsistencyLockStreakEngineTests {
         let window = ConsistencyLockWindow(
             startDate: day(2026, 6, 11),
             plannedEndDate: day(2026, 6, 14),
-            reason: .plannedBreak
+            reason: .plannedBreak,
+            calendar: calendar
         )
         let streak = ConsistencyLockStreakEngine.dayStreak(
             trainedDays: trained,
@@ -52,7 +53,8 @@ struct ConsistencyLockStreakEngineTests {
             startDate: day(2026, 6, 11),
             plannedEndDate: day(2026, 6, 14),
             endedAt: day(2026, 6, 15),
-            reason: .travel
+            reason: .travel,
+            calendar: calendar
         )
         let streak = ConsistencyLockStreakEngine.dayStreak(
             trainedDays: trained,
@@ -69,7 +71,8 @@ struct ConsistencyLockStreakEngineTests {
             startDate: day(2026, 6, 11),
             plannedEndDate: day(2026, 6, 11),
             endedAt: day(2026, 6, 12),
-            reason: .plannedBreak
+            reason: .plannedBreak,
+            calendar: calendar
         )
         // June 10 is the rest day immediately before the pause; June 12 is adjacent after resume.
         let streak = ConsistencyLockStreakEngine.dayStreak(
@@ -91,7 +94,8 @@ struct ConsistencyLockStreakEngineTests {
             startDate: day(2026, 6, 6),
             plannedEndDate: day(2026, 6, 15),
             endedAt: day(2026, 6, 16),
-            reason: .travel
+            reason: .travel,
+            calendar: calendar
         )
         let dayCount = ConsistencyLockStreakEngine.dayStreak(
             trainedDays: trained,
@@ -116,7 +120,8 @@ struct ConsistencyLockStreakEngineTests {
             startDate: day(2026, 6, 10),
             plannedEndDate: day(2026, 6, 16),
             endedAt: day(2026, 6, 12, hour: 9),
-            reason: .other
+            reason: .other,
+            calendar: calendar
         )
         let streak = ConsistencyLockStreakEngine.dayStreak(
             trainedDays: trained,
@@ -133,7 +138,8 @@ struct ConsistencyLockStreakEngineTests {
             startDate: day(2026, 6, 10),
             plannedEndDate: day(2026, 6, 16),
             endedAt: day(2026, 6, 12),
-            reason: .travel
+            reason: .travel,
+            calendar: calendar
         )
         let paused = ConsistencyLockCalendar.pausedDays(
             windows: [window],
@@ -154,7 +160,8 @@ struct ConsistencyLockStreakEngineTests {
         let trained: Set<Date> = [day(2026, 6, 10), day(2026, 6, 11)]
         let window = ConsistencyLockWindow(
             startDate: day(2026, 6, 12),
-            reason: .plannedBreak
+            reason: .plannedBreak,
+            calendar: calendar
         )
         let pausedToday = HistoryAggregator.currentTrainingStreak(
             trainedDays: trained,
