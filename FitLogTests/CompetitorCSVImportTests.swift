@@ -8,6 +8,7 @@
 import Foundation
 import SwiftData
 import Testing
+import XCTest
 @testable import FitLog
 
 @Suite("Competitor CSV import", .serialized)
@@ -384,12 +385,9 @@ struct CompetitorCSVImportTests {
     }
 
     @Test func couplingGuardrailBaselineStillHolds() throws {
-        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let root = testsDir.deletingLastPathComponent()
-        let appDir = root.appending(path: "FitLog")
-        let fixtureURL = testsDir.appending(path: "Fixtures/datamanager-coupling-baseline.json")
-        let baseline = try JSONDecoder().decode(CouplingBaseline.self, from: Data(contentsOf: fixtureURL))
-        let measured = try CouplingScanner.scan(appDir: appDir)
+        let checkout = try CouplingGuardrailCheckout.requireAvailable()
+        let baseline = try JSONDecoder().decode(CouplingBaseline.self, from: Data(contentsOf: checkout.fixtureURL))
+        let measured = try CouplingScanner.scan(appDir: checkout.appDir)
         #expect(measured.environmentDataManagerFiles <= baseline.environmentDataManagerFiles)
         #expect(measured.filesMentioningDataManager <= baseline.filesMentioningDataManager)
         #expect(measured.dataManagerOccurrencesOutside <= baseline.dataManagerOccurrencesOutside)
