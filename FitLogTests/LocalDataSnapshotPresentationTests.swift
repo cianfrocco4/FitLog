@@ -76,4 +76,17 @@ struct LocalDataSnapshotPresentationTests {
         #expect(!row.fileSizeLabel.isEmpty)
         #expect(row.accessibilityLabel.contains("Before Strong import"))
     }
+
+    @Test func eraseAllConfirmCopyExplainsLocalRecoverySnapshotRetention() {
+        let message = LocalDataSnapshotPresentation.eraseAllConfirmMessage
+        #expect(LocalDataSnapshotPresentation.eraseAllConfirmTitle == "Erase all app data?")
+        #expect(message.localizedCaseInsensitiveContains("local recovery snapshot"))
+        #expect(message.localizedCaseInsensitiveContains("Local Data & Recovery"))
+        #expect(message.localizedCaseInsensitiveContains("Delete Account"))
+        #expect(message.localizedCaseInsensitiveContains("permanently"))
+        #expect(!message.localizedCaseInsensitiveContains("This permanently removes workouts"))
+        #expect(LocalDataSnapshotPresentation.eraseAllFooter.localizedCaseInsensitiveContains("local recovery snapshot"))
+        #expect(LocalDataSnapshotPresentation.eraseAllAccessibilityHint.localizedCaseInsensitiveContains("recovery snapshot"))
+        #expect(LocalDataSnapshotPresentation.sectionCaption.contains("never leave the phone"))
+    }
 }

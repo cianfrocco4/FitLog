@@ -47,6 +47,13 @@ enum FitLogUITestLaunch {
             || ProcessInfo.processInfo.environment["FITLOG_UI_RESET_STORE"] == "1"
     }
 
+    /// UI-test store reset starts with an empty `CarbideSnapshots/` directory.
+    /// Erase-all keeps recovery snapshots; this reset path must not.
+    @MainActor
+    static func purgeLocalSnapshotsForStoreReset(_ dataTransfer: DataTransferServiceClient) {
+        dataTransfer.purgeLocalSnapshots()
+    }
+
     /// Keep per-persona SwiftData files so daily living runs accumulate History.
     static var usesPersistentPersonaStore: Bool {
         ProcessInfo.processInfo.arguments.contains("-fitlog-ui-persistent-store")

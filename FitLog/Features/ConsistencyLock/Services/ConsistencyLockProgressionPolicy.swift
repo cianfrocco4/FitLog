@@ -3,7 +3,8 @@
 //  FitLog
 //
 //  Protects progression during an active lock or short planned break.
-//  Comeback-ramp safety still applies to genuinely long hiatuses.
+//  After a pause expires or auto-resumes, comeback-ramp safety still applies
+//  to genuinely long hiatuses.
 //
 
 import Foundation

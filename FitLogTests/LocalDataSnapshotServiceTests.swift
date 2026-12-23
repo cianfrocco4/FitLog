@@ -432,6 +432,51 @@ struct LocalDataSnapshotServiceTests {
         #expect(LocalDataSnapshotStore(directoryURL: directory).listSnapshots().isEmpty)
     }
 
+    @Test func eraseAllKeepsSnapshotsWhileDeleteAccountStillPurges() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "Recoverable History")
+        dm.dataTransferService.captureDestructiveActionSnapshot(label: "Erase all app data")
+        dm.eraseAllAppData()
+
+        #expect(!dm.dataTransferService.localSnapshots.listSnapshots().isEmpty)
+        #expect(LocalDataSnapshotPresentation.eraseAllConfirmMessage.localizedCaseInsensitiveContains("local recovery snapshot"))
+
+        let auth = AuthViewModel()
+        auth.setSignedInForTesting(userID: "apple-user-erase-snapshots")
+        await auth.deleteAccount(
+            dataManager: dm,
+            currentWorkout: CurrentWorkoutSessionViewModel(dataManager: dm),
+            entitlementStore: EntitlementStore()
+        )
+        #expect(dm.dataTransferService.localSnapshots.listSnapshots().isEmpty)
+        #expect(LocalDataSnapshotStore(directoryURL: directory).listSnapshots().isEmpty)
+    }
+
+    @Test func uiTestStoreResetPurgesCarbideSnapshots() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let container = try DataManagerTestSupport.inMemoryContainer()
+        let dm = DataManagerTestSupport.makeManager(container: container)
+        dm.dataTransferService.useLocalSnapshotDirectory(directory)
+        _ = dm.createWorkout(name: "UI Test Leftover")
+        _ = try dm.dataTransferService.localSnapshots.createManualSnapshot()
+        #expect(!dm.dataTransferService.localSnapshots.listSnapshots().isEmpty)
+
+        dm.eraseAllAppData(createSafetyBackup: false)
+        #expect(!dm.dataTransferService.localSnapshots.listSnapshots().isEmpty)
+
+        FitLogUITestLaunch.purgeLocalSnapshotsForStoreReset(dm.dataTransferService)
+        #expect(dm.dataTransferService.localSnapshots.listSnapshots().isEmpty)
+        #expect(LocalDataSnapshotStore(directoryURL: directory).listSnapshots().isEmpty)
+        #expect(snapshotJSONFiles(in: directory).isEmpty)
+    }
+
     @Test func destructiveCaptureRecordsLabel() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -452,6 +497,14 @@ struct LocalDataSnapshotServiceTests {
             .appending(path: "CarbideSnapshotServiceTests_\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+
+    private func snapshotJSONFiles(in directory: URL) -> [String] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return urls
+            .map(\.lastPathComponent)
+            .filter { $0.hasPrefix("snapshot_") && $0.hasSuffix(".json") }
+            .sorted()
     }
 }
 

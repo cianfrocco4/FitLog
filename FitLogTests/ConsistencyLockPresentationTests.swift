@@ -25,6 +25,50 @@ struct ConsistencyLockPresentationTests {
         #expect(ConsistencyLockCopy.homeHeadline(reason: .injuryRecovery).contains("Injury recovery"))
     }
 
+    @Test func autoExpiredHistoryShowsPlannedEndDateNotTheFollowingDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let window = ConsistencyLockWindow(
+            startDate: day(2026, 6, 10, calendar: calendar),
+            plannedEndDate: day(2026, 6, 12, calendar: calendar),
+            endedAt: day(2026, 6, 13, calendar: calendar),
+            reason: .travel,
+            calendar: calendar
+        )
+        let subtitle = ConsistencyLockCopy.historySubtitle(window: window, calendar: calendar)
+        let plannedEnd = ConsistencyLockCopy.formattedDay(day(2026, 6, 12, calendar: calendar), calendar: calendar)
+        let expiryDay = ConsistencyLockCopy.formattedDay(day(2026, 6, 13, calendar: calendar), calendar: calendar)
+        #expect(subtitle.contains(plannedEnd))
+        #expect(!subtitle.contains(expiryDay))
+        #expect(
+            ConsistencyLockCopy.historyDisplayEnd(window: window, calendar: calendar)
+                == day(2026, 6, 12, calendar: calendar)
+        )
+    }
+
+    @Test func manuallyEndedEarlyHistoryKeepsActualResumeDay() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let window = ConsistencyLockWindow(
+            startDate: day(2026, 6, 10, calendar: calendar),
+            plannedEndDate: day(2026, 6, 16, calendar: calendar),
+            endedAt: day(2026, 6, 12, calendar: calendar, hour: 9),
+            reason: .other,
+            calendar: calendar
+        )
+        let subtitle = ConsistencyLockCopy.historySubtitle(window: window, calendar: calendar)
+        let resumeDay = ConsistencyLockCopy.formattedDay(day(2026, 6, 12, calendar: calendar), calendar: calendar)
+        let plannedEnd = ConsistencyLockCopy.formattedDay(day(2026, 6, 16, calendar: calendar), calendar: calendar)
+        #expect(subtitle.contains(resumeDay))
+        #expect(!subtitle.contains(plannedEnd))
+        #expect(
+            calendar.isDate(
+                ConsistencyLockCopy.historyDisplayEnd(window: window, calendar: calendar),
+                inSameDayAs: day(2026, 6, 12, calendar: calendar)
+            )
+        )
+    }
+
     @Test func backupDecodeWithoutConsistencyLockKeyStaysCompatible() throws {
         let json = """
         {
@@ -43,5 +87,16 @@ struct ConsistencyLockPresentationTests {
         let snapshot = try JSONDecoder().decode(BackupSnapshot.self, from: json)
         #expect(snapshot.consistencyLock == nil)
         #expect(snapshot.trainingLimitations == nil)
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int, calendar: Calendar, hour: Int = 0) -> Date {
+        var components = DateComponents()
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        return calendar.date(from: components)!
     }
 }

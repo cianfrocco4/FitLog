@@ -2,7 +2,7 @@
 //  ConsistencyLockCalendar.swift
 //  FitLog
 //
-//  Calendar-day coverage for pause windows, including adjacent rest-day bridging.
+//  Calendar-day coverage for pause windows. Only pause-covered days bridge streaks.
 //
 
 import Foundation
@@ -114,31 +114,17 @@ enum ConsistencyLockCalendar {
             .contains(calendar.startOfDay(for: day))
     }
 
-    /// Paused days plus untrained rest days immediately before or after a pause.
+    /// Pause-covered days that freeze a streak. Adjacent untrained days outside
+    /// the pause window are not bridged, so a missed day next to a pause still
+    /// breaks the streak.
     static func bridgingDays(
         windows: [ConsistencyLockWindow],
         trainedDays: Set<Date>,
         asOf now: Date,
         calendar: Calendar
     ) -> Set<Date> {
-        let paused = pausedDays(windows: windows, asOf: now, calendar: calendar)
-        let trained = Set(trainedDays.map { calendar.startOfDay(for: $0) })
-        var bridging = paused
-        for day in paused {
-            if let previous = calendar.date(byAdding: .day, value: -1, to: day) {
-                let start = calendar.startOfDay(for: previous)
-                if !trained.contains(start) {
-                    bridging.insert(start)
-                }
-            }
-            if let next = calendar.date(byAdding: .day, value: 1, to: day) {
-                let start = calendar.startOfDay(for: next)
-                if !trained.contains(start) {
-                    bridging.insert(start)
-                }
-            }
-        }
-        return bridging
+        _ = trainedDays
+        return pausedDays(windows: windows, asOf: now, calendar: calendar)
     }
 
     static func normalizedWindows(
