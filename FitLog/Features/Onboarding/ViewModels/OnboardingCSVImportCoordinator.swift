@@ -32,6 +32,7 @@ final class OnboardingCSVImportCoordinator {
 
     private var pending: PendingFileImport?
     private var preferredUnit: WeightDisplayUnit = .pounds
+    private var userChoseUnit = false
     private var pendingAlertAfterPreview: String?
 
     var staysOnOnboarding: Bool { !didFinishImport }
@@ -46,6 +47,7 @@ final class OnboardingCSVImportCoordinator {
         alertMessage = nil
         previewErrorMessage = nil
         pendingAlertAfterPreview = nil
+        userChoseUnit = false
         isFileImporterPresented = true
     }
 
@@ -122,6 +124,7 @@ final class OnboardingCSVImportCoordinator {
         }
 
         preferredUnit = defaultUnit
+        userChoseUnit = false
         let initialSource = detection.isAmbiguous ? nil : thirdPartySource
         let unit = previewUnit(for: initialSource)
 
@@ -137,6 +140,10 @@ final class OnboardingCSVImportCoordinator {
             library: library,
             existingSessionKeys: existingSessionKeys
         )
+        reconcileResolvedSourceUnit(
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
     }
 
     /// Hevy and Strong keep the existing pounds default. Ambiguous or competitor
@@ -148,6 +155,63 @@ final class OnboardingCSVImportCoordinator {
         case .fitbod, .jefit, .boostcamp, .fitlog, nil:
             return preferredUnit
         }
+    }
+
+    func changePreviewSource(
+        _ source: CSVWorkoutLogSource,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        let currentUnit = presentedPreview?.preview.selectedWeightUnit ?? preferredUnit
+        rebuildPreview(
+            sourceOverride: source,
+            unit: unitForSourceChange(to: source, currentUnit: currentUnit),
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    func changePreviewWeightUnit(
+        _ unit: WeightDisplayUnit,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        userChoseUnit = true
+        rebuildPreview(
+            sourceOverride: presentedPreview?.preview.source,
+            unit: unit,
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    private func unitForSourceChange(
+        to source: CSVWorkoutLogSource,
+        currentUnit: WeightDisplayUnit
+    ) -> WeightDisplayUnit {
+        switch source {
+        case .strong, .hevy:
+            return .pounds
+        case .fitbod, .jefit, .boostcamp, .fitlog:
+            return userChoseUnit ? currentUnit : preferredUnit
+        }
+    }
+
+    /// Ambiguous files are previewed before the source is known. Once Strong or
+    /// Hevy wins, reparse with the pounds default so plain weights are not scaled.
+    private func reconcileResolvedSourceUnit(
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        guard let preview = presentedPreview?.preview else { return }
+        let desired = previewUnit(for: preview.source)
+        guard preview.selectedWeightUnit != desired else { return }
+        rebuildPreview(
+            sourceOverride: preview.source,
+            unit: desired,
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
     }
 
     func rebuildPreview(

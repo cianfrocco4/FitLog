@@ -218,13 +218,16 @@ struct OnboardingCSVImportTests {
         )
 
         let preview = try #require(coordinator.presentedPreview?.preview)
-        #expect(preview.selectedWeightUnit == .kilograms)
+        if preview.source == .strong {
+            #expect(preview.selectedWeightUnit == .pounds)
+            let strongSet = try #require(preview.summary.sessions.first?.exerciseLogs.first?.loggedSets.first)
+            #expect(strongSet.weight == 100)
+        }
         #expect(coordinator.previewUnit(for: .boostcamp) == .kilograms)
         #expect(coordinator.previewUnit(for: .strong) == .pounds)
 
-        coordinator.rebuildPreview(
-            sourceOverride: .boostcamp,
-            unit: coordinator.previewUnit(for: .boostcamp),
+        coordinator.changePreviewSource(
+            .boostcamp,
             library: dm.globalExercises,
             existingSessionKeys: sessionKeys(dm)
         )
@@ -235,6 +238,35 @@ struct OnboardingCSVImportTests {
         #expect(abs(set.weight - (100 * WeightStoreConversion.poundsPerKilogram)) < 0.05)
         #expect(dm.completedSessions.isEmpty)
         #expect(coordinator.staysOnOnboarding)
+    }
+
+    @Test func sourceChange_preservesChosenJEFITKilograms() throws {
+        let dm = try makeDataManager()
+        let coordinator = OnboardingCSVImportCoordinator()
+        coordinator.handlePickedData(
+            Data(jefitFlatCSV().utf8),
+            format: .csv,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm),
+            defaultUnit: .pounds
+        )
+        let preview = try #require(coordinator.presentedPreview?.preview)
+        #expect(preview.source == .jefit)
+
+        coordinator.changePreviewWeightUnit(
+            .kilograms,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .kilograms)
+
+        coordinator.changePreviewSource(
+            .jefit,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .kilograms)
+        #expect(dm.completedSessions.isEmpty)
     }
 
     @Test func failedPreviewImport_defersAlertUntilSheetDismissesAndSavesNothing() throws {
@@ -311,6 +343,14 @@ struct OnboardingCSVImportTests {
         """
         title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
         Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Bench Press (Barbell),0,normal,135,8,
+        """
+    }
+
+    private func jefitFlatCSV() -> String {
+        """
+        date,ename,weight,reps,note
+        2026-12-18,Barbell Bench Press,80,6,Paused
+        2026-12-18,Pull Up,0,12,Bodyweight
         """
     }
 

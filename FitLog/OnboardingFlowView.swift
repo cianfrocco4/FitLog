@@ -125,17 +125,15 @@ struct OnboardingFlowView: View {
                 errorMessage: csvImport.previewErrorMessage,
                 selectionEpoch: csvImport.previewSelectionEpoch,
                 onChangeSource: { source in
-                    csvImport.rebuildPreview(
-                        sourceOverride: source,
-                        unit: csvImport.previewUnit(for: source),
+                    csvImport.changePreviewSource(
+                        source,
                         library: dataVM.globalExercises,
                         existingSessionKeys: existingImportedSessionKeys
                     )
                 },
                 onChangeWeightUnit: { unit in
-                    csvImport.rebuildPreview(
-                        sourceOverride: presented.preview.source,
-                        unit: unit,
+                    csvImport.changePreviewWeightUnit(
+                        unit,
                         library: dataVM.globalExercises,
                         existingSessionKeys: existingImportedSessionKeys
                     )
