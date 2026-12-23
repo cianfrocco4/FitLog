@@ -35,6 +35,7 @@ enum MoreTabPresentation {
     static let consistencyLock = "Consistency Lock"
     static let exerciseLibrary = "Exercise library"
     static let loadIncrements = "Load increments"
+    static let restTimerAlerts = "Rest timer alerts"
     static let account = "Account"
     static let subscription = "Subscription"
     static let dataAndIntegrations = "Data & integrations"
@@ -52,7 +53,7 @@ enum MoreTabPresentation {
         case .progress:
             return [personalRecords, bodyMeasurements, progressPhotos]
         case .training:
-            return [injuriesAndLimitations, consistencyLock, exerciseLibrary, loadIncrements]
+            return [injuriesAndLimitations, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts]
         case .accountAndPremium:
             return [account, subscription]
         case .data:

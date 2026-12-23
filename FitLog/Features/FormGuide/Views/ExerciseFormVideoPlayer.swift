@@ -190,7 +190,7 @@ private struct ExerciseFormVideoPlayerRepresentable: UIViewRepresentable {
             if configurationUnchanged {
                 player?.isMuted = isMuted
                 if shouldAutoPlay {
-                    FormGuideAudioSession.activateForMutedVideoPlayback()
+                    FormGuideAudioSession.activateForMutedVideoPlayback(owner: ObjectIdentifier(self))
                     player?.play()
                 } else {
                     player?.pause()
@@ -282,7 +282,7 @@ private struct ExerciseFormVideoPlayerRepresentable: UIViewRepresentable {
             )
 
             if shouldAutoPlay {
-                FormGuideAudioSession.activateForMutedVideoPlayback()
+                FormGuideAudioSession.activateForMutedVideoPlayback(owner: ObjectIdentifier(self))
                 queuePlayer.play()
             }
         }
@@ -309,6 +309,7 @@ private struct ExerciseFormVideoPlayerRepresentable: UIViewRepresentable {
             player = nil
             configuredVideoID = nil
             configuredRetryGeneration = nil
+            FormGuideAudioSession.mutedPlaybackDidStop(owner: ObjectIdentifier(self))
         }
 
         private func observePlayback(

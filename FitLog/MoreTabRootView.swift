@@ -112,6 +112,18 @@ struct MoreTabRootView: View {
                     .accessibilityLabel(MoreTabPresentation.loadIncrements)
                     .accessibilityHint(LoadIncrementSettingsPresentation.moreRowHint)
                     .accessibilityAddTraits(.isButton)
+                    NavigationLink {
+                        RestTimerAlertSettingsView()
+                    } label: {
+                        MoreHairlineRow(
+                            title: MoreTabPresentation.restTimerAlerts,
+                            systemImage: "timer",
+                            showsChevron: false
+                        )
+                    }
+                    .accessibilityLabel(MoreTabPresentation.restTimerAlerts)
+                    .accessibilityHint(RestTimerAlertSettingsPresentation.moreRowHint)
+                    .accessibilityAddTraits(.isButton)
                 }
 
                 Section(MoreTabSection.accountAndPremium.title) {
