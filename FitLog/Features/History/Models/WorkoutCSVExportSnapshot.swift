@@ -119,6 +119,7 @@ struct WorkoutCSVSetSnapshot: Sendable {
     var durationSec: Int?
     var distanceM: Double?
     var dropSegments: [WorkoutCSVDropSegmentSnapshot]
+    var unilateral: UnilateralSetEntry?
 
     var setType: ExerciseSetType {
         ExerciseSetType(rawValue: setTypeRawValue) ?? .working
@@ -134,7 +135,8 @@ struct WorkoutCSVSetSnapshot: Sendable {
             distanceM: set.cardioMetrics?.distanceM,
             dropSegments: set.dropSegments.map {
                 WorkoutCSVDropSegmentSnapshot(weightPounds: $0.weight, reps: $0.reps)
-            }
+            },
+            unilateral: set.unilateral
         )
     }
 }

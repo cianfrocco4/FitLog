@@ -57,14 +57,29 @@ struct LogSetView: View {
     @State private var bodyweightMode = false
     @State private var bwAddedDisplay: Double = 0
     @State private var bwAssistedDisplay: Double = 0
+    @State private var leftWeight: Double = 0
+    @State private var leftReps: Int = 0
+    @State private var rightWeight: Double = 0
+    @State private var rightReps: Int = 0
     /// Guards against double-tapping Save before the sheet dismisses.
     @State private var isSaving = false
     @State private var saveSuccessTick = 0
 
     private var displayUnit: WeightDisplayUnit { userPreferences.weightDisplayUnit }
 
+    private var isUnilateralLog: Bool {
+        guard let session = sessionVM.currentSession, exerciseIndex < session.exerciseLogs.count else { return false }
+        return UnilateralLogging.isUnilateral(
+            log: session.exerciseLogs[exerciseIndex],
+            exercises: dataVM.globalExercises
+        )
+    }
+
     private var canSaveSet: Bool {
-        LogSetSaveAccessibility.canSave(
+        if isUnilateralLog {
+            return !isSaving && (leftReps > 0 || rightReps > 0)
+        }
+        return LogSetSaveAccessibility.canSave(
             reps: reps,
             bodyweightMode: bodyweightMode,
             dropSetEnabled: dropSetEnabled,
@@ -193,6 +208,36 @@ struct LogSetView: View {
         )
     }
 
+    @ViewBuilder
+    private var unilateralLogFields: some View {
+        LabeledContent("Left weight") {
+            HStack(spacing: 10) {
+                TextField("0", value: $leftWeight, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 56)
+                    .accessibilityLabel("Left weight, \(unitShortLabel)")
+                Text(unitShortLabel)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        Stepper("Left reps: \(leftReps)", value: $leftReps, in: 0...50, step: 1)
+            .accessibilityLabel("Left reps")
+        LabeledContent("Right weight") {
+            HStack(spacing: 10) {
+                TextField("0", value: $rightWeight, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 56)
+                    .accessibilityLabel("Right weight, \(unitShortLabel)")
+                Text(unitShortLabel)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        Stepper("Right reps: \(rightReps)", value: $rightReps, in: 0...50, step: 1)
+            .accessibilityLabel("Right reps")
+    }
+
     private func dropRepsBinding(at index: Int) -> Binding<Int> {
         Binding(
             get: {
@@ -296,6 +341,8 @@ struct LogSetView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                    } else if isUnilateralLog {
+                        unilateralLogFields
                     } else {
                         LabeledContent("Weight") {
                             HStack(spacing: 10) {
@@ -453,6 +500,20 @@ struct LogSetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 prefillFromRecentSet()
+                if isUnilateralLog {
+                    leftWeight = weight
+                    rightWeight = weight
+                    leftReps = reps
+                    rightReps = reps
+                    if let session = sessionVM.currentSession,
+                       exerciseIndex < session.exerciseLogs.count,
+                       let last = session.exerciseLogs[exerciseIndex].loggedSets.last?.unilateral {
+                        leftWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: last.leftWeight, unit: displayUnit))
+                        rightWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: last.rightWeight, unit: displayUnit))
+                        leftReps = last.leftReps
+                        rightReps = last.rightReps
+                    }
+                }
                 if prefillBodyweightMode {
                     bodyweightMode = true
                     if dropSetEnabled {
@@ -536,15 +597,24 @@ struct LogSetView: View {
                             displayValue: bodyweightMode ? clampSignedNet(displayForStore) : clampDisplay(displayForStore),
                             unit: displayUnit
                         )
+                        let unilateralEntry: UnilateralSetEntry? = isUnilateralLog
+                            ? UnilateralSetEntry(
+                                leftWeight: WeightStoreConversion.storedPounds(displayValue: clampDisplay(leftWeight), unit: displayUnit),
+                                leftReps: leftReps,
+                                rightWeight: WeightStoreConversion.storedPounds(displayValue: clampDisplay(rightWeight), unit: displayUnit),
+                                rightReps: rightReps
+                            )
+                            : nil
                         sessionVM.logSet(
                             exerciseIndex: exerciseIndex,
                             weight: storedWeight,
-                            reps: reps,
+                            reps: isUnilateralLog ? max(leftReps, rightReps) : reps,
                             restTime: effectiveRest,
                             setType: dropSetEnabled ? .working : setTypeChoice,
                             configuration: configValues,
                             dropSegments: (!bodyweightMode && dropSetEnabled) ? segmentsForSave : [],
-                            rpe: rpeChoice.map { Double($0) }
+                            rpe: rpeChoice.map { Double($0) },
+                            unilateral: unilateralEntry
                         )
 
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {

@@ -55,15 +55,22 @@ final class SDExerciseLogV2 {
         guard let we = decoded?.workoutExercise else { return nil }
         let sortedSets = sets.sorted { $0.orderIndex < $1.orderIndex }
         let loggedSets = sortedSets.map { $0.toDomain() }
+        let mergedSets = Self.mergeUnilateralSets(
+            loggedSets,
+            sidecar: decoded?.unilateralSets ?? [:]
+        )
+        let isUnilateral = decoded?.isUnilateral == true
+            || mergedSets.contains(where: { $0.unilateral != nil })
         return ExerciseLog(
             id: logId,
             workoutExercise: we,
-            loggedSets: loggedSets,
+            loggedSets: mergedSets,
             notes: notes,
             sessionRestOverrideSeconds: sessionRestOverrideSeconds,
             prefilledSets: decoded?.prefilledSets ?? [],
             prefilledSetCursor: decoded?.prefilledSetCursor ?? 0,
-            supersetTag: decoded?.supersetTag
+            supersetTag: decoded?.supersetTag,
+            isUnilateral: isUnilateral
         )
     }
 
@@ -105,17 +112,23 @@ final class SDExerciseLogV2 {
         var prefilledSets: [LoggedSet]
         var prefilledSetCursor: Int
         var supersetTag: ExerciseSupersetTag?
+        var isUnilateral: Bool
+        var unilateralSets: [String: UnilateralSetEntry]
 
         init(
             workoutExercise: WorkoutExercise,
             prefilledSets: [LoggedSet],
             prefilledSetCursor: Int,
-            supersetTag: ExerciseSupersetTag? = nil
+            supersetTag: ExerciseSupersetTag? = nil,
+            isUnilateral: Bool = false,
+            unilateralSets: [String: UnilateralSetEntry] = [:]
         ) {
             self.workoutExercise = workoutExercise
             self.prefilledSets = prefilledSets
             self.prefilledSetCursor = prefilledSetCursor
             self.supersetTag = supersetTag
+            self.isUnilateral = isUnilateral
+            self.unilateralSets = unilateralSets
         }
 
         init(from decoder: Decoder) throws {
@@ -124,6 +137,8 @@ final class SDExerciseLogV2 {
             prefilledSets = try container.decodeIfPresent([LoggedSet].self, forKey: .prefilledSets) ?? []
             prefilledSetCursor = try container.decodeIfPresent(Int.self, forKey: .prefilledSetCursor) ?? 0
             supersetTag = try container.decodeIfPresent(ExerciseSupersetTag.self, forKey: .supersetTag)
+            isUnilateral = (try? container.decode(Bool.self, forKey: .isUnilateral)) ?? false
+            unilateralSets = (try? container.decode([String: UnilateralSetEntry].self, forKey: .unilateralSets)) ?? [:]
         }
 
         func encode(to encoder: Encoder) throws {
@@ -134,10 +149,16 @@ final class SDExerciseLogV2 {
             try container.encode(prefilledSets, forKey: .prefilledSets)
             try container.encode(prefilledSetCursor, forKey: .prefilledSetCursor)
             try container.encodeIfPresent(supersetTag, forKey: .supersetTag)
+            if isUnilateral {
+                try container.encode(true, forKey: .isUnilateral)
+            }
+            if !unilateralSets.isEmpty {
+                try container.encode(unilateralSets, forKey: .unilateralSets)
+            }
         }
 
         private enum CodingKeys: String, CodingKey {
-            case workoutExercise, prefilledSets, prefilledSetCursor, supersetTag
+            case workoutExercise, prefilledSets, prefilledSetCursor, supersetTag, isUnilateral, unilateralSets
         }
     }
 
@@ -146,24 +167,49 @@ final class SDExerciseLogV2 {
         var supersetTag: ExerciseSupersetTag?
     }
 
+    /// Reads optional unilateral keys from a flattened exercise blob.
+    private struct UnilateralSidecar: Codable {
+        var isUnilateral: Bool?
+        var unilateralSets: [String: UnilateralSetEntry]?
+    }
+
     static func decodeWorkoutExercisePayload(_ data: Data) -> (
         workoutExercise: WorkoutExercise,
         prefilledSets: [LoggedSet],
         prefilledSetCursor: Int,
-        supersetTag: ExerciseSupersetTag?
+        supersetTag: ExerciseSupersetTag?,
+        isUnilateral: Bool,
+        unilateralSets: [String: UnilateralSetEntry]
     )? {
         if let payload = versionedDecode(WorkoutExercisePayload.self, from: data) {
-            return (payload.workoutExercise, payload.prefilledSets, payload.prefilledSetCursor, payload.supersetTag)
+            return (
+                payload.workoutExercise,
+                payload.prefilledSets,
+                payload.prefilledSetCursor,
+                payload.supersetTag,
+                payload.isUnilateral,
+                payload.unilateralSets
+            )
         }
         if let exercise = versionedDecode(WorkoutExercise.self, from: data) {
             let sidecar = versionedDecode(SupersetTagSidecar.self, from: data)
-            return (exercise, [], 0, sidecar?.supersetTag)
+            let unilateral = versionedDecode(UnilateralSidecar.self, from: data)
+            return (
+                exercise,
+                [],
+                0,
+                sidecar?.supersetTag,
+                unilateral?.isUnilateral ?? false,
+                unilateral?.unilateralSets ?? [:]
+            )
         }
         return nil
     }
 
     private static func encodeWorkoutExercisePayload(_ log: ExerciseLog) -> Data {
-        if log.prefilledSets.isEmpty && log.supersetTag == nil {
+        let unilateralSets = unilateralSetMap(from: log)
+        let hasUnilateral = log.isUnilateral || !unilateralSets.isEmpty
+        if log.prefilledSets.isEmpty && log.supersetTag == nil && !hasUnilateral {
             return versionedEncode(log.workoutExercise)
         }
         return versionedEncode(
@@ -171,8 +217,38 @@ final class SDExerciseLogV2 {
                 workoutExercise: log.workoutExercise,
                 prefilledSets: log.prefilledSets,
                 prefilledSetCursor: log.prefilledSetCursor,
-                supersetTag: log.supersetTag
+                supersetTag: log.supersetTag,
+                isUnilateral: log.isUnilateral || hasUnilateral,
+                unilateralSets: unilateralSets
             )
         )
+    }
+
+    private static func unilateralSetMap(from log: ExerciseLog) -> [String: UnilateralSetEntry] {
+        var map: [String: UnilateralSetEntry] = [:]
+        for set in log.loggedSets {
+            if let entry = set.unilateral {
+                map[set.id.uuidString] = entry
+            }
+        }
+        for set in log.prefilledSets {
+            if let entry = set.unilateral {
+                map[set.id.uuidString] = entry
+            }
+        }
+        return map
+    }
+
+    private static func mergeUnilateralSets(
+        _ sets: [LoggedSet],
+        sidecar: [String: UnilateralSetEntry]
+    ) -> [LoggedSet] {
+        guard !sidecar.isEmpty else { return sets }
+        return sets.map { set in
+            guard set.unilateral == nil, let entry = sidecar[set.id.uuidString] else { return set }
+            var merged = set
+            merged.unilateral = entry
+            return merged
+        }
     }
 }

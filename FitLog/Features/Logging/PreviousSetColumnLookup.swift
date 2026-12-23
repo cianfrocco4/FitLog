@@ -72,6 +72,9 @@ enum PreviousSetColumnLookup {
         unit: WeightDisplayUnit
     ) -> String {
         guard let set, !set.isCardioEntry else { return emptyPlaceholder }
+        if let entry = set.unilateral {
+            return UnilateralLogging.compactLabel(for: entry, unit: unit)
+        }
         if set.setType == .timed {
             return compactTimedLabel(seconds: set.reps, storedPounds: set.weight, unit: unit)
         }
@@ -88,7 +91,17 @@ enum PreviousSetColumnLookup {
     }
 
     static func fillValues(from set: LoggedSet?) -> FillValues? {
-        guard let set, !set.isCardioEntry, set.reps > 0 else { return nil }
+        guard let set, !set.isCardioEntry else { return nil }
+        if let entry = set.unilateral {
+            guard entry.hasAnyWork else { return nil }
+            let type: ExerciseSetType = set.setType == .dropSet ? .working : set.setType
+            return FillValues(
+                storedPounds: entry.representativeWeight,
+                reps: max(entry.representativeReps, 1),
+                setType: type
+            )
+        }
+        guard set.reps > 0 else { return nil }
         let type: ExerciseSetType = set.setType == .dropSet ? .working : set.setType
         return FillValues(storedPounds: set.weight, reps: set.reps, setType: type)
     }

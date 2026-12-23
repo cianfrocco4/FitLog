@@ -124,7 +124,7 @@ final class CurrentWorkoutSessionViewModel {
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
         let logs = workout.exercises.map { ex in
-            ExerciseLog(id: UUID(), workoutExercise: ex, loggedSets: [])
+            UnilateralLogging.stampedLog(workoutExercise: ex, exercises: dataManager.globalExercises)
         }
         var session = WorkoutSession(
             id: UUID(),
@@ -377,7 +377,7 @@ final class CurrentWorkoutSessionViewModel {
         for we in workout.exercises {
             let alreadyLogged = session.exerciseLogs.contains { $0.workoutExercise.id == we.id }
             if !alreadyLogged {
-                let newLog = ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: [])
+                let newLog = UnilateralLogging.stampedLog(workoutExercise: we, exercises: dataManager.globalExercises)
                 session.exerciseLogs.append(newLog)
             }
         }
@@ -430,7 +430,9 @@ final class CurrentWorkoutSessionViewModel {
             recommendedConfigBySet: recommendedConfigBySet
         )
         session.workout.exercises.append(we)
-        session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: []))
+        session.exerciseLogs.append(
+            UnilateralLogging.stampedLog(workoutExercise: we, exercises: dataManager.globalExercises)
+        )
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()
@@ -467,7 +469,9 @@ final class CurrentWorkoutSessionViewModel {
             cardioPrescription: prescription
         )
         mutableSession.workout.exercises.append(we)
-        mutableSession.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: []))
+        mutableSession.exerciseLogs.append(
+            UnilateralLogging.stampedLog(workoutExercise: we, exercises: dataManager.globalExercises)
+        )
         if let exId = we.exerciseId {
             mutableSession.activeExerciseIds = ActiveExerciseRound.afterAddingExerciseToWorkout(
                 exId,
@@ -604,7 +608,9 @@ final class CurrentWorkoutSessionViewModel {
         )
         session.workout.exercises.append(we)
         session.workout.templateSlotIdByWorkoutExerciseId[weId] = newSlot.id
-        session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: []))
+        session.exerciseLogs.append(
+            UnilateralLogging.stampedLog(workoutExercise: we, exercises: dataManager.globalExercises)
+        )
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()
@@ -847,7 +853,8 @@ final class CurrentWorkoutSessionViewModel {
             setType: last.setType,
             configuration: last.configuration,
             dropSegments: last.dropSegments,
-            rpe: last.rpe
+            rpe: last.rpe,
+            unilateral: last.unilateral
         )
     }
     
@@ -860,7 +867,8 @@ final class CurrentWorkoutSessionViewModel {
         setType: ExerciseSetType = .working,
         configuration: [String: String] = [:],
         dropSegments: [DropSetSegment] = [],
-        rpe: Double? = nil
+        rpe: Double? = nil,
+        unilateral: UnilateralSetEntry? = nil
     ) -> Bool {
         guard var session = currentSession, exerciseIndex < session.exerciseLogs.count else { return false }
         guard let exId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId else { return false }
@@ -874,7 +882,7 @@ final class CurrentWorkoutSessionViewModel {
                 return setType
             }
         }()
-        let set = LoggedSet(
+        var set = LoggedSet(
             id: UUID(),
             weight: weight,
             reps: reps,
@@ -883,8 +891,13 @@ final class CurrentWorkoutSessionViewModel {
             setType: resolvedSetType,
             configuration: configuration,
             dropSegments: dropSegments,
-            rpe: rpe
+            rpe: rpe,
+            unilateral: unilateral
         )
+        if let unilateral {
+            UnilateralLogging.applyRepresentativeLoad(to: &set, entry: unilateral)
+            session.exerciseLogs[exerciseIndex].isUnilateral = true
+        }
         let exerciseName = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
         let isWarmup = resolvedSetType == .warmup
         // Warm-ups never establish PRs; `updateIfPR` already ignores them, and skipping the call
@@ -1097,6 +1110,43 @@ final class CurrentWorkoutSessionViewModel {
         log.sessionRestOverrideSeconds ?? log.workoutExercise.defaultRestTime
     }
 
+    func setUnilateral(exerciseIndex: Int, enabled: Bool) {
+        guard var session = currentSession, exerciseIndex < session.exerciseLogs.count else { return }
+        session.exerciseLogs[exerciseIndex].isUnilateral = enabled
+        currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
+    func updateUnilateralSet(
+        exerciseIndex: Int,
+        setIndex: Int,
+        entry: UnilateralSetEntry,
+        setType: ExerciseSetType? = nil
+    ) {
+        guard var session = currentSession,
+              exerciseIndex < session.exerciseLogs.count,
+              setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count
+        else { return }
+        UnilateralLogging.applyRepresentativeLoad(
+            to: &session.exerciseLogs[exerciseIndex].loggedSets[setIndex],
+            entry: entry
+        )
+        session.exerciseLogs[exerciseIndex].isUnilateral = true
+        if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
+            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
+        } else if let setType {
+            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType =
+                setType == .dropSet ? .working : setType
+        }
+        currentSession = session
+        recordWorkoutActivity()
+        if let exId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId {
+            dataManager.reconcilePersonalRecords(forExerciseId: exId, activeSession: session)
+        }
+        saveActiveSession()
+    }
+
     /// Updates weight/reps (and optional type) on an existing logged set (inline edit). Does not re-run PR detection or rest timer.
     func updateSet(exerciseIndex: Int, setIndex: Int, weight: Double, reps: Int, setType: ExerciseSetType? = nil) {
         guard var session = currentSession,
@@ -1105,6 +1155,14 @@ final class CurrentWorkoutSessionViewModel {
         else { return }
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].weight = weight
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].reps = reps
+        if session.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral != nil {
+            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral = UnilateralSetEntry(
+                leftWeight: weight,
+                leftReps: reps,
+                rightWeight: weight,
+                rightReps: reps
+            )
+        }
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {
