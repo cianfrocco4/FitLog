@@ -772,6 +772,7 @@ final class CurrentWorkoutSessionViewModel {
             we.cardioPrescription = we.cardioPrescription ?? we.effectiveCardioPrescription
             we.resolution = .concrete(snap)
             session.exerciseLogs[li].workoutExercise = we
+            session.exerciseLogs[li].isUnilateral = exercise.isUnilateral
         }
 
         if let origin = session.sessionPlanOrigin,
@@ -860,7 +861,13 @@ final class CurrentWorkoutSessionViewModel {
             configuration: last.configuration,
             dropSegments: last.dropSegments,
             rpe: last.rpe,
-            unilateral: session.exerciseLogs[exerciseIndex].isUnilateral ? last.unilateral : nil
+            unilateral: (
+                session.exerciseLogs[exerciseIndex].isUnilateral
+                    || UnilateralLogging.libraryFlag(
+                        exerciseId: session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId,
+                        exercises: dataManager.globalExercises
+                    )
+            ) ? last.unilateral : nil
         )
     }
     
@@ -1142,7 +1149,10 @@ final class CurrentWorkoutSessionViewModel {
               exerciseIndex < session.exerciseLogs.count,
               setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count
         else { return }
-        guard session.exerciseLogs[exerciseIndex].isUnilateral else {
+        let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+        let effectiveUnilateral = session.exerciseLogs[exerciseIndex].isUnilateral
+            || UnilateralLogging.libraryFlag(exerciseId: exerciseId, exercises: dataManager.globalExercises)
+        guard effectiveUnilateral else {
             updateSet(
                 exerciseIndex: exerciseIndex,
                 setIndex: setIndex,
@@ -1152,6 +1162,7 @@ final class CurrentWorkoutSessionViewModel {
             )
             return
         }
+        session.exerciseLogs[exerciseIndex].isUnilateral = true
         UnilateralLogging.applyRepresentativeLoad(
             to: &session.exerciseLogs[exerciseIndex].loggedSets[setIndex],
             entry: entry
