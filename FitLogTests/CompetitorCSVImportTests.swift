@@ -8,7 +8,6 @@
 import Foundation
 import SwiftData
 import Testing
-import XCTest
 @testable import FitLog
 
 @Suite("Competitor CSV import", .serialized)

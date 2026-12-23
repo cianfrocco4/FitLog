@@ -8,7 +8,6 @@
 
 import Foundation
 import Testing
-import XCTest
 @testable import FitLog
 
 struct CouplingBaseline: Codable, Equatable {
@@ -70,7 +69,9 @@ enum CouplingGuardrailCheckout {
             return Paths(appDir: appDir, fixtureURL: bundledFixture)
         }
 
-        throw XCTSkip(missingSourceTreeSkipMessage)
+        // These suites use Swift Testing. A thrown XCTSkip is recorded as a
+        // failure, so cancel the test with the same sandbox message instead.
+        try Test.cancel(Comment(rawValue: missingSourceTreeSkipMessage))
     }
 }
 
