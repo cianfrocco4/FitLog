@@ -133,6 +133,42 @@ struct SessionWinHeroPresentationTests {
         #expect(!spoken.localizedCaseInsensitiveContains("same volume"))
     }
 
+    @Test func cardioOnly_ignoresPriorSessionWithoutCardio() {
+        let strengthPrior = completedSession(
+            name: "Morning Run",
+            workoutId: pushAId,
+            endedAt: 1_700_000_000,
+            sets: [workingSet(weight: 100, reps: 10)]
+        )
+        let current = cardioSession(name: "Morning Run", endedAt: 1_700_100_000, durationSeconds: 1_800)
+        let built = WorkoutCompletionSummary(
+            id: current.id,
+            workoutName: "Morning Run",
+            durationSeconds: 1_800,
+            totalSets: 0,
+            totalVolumePounds: 0,
+            exercisesWithSets: 1,
+            totalResolvedExercises: 1,
+            personalRecordCount: 0,
+            exerciseBreakdown: [],
+            personalRecordHighlights: [],
+            totalCardioDurationSeconds: 1_800,
+            totalCardioDistanceMeters: 5_000,
+            cardioSegmentCount: 1
+        )
+        let presentation = SessionWinHeroBuilder.make(
+            session: current,
+            summary: built,
+            completedSessions: [strengthPrior, current],
+            musclesForExerciseId: { _ in [] },
+            nextUp: nil
+        )
+        #expect(presentation.deltaCaption(unit: .pounds) == "First Morning Run")
+        #expect(presentation.previousCardioDurationSeconds == nil)
+        #expect(!presentation.deltaCaption(unit: .pounds).contains("+30:00"))
+        #expect(SessionWinHeroBuilder.previousComparableCardioSession(for: current, in: [strengthPrior, current]) == nil)
+    }
+
     @Test func firstSession_hasNoComparablePrior() {
         let session = completedSession(
             name: "Push A",

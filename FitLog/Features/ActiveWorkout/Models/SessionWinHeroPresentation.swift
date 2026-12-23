@@ -249,16 +249,15 @@ enum SessionWinHeroBuilder {
         musclesForExerciseId: (UUID) -> [MuscleGroup],
         nextUp: SessionWinNextUp?
     ) -> SessionWinHeroPresentation {
-        let prior = previousComparableSession(
-            for: session,
-            in: completedSessions
-        )
+        let isCardioOnly = summary.totalSets == 0 && summary.cardioSegmentCount > 0
+        let prior = isCardioOnly
+            ? previousComparableCardioSession(for: session, in: completedSessions)
+            : previousComparableSession(for: session, in: completedSessions)
         let volume = volumeDelta(
             currentVolumePounds: summary.totalVolumePounds,
             currentSession: session,
             previous: prior
         )
-        let isCardioOnly = summary.totalSets == 0 && summary.cardioSegmentCount > 0
         return SessionWinHeroPresentation(
             workoutName: summary.workoutName,
             durationFormatted: summary.durationFormatted,
@@ -295,6 +294,25 @@ enum SessionWinHeroBuilder {
         let currentLibraryId = session.sessionPlanOrigin?.libraryWorkoutId ?? session.workout.id
         let candidates = completedSessions.filter { other in
             guard other.id != session.id, other.isCompleted else { return false }
+            let otherLibraryId = other.sessionPlanOrigin?.libraryWorkoutId ?? other.workout.id
+            if otherLibraryId == currentLibraryId { return true }
+            return normalizedName(other.workout.name) == currentName && !currentName.isEmpty
+        }
+        return candidates.max { lhs, rhs in
+            (lhs.endTime ?? lhs.startTime) < (rhs.endTime ?? rhs.startTime)
+        }
+    }
+
+    /// Last comparable session that actually logged cardio. Strength-only priors are ignored.
+    static func previousComparableCardioSession(
+        for session: WorkoutSession,
+        in completedSessions: [WorkoutSession]
+    ) -> WorkoutSession? {
+        let currentName = normalizedName(session.workout.name)
+        let currentLibraryId = session.sessionPlanOrigin?.libraryWorkoutId ?? session.workout.id
+        let candidates = completedSessions.filter { other in
+            guard other.id != session.id, other.isCompleted else { return false }
+            guard sessionCardioDurationSeconds(other) > 0 else { return false }
             let otherLibraryId = other.sessionPlanOrigin?.libraryWorkoutId ?? other.workout.id
             if otherLibraryId == currentLibraryId { return true }
             return normalizedName(other.workout.name) == currentName && !currentName.isEmpty
