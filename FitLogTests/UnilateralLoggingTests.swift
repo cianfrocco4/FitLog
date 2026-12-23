@@ -55,6 +55,89 @@ struct UnilateralLoggingTests {
         #expect(fetched.exerciseLogs[0].loggedSets[0].unilateral == entry)
     }
 
+    @Test func resolvingSlotToBilateral_stripsLeftoverSidePayloadsFromSetsAndPrefill() throws {
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        defer { vm.cancelWorkout() }
+
+        let slotExercise = Exercise(
+            id: UUID(),
+            name: "Slot Placeholder",
+            description: "",
+            targetedMuscles: []
+        )
+        let bilateral = Exercise(
+            id: UUID(),
+            name: "Barbell Row",
+            description: "",
+            targetedMuscles: [.lats]
+        )
+        let rowId = UUID()
+        let slotId = UUID()
+        let row = WorkoutExercise(
+            id: rowId,
+            exercise: slotExercise,
+            isSlotPlaceholder: true,
+            templateSlotId: slotId,
+            slotLabel: "Row"
+        )
+        vm.startWorkout(Workout(id: UUID(), name: "Pull", exercises: [row]))
+
+        let leftover = makeUnilateralSet(left: 40, leftReps: 10, right: 35, rightReps: 9)
+        var session = try #require(vm.currentSession)
+        session.exerciseLogs[0].isUnilateral = true
+        session.exerciseLogs[0].loggedSets = [leftover]
+        session.exerciseLogs[0].prefilledSets = [leftover]
+        vm.currentSession = session
+
+        vm.resolveSlotPlaceholder(workoutExerciseId: rowId, exercise: bilateral)
+
+        let resolved = try #require(vm.currentSession?.exerciseLogs.first)
+        #expect(resolved.isUnilateral == false)
+        #expect(resolved.loggedSets.first?.unilateral == nil)
+        #expect(resolved.prefilledSets.first?.unilateral == nil)
+        #expect(resolved.loggedSets.first?.weight == leftover.weight)
+        #expect(resolved.prefilledSets.first?.reps == leftover.reps)
+    }
+
+    @Test func swappingResolvedSlotToBilateral_stripsPrefillSidePayloads() throws {
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        defer { vm.cancelWorkout() }
+
+        let unilateral = Exercise(
+            id: UUID(),
+            name: "Single-Arm Row",
+            description: "",
+            targetedMuscles: [.lats],
+            isUnilateral: true
+        )
+        let bilateral = Exercise(
+            id: UUID(),
+            name: "Barbell Row",
+            description: "",
+            targetedMuscles: [.lats]
+        )
+        let row = WorkoutExercise(id: UUID(), exercise: unilateral)
+        vm.startWorkout(Workout(id: UUID(), name: "Pull", exercises: [row]))
+
+        let leftover = makeUnilateralSet(left: 40, leftReps: 10, right: 35, rightReps: 9)
+        var session = try #require(vm.currentSession)
+        session.exerciseLogs[0].loggedSets = [leftover]
+        session.exerciseLogs[0].prefilledSets = [leftover]
+        vm.currentSession = session
+
+        vm.resolveSlotPlaceholder(workoutExerciseId: row.id, exercise: bilateral)
+
+        let resolved = try #require(vm.currentSession?.exerciseLogs.first)
+        #expect(resolved.isUnilateral == false)
+        #expect(resolved.loggedSets.isEmpty)
+        #expect(resolved.prefilledSets.first?.unilateral == nil)
+        #expect(resolved.workoutExercise.exerciseId == bilateral.id)
+    }
+
     @Test func leftoverSideValues_doNotTurnABilateralLogUnilateral() throws {
         let entry = UnilateralSetEntry(leftWeight: 40, leftReps: 10, rightWeight: 35, rightReps: 9)
         let log = ExerciseLog(

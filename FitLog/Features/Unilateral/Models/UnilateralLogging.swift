@@ -77,6 +77,16 @@ enum UnilateralLogging {
         set.reps = entry.representativeReps
     }
 
+    /// Drop leftover L/R payloads after a log is marked bilateral.
+    static func stripSidePayloads(from log: inout ExerciseLog) {
+        for index in log.loggedSets.indices {
+            log.loggedSets[index].unilateral = nil
+        }
+        for index in log.prefilledSets.indices {
+            log.prefilledSets[index].unilateral = nil
+        }
+    }
+
     private static func sideCompact(weight: Double, reps: Int, unit: WeightDisplayUnit) -> String {
         guard reps > 0 else { return PreviousSetColumnLookup.emptyPlaceholder }
         let display = WeightStoreConversion.displayValue(storedPounds: weight, unit: unit)

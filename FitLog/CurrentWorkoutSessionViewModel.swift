@@ -773,6 +773,9 @@ final class CurrentWorkoutSessionViewModel {
             we.resolution = .concrete(snap)
             session.exerciseLogs[li].workoutExercise = we
             session.exerciseLogs[li].isUnilateral = exercise.isUnilateral
+            if !exercise.isUnilateral {
+                UnilateralLogging.stripSidePayloads(from: &session.exerciseLogs[li])
+            }
         }
 
         if let origin = session.sessionPlanOrigin,
@@ -820,9 +823,7 @@ final class CurrentWorkoutSessionViewModel {
         session.exerciseLogs[exerciseIndex].workoutExercise = we
         session.exerciseLogs[exerciseIndex].isUnilateral = exercise.isUnilateral
         if !exercise.isUnilateral {
-            for index in session.exerciseLogs[exerciseIndex].loggedSets.indices {
-                session.exerciseLogs[exerciseIndex].loggedSets[index].unilateral = nil
-            }
+            UnilateralLogging.stripSidePayloads(from: &session.exerciseLogs[exerciseIndex])
         }
         if clearExistingSets {
             session.exerciseLogs[exerciseIndex].loggedSets = []
@@ -1127,12 +1128,7 @@ final class CurrentWorkoutSessionViewModel {
         guard var session = currentSession, exerciseIndex < session.exerciseLogs.count else { return }
         session.exerciseLogs[exerciseIndex].isUnilateral = enabled
         if !enabled {
-            for index in session.exerciseLogs[exerciseIndex].loggedSets.indices {
-                session.exerciseLogs[exerciseIndex].loggedSets[index].unilateral = nil
-            }
-            for index in session.exerciseLogs[exerciseIndex].prefilledSets.indices {
-                session.exerciseLogs[exerciseIndex].prefilledSets[index].unilateral = nil
-            }
+            UnilateralLogging.stripSidePayloads(from: &session.exerciseLogs[exerciseIndex])
         }
         currentSession = session
         recordWorkoutActivity()
