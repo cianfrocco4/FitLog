@@ -31,6 +31,8 @@ final class OnboardingCSVImportCoordinator {
     private(set) var lastImportedSummary: ThirdPartyCSVImportSummary?
 
     private var pending: PendingFileImport?
+    private var preferredUnit: WeightDisplayUnit = .pounds
+    private var pendingAlertAfterPreview: String?
 
     var staysOnOnboarding: Bool { !didFinishImport }
 
@@ -43,6 +45,7 @@ final class OnboardingCSVImportCoordinator {
         lastImportedSummary = nil
         alertMessage = nil
         previewErrorMessage = nil
+        pendingAlertAfterPreview = nil
         isFileImporterPresented = true
     }
 
@@ -118,13 +121,9 @@ final class OnboardingCSVImportCoordinator {
             return
         }
 
-        let unit: WeightDisplayUnit
-        switch thirdPartySource {
-        case .strong, .hevy:
-            unit = .pounds
-        case .fitbod, .jefit, .boostcamp, .fitlog, nil:
-            unit = defaultUnit
-        }
+        preferredUnit = defaultUnit
+        let initialSource = detection.isAmbiguous ? nil : thirdPartySource
+        let unit = previewUnit(for: initialSource)
 
         pending = PendingFileImport(
             data: data,
@@ -133,11 +132,22 @@ final class OnboardingCSVImportCoordinator {
             weightUnit: unit
         )
         rebuildPreview(
-            sourceOverride: detection.isAmbiguous ? nil : thirdPartySource,
+            sourceOverride: initialSource,
             unit: unit,
             library: library,
             existingSessionKeys: existingSessionKeys
         )
+    }
+
+    /// Hevy and Strong keep the existing pounds default. Ambiguous or competitor
+    /// files use the lifter's display unit so Boostcamp kilogram loads stay kilograms.
+    func previewUnit(for source: CSVWorkoutLogSource?) -> WeightDisplayUnit {
+        switch source {
+        case .strong, .hevy:
+            return .pounds
+        case .fitbod, .jefit, .boostcamp, .fitlog, nil:
+            return preferredUnit
+        }
     }
 
     func rebuildPreview(
@@ -188,17 +198,11 @@ final class OnboardingCSVImportCoordinator {
         presentedPreview = nil
         previewErrorMessage = nil
         do {
-            let unit: WeightDisplayUnit
-            switch pending.sourceOverride {
-            case .strong, .hevy, .fitlog, nil:
-                unit = .pounds
-            case .fitbod, .jefit, .boostcamp:
-                unit = pending.weightUnit
-            }
+            let unit = pending.weightUnit
             let result = try apply(pending.data, pending.format, unit, pending.sourceOverride)
             switch result {
             case .fullRestore:
-                presentFailure(DataTransferError.unsupportedFormat.localizedDescription)
+                queueFailureAfterPreview(DataTransferError.unsupportedFormat.localizedDescription)
                 return false
             case .thirdParty(let summary):
                 lastImportedSummary = summary
@@ -207,9 +211,16 @@ final class OnboardingCSVImportCoordinator {
             }
         } catch {
             ReviewPromptSuppressionRecorder.recordUserVisibleError()
-            alertMessage = "Import failed: \(error.localizedDescription)"
+            pendingAlertAfterPreview = "Import failed: \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// Show import errors after the preview sheet finishes dismissing so SwiftUI does not drop the alert.
+    func presentDeferredImportResult() {
+        guard let message = pendingAlertAfterPreview else { return }
+        pendingAlertAfterPreview = nil
+        alertMessage = message
     }
 
     private func discardPendingPreview() {
@@ -220,11 +231,19 @@ final class OnboardingCSVImportCoordinator {
 
     private func presentFailure(_ description: String) {
         ReviewPromptSuppressionRecorder.recordUserVisibleError()
+        alertMessage = formattedFailure(description)
+    }
+
+    private func queueFailureAfterPreview(_ description: String) {
+        ReviewPromptSuppressionRecorder.recordUserVisibleError()
+        pendingAlertAfterPreview = formattedFailure(description)
+    }
+
+    private func formattedFailure(_ description: String) -> String {
         if description.hasPrefix("Import failed:") {
-            alertMessage = description
-        } else {
-            alertMessage = "Import failed: \(description)"
+            return description
         }
+        return "Import failed: \(description)"
     }
 
     private struct PendingFileImport {

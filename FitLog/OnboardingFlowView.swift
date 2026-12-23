@@ -118,6 +118,7 @@ struct OnboardingFlowView: View {
             if csvImport.staysOnOnboarding {
                 csvImport.cancelPreview()
             }
+            csvImport.presentDeferredImportResult()
         }) { presented in
             CompetitorCSVImportPreviewSheet(
                 preview: presented.preview,
@@ -126,7 +127,7 @@ struct OnboardingFlowView: View {
                 onChangeSource: { source in
                     csvImport.rebuildPreview(
                         sourceOverride: source,
-                        unit: presented.preview.selectedWeightUnit,
+                        unit: csvImport.previewUnit(for: source),
                         library: dataVM.globalExercises,
                         existingSessionKeys: existingImportedSessionKeys
                     )

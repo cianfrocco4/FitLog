@@ -199,6 +199,72 @@ struct OnboardingCSVImportTests {
         #expect(coordinator.staysOnOnboarding)
     }
 
+    @Test func ambiguousBoostcampStrongFile_keepsKilogramPreference() throws {
+        let dm = try makeDataManager()
+        let coordinator = OnboardingCSVImportCoordinator()
+        let csv = """
+        Date,Workout Name,Exercise Name,Set Order,Weight,Reps,RPE,Notes,RIR
+        18/12/2026,Push,Barbell Bench Press,1,100,8,8,Top set,2
+        """
+        let detection = DataTransferService.inspectCSVSource(in: Data(csv.utf8))
+        #expect(detection.isAmbiguous)
+
+        coordinator.handlePickedData(
+            Data(csv.utf8),
+            format: .csv,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm),
+            defaultUnit: .kilograms
+        )
+
+        let preview = try #require(coordinator.presentedPreview?.preview)
+        #expect(preview.selectedWeightUnit == .kilograms)
+        #expect(coordinator.previewUnit(for: .boostcamp) == .kilograms)
+        #expect(coordinator.previewUnit(for: .strong) == .pounds)
+
+        coordinator.rebuildPreview(
+            sourceOverride: .boostcamp,
+            unit: coordinator.previewUnit(for: .boostcamp),
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        let boostcampPreview = try #require(coordinator.presentedPreview?.preview)
+        #expect(boostcampPreview.source == .boostcamp)
+        #expect(boostcampPreview.selectedWeightUnit == .kilograms)
+        let set = try #require(boostcampPreview.summary.sessions.first?.exerciseLogs.first?.loggedSets.first)
+        #expect(abs(set.weight - (100 * WeightStoreConversion.poundsPerKilogram)) < 0.05)
+        #expect(dm.completedSessions.isEmpty)
+        #expect(coordinator.staysOnOnboarding)
+    }
+
+    @Test func failedPreviewImport_defersAlertUntilSheetDismissesAndSavesNothing() throws {
+        let dm = try makeDataManager()
+        let coordinator = OnboardingCSVImportCoordinator()
+        coordinator.handlePickedData(
+            Data(fitbodCSV().utf8),
+            format: .csv,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm),
+            defaultUnit: .pounds
+        )
+        #expect(coordinator.presentedPreview != nil)
+
+        let imported = coordinator.confirmImport { _, _, _, _ in
+            throw DataTransferError.emptyImport
+        }
+
+        #expect(!imported)
+        #expect(coordinator.alertMessage == nil)
+        #expect(coordinator.presentedPreview == nil)
+        #expect(coordinator.staysOnOnboarding)
+        #expect(dm.completedSessions.isEmpty)
+
+        coordinator.presentDeferredImportResult()
+        #expect(coordinator.alertMessage == "Import failed: \(DataTransferError.emptyImport.localizedDescription)")
+        #expect(dm.completedSessions.isEmpty)
+        #expect(coordinator.staysOnOnboarding)
+    }
+
     @Test func userCancelledPickerError_doesNotSurfaceAnAlert() {
         let coordinator = OnboardingCSVImportCoordinator()
         coordinator.beginFileImport()
