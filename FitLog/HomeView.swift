@@ -71,7 +71,9 @@ struct HomeView: View {
     @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
     @State private var showProgressDetail = false
+    @State private var pendingHistoryAfterProgressSheet = false
     @State private var showCardioGetStartedSheet = false
+    @State private var pendingCardioSheetFollowUp: HomeCardioSheetFollowUp?
     @State private var showLimitationCheckInSheet = false
 
     private var homeRefreshKey: String {
@@ -1135,26 +1137,29 @@ struct HomeView: View {
                 }
                 .environment(consistencyLockModel)
             }
-            .sheet(isPresented: $showProgressDetail) {
+            .sheet(isPresented: $showProgressDetail, onDismiss: runPendingProgressSheetFollowUp) {
                 if let progress = cachedProgressSummary {
                     HomeProgressDetailSheet(
                         summary: progress,
                         onSeeStats: {
+                            pendingHistoryAfterProgressSheet = true
                             showProgressDetail = false
-                            rootTabSelection?.wrappedValue = .history
                         },
                         onDismiss: { showProgressDetail = false }
                     )
                 }
             }
-            .sheet(isPresented: $showCardioGetStartedSheet) {
+            .sheet(isPresented: $showCardioGetStartedSheet, onDismiss: runPendingCardioSheetFollowUp) {
                 HomeCardioGetStartedSheet(
                     hasCardioLibrary: dataVM.hasCardioWorkoutInLibrary(),
                     isWorkoutInProgress: currentVM.isInProgress,
-                    onPrimary: startOrBuildCardioFromHome,
-                    onStartTemplate: { template in
+                    onPrimary: {
+                        pendingCardioSheetFollowUp = .startOrBuild
                         showCardioGetStartedSheet = false
-                        startInstantCardio(template)
+                    },
+                    onStartTemplate: { template in
+                        pendingCardioSheetFollowUp = .startTemplate(template)
+                        showCardioGetStartedSheet = false
                     },
                     onDismissPermanently: {
                         userPreferences.dismissedCardioGetStartedBanner = true
@@ -1367,7 +1372,31 @@ struct HomeView: View {
             newWorkoutLaunchHint = .cardioFirst
             showNewWorkout = true
         }
-        showCardioGetStartedSheet = false
+    }
+
+    /// SwiftUI drops a second sheet or confirmation if it is requested while
+    /// the cardio sheet is still dismissing, so Home waits for `onDismiss`.
+    private func runPendingCardioSheetFollowUp() {
+        guard HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: showCardioGetStartedSheet) else {
+            return
+        }
+        guard let followUp = pendingCardioSheetFollowUp else { return }
+        pendingCardioSheetFollowUp = nil
+        switch followUp {
+        case .startOrBuild:
+            startOrBuildCardioFromHome()
+        case .startTemplate(let template):
+            startInstantCardio(template)
+        }
+    }
+
+    private func runPendingProgressSheetFollowUp() {
+        guard HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: showProgressDetail) else {
+            return
+        }
+        guard pendingHistoryAfterProgressSheet else { return }
+        pendingHistoryAfterProgressSheet = false
+        rootTabSelection?.wrappedValue = .history
     }
 
     private func startInstantCardio(_ template: CardioQuickAddTemplate) {
@@ -2248,6 +2277,11 @@ private struct TodayWorkoutCard: View {
         }
         .buttonStyle(.bordered)
     }
+}
+
+private enum HomeCardioSheetFollowUp {
+    case startOrBuild
+    case startTemplate(CardioQuickAddTemplate)
 }
 
 /// Applies `.searchable` only when enabled (SwiftUI has no built-in conditional searchable).

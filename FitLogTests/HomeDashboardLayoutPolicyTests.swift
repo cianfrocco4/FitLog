@@ -148,4 +148,9 @@ import Testing
         #expect(HomeDashboardLayoutPolicy.limitationCheckInTitle(dueCount: 1) == "Training check-in")
         #expect(HomeDashboardLayoutPolicy.limitationCheckInTitle(dueCount: 3) == "Training check-ins · 3")
     }
+
+    @Test func queuedFollowUp_waitsUntilSheetDismisses() {
+        #expect(HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: true) == false)
+        #expect(HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: false))
+    }
 }

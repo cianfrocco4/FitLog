@@ -142,4 +142,10 @@ enum HomeDashboardLayoutPolicy {
     static func limitationCheckInTitle(dueCount: Int) -> String {
         dueCount == 1 ? "Training check-in" : "Training check-ins · \(dueCount)"
     }
+
+    /// Follow-up sheets, alerts, and tab switches must wait until the current
+    /// Home sheet has finished dismissing.
+    static func shouldRunQueuedFollowUp(sheetStillPresented: Bool) -> Bool {
+        !sheetStillPresented
+    }
 }
