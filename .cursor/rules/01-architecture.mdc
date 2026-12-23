@@ -5,24 +5,40 @@ alwaysApply: true
 ---
 
 ## PROJECT STRUCTURE (Strictly Enforced)
-Organize code exactly like this:
+Organize code to match the real FitLog tree. There is no `Sources/` directory.
 
-Sources/
-├── App/                  # @main App, Scene, environment setup
-├── Features/             # One folder per feature
+```
+FitLog/                              # App target (module FitLog)
+├── FitLogApp.swift                  # @main App, Scene, ModelContainer
+├── MainTabView.swift                # Home, Plan, History, Coach, More
+├── Features/                        # One folder per feature
 │   └── {FeatureName}/
 │       ├── Views/
 │       ├── ViewModels/
-│       └── Models/
+│       ├── Models/
+│       └── Services/                # Present on many features
 ├── Shared/
 │   ├── Components/
 │   ├── Modifiers/
-│   └── Styles/
-├── Models/               # Domain models
-├── Services/             # Network/, Persistence/, etc.
-└── Core/
-    ├── Extensions/
-    ├── Utilities/
-    └── Constants/
+│   └── Styles/                      # CarbideChrome.swift
+├── Core/
+│   ├── Constants/
+│   ├── Persistence/
+│   ├── Services/
+│   └── Utilities/                   # AppBrand.swift
+├── Services/
+│   └── Persistence/                 # Schemas V1–V6, FitLogMigrationPlan
+└── (root Swift files still exist: DataManager, HomeView, Models, …)
 
-Use feature-first modular design. Keep files focused and small.
+FitLogTests/                         # Unit tests
+FitLogUITests/                       # UI tests
+FitLogWidgets/                       # Readiness widget extension
+FitLogLiveActivityExtension/         # Rest-timer Live Activity
+Shared/                              # App Group snapshot shared with widgets
+backend/                             # AI / form-guide proxy
+Config/                              # Release.xcconfig + gitignored secrets
+docs/                                # Product, design, security, operator docs
+scripts/                             # KPI, ASC, screenshot, living-user scripts
+```
+
+Use feature-first modular design. Keep files focused and small. Prefer adding new UI under `FitLog/Features/{FeatureName}/` rather than growing root-level files.
