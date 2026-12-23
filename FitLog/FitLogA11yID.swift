@@ -36,6 +36,11 @@ enum FitLogA11yID {
     static let restTimerHapticsOnly = "fitlog.restTimer.hapticsOnly"
     static let restTimerAlertCaption = "fitlog.restTimer.alertCaption"
     static let homePremiumUpgrade = "fitlog.home.premiumUpgrade"
+    static let homeTodayHero = "fitlog.home.todayHero"
+    static let homeProgressRow = "fitlog.home.progressRow"
+    static let homeProgramRow = "fitlog.home.programRow"
+    static let homeCardioRow = "fitlog.home.cardioRow"
+    static let homeLimitationRow = "fitlog.home.limitationRow"
     static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
