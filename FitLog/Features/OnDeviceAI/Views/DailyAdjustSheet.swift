@@ -79,6 +79,7 @@ struct DailyAdjustSheet: View {
                         adjustment: adjustment,
                         plannedExercises: plannedExercises,
                         overlayActive: overlayStore.isActive(dayKey: dayKey),
+                        dayKey: dayKey,
                         showsConnectHealth: showsConnectHealth,
                         connectHealthTitle: connectHealthTitle,
                         onConnectHealth: connectHealthFromAdjustSheet,

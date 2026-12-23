@@ -44,6 +44,7 @@ struct HomeReadinessWhySheet: View {
                         adjustment: adjustment,
                         plannedExercises: plannedExercises,
                         overlayActive: overlayStore.isActive(dayKey: dayKey),
+                        dayKey: dayKey,
                         showsHeadline: false,
                         showsWhyHeading: false,
                         showsConnectHealth: showsConnectHealth,

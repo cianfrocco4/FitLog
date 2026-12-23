@@ -154,6 +154,7 @@ struct ReadinessDetailView: View {
                         adjustment: todayPlanAdjustment,
                         plannedExercises: plannedExercises,
                         overlayActive: ReadinessDailyPlanOverlayStore.shared.isActive(dayKey: dayKey),
+                        dayKey: dayKey,
                         showsConnectHealth: showsConnectOnPlan,
                         connectHealthTitle: viewModel.connectState == .noData
                             ? "Check Apple Health access"

@@ -99,6 +99,7 @@ import Testing
         )
         #expect(session.presentation.summary == "Adjusted for moderate readiness · 9 sets")
         #expect(session.presentation.factors.count == 2)
+        #expect(session.dayKey == "2026-12-23")
 
         let refreshed = HomeReadinessWhySheetSession.make(
             workoutID: session.id,

@@ -11,6 +11,7 @@ struct ReadinessDailyPlanSection: View {
     let adjustment: ReadinessDailyPlanAdjustment
     var plannedExercises: [WorkoutExercise] = []
     var overlayActive: Bool = false
+    var dayKey: String? = nil
     var showsHeadline: Bool = true
     var showsWhyHeading: Bool = true
     var showsConnectHealth: Bool = false
@@ -29,7 +30,7 @@ struct ReadinessDailyPlanSection: View {
     }
 
     private var activeMultiplier: Double {
-        overlayActive ? (ReadinessDailyPlanTargets.activeOverlay()?.setMultiplier ?? adjustment.setMultiplier) : adjustment.setMultiplier
+        overlayActive ? (ReadinessDailyPlanTargets.activeOverlay(dayKey: dayKey)?.setMultiplier ?? adjustment.setMultiplier) : adjustment.setMultiplier
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct ReadinessDailyPlanSection: View {
 
             if let hint = ReadinessDailyPlanAdjustment.intensityHint(
                 rpeDelta: overlayActive
-                    ? (ReadinessDailyPlanTargets.activeOverlay()?.targetRPEDelta ?? adjustment.targetRPEDelta)
+                    ? (ReadinessDailyPlanTargets.activeOverlay(dayKey: dayKey)?.targetRPEDelta ?? adjustment.targetRPEDelta)
                     : adjustment.targetRPEDelta
             ) {
                 Text(hint)
