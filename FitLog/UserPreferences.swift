@@ -372,6 +372,9 @@ final class UserPreferences: ObservableObject {
         didSet { persistOptionalDate(lastCrashDetectedAt, forKey: Keys.lastCrashDetectedAt) }
     }
 
+    /// True after this process has recorded its launch. Resume must wait for that.
+    private var didRecordLaunchThisProcess = false
+
     /// The current process is the install's first launch (or launch has not been recorded yet).
     var isFirstLaunch: Bool { appLaunchCount <= 1 }
 
@@ -594,6 +597,7 @@ final class UserPreferences: ObservableObject {
         }
         defaults.set(date.timeIntervalSince1970, forKey: Keys.lastLaunchStartedAt)
         defaults.removeObject(forKey: Keys.lastLaunchCleanExitAt)
+        didRecordLaunchThisProcess = true
     }
 
     func recordCleanLaunchExit(at date: Date = Date()) {
@@ -601,7 +605,9 @@ final class UserPreferences: ObservableObject {
     }
 
     /// After a clean background, returning to the foreground starts a new session so a later crash is visible.
+    /// Cold-start `scenePhase == .active` can run before launch is recorded; ignore that case.
     func recordForegroundResume(at date: Date = Date()) {
+        guard didRecordLaunchThisProcess else { return }
         let previousStart = Self.storedDate(forKey: Keys.lastLaunchStartedAt, defaults: defaults)
         let previousCleanExit = Self.storedDate(forKey: Keys.lastLaunchCleanExitAt, defaults: defaults)
         guard let previousStart, let previousCleanExit, previousCleanExit >= previousStart else { return }

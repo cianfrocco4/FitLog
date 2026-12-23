@@ -794,6 +794,18 @@ struct AppStoreReviewPromptCoordinatorTests {
         preferences.recordLaunchStarted(at: nextLaunch)
         #expect(preferences.lastCrashDetectedAt == nextLaunch)
     }
+
+    @Test func coldLaunchResume_beforeLaunchRecorded_doesNotInventCrash() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.cold-resume.\(UUID().uuidString)")!
+        let previous = UserPreferences(defaults: suite)
+        previous.recordLaunchStarted(at: reviewNow)
+        previous.recordCleanLaunchExit(at: reviewNow.addingTimeInterval(30))
+
+        let coldStart = UserPreferences(defaults: suite)
+        coldStart.recordForegroundResume(at: reviewNow.addingTimeInterval(60))
+        coldStart.recordLaunchStarted(at: reviewNow.addingTimeInterval(61))
+        #expect(coldStart.lastCrashDetectedAt == nil)
+    }
 }
 
 struct CompletionShareReviewGateTests {
