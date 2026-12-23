@@ -57,7 +57,7 @@ final class SDExerciseV2 {
     func toDomain() -> Exercise {
         let muscleStrings = versionedDecode([String].self, from: targetedMusclesData) ?? []
         let muscles = muscleStrings.map { MuscleGroup(rawValue: $0) ?? .other }
-        let decodedConfig = decodeConfigurationPayload(configurationOptionsData)
+        let decodedConfig = Self.decodeConfigurationPayload(configurationOptionsData)
         let role = ExerciseRole(rawValue: exerciseRoleRaw) ?? .accessory
         let pattern = movementPatternRaw.flatMap { MovementPattern(rawValue: $0) }
         let modality = ExerciseModality(rawValue: modalityRaw) ?? .strength
