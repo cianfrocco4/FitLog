@@ -1,0 +1,121 @@
+//
+//  HomeTodayHeroPresentationTests.swift
+//  FitLogTests
+//
+
+import Foundation
+import Testing
+@testable import FitLog
+
+@Suite struct HomeTodayHeroPresentationTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.locale = Locale(identifier: "en_US")
+        return calendar
+    }()
+
+    private var december23: Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 23))!
+    }
+
+    @Test func scheduledWorkout_usesEyebrowTitleAndSingleMetadataLine() {
+        let presentation = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .workout(name: "Lower A", isCompleted: false, isActive: false),
+            workoutDetail: "6 exercises",
+            durationSummary: "~48 min",
+            readinessLine: "Ready to push",
+            nextWorkoutName: "Upper B",
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+
+        #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
+        #expect(presentation.title == "Lower A")
+        #expect(presentation.metadataLine == "6 exercises · ~48 min · Ready to push")
+        #expect(presentation.primaryActionTitle == "Start Lower A")
+        #expect(presentation.overflow?.previewTitle == "Preview exercises")
+        #expect(presentation.overflow?.swapTitle == "Swap to Upper B")
+        #expect(presentation.overflow?.adjustTitle == "Adjust today's plan")
+        #expect(!presentation.metadataLine.contains("is on the schedule today"))
+        for duplicate in presentation.duplicatedHeadingCandidates {
+            #expect(presentation.title != duplicate)
+            #expect(presentation.eyebrow != duplicate)
+        }
+    }
+
+    @Test func restDay_keepsSingleEyebrowTitleAndMetadataHierarchy() {
+        let presentation = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .rest,
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Recover",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+
+        #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
+        #expect(presentation.title == "Rest day")
+        #expect(presentation.metadataLine == "Recovery is part of the program. · Recover")
+        #expect(presentation.primaryActionTitle == nil)
+        #expect(presentation.overflow == nil)
+        #expect(presentation.title != "Today")
+    }
+
+    @Test func unscheduledAndCompleted_doNotRepeatTodayHeadings() {
+        let unscheduled = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .unscheduled(hasCatchUpMakeup: false),
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: nil,
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        #expect(unscheduled.title == "Nothing scheduled")
+        #expect(unscheduled.metadataLine.contains("Your workouts"))
+        #expect(!unscheduled.metadataLine.contains("Start workout"))
+
+        let completed = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .workout(name: "Lower A", isCompleted: true, isActive: false),
+            workoutDetail: "6 exercises",
+            durationSummary: "~48 min",
+            readinessLine: "Ready",
+            nextWorkoutName: "Upper B",
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        #expect(completed.title == "Lower A")
+        #expect(completed.metadataLine.contains("Done today"))
+        #expect(completed.primaryActionTitle == "Continue session")
+        #expect(completed.overflow?.swapTitle == nil)
+        #expect(completed.overflow?.adjustTitle == nil)
+        #expect(completed.overflow?.previewTitle == "Preview exercises")
+    }
+
+    @Test func genericStartTitle_fallsBackWhenWorkoutNameIsMissing() {
+        #expect(HomeTodayHeroPresentation.startTitle(for: nil) == "Start workout")
+        #expect(HomeTodayHeroPresentation.startTitle(for: "  ") == "Start workout")
+        #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
+    }
+
+    @Test func completedPlan_keepsContinueSessionForIdleResume() {
+        let completed = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .workout(name: "Lower A", isCompleted: true, isActive: false),
+            workoutDetail: "6 exercises",
+            durationSummary: nil,
+            readinessLine: nil,
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        #expect(completed.primaryActionTitle == "Continue session")
+        #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
+    }
+}

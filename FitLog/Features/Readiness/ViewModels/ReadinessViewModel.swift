@@ -11,6 +11,7 @@ final class ReadinessViewModel {
     private(set) var todayScore: ReadinessScore?
     private(set) var trendScores: [ReadinessScore] = []
     private(set) var isLoading = false
+    private(set) var isConnectingAppleHealth = false
     private(set) var errorMessage: String?
     private(set) var connectState: ReadinessHealthConnectState = .hidden
     private(set) var isHealthDataAvailable = false
@@ -86,7 +87,8 @@ final class ReadinessViewModel {
                 errorMessage = nil
                 connectState = Self.resolveConnectState(
                     isHealthDataAvailable: isHealthDataAvailable,
-                    hasMetrics: stored.components.contains { $0.isAvailable && $0.kind != .trainingLoad },
+                    hasMetrics: stored.components.contains { $0.isAvailable && $0.kind != .trainingLoad }
+                        || inputs.hasAnyHealthKitMetric,
                     authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
                 )
                 if latestInputsDayKey == dayKey {
@@ -123,6 +125,7 @@ final class ReadinessViewModel {
     }
 
     /// User-initiated Apple Health connection — only path that requests read authorization.
+    @discardableResult
     func connectAppleHealth(
         dataVM: DataManager,
         dayKey: String,
@@ -130,20 +133,36 @@ final class ReadinessViewModel {
         now: Date = Date(),
         calendar: Calendar = .current,
         activeWorkoutStart: Date? = nil
-    ) async {
-        guard reader.isHealthDataAvailable else {
+    ) async -> HomeAppleHealthConnectOutcome {
+        guard !isConnectingAppleHealth else { return .connected }
+        isConnectingAppleHealth = true
+        defer { isConnectingAppleHealth = false }
+
+        isHealthDataAvailable = reader.isHealthDataAvailable
+        let requestStatus = await reader.authorizationRequestStatus()
+        let action = HomeAppleHealthConnectPolicy.actionOnTap(
+            isHealthDataAvailable: isHealthDataAvailable,
+            requestStatus: requestStatus
+        )
+        switch action {
+        case .presentUnavailableGuidance:
             errorMessage = HealthMetricsReaderError.unavailable.localizedDescription
-            return
+            return .presentUnavailableGuidance
+        case .presentPermissionGuidance:
+            return .presentPermissionGuidance
+        case .requestAuthorization, .refreshThenGuideIfNeeded:
+            break
         }
+
         isLoading = true
         defer { isLoading = false }
 
         do {
-            if !userPreferences.healthKitAuthorizationAttempted {
+            if action == .requestAuthorization {
                 try await reader.requestAuthorization()
-                userPreferences.healthKitAuthorizationAttempted = true
                 AnalyticsService.shared.track(.readinessAuthorized)
             }
+            userPreferences.healthKitAuthorizationAttempted = true
             await refresh(
                 dataVM: dataVM,
                 dayKey: dayKey,
@@ -152,9 +171,32 @@ final class ReadinessViewModel {
                 calendar: calendar,
                 activeWorkoutStart: activeWorkoutStart
             )
+            // `refresh` clears `isLoading` when it finishes. Keep the connect
+            // row busy through the follow-up Health read so a second tap cannot
+            // race in after authorization was already requested.
+            isLoading = true
+            let morningOf = calendar.startOfDay(for: now)
+            let fetchedInputs = await healthInputsAfterConnect(
+                trainingLoad: dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar),
+                firstWorkoutStart: dataVM.firstWorkoutStart(
+                    on: morningOf,
+                    calendar: calendar,
+                    now: now,
+                    activeSessionStart: activeWorkoutStart
+                ),
+                morningOf: morningOf,
+                calendar: calendar
+            )
+            let hasMetrics = fetchedInputs.hasAnyHealthKitMetric
+                || todayScore?.hasHealthRecoveryMetrics == true
+            return HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: action == .requestAuthorization,
+                hasHealthMetrics: hasMetrics
+            )
         } catch {
             errorMessage = error.localizedDescription
             connectState = userPreferences.healthKitAuthorizationAttempted ? .noData : .connect
+            return .presentPermissionGuidance
         }
     }
 
@@ -183,6 +225,26 @@ final class ReadinessViewModel {
     ) -> ReadinessHealthConnectState {
         guard isHealthDataAvailable, !hasMetrics else { return .hidden }
         return authorizationAttempted ? .noData : .connect
+    }
+
+    /// Reads Health after a connect tap without relying on morning-lock `latestInputs`,
+    /// which can still be the pre-connect training-load snapshot.
+    private func healthInputsAfterConnect(
+        trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
+        firstWorkoutStart: Date?,
+        morningOf: Date,
+        calendar: Calendar
+    ) async -> ReadinessInputs {
+        do {
+            return try await reader.fetchInputs(
+                trainingLoad: trainingLoad,
+                morningOf: morningOf,
+                firstWorkoutStart: firstWorkoutStart,
+                calendar: calendar
+            )
+        } catch {
+            return latestInputs
+        }
     }
 
     private func fetchInputsRespectingConsent(

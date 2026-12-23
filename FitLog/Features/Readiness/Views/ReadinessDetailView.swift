@@ -22,6 +22,7 @@ struct ReadinessDetailView: View {
 
     @State private var showPaywall = false
     @State private var trendDays = 30
+    @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
 
     var body: some View {
         List {
@@ -38,18 +39,26 @@ struct ReadinessDetailView: View {
                             .foregroundStyle(.secondary)
                         Button {
                             Task {
-                                await viewModel.connectAppleHealth(
+                                let outcome = await viewModel.connectAppleHealth(
                                     dataVM: dataVM,
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
+                                }
                             }
                         } label: {
                             Label("Connect Apple Health", systemImage: "heart.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(viewModel.isLoading)
+                        .disabled(viewModel.isLoading || viewModel.isConnectingAppleHealth)
                         .accessibilityHint("Opens the Apple Health permission sheet")
                     }
                     .padding(.vertical, 4)
@@ -68,6 +77,29 @@ struct ReadinessDetailView: View {
                         }
                         .buttonStyle(.bordered)
                         .accessibilityHint("Opens the Apple Health app")
+                        Button {
+                            Task {
+                                let outcome = await viewModel.connectAppleHealth(
+                                    dataVM: dataVM,
+                                    dayKey: dayKey,
+                                    userPreferences: userPreferences
+                                )
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
+                                }
+                            }
+                        } label: {
+                            Label("Check Apple Health access", systemImage: "heart.text.square.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isLoading || viewModel.isConnectingAppleHealth)
+                        .accessibilityHint("Checks Apple Health samples and explains how to turn on Carbide sharing")
                     }
                     .padding(.vertical, 4)
                 }
@@ -123,13 +155,24 @@ struct ReadinessDetailView: View {
                         plannedExercises: plannedExercises,
                         overlayActive: ReadinessDailyPlanOverlayStore.shared.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectOnPlan,
+                        connectHealthTitle: viewModel.connectState == .noData
+                            ? "Check Apple Health access"
+                            : "Connect Apple Health",
                         onConnectHealth: {
                             Task {
-                                await viewModel.connectAppleHealth(
+                                let outcome = await viewModel.connectAppleHealth(
                                     dataVM: dataVM,
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
+                                }
                             }
                         },
                         onUseAdjustedTargets: {
@@ -221,6 +264,11 @@ struct ReadinessDetailView: View {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
         }
+        .sheet(item: $healthGuidanceKind) { kind in
+            HomeAppleHealthPermissionSheet(kind: kind) {
+                healthGuidanceKind = nil
+            }
+        }
         .sheet(isPresented: $showTrainingLimitations) {
             NavigationStack {
                 TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
@@ -257,7 +305,8 @@ extension ReadinessDetailView {
 
     fileprivate var showsConnectOnPlan: Bool {
         let basis = todayPlanAdjustment.dataBasis
-        return basis == .trainingLoadOnly || basis == .none
+        return (viewModel.connectState == .connect || viewModel.connectState == .noData)
+            && (basis == .trainingLoadOnly || basis == .none)
     }
 }
 

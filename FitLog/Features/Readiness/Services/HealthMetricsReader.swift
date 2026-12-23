@@ -25,6 +25,7 @@ enum HealthMetricsReaderError: LocalizedError {
 
 protocol ReadinessHealthMetricsReading: AnyObject {
     var isHealthDataAvailable: Bool { get }
+    func authorizationRequestStatus() async -> HomeAppleHealthRequestStatus
     func requestAuthorization() async throws
     func fetchInputs(
         trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
@@ -47,13 +48,35 @@ final class HealthMetricsReader: ReadinessHealthMetricsReading {
 #endif
     }
 
+    func authorizationRequestStatus() async -> HomeAppleHealthRequestStatus {
+#if canImport(HealthKit)
+        guard HKHealthStore.isHealthDataAvailable() else { return .unavailable }
+        let readTypes = Self.readinessReadTypes()
+        guard !readTypes.isEmpty else { return .unavailable }
+        do {
+            let status = try await healthStore.statusForAuthorizationRequest(toShare: [], read: readTypes)
+            switch status {
+            case .shouldRequest:
+                return .shouldRequest
+            case .unnecessary:
+                return .alreadyRequested
+            case .unknown:
+                return .shouldRequest
+            @unknown default:
+                return .shouldRequest
+            }
+        } catch {
+            return .shouldRequest
+        }
+#else
+        return .unavailable
+#endif
+    }
+
     func requestAuthorization() async throws {
 #if canImport(HealthKit)
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthMetricsReaderError.unavailable }
-        var readTypes = Set<HKObjectType>()
-        if let hrv = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN) { readTypes.insert(hrv) }
-        if let rhr = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) { readTypes.insert(rhr) }
-        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { readTypes.insert(sleep) }
+        let readTypes = Self.readinessReadTypes()
         guard !readTypes.isEmpty else { throw HealthMetricsReaderError.unavailable }
         try await healthStore.requestAuthorization(toShare: [], read: readTypes)
 #else
@@ -134,6 +157,14 @@ final class HealthMetricsReader: ReadinessHealthMetricsReading {
     }
 
 #if canImport(HealthKit)
+    private static func readinessReadTypes() -> Set<HKObjectType> {
+        var readTypes = Set<HKObjectType>()
+        if let hrv = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN) { readTypes.insert(hrv) }
+        if let rhr = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) { readTypes.insert(rhr) }
+        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { readTypes.insert(sleep) }
+        return readTypes
+    }
+
     private struct SleepSummary {
         let hours: Double
         let restorativeFraction: Double

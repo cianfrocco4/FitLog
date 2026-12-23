@@ -10,10 +10,20 @@ import Testing
 
 final class StubReadinessHealthReader: ReadinessHealthMetricsReading {
     var isHealthDataAvailable = true
+    var requestStatus: HomeAppleHealthRequestStatus = .shouldRequest
     var inputs: ReadinessInputs = .empty
     var fetchError: Error?
+    var requestAuthorizationCallCount = 0
+    var fetchDelayNanoseconds: UInt64 = 0
 
-    func requestAuthorization() async throws {}
+    func authorizationRequestStatus() async -> HomeAppleHealthRequestStatus {
+        isHealthDataAvailable ? requestStatus : .unavailable
+    }
+
+    func requestAuthorization() async throws {
+        requestAuthorizationCallCount += 1
+        requestStatus = .alreadyRequested
+    }
 
     func fetchInputs(
         trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
@@ -21,6 +31,9 @@ final class StubReadinessHealthReader: ReadinessHealthMetricsReading {
         firstWorkoutStart: Date?,
         calendar: Calendar
     ) async throws -> ReadinessInputs {
+        if fetchDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: fetchDelayNanoseconds)
+        }
         if let fetchError { throw fetchError }
         var resolved = inputs
         resolved.recentHardSets = trainingLoad.recentHardSets
@@ -191,6 +204,185 @@ struct ReadinessViewModelStabilityTests {
         #expect(ReadinessMorningLock.healthCoverage(upgraded) == 3)
         #expect(env.dataVM.readinessStore.load(dayKey: dayKey)?.score == upgraded.score)
         #expect(upgraded.score != loadOnly.score || ReadinessMorningLock.healthCoverage(upgraded) > 0)
+    }
+
+    @Test @MainActor func connectAppleHealth_requestsAuthorizationWhenUndetermined() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = healthInputs(hrv: 82, rhr: 51, sleep: 7.8)
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(env.reader.requestAuthorizationCallCount == 1)
+        #expect(env.preferences.healthKitAuthorizationAttempted)
+        #expect(outcome == .connected)
+    }
+
+    @Test @MainActor func connectAppleHealth_unavailableHealthKit_asksForGuidance() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.isHealthDataAvailable = false
+        env.reader.requestStatus = .unavailable
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(env.reader.requestAuthorizationCallCount == 0)
+        #expect(outcome == .presentUnavailableGuidance)
+    }
+
+    @Test @MainActor func connectAppleHealth_firstRequestWithoutSamples_doesNotShowDenialGuidance() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = .empty
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(env.reader.requestAuthorizationCallCount == 1)
+        #expect(outcome == .connected)
+    }
+
+    @Test @MainActor func connectAppleHealth_baselineOnlyReads_countAsConnected() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = ReadinessInputs(
+            hrvSDNNMs: nil,
+            hrvBaselineMs: 70,
+            restingHeartRateBpm: nil,
+            restingHeartRateBaselineBpm: 55,
+            sleepHours: nil,
+            restorativeSleepFraction: nil,
+            recentHardSets: 0,
+            typicalHardSets72h: 18
+        )
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(outcome == .connected)
+        #expect(env.reader.inputs.hasAnyHealthKitMetric)
+    }
+
+    @Test @MainActor func connectAppleHealth_overlappingTap_doesNotShowGuidance() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = healthInputs(hrv: 82, rhr: 51, sleep: 7.8)
+        env.reader.fetchDelayNanoseconds = 80_000_000
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        async let first = env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let second = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        let firstOutcome = await first
+
+        #expect(firstOutcome == .connected)
+        #expect(second == .connected)
+        #expect(env.reader.requestAuthorizationCallCount == 1)
+    }
+
+    @Test @MainActor func connectAppleHealth_alreadyRequestedWithoutMetrics_asksForGuidance() async throws {
+        let env = try makeEnvironment(authorized: true)
+        env.reader.requestStatus = .alreadyRequested
+        env.reader.inputs = .empty
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(env.reader.requestAuthorizationCallCount == 0)
+        #expect(outcome == .presentPermissionGuidance)
+    }
+
+    @Test @MainActor func morningLock_baselineOnlyReads_clearNoDataConnectState() async throws {
+        let env = try makeEnvironment(authorized: true)
+        env.reader.inputs = .empty
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        #expect(env.viewModel.connectState == .noData)
+
+        env.reader.inputs = ReadinessInputs(
+            hrvSDNNMs: nil,
+            hrvBaselineMs: 70,
+            restingHeartRateBpm: nil,
+            restingHeartRateBaselineBpm: 55,
+            sleepHours: nil,
+            restorativeSleepFraction: nil,
+            recentHardSets: 0,
+            typicalHardSets72h: 18
+        )
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: date(2026, 6, 28, 12, 0),
+            calendar: calendar
+        )
+
+        #expect(env.viewModel.connectState == .hidden)
     }
 
     @Test @MainActor func lockKeepsLatestInputsConsistent_onColdLaunch() async throws {

@@ -18,11 +18,11 @@ struct HomeHairlineRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: .center, spacing: 12) {
-                if let systemImage {
+                if HomeUtilityRowLayout.showsLeadingIcon(systemImage: systemImage), let systemImage {
                     Image(systemName: systemImage)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(FitlogPalette.secondaryText)
-                        .frame(width: 22)
+                        .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {

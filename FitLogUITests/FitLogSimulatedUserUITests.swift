@@ -71,17 +71,17 @@ final class FitLogSimulatedUserUITests: XCTestCase {
         )
         XCTAssertFalse(app.staticTexts["No workouts yet"].exists)
 
-        let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-        XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout FAB should exist")
-        start.tap()
-
-        let recentPush = app.buttons["Push A"]
+        let heroStart = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.home.todayStart")
         XCTAssertTrue(
-            recentPush.waitForExistence(timeout: 10),
-            "Start-workout sheet should list Push A under Recent"
+            heroStart.waitForExistence(timeout: 6)
+                || FitLogUITestSupport.libraryWorkout("Push A", in: app).waitForExistence(timeout: 4),
+            "Start should remain reachable from the today hero or a library row"
         )
-        FitLogUITestSupport.attachScreenshot(app, name: "returningFree-StartSheet", in: self)
-        app.buttons["Cancel"].tap()
+        XCTAssertFalse(
+            FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout").exists,
+            "Home should not show a duplicate floating Start workout CTA"
+        )
+        FitLogUITestSupport.attachScreenshot(app, name: "returningFree-HomeStart", in: self)
 
         FitLogUITestSupport.tapTab("History", in: app)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))

@@ -67,7 +67,7 @@ import Testing
         #expect(presentation.title == "Readiness 82 · Ready to push")
     }
 
-    @Test func noHealthDataAfterConnectAttempt_stillShowsConnectPrompt() {
+    @Test func noHealthDataAfterConnectAttempt_keepsGuidanceReachableWithoutAskingToConnectAgain() {
         let presentation = HomeReadinessStripPresentation.make(
             score: ReadinessScore(
                 id: UUID(),
@@ -81,8 +81,10 @@ import Testing
             isLoading: false,
             healthConnectState: .noData
         )
-        #expect(presentation.kind == .connectHealth)
-        #expect(presentation.title == "Connect Apple Health")
+        #expect(presentation.kind == .noRecoveryData)
+        #expect(presentation.title == "No recovery data yet")
+        #expect(presentation.connectsHealthOnTap)
+        #expect(presentation.accessibilityHint.contains("Carbide sharing"))
     }
 
     @Test func compactStatus_mapsBandsWithoutShoutingLabels() {

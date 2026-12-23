@@ -52,8 +52,9 @@ struct HomeView: View {
     @State private var cachedProgressSummary: HomeProgressSummary?
     @State private var cachedWeeklyRecap: DataManager.WeeklyRecapSummary?
     @State private var workoutSearchText = ""
+    @State private var isWorkoutLibrarySearchExpanded = false
+    @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var showNewExercise = false
-    @State private var showStartWorkoutSheet = false
     @State private var startWorkoutFeedbackSerial = 0
     @State private var homeFirstPaintSkeleton = true
     @State private var homeBlockTransitionToast: String?
@@ -93,14 +94,6 @@ struct HomeView: View {
             .sorted()
             .joined(separator: ",")
         return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)"
-    }
-
-    private var homeGreetingFirstName: String? {
-        HomeGreeting.firstName(from: authVM.userName)
-    }
-
-    private var homeNavigationTitle: String {
-        HomeGreeting.navigationTitle(firstName: homeGreetingFirstName)
     }
 
     private var scheduledWorkoutForToday: Workout? {
@@ -282,11 +275,48 @@ struct HomeView: View {
     /// Title + caption share one header so iOS 26 sticky plain-list headers
     /// cannot pin on top of a section footer after the library rows scroll away.
     private var homeWorkoutsLibraryHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(HomeWorkoutsLibraryPresentation.title)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(HomeWorkoutsLibraryPresentation.title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isWorkoutLibrarySearchExpanded.toggle()
+                            if !isWorkoutLibrarySearchExpanded {
+                                workoutSearchText = ""
+                            }
+                        }
+                    } label: {
+                        Image(systemName: isWorkoutLibrarySearchExpanded ? "xmark.circle.fill" : "magnifyingglass")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        isWorkoutLibrarySearchExpanded
+                            ? "Close workout search"
+                            : HomeWorkoutsLibraryPresentation.searchAccessibilityLabel
+                    )
+                    .accessibilityHint(HomeWorkoutsLibraryPresentation.searchAccessibilityHint)
+                    .accessibilityIdentifier(FitLogA11yID.homeWorkoutSearch)
+                }
+            }
+            if isWorkoutLibrarySearchExpanded,
+               HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
+                TextField(HomeWorkoutsLibraryPresentation.searchPrompt, text: $workoutSearchText)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel(HomeWorkoutsLibraryPresentation.searchAccessibilityLabel)
+                    .accessibilityHint(HomeWorkoutsLibraryPresentation.searchAccessibilityHint)
+            }
             if let caption = homeWorkoutsLibraryHeaderCaption {
                 Text(caption)
                     .font(.caption2)
@@ -299,7 +329,6 @@ struct HomeView: View {
         .padding(.top, 4)
         .padding(.bottom, 6)
         .background(FitlogPalette.canvas)
-        .accessibilityElement(children: .combine)
     }
 
     private var programAssignmentBannerCard: some View {
@@ -477,13 +506,22 @@ struct HomeView: View {
     }
 
     private func connectAppleHealthFromHome() {
+        guard !readinessVM.isConnectingAppleHealth else { return }
         Task {
-            await readinessVM.connectAppleHealth(
+            let outcome = await readinessVM.connectAppleHealth(
                 dataVM: dataVM,
                 dayKey: dayMonitor.currentDayKey,
                 userPreferences: userPreferences,
                 activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
             )
+            switch outcome {
+            case .connected:
+                break
+            case .presentPermissionGuidance:
+                healthGuidanceKind = .permissions
+            case .presentUnavailableGuidance:
+                healthGuidanceKind = .unavailable
+            }
         }
     }
 
@@ -512,7 +550,8 @@ struct HomeView: View {
                 paywallTrigger = .readinessTrends
                 paywallAnalyticsSource = PaywallSource.homeReadiness.rawValue
                 showPaywall = true
-            }
+            },
+            isConnectInFlight: readinessVM.isConnectingAppleHealth
         )
         .listRowInsets(homeDashboardListInsets)
         .listRowSeparator(.hidden)
@@ -776,9 +815,9 @@ struct HomeView: View {
                 HomeHairlineRow(
                     title: homeProgramRowTitle,
                     subtitle: homeProgramRowSubtitle,
-                    systemImage: dataVM.dynamicProgramState == nil
-                        ? "rectangle.stack.badge.plus"
-                        : "rectangle.stack.badge.checkmark",
+                    systemImage: HomeUtilityRowLayout.programRowSystemImage(
+                        hasActiveProgram: dataVM.dynamicProgramState != nil
+                    ),
                     accessibilityHintText: dataVM.dynamicProgramState == nil
                         ? "Opens the program builder"
                         : "Opens your active program details",
@@ -922,31 +961,20 @@ struct HomeView: View {
             .listSectionSpacing(12)
             .animation(.easeInOut(duration: 0.28), value: homeFirstPaintSkeleton)
             .workoutBottomScrollClearance()
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !currentVM.isInProgress {
-                    HomeStartWorkoutFAB(isWorkoutActive: currentVM.isInProgress) {
-                        showStartWorkoutSheet = true
-                    }
-                    .spotlightAnchor(.startWorkoutFAB)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 4)
-                    .background(FitlogPalette.canvas.opacity(0.94))
-                }
-            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(FitlogPalette.canvas, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .modifier(HomeWorkoutSearchModifier(
-                isEnabled: !isFirstRunHome && !homeShowsWorkoutPreviewOnly,
-                text: $workoutSearchText,
-                prompt: "Search workouts"
-            ))
             .task(id: dayMonitor.currentDayKey) {
                 await refreshReadinessForCurrentDay()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                 Task { await refreshReadinessForCurrentDay() }
+            }
+            .onChange(of: dataVM.userWorkouts.count) { _, count in
+                if count == 0 {
+                    isWorkoutLibrarySearchExpanded = false
+                    workoutSearchText = ""
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -1022,28 +1050,10 @@ struct HomeView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
-            .sheet(isPresented: $showStartWorkoutSheet) {
-                HomeStartWorkoutSheet(
-                    todayPlan: cachedTodayPlan,
-                    scheduledWorkout: scheduledWorkoutForToday,
-                    recentWorkouts: recentQuickStartWorkouts,
-                    lastCompletedDates: recentWorkoutLastDoneDates,
-                    onStartScheduled: {
-                        if let workout = scheduledWorkoutForToday {
-                            startWorkoutFromTodayPlan(workout)
-                        }
-                    },
-                    onStartLibrary: startWorkoutFromLibrary,
-                    onNewWorkout: {
-                        newWorkoutLaunchHint = nil
-                        showNewWorkout = true
-                    },
-                    onNewFromTemplate: {
-                        newWorkoutLaunchHint = .templatesFirst
-                        showNewWorkout = true
-                    }
-                )
-                .environment(dataVM)
+            .sheet(item: $healthGuidanceKind) { kind in
+                HomeAppleHealthPermissionSheet(kind: kind) {
+                    healthGuidanceKind = nil
+                }
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
@@ -1112,6 +1122,7 @@ struct HomeView: View {
                     readinessInputs: readinessVM.latestInputs,
                     completedSessionCount: dataVM.completedSessions.count,
                     plannedWorkout: scheduledWorkoutForToday,
+                    healthConnectState: readinessVM.connectState,
                     onConnectAppleHealth: connectAppleHealthFromHome,
                     onRequestSwap: { item in
                         pendingLimitationSwap = item
@@ -1423,74 +1434,92 @@ struct HomeView: View {
         let scheduledName = scheduledWorkoutForToday?.name
         let catchUpMakeup = cachedOutstandingMakeups.first(where: shouldShowCatchUpMakeupCard)
         let hasCatchUpMakeup = catchUpMakeup != nil
-        let todaySubtitle = HomeGreeting.contextualSubtitle(
-            plan: plan,
-            weekGlance: cachedWeekGlance,
-            scheduledWorkoutName: scheduledName,
-            hasCatchUpMakeup: hasCatchUpMakeup
+        let scheduledWorkout = scheduledWorkoutForToday
+        let completedToday: Bool = {
+            guard let ref = scheduledPlanRefForToday else { return false }
+            return isPlannedWorkoutCompletedToday(plan: ref)
+        }()
+        let sessionWorkout = scheduledWorkout.map { workout in
+            workout.hasFlexibleSlots ? dataVM.sessionInstance(from: workout) : workout
+        }
+        let thisPlanActive: Bool = {
+            guard scheduledWorkout != nil, let sessionWorkout, let ref = scheduledPlanRefForToday else { return false }
+            return currentVM.isActiveSessionMatching(workout: sessionWorkout, planRef: ref)
+        }()
+        let duration = scheduledWorkout.map {
+            WorkoutDurationEstimate.make(workout: $0, library: dataVM.globalExercises).summary
+        }
+        let skip = dataVM.rotationSkipPreview()
+        let planKind: HomeTodayHeroPlanKind = {
+            switch plan {
+            case .rest:
+                return .rest
+            case .unscheduled:
+                return .unscheduled(hasCatchUpMakeup: hasCatchUpMakeup)
+            case .workout:
+                if let scheduledName, !scheduledName.isEmpty {
+                    return .workout(name: scheduledName, isCompleted: completedToday, isActive: thisPlanActive)
+                }
+                return .missingWorkout
+            }
+        }()
+        let hero = HomeTodayHeroPresentation.make(
+            date: Date(),
+            plan: planKind,
+            workoutDetail: scheduledWorkout?.listDetailSubtitle,
+            durationSummary: duration,
+            readinessLine: HomeTodayHeroPresentation.readinessMetadata(
+                score: readinessVM.todayScore,
+                isLoading: readinessVM.isLoading,
+                healthConnectState: readinessVM.connectState
+            ),
+            nextWorkoutName: skip?.nextName
         )
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Today's Workout")
+                Text(hero.eyebrow)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.secondaryText)
-                    .textCase(.uppercase)
                     .tracking(0.6)
                     .accessibilityAddTraits(.isHeader)
-                Text(homeNavigationTitle == AppBrand.name ? "Today" : homeNavigationTitle)
-                    .font(.title2.weight(.bold))
+                Text(hero.title)
+                    .font(.title.weight(.bold))
                     .foregroundStyle(FitlogPalette.primaryText)
-                Text(Self.homeDateFormatter.string(from: Date()))
-                    .font(.caption.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(FitlogPalette.secondaryText)
-                if !todaySubtitle.isEmpty {
-                    Text(todaySubtitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if !hero.metadataLine.isEmpty {
+                    Text(hero.metadataLine)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(hero.eyebrow). \(hero.title). \(hero.metadataLine)")
 
             switch plan {
-            case .rest:
-                Text("Rest day")
-                    .font(.title3.weight(.semibold))
-                Text("Recovery is part of the program. Adjust today in the Plan tab if needed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            case .unscheduled:
-                if HomeGreeting.showsUnscheduledEmptyHeading(plan: plan, hasCatchUpMakeup: hasCatchUpMakeup) {
-                    Text(HomeGreeting.unscheduledEmptyHeading())
-                        .font(.title3.weight(.semibold))
-                    Text(HomeGreeting.unscheduledEmptyDetail())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            case .rest, .unscheduled:
+                EmptyView()
             case .workout(let ref):
                 let id = ref.libraryWorkoutId
-                if let workout = dataVM.userWorkouts.first(where: { $0.id == id }) {
-                    let sessionWorkout = workout.hasFlexibleSlots ? dataVM.sessionInstance(from: workout) : workout
-                    let thisPlanActive = currentVM.isActiveSessionMatching(workout: sessionWorkout, planRef: ref)
-                    let duration = WorkoutDurationEstimate.make(workout: workout, library: dataVM.globalExercises).summary
-                    let durationSuffix = duration.isEmpty ? "" : " · \(duration)"
-                    let subtitle = "\(workout.listDetailSubtitle)\(durationSuffix) · from your plan"
-                    let skip = dataVM.rotationSkipPreview()
+                if let workout = scheduledWorkout {
                     let readinessBanner = todayReadinessBanner(for: workout)
                     TodayWorkoutCard(
                         title: workout.name,
-                        subtitle: subtitle,
-                        isCompleted: isPlannedWorkoutCompletedToday(plan: ref),
+                        subtitle: hero.metadataLine,
+                        showsEmbeddedTitle: false,
+                        primaryStartTitle: HomeTodayHeroPresentation.startTitle(for: workout.name),
+                        isCompleted: completedToday,
                         isThisPlanActive: thisPlanActive,
                         isAnotherWorkoutActive: currentVM.isInProgress && !thisPlanActive,
                         onStartPlanWorkout: { startWorkoutFromTodayPlan(workout) },
                         onResumeCompletedToday: { resumeTodayPlanFromLastCompletedSession(workout) },
                         openActiveWorkout: { openCurrentWorkoutSheet?() },
                         onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(id) },
-                        detailLabel: "View workout",
-                        skipTitle: skip.map { "Skip to \($0.nextName)" },
+                        detailLabel: "Preview exercises",
+                        skipTitle: hero.overflow?.swapTitle,
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
+                        onAdjustPlan: { showDailyAdjust = true },
                         readinessBanner: readinessBanner,
                         flaggedPlannedExercises: homeFlaggedPlannedExercises,
                         onSwapFlaggedExercise: { item in
@@ -1515,7 +1544,7 @@ struct HomeView: View {
                         isPresented: $showSkipRotationConfirm,
                         titleVisibility: .visible
                     ) {
-                        Button("Skip to \(skip?.nextName ?? "the next workout")", role: .destructive) {
+                        Button("Swap to \(skip?.nextName ?? "the next workout")", role: .destructive) {
                             dataVM.skipPlannedWorkoutAndAdvanceRotation()
                         }
                         Button("Cancel", role: .cancel) {}
@@ -1524,16 +1553,8 @@ struct HomeView: View {
                             Text("\(skip.currentName) comes out of today's plan. \(skip.nextName) becomes today's workout, and the rest of your rotation moves up with it.")
                         }
                     }
-                    Button {
-                        showDailyAdjust = true
-                    } label: {
-                        Label("Adjust today’s plan", systemImage: "slider.horizontal.3")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityHint("Opens readiness-aware coaching to adjust today’s workout")
                 } else {
-                    missingItemMessage("Missing workout", detail: "Your plan references a workout that isn’t in your library. Update the split in the Plan tab.")
+                    EmptyView()
                 }
             }
 
@@ -1575,7 +1596,11 @@ struct HomeView: View {
             adjustment: adjustment,
             overlay: readinessOverlayStore.overlay(for: dayKey),
             plannedExercises: workout.exercises,
-            showsConnectHealth: adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none,
+            showsConnectHealth: (readinessVM.connectState == .connect || readinessVM.connectState == .noData)
+                && (adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none),
+            connectHealthTitle: readinessVM.connectState == .noData
+                ? "Check Apple Health access"
+                : "Connect Apple Health",
             onConnectHealth: connectAppleHealthFromHome,
             onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
             onUsePlanned: { readinessOverlayStore.revert(dayKey: dayKey) }
@@ -1606,6 +1631,7 @@ struct HomeView: View {
         return TodayWorkoutCard(
             title: workout.name,
             subtitle: subtitle,
+            primaryStartTitle: HomeTodayHeroPresentation.startTitle(for: workout.name),
             isCompleted: false,
             isThisPlanActive: thisPlanActive,
             isAnotherWorkoutActive: currentVM.isInProgress && !thisPlanActive,
@@ -1613,7 +1639,7 @@ struct HomeView: View {
             onResumeCompletedToday: {},
             openActiveWorkout: { openCurrentWorkoutSheet?() },
             onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(workout.id) },
-            detailLabel: "View workout",
+            detailLabel: "Preview exercises",
             showsCatchUpBadge: true
         )
         .accessibilityElement(children: .combine)
@@ -1964,6 +1990,7 @@ private struct TodayReadinessBanner {
     var overlay: ReadinessDailyPlanOverlay?
     var plannedExercises: [WorkoutExercise]
     var showsConnectHealth: Bool
+    var connectHealthTitle: String = "Connect Apple Health"
     var onConnectHealth: () -> Void
     var onUseAdjusted: () -> Void
     var onUsePlanned: () -> Void
@@ -2002,6 +2029,8 @@ private struct TodayReadinessBanner {
 private struct TodayWorkoutCard: View {
     let title: String
     let subtitle: String
+    var showsEmbeddedTitle: Bool = true
+    var primaryStartTitle: String = "Start workout"
     let isCompleted: Bool
     let isThisPlanActive: Bool
     let isAnotherWorkoutActive: Bool
@@ -2012,6 +2041,7 @@ private struct TodayWorkoutCard: View {
     let detailLabel: String
     var skipTitle: String? = nil
     var onSkipToNext: (() -> Void)? = nil
+    var onAdjustPlan: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
     var showsCatchUpBadge: Bool = false
     var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
@@ -2025,27 +2055,28 @@ private struct TodayWorkoutCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 6) {
-                if showsCatchUpBadge {
-                    catchUpBadge
+            if showsEmbeddedTitle {
+                VStack(alignment: .leading, spacing: 6) {
+                    if showsCatchUpBadge {
+                        catchUpBadge
+                    }
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(title)
-                    .font(.title3.weight(.semibold))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if showsCatchUpBadge {
+                catchUpBadge
             }
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             limitationFlagsBlock
             readinessAdjustmentBlock
 
             if isThisPlanActive {
-                Label("In progress", systemImage: "figure.run")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.success)
-                primaryDetailRow(
+                primaryOverflowRow(
                     primaryTitle: "Open workout",
                     primarySystemImage: "arrow.up.circle",
                     primaryTint: FitlogPalette.success,
@@ -2056,18 +2087,15 @@ private struct TodayWorkoutCard: View {
                 Text("Another workout is active. Starting this one will save it to history.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                primaryDetailRow(
-                    primaryTitle: "Start workout",
+                primaryOverflowRow(
+                    primaryTitle: HomeTodayHeroPresentation.startTitle(for: title),
                     primarySystemImage: "play.fill",
                     primaryTint: Color.accentColor,
                     primaryHint: "Saves the active workout to history, then starts this plan",
                     primaryAction: onStartPlanWorkout
                 )
             } else if isCompleted {
-                Label("Done today", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.success)
-                primaryDetailRow(
+                primaryOverflowRow(
                     primaryTitle: "Continue session",
                     primarySystemImage: "arrow.clockwise.circle.fill",
                     primaryTint: Color.accentColor,
@@ -2083,24 +2111,13 @@ private struct TodayWorkoutCard: View {
                 .accessibilityLabel("Start fresh instead")
                 .accessibilityHint("Starts this plan as a new session without prior sets")
             } else {
-                primaryDetailRow(
-                    primaryTitle: "Start workout",
+                primaryOverflowRow(
+                    primaryTitle: primaryStartTitle,
                     primarySystemImage: "play.fill",
                     primaryTint: Color.accentColor,
                     primaryHint: "Starts today’s planned workout",
                     primaryAction: onStartPlanWorkout
                 )
-            }
-
-            if !isThisPlanActive, !isCompleted, let skipTitle, let onSkipToNext {
-                Button(action: onSkipToNext) {
-                    Text(skipTitle)
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(skipTitle)
-                .accessibilityHint("Skips this planned workout and makes the next one in your rotation today's workout")
             }
         }
     }
@@ -2222,6 +2239,7 @@ private struct TodayWorkoutCard: View {
                         overlayActive: banner.overlay != nil,
                         showsHeadline: false,
                         showsConnectHealth: banner.showsConnectHealth,
+                        connectHealthTitle: banner.connectHealthTitle,
                         onConnectHealth: banner.onConnectHealth,
                         onUseAdjustedTargets: banner.onUseAdjusted,
                         onUsePlannedTargets: banner.onUsePlanned
@@ -2233,7 +2251,7 @@ private struct TodayWorkoutCard: View {
     }
 
     @ViewBuilder
-    private func primaryDetailRow(
+    private func primaryOverflowRow(
         primaryTitle: String,
         primarySystemImage: String,
         primaryTint: Color,
@@ -2258,16 +2276,38 @@ private struct TodayWorkoutCard: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(primaryTitle)
             .accessibilityHint(primaryHint)
+            .accessibilityIdentifier(FitLogA11yID.homeTodayStart)
 
-            Button(action: onViewWorkoutDetail) {
-                Image(systemName: "list.bullet.rectangle")
-                    .font(.body.weight(.medium))
+            Menu {
+                Button(detailLabel, systemImage: "list.bullet.rectangle", action: onViewWorkoutDetail)
+                if let skipTitle, let onSkipToNext, !isThisPlanActive, !isCompleted {
+                    Button(skipTitle, systemImage: "arrow.triangle.2.circlepath", action: onSkipToNext)
+                }
+                if let onAdjustPlan, !isThisPlanActive, !isCompleted {
+                    Button("Adjust today's plan", systemImage: "slider.horizontal.3", action: onAdjustPlan)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .accessibilityLabel(detailLabel)
-            .accessibilityHint("Shows exercises and details for this workout")
+            .accessibilityLabel("More workout actions")
+            .accessibilityHint(overflowAccessibilityHint)
+            .accessibilityIdentifier(FitLogA11yID.homeTodayOverflow)
         }
+    }
+
+    private var overflowAccessibilityHint: String {
+        var actions = [detailLabel]
+        if let skipTitle, onSkipToNext != nil, !isThisPlanActive, !isCompleted {
+            actions.append(skipTitle)
+        }
+        if onAdjustPlan != nil, !isThisPlanActive, !isCompleted {
+            actions.append("Adjust today's plan")
+        }
+        return actions.joined(separator: ", ")
     }
 
     private var compactDetailLink: some View {
@@ -2284,17 +2324,3 @@ private enum HomeCardioSheetFollowUp {
     case startTemplate(CardioQuickAddTemplate)
 }
 
-/// Applies `.searchable` only when enabled (SwiftUI has no built-in conditional searchable).
-private struct HomeWorkoutSearchModifier: ViewModifier {
-    let isEnabled: Bool
-    @Binding var text: String
-    let prompt: String
-
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content.searchable(text: $text, prompt: prompt)
-        } else {
-            content
-        }
-    }
-}

@@ -379,7 +379,7 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     private func scrollHomeToTop(in app: XCUIApplication) {
         FitLogUITestSupport.tapTab("Home", in: app)
         for _ in 0..<4 {
-            if app.staticTexts["Today's Workout"].exists || app.staticTexts["TODAY'S WORKOUT"].exists {
+            if app.descendants(matching: .any)["fitlog.home.todayHero"].exists {
                 return
             }
             app.swipeDown()
@@ -491,9 +491,10 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
             return
         }
 
-        let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-        XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout FAB should exist")
-        start.tap()
+        FitLogUITestSupport.startLibraryWorkoutFromHome("Push A", in: app)
+        if waitForActiveWorkoutLogger(in: app, timeout: 12) {
+            return
+        }
 
         if waitForActiveWorkoutLogger(in: app, timeout: 3) {
             return

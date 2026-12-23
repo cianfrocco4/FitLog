@@ -12,6 +12,17 @@ enum HomeWorkoutsLibraryPresentation {
     static let title = "Your workouts"
     static let swipeHint = "Swipe right on a row to start quickly."
     static let emptyCaption = "Workouts you create appear here and in Plan."
+    static let searchPrompt = "Search workouts"
+    static let searchAccessibilityLabel = "Search workouts"
+    static let searchAccessibilityHint = "Filters the workout library on Home"
+
+    static var searchPlacement: HomeWorkoutSearchPlacement {
+        HomeDashboardLayoutPolicy.workoutSearchPlacement
+    }
+
+    static func showsSearchControl(workoutCount: Int) -> Bool {
+        workoutCount > 0 && searchPlacement == .workoutsLibrarySection
+    }
 
     static func headerCaption(
         workoutCount: Int,

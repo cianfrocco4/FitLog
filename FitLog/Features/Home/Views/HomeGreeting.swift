@@ -55,7 +55,7 @@ enum HomeGreeting {
     }
 
     static func unscheduledEmptyDetail() -> String {
-        "Set your split in the Plan tab, or start a workout below."
+        "Set your split in the Plan tab, or start a workout from Your workouts."
     }
 
     static func navigationTitle(firstName: String?) -> String {

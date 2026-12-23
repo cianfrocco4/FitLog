@@ -220,9 +220,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["Push A"].waitForExistence(timeout: 8)
                 || app.descendants(matching: .any)["fitlog.libraryWorkout.Push A"].waitForExistence(timeout: 4)
-                || FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
+                || FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.home.todayStart")
                     .waitForExistence(timeout: 4),
-            "premiumLifter Home should show today's Push A workout or Start workout"
+            "premiumLifter Home should show today's Push A workout or the today Start CTA"
         )
     }
 
@@ -230,9 +230,10 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func assertPopulatedHomeHero(in app: XCUIApplication) {
         XCTAssertTrue(
-            app.staticTexts["Today's Workout"].waitForExistence(timeout: 8)
-                || app.staticTexts["TODAY'S WORKOUT"].waitForExistence(timeout: 2),
-            "01-readiness should show Today's Workout at the top of Home"
+            app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 8)
+                || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
+                    .waitForExistence(timeout: 2),
+            "01-readiness should show the today hero at the top of Home"
         )
         XCTAssertFalse(
             app.staticTexts["Assign workouts to your week"].exists,
@@ -259,13 +260,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func scrollHomeToTop(in app: XCUIApplication) {
         FitLogUITestSupport.tapTab("Home", in: app)
         for _ in 0..<4 {
-            if app.staticTexts["Today's Workout"].exists || app.staticTexts["TODAY'S WORKOUT"].exists {
-                let today = app.staticTexts["Today's Workout"].exists
-                    ? app.staticTexts["Today's Workout"]
-                    : app.staticTexts["TODAY'S WORKOUT"]
-                if FitLogUITestSupport.hasOnScreenFrame(today, in: app) {
-                    return
-                }
+            let todayHero = app.descendants(matching: .any)["fitlog.home.todayHero"]
+            if todayHero.exists, FitLogUITestSupport.hasOnScreenFrame(todayHero, in: app) {
+                return
             }
             app.swipeDown()
             settle(0.25)
@@ -322,9 +319,10 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             return
         }
 
-        let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-        XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout FAB should exist")
-        start.tap()
+        FitLogUITestSupport.startLibraryWorkoutFromHome("Push A", in: app)
+        if waitForActiveWorkoutLogger(in: app, timeout: 12) {
+            return
+        }
 
         if waitForActiveWorkoutLogger(in: app, timeout: 3) {
             return

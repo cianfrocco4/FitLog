@@ -49,4 +49,15 @@ import Testing
             ) == nil
         )
     }
+
+    @Test func searchLivesInYourWorkoutsSection() {
+        #expect(HomeWorkoutsLibraryPresentation.searchPlacement == .workoutsLibrarySection)
+        #expect(HomeWorkoutsLibraryPresentation.searchPrompt == "Search workouts")
+        #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 4))
+        #expect(!HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0))
+    }
+
+    @Test func emptyLibrary_hidesSearchControlSoExpandedSearchCannotStick() {
+        #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0) == false)
+    }
 }

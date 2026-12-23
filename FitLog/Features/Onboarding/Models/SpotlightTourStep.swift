@@ -56,8 +56,8 @@ enum SpotlightTourCatalog {
                 SpotlightTourStep(
                     id: "start",
                     title: "Start when you’re ready",
-                    body: "Tap Start workout to log sets. You can also start from today’s plan card.",
-                    target: .startWorkoutFAB
+                    body: "Tap Start on today’s plan card to log sets.",
+                    target: .todayPlan
                 ),
                 SpotlightTourStep(
                     id: "plan",
@@ -77,8 +77,8 @@ enum SpotlightTourCatalog {
                 SpotlightTourStep(
                     id: "start",
                     title: "Start when you’re ready",
-                    body: "Tap Start workout to pick today’s session and begin logging.",
-                    target: .startWorkoutFAB
+                    body: "Swipe a workout row, or open it, to begin logging.",
+                    target: .workoutsList
                 ),
                 SpotlightTourStep(
                     id: "program",
@@ -97,9 +97,9 @@ enum SpotlightTourCatalog {
                 ),
                 SpotlightTourStep(
                     id: "start",
-                    title: "Start workout is always here",
-                    body: "Use this button anytime to create a session or begin logging.",
-                    target: .startWorkoutFAB
+                    title: "Create something to train",
+                    body: "Use New workout anytime to create a session or begin logging.",
+                    target: .firstRunHero
                 ),
                 SpotlightTourStep(
                     id: "plan",

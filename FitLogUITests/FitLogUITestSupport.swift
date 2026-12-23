@@ -247,6 +247,36 @@ enum FitLogUITestSupport {
         )
     }
 
+    /// Starts a library workout from Home using the today hero when it matches,
+    /// otherwise opens the library row and taps Start workout on the plan.
+    @MainActor
+    static func startLibraryWorkoutFromHome(
+        _ name: String,
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let heroStart = identifiedElement(app, identifier: "fitlog.home.todayStart")
+        if heroStart.waitForExistence(timeout: 4),
+           heroStart.label.localizedCaseInsensitiveContains(name),
+           isSafelyHittable(heroStart, in: app) {
+            heroStart.tap()
+            return
+        }
+
+        let row = libraryWorkout(name, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "\(name) should be in the Home library", file: file, line: line)
+        for _ in 0..<5 {
+            if isSafelyHittable(row, in: app) { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(isSafelyHittable(row, in: app), "\(name) library row should be hittable", file: file, line: line)
+        row.tap()
+        let start = planStartWorkoutButton(app)
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "Plan should offer Start workout for \(name)", file: file, line: line)
+        start.tap()
+    }
+
     /// First matching control by accessibility identifier, then label.
     @MainActor
     static func control(
