@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the current Carbide listing, and `1.4` is the upcoming Carbide release.**
 
-The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, URLs, App Review notes, and `1.3` What’s New for the upcoming **1.3** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.4` What’s New for the upcoming **1.4** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -211,7 +211,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, and the `1.3` block when the marketing version is `1.3`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, and the `1.4` block when the marketing version is `1.4`.
 
 ```
 Carbide 1.1
@@ -244,6 +244,26 @@ A clearer dark-mode interface, smarter training tools, and a more transparent Pr
 • Free CSV workout export from History and More
 
 Logging, today's readiness, full history, and CSV export stay free. Optional Premium is $5.99/month or $49.99/year, with a 14-day free trial.
+```
+
+---
+
+## What’s new (release notes) – 1.4
+
+Staged draft for marketing version **1.4** only. `scripts/asc-release` selects this block when the marketing version is `1.4`.
+
+```
+Carbide 1.4
+
+New ways to train around limitations, bring your history with you, and protect your data.
+
+• Persistent Injury & Limitation Profile with safer exercise swaps and training guardrails
+• Import workout history from more popular workout app CSVs, with preview and 1-tap undo
+• Consistency Lock pauses your streak and holds progression during travel or recovery
+• Local JSON snapshots and recovery tools to restore your data
+• Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
 ---
