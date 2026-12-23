@@ -3,7 +3,7 @@
 //  FitLog
 //
 //  Session helpers for stamping, formatting, and looking up unilateral work.
-//  Domain logic stays out of DataManager.
+//  Domain logic stays out of the persistence facade.
 //
 
 import Foundation
