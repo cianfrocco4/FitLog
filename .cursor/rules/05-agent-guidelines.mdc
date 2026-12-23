@@ -5,6 +5,8 @@ alwaysApply: true
 ---
 
 ## AGENT / PLAN MODE / COMPOSER GUIDELINES
+- Before making changes, read `docs/PRODUCT.md`, `docs/DESIGN.md`, and `docs/SECURITY.md`.
+- Before opening a pull request, run `.cursor/skills/verify/SKILL.md` and include its PR evidence block.
 - In Plan Mode: Output a detailed, numbered task list with files to change, data model impact (including migration), edge cases, and verification steps.
 - In Agent Mode: Execute task-by-task. After major changes, verify with a simulator build and report results.
 - Prefer **XcodeBuildMCP** (`build_sim` / `test_sim` / `build_run_sim`) over shell `xcodebuild` when the MCP server is available. Call `session_show_defaults` once per session before the first build/run/test.

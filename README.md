@@ -36,6 +36,13 @@ Subscriptions are managed via **RevenueCat** and App Store In-App Purchases.
 
 See [docs/REVENUECAT_SETUP.md](docs/REVENUECAT_SETUP.md) for subscription configuration. After an App Review IAP / EULA rejection, see [docs/APP_REVIEW_RESOLUTION.md](docs/APP_REVIEW_RESOLUTION.md).
 
+## Agent & contributor docs
+
+- Product identity, tabs, shipped features, and pricing: [docs/PRODUCT.md](docs/PRODUCT.md)
+- Carbide visual language, color tokens, and UI evidence: [docs/DESIGN.md](docs/DESIGN.md)
+- Data boundaries, proxy secrets, and the PR security checklist: [docs/SECURITY.md](docs/SECURITY.md)
+- Build, test, and PR verification: [.cursor/skills/verify/SKILL.md](.cursor/skills/verify/SKILL.md)
+
 ## Automated testing (bots + UI)
 
 Cloud Linux agents cannot tap the iPhone UI. GitHub **iOS CI** runs a `FitLogUITests` smoke subset on `macos-15` for every PR. On a Mac worker (`fitlog-mac`) you can:
