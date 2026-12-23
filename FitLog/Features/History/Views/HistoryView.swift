@@ -91,7 +91,11 @@ struct HistoryView: View {
                 clampDayRangeForSubscriptionTier()
                 viewModel.recompute(dataVM: dataVM)
             }
-            .onChange(of: viewModel.dayRange) { _, _ in
+            .onChange(of: viewModel.dayRange) { _, newRange in
+                viewModel.comparePriorPeriod = HistoryOverviewPresentation.sanitizedComparePriorPeriod(
+                    viewModel.comparePriorPeriod,
+                    range: newRange
+                )
                 viewModel.recompute(dataVM: dataVM)
             }
             .onChange(of: viewModel.mainTab) { _, newTab in
@@ -131,6 +135,10 @@ struct HistoryView: View {
         if !entitlementStore.hasAccess(to: .advancedAnalytics) {
             viewModel.comparePriorPeriod = false
         }
+        viewModel.comparePriorPeriod = HistoryOverviewPresentation.sanitizedComparePriorPeriod(
+            viewModel.comparePriorPeriod,
+            range: viewModel.dayRange
+        )
     }
 
     private func loadTabDataIfNeeded() {

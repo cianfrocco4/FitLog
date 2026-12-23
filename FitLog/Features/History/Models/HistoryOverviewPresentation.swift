@@ -69,6 +69,15 @@ enum HistoryOverviewPresentation {
         subtleUpsellCount(isPremium: isPremium) == 1
     }
 
+    /// All-time has no equal-length prior window, so comparison must turn off.
+    static func comparePriorPeriodAllowed(for range: HistoryDayRange) -> Bool {
+        range.priorWindow() != nil
+    }
+
+    static func sanitizedComparePriorPeriod(_ enabled: Bool, range: HistoryDayRange) -> Bool {
+        enabled && comparePriorPeriodAllowed(for: range)
+    }
+
     static func pillAccessibilityLabel(for range: HistoryDayRange, isPremium: Bool) -> String {
         if range.requiresPremium && !isPremium {
             return "\(range.menuLabel), Premium"

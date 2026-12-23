@@ -97,13 +97,20 @@ struct HistoryOverviewTab: View {
         }
     }
 
+    private var showsPriorPeriodComparison: Bool {
+        HistoryOverviewPresentation.sanitizedComparePriorPeriod(
+            viewModel.comparePriorPeriod,
+            range: viewModel.dayRange
+        )
+    }
+
     private var overviewStatItems: [HistoryStatsStripItem] {
         [
             HistoryStatsStripItem(
                 id: "sessions",
                 title: "Sessions",
                 value: "\(viewModel.currentKPIs.sessions)",
-                deltaLine: viewModel.comparePriorPeriod
+                deltaLine: showsPriorPeriodComparison
                     ? HistoryAggregator.deltaLine(
                         current: viewModel.currentKPIs.sessions,
                         prior: viewModel.priorKPIs.sessions,
@@ -115,7 +122,7 @@ struct HistoryOverviewTab: View {
                 id: "volume",
                 title: "Volume",
                 value: "\(HistoryFormatters.formatCompact(viewModel.currentKPIs.totalVolume)) \(volumeUnit)",
-                deltaLine: viewModel.comparePriorPeriod
+                deltaLine: showsPriorPeriodComparison
                     ? HistoryAggregator.deltaLine(
                         current: Int(viewModel.currentKPIs.totalVolume.rounded()),
                         prior: Int(viewModel.priorKPIs.totalVolume.rounded()),
@@ -129,7 +136,7 @@ struct HistoryOverviewTab: View {
                 id: "avg",
                 title: "Avg session",
                 value: HistoryFormatters.formatAvgDuration(viewModel.currentKPIs.avgSessionSeconds),
-                deltaLine: viewModel.comparePriorPeriod
+                deltaLine: showsPriorPeriodComparison
                     ? HistoryAggregator.deltaLine(
                         current: viewModel.currentKPIs.avgSessionSeconds,
                         prior: viewModel.priorKPIs.avgSessionSeconds,
@@ -141,7 +148,7 @@ struct HistoryOverviewTab: View {
                 id: "sets",
                 title: "Total sets",
                 value: HistoryFormatters.formatCompactInt(viewModel.currentKPIs.totalSets),
-                deltaLine: viewModel.comparePriorPeriod
+                deltaLine: showsPriorPeriodComparison
                     ? HistoryAggregator.deltaLine(
                         current: viewModel.currentKPIs.totalSets,
                         prior: viewModel.priorKPIs.totalSets,
@@ -153,7 +160,7 @@ struct HistoryOverviewTab: View {
                 id: "days",
                 title: "Days trained",
                 value: "\(viewModel.currentKPIs.daysTrained)",
-                deltaLine: viewModel.comparePriorPeriod
+                deltaLine: showsPriorPeriodComparison
                     ? HistoryAggregator.deltaLine(
                         current: viewModel.currentKPIs.daysTrained,
                         prior: viewModel.priorKPIs.daysTrained,
@@ -313,7 +320,7 @@ struct HistoryOverviewTab: View {
             values: viewModel.weeklyWorkouts.map { Double($0.count) },
             priorWeekStarts: viewModel.priorWeeklyWorkouts.map(\.weekStart),
             priorValues: viewModel.priorWeeklyWorkouts.map { Double($0.count) },
-            showComparison: viewModel.comparePriorPeriod,
+            showComparison: showsPriorPeriodComparison,
             average: weeklyWorkoutsAverage,
             averageLabel: averageWorkoutsLabel,
             yAxisFormatter: { "\(Int($0.rounded()))" },
@@ -336,7 +343,7 @@ struct HistoryOverviewTab: View {
             values: viewModel.weeklyVolume.map(\.volume),
             priorWeekStarts: viewModel.priorWeeklyVolume.map(\.weekStart),
             priorValues: viewModel.priorWeeklyVolume.map(\.volume),
-            showComparison: viewModel.comparePriorPeriod,
+            showComparison: showsPriorPeriodComparison,
             average: weeklyVolumeAverage,
             averageLabel: "avg \(HistoryFormatters.formatCompact(weeklyVolumeAverage ?? 0))",
             yAxisFormatter: HistoryFormatters.formatCompact,
@@ -359,7 +366,7 @@ struct HistoryOverviewTab: View {
             values: viewModel.weeklySetCounts.map { Double($0.count) },
             priorWeekStarts: viewModel.priorWeeklySetCounts.map(\.weekStart),
             priorValues: viewModel.priorWeeklySetCounts.map { Double($0.count) },
-            showComparison: viewModel.comparePriorPeriod,
+            showComparison: showsPriorPeriodComparison,
             average: weeklySetsAverage,
             averageLabel: "avg \(HistoryFormatters.formatCompact(weeklySetsAverage ?? 0))",
             yAxisFormatter: { "\(Int($0.rounded()))" },
@@ -375,7 +382,7 @@ struct HistoryOverviewTab: View {
         CardioTrendChartCard(
             weeklyCardio: viewModel.weeklyCardio,
             priorWeeklyCardio: viewModel.priorWeeklyCardio,
-            showComparison: viewModel.comparePriorPeriod,
+            showComparison: showsPriorPeriodComparison,
             average: weeklyCardioAverage,
             selectedWeek: $viewModel.selectedCardioWeek
         )

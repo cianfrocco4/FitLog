@@ -127,4 +127,14 @@ struct HistoryOverviewPresentationTests {
         #expect(HistoryDayRange.all.cutoff(from: now) == .distantPast)
         #expect(HistoryDayRange.all.priorWindow(from: now) == nil)
     }
+
+    @Test func allTimeRange_turnsOffPriorPeriodComparison() {
+        #expect(HistoryOverviewPresentation.comparePriorPeriodAllowed(for: .d30))
+        #expect(HistoryOverviewPresentation.comparePriorPeriodAllowed(for: .m3))
+        #expect(HistoryOverviewPresentation.comparePriorPeriodAllowed(for: .y1))
+        #expect(!HistoryOverviewPresentation.comparePriorPeriodAllowed(for: .all))
+        #expect(HistoryOverviewPresentation.sanitizedComparePriorPeriod(true, range: .d30))
+        #expect(!HistoryOverviewPresentation.sanitizedComparePriorPeriod(true, range: .all))
+        #expect(!HistoryOverviewPresentation.sanitizedComparePriorPeriod(false, range: .d30))
+    }
 }
