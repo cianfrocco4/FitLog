@@ -15,6 +15,13 @@ enum HomeWorkoutsLibraryPresentation {
     static let searchPrompt = "Search workouts"
     static let searchAccessibilityLabel = "Search workouts"
     static let searchAccessibilityHint = "Filters the workout library on Home"
+    static let emptySearchAccessibilityIdentifier = "home.workouts.emptySearch"
+
+    enum SearchListState: Equatable, Sendable {
+        case idle
+        case matches
+        case empty(message: String)
+    }
 
     static var searchPlacement: HomeWorkoutSearchPlacement {
         HomeDashboardLayoutPolicy.workoutSearchPlacement
@@ -40,5 +47,24 @@ enum HomeWorkoutsLibraryPresentation {
             return nil
         }
         return swipeHint
+    }
+
+    static func trimmedSearchQuery(_ query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func emptySearchMessage(query: String) -> String {
+        "No workouts match \"\(trimmedSearchQuery(query))\""
+    }
+
+    /// Empty query keeps the library list. A non-empty query with zero matches
+    /// shows the muted empty-state message instead of a blank list.
+    static func searchListState(query: String, matchCount: Int) -> SearchListState {
+        let trimmed = trimmedSearchQuery(query)
+        if trimmed.isEmpty { return .idle }
+        if matchCount == 0 {
+            return .empty(message: emptySearchMessage(query: trimmed))
+        }
+        return .matches
     }
 }

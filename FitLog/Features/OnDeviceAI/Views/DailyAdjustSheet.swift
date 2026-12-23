@@ -19,13 +19,15 @@ struct DailyAdjustSheet: View {
     var completedSessionCount: Int = 0
     let plannedWorkout: Workout?
     var healthConnectState: ReadinessHealthConnectState = .connect
-    var onConnectAppleHealth: () -> Void = {}
+    var connectAppleHealth: () async -> HomeAppleHealthConnectOutcome = { .connected }
     var onRequestSwap: ((FlaggedPlannedExercise) -> Void)? = nil
 
     @State private var viewModel = DailyAdjustViewModel()
     @State private var overlayStore = ReadinessDailyPlanOverlayStore.shared
     @State private var showFreeWhyPaywall = false
     @State private var showTrainingLimitations = false
+    @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
+    @State private var isConnectingHealth = false
 
     private var dayKey: String {
         TrainingProgramState.dayKey(for: Date())
@@ -78,7 +80,7 @@ struct DailyAdjustSheet: View {
                         overlayActive: overlayStore.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectHealth,
                         connectHealthTitle: connectHealthTitle,
-                        onConnectHealth: onConnectAppleHealth,
+                        onConnectHealth: connectHealthFromAdjustSheet,
                         onUseAdjustedTargets: {
                             overlayStore.accept(adjustment, dayKey: dayKey)
                         },
@@ -169,6 +171,25 @@ struct DailyAdjustSheet: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
+            }
+            .sheet(item: $healthGuidanceKind) { kind in
+                HomeAppleHealthPermissionSheet(kind: kind) {
+                    healthGuidanceKind = nil
+                }
+            }
+        }
+    }
+
+    private func connectHealthFromAdjustSheet() {
+        guard !isConnectingHealth else { return }
+        isConnectingHealth = true
+        Task {
+            let outcome = await connectAppleHealth()
+            isConnectingHealth = false
+            var handoff = HomeAppleHealthGuidanceHandoffState(isDailyAdjustPresented: true)
+            if let kind = HomeAppleHealthGuidanceHandoff.guidanceKind(from: outcome) {
+                handoff.requestGuidance(kind)
+                healthGuidanceKind = handoff.dailyAdjustGuidance
             }
         }
     }

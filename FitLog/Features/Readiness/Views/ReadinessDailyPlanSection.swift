@@ -12,6 +12,7 @@ struct ReadinessDailyPlanSection: View {
     var plannedExercises: [WorkoutExercise] = []
     var overlayActive: Bool = false
     var showsHeadline: Bool = true
+    var showsWhyHeading: Bool = true
     var showsConnectHealth: Bool = false
     var connectHealthTitle: String = "Connect Apple Health"
     var onConnectHealth: (() -> Void)?
@@ -61,9 +62,11 @@ struct ReadinessDailyPlanSection: View {
                     .accessibilityLabel(hint)
             }
 
-            Text("Why today is adjusted")
-                .font(.subheadline.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
+            if showsWhyHeading {
+                Text("Why today is adjusted")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+            }
 
             if adjustment.reasons.isEmpty, adjustment.notes.isEmpty, adjustment.missingHealthNote == nil {
                 Text(adjustment.headline)
