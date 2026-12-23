@@ -18,8 +18,8 @@ enum SpotlightTarget: String, Hashable, Sendable {
     /// When the preferred chrome is not on screen yet (empty Home), use this instead.
     var fallback: SpotlightTarget? {
         switch self {
-        case .todayPlan: return .programCard
-        case .programCard: return .firstRunHero
+        case .todayPlan: return .workoutsList
+        case .programCard: return .planTab
         case .workoutsList: return .firstRunHero
         default: return nil
         }
@@ -83,8 +83,8 @@ enum SpotlightTourCatalog {
                 SpotlightTourStep(
                     id: "program",
                     title: "Optional: plan your week",
-                    body: "Build a program when you want Home and Plan to schedule workouts for you.",
-                    target: .programCard
+                    body: "Open Plan to build a program when you want Home and Plan to schedule workouts for you.",
+                    target: .planTab
                 )
             ]
         case .explore:

@@ -3,6 +3,7 @@
 //  FitLogTests
 //
 
+import Foundation
 import Testing
 @testable import FitLog
 
@@ -12,7 +13,7 @@ import Testing
             HomeWorkoutsLibraryPresentation.headerCaption(
                 workoutCount: 3,
                 showsPreviewOnly: false,
-                previewCount: 6,
+                previewCount: 4,
                 isSearching: false
             ) == HomeWorkoutsLibraryPresentation.swipeHint
         )
@@ -23,20 +24,20 @@ import Testing
             HomeWorkoutsLibraryPresentation.headerCaption(
                 workoutCount: 0,
                 showsPreviewOnly: false,
-                previewCount: 6,
+                previewCount: 4,
                 isSearching: false
             ) == HomeWorkoutsLibraryPresentation.emptyCaption
         )
     }
 
-    @Test func previewOnly_explainsTruncatedList() {
+    @Test func previewOnly_explainsSeeAllCap() {
         let caption = HomeWorkoutsLibraryPresentation.headerCaption(
             workoutCount: 10,
             showsPreviewOnly: true,
-            previewCount: 6,
+            previewCount: 4,
             isSearching: false
         )
-        #expect(caption == "Showing the first 6 in your list order. Open All workouts for the full library.")
+        #expect(caption == "Showing 4 recent workouts. See all for the full library.")
     }
 
     @Test func searching_hidesSwipeHint() {
@@ -44,7 +45,7 @@ import Testing
             HomeWorkoutsLibraryPresentation.headerCaption(
                 workoutCount: 3,
                 showsPreviewOnly: false,
-                previewCount: 6,
+                previewCount: 4,
                 isSearching: true
             ) == nil
         )
@@ -86,5 +87,97 @@ import Testing
             HomeWorkoutsLibraryPresentation.emptySearchMessage(query: "Zercher")
                 == "No workouts match \"Zercher\""
         )
+    }
+
+    @Test func collapsedHome_capsVisibleRowsAtFourAndOffersSeeAll() {
+        let library = (0..<7).map { _ in UUID() }
+        let recent = [library[5], library[1]]
+        let visible = HomeWorkoutsLibraryPresentation.visibleWorkoutIDs(
+            libraryIDs: library,
+            recentIDs: recent,
+            matchingIDs: nil,
+            isSearching: false,
+            isExpanded: false
+        )
+
+        #expect(HomeWorkoutsLibraryPresentation.defaultVisibleRowCap == 4)
+        #expect(visible.count == 4)
+        #expect(visible.prefix(2) == recent.prefix(2))
+        #expect(
+            HomeWorkoutsLibraryPresentation.showsSeeAllToggle(workoutCount: 7, isSearching: false)
+        )
+        #expect(
+            HomeWorkoutsLibraryPresentation.isCollapsedPreview(
+                workoutCount: 7,
+                isSearching: false,
+                isExpanded: false
+            )
+        )
+    }
+
+    @Test func seeAll_expandsToTheFullLibraryOrder() {
+        let library = (0..<6).map { _ in UUID() }
+        let visible = HomeWorkoutsLibraryPresentation.visibleWorkoutIDs(
+            libraryIDs: library,
+            recentIDs: [library[4]],
+            matchingIDs: nil,
+            isSearching: false,
+            isExpanded: true
+        )
+
+        #expect(visible == library)
+        #expect(
+            HomeWorkoutsLibraryPresentation.isCollapsedPreview(
+                workoutCount: 6,
+                isSearching: false,
+                isExpanded: true
+            ) == false
+        )
+    }
+
+    @Test func search_ignoresTheFourRowCapAndSeeAllToggle() {
+        let library = (0..<6).map { _ in UUID() }
+        let matches = [library[0], library[2], library[3], library[4], library[5]]
+        let visible = HomeWorkoutsLibraryPresentation.visibleWorkoutIDs(
+            libraryIDs: library,
+            recentIDs: [library[5]],
+            matchingIDs: matches,
+            isSearching: true,
+            isExpanded: false
+        )
+
+        #expect(visible == matches)
+        #expect(
+            HomeWorkoutsLibraryPresentation.showsSeeAllToggle(workoutCount: 6, isSearching: true) == false
+        )
+        #expect(
+            HomeWorkoutsLibraryPresentation.searchListState(query: "Nope", matchCount: 0)
+                == .empty(message: "No workouts match \"Nope\"")
+        )
+    }
+
+    @Test func shortLibrary_showsEveryRowWithoutSeeAll() {
+        let library = (0..<4).map { _ in UUID() }
+        let visible = HomeWorkoutsLibraryPresentation.visibleWorkoutIDs(
+            libraryIDs: library,
+            recentIDs: [library[3]],
+            matchingIDs: nil,
+            isSearching: false,
+            isExpanded: false
+        )
+
+        #expect(visible == library)
+        #expect(
+            HomeWorkoutsLibraryPresentation.showsSeeAllToggle(workoutCount: 4, isSearching: false) == false
+        )
+    }
+
+    @Test func pinnedRecentOrder_leadsWithRecentThenLibraryRemainder() {
+        let library = (0..<5).map { _ in UUID() }
+        let ordered = HomeWorkoutsLibraryPresentation.pinnedRecentOrder(
+            libraryIDs: library,
+            recentIDs: [library[3], library[0], library[3]]
+        )
+        #expect(ordered == [library[3], library[0], library[1], library[2], library[4]])
     }
 }
