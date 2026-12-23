@@ -9,7 +9,7 @@ import SwiftUI
 @Observable
 @MainActor
 final class HistoryViewModel {
-    var dayRange: HistoryDayRange = .d14
+    var dayRange: HistoryDayRange = .d30
     var mainTab: HistoryMainTab = .overview
     var comparePriorPeriod = false
     var exploreSearch = ""
@@ -62,11 +62,19 @@ final class HistoryViewModel {
     }
 
     var weeksInSelectedRange: Int {
-        HistoryAggregator.weekCount(from: periodCutoff, to: Date(), calendar: .current)
+        let start: Date
+        if dayRange == .all {
+            start = sessionsInDateRange
+                .map { $0.endTime ?? $0.startTime }
+                .min() ?? Date()
+        } else {
+            start = periodCutoff
+        }
+        return HistoryAggregator.weekCount(from: start, to: Date(), calendar: .current)
     }
 
     /// Sessions tab lists every completed workout. The selected day range still
-    /// scopes Overview and Explore analytics, which stay gated for free users.
+    /// scopes Overview and Explore analytics. Free users keep the 30-day window.
     var sessionsForSessionsTab: [WorkoutSession] {
         allSessionsSorted
     }

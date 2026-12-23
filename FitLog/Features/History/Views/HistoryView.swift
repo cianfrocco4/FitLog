@@ -121,7 +121,7 @@ struct HistoryView: View {
     }
 
     private func clampDayRangeForSubscriptionTier() {
-        let clamped = HistoryDayRange.effectiveRange(
+        let clamped = HistoryOverviewPresentation.resolvedRange(
             selected: viewModel.dayRange,
             isPremium: entitlementStore.hasAccess(to: .unlimitedHistory)
         )

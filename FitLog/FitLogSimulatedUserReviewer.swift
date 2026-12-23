@@ -123,7 +123,7 @@ enum FitLogSimulatedUserReviewer {
                 note(
                     "like.history.unlimited",
                     area: "History",
-                    detail: "As a Premium user I expect History not to stop at 14 days. Older sessions should stay on the default charts."
+                    detail: "As a Premium user I expect History not to stop at 30 days. Older sessions should stay on the longer-range charts."
                 )
             )
         }
@@ -151,7 +151,7 @@ enum FitLogSimulatedUserReviewer {
                 note(
                     "like.history.sessions_full_list",
                     area: "History",
-                    detail: "I can still open sessions older than 14 days from the History list, even though free charts stay on the 14-day range."
+                    detail: "I can still open sessions older than 30 days from the History list, even though free charts stay on the 30-day range."
                 )
             )
         }

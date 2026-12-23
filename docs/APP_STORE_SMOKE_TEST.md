@@ -31,8 +31,8 @@ Exploratory bot (taps like a free user, screenshots, optional small UX PR): [aut
 - [ ] Readiness **trends** show Premium upsell when free
 
 ### History freemium
-- [ ] Default range is 14 days (or 7 if chosen)
-- [ ] Tapping 30/90/YTD as free user shows paywall and **keeps** prior free range
+- [ ] Default range is 30 days
+- [ ] Tapping 3M / 1Y / All as a free user shows paywall and **keeps** the 30-day range
 - [ ] Heatmap / advanced charts gated for free users
 - [ ] Exercise detail **All time** gated for free users
 

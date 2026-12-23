@@ -11,11 +11,24 @@ struct HistoryOverviewTab: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @EnvironmentObject private var userPreferences: UserPreferences
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var viewModel: HistoryViewModel
 
     @State private var showVolumeInfo = false
     @State private var showPaywall = false
     @State private var paywallTrigger: PremiumFeature = .advancedAnalytics
+
+    private var isPremium: Bool {
+        entitlementStore.isPremium
+    }
+
+    private var hasAdvancedAnalytics: Bool {
+        entitlementStore.hasAccess(to: .advancedAnalytics)
+    }
+
+    private var hasUnlimitedHistory: Bool {
+        entitlementStore.hasAccess(to: .unlimitedHistory)
+    }
 
     private var volumeUnit: String {
         HistoryFormatters.volumeUnitLabel(weightUnit: userPreferences.weightDisplayUnit)
@@ -23,21 +36,21 @@ struct HistoryOverviewTab: View {
 
     var body: some View {
         Group {
+            timeframeSection
             kpiSection
-            if entitlementStore.hasAccess(to: .advancedAnalytics), !viewModel.sessionsInDateRange.isEmpty {
+            if HistoryOverviewPresentation.showsHeroChartSection(hasAdvancedAnalytics: hasAdvancedAnalytics) {
                 heroChartSection
             }
             muscleVolumeRecoverySection
-            if entitlementStore.hasAccess(to: .unlimitedHistory) {
+            if hasUnlimitedHistory {
                 heatmapSection
-            } else {
-                premiumHistoryUpsell
             }
-            if entitlementStore.hasAccess(to: .advancedAnalytics) {
+            if hasAdvancedAnalytics {
                 trendsSection
                 muscleBalanceSection
-            } else {
-                premiumAnalyticsUpsell
+            }
+            if HistoryOverviewPresentation.showsSubtlePremiumUpsell(isPremium: isPremium) {
+                subtlePremiumUpsell
             }
         }
         .sheet(isPresented: $showPaywall) {
@@ -48,6 +61,15 @@ struct HistoryOverviewTab: View {
                     : "history_overview_history"
             )
             .environment(entitlementStore)
+        }
+        .onChange(of: entitlementStore.isPremium) { _, premium in
+            let resolved = HistoryOverviewPresentation.resolvedRange(
+                selected: viewModel.dayRange,
+                isPremium: premium
+            )
+            if resolved != viewModel.dayRange {
+                viewModel.dayRange = resolved
+            }
         }
         .popover(isPresented: $showVolumeInfo) {
             Text(HistoryFormatters.volumeUnitExplanation(weightUnit: userPreferences.weightDisplayUnit))
@@ -149,12 +171,50 @@ struct HistoryOverviewTab: View {
         ]
     }
 
+    private var timeframeSection: some View {
+        Section {
+            HistoryTimeframePills(
+                selected: viewModel.dayRange,
+                isPremium: hasUnlimitedHistory,
+                onTap: handleTimeframeTap
+            )
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
     private var heroChartSection: some View {
         Section {
-            volumePerWeekChart
+            switch HistoryOverviewPresentation.heroChartState(sessionCount: viewModel.sessionsInDateRange.count) {
+            case .lowData:
+                heroLowDataPrompt
+            case .chart:
+                VStack(alignment: .leading, spacing: 18) {
+                    volumePerWeekChart
+                    workoutsPerWeekChart
+                }
+                .padding(.vertical, 4)
+            }
         } header: {
-            Text("Volume")
+            Text("Progress")
         }
+    }
+
+    private var heroLowDataPrompt: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(HistoryOverviewPresentation.lowDataTitle)
+                .font(.headline)
+                .foregroundStyle(FitlogPalette.primaryText)
+            Text(HistoryOverviewPresentation.lowDataMessage)
+                .font(.subheadline)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(FitLogA11yID.historyHeroLowData)
     }
 
     private var muscleVolumeRecoverySection: some View {
@@ -235,7 +295,6 @@ struct HistoryOverviewTab: View {
                     .padding(.vertical, 24)
             } else {
                 VStack(alignment: .leading, spacing: 18) {
-                    workoutsPerWeekChart
                     cardioChart
                     setsPerWeekChart
                 }
@@ -374,43 +433,46 @@ struct HistoryOverviewTab: View {
         }
     }
 
-    private var premiumHistoryUpsell: some View {
+    private var subtlePremiumUpsell: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Training heatmap", systemImage: "calendar")
-                    .font(.headline)
-                Text("Unlock the 365-day training heatmap and extended date ranges with Premium.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Button("Unlock Premium") {
-                    paywallTrigger = .unlimitedHistory
-                    showPaywall = true
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(HistoryPremiumUpsellAccessibility.unlockLabel(for: .fullTrainingHistory))
-                .accessibilityHint(HistoryPremiumUpsellAccessibility.unlockHint(for: .fullTrainingHistory))
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private var premiumAnalyticsUpsell: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Advanced analytics", systemImage: "chart.xyaxis.line")
-                    .font(.headline)
-                Text("Unlock muscle balance, recovery trends, volume charts, and extended history ranges with Premium.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Button("Unlock Premium") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(HistoryOverviewPresentation.subtleUpsellTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                Text(HistoryOverviewPresentation.subtleUpsellMessage)
+                    .font(.caption)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(HistoryOverviewPresentation.subtleUpsellButtonTitle) {
                     paywallTrigger = .advancedAnalytics
                     showPaywall = true
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(HistoryPremiumUpsellAccessibility.unlockLabel(for: .advancedAnalytics))
-                .accessibilityHint(HistoryPremiumUpsellAccessibility.unlockHint(for: .advancedAnalytics))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .buttonStyle(.plain)
+                .accessibilityLabel(HistoryPremiumUpsellAccessibility.unlockLabel(for: .overviewPremium))
+                .accessibilityHint(HistoryPremiumUpsellAccessibility.unlockHint(for: .overviewPremium))
+                .accessibilityIdentifier(FitLogA11yID.historyOverviewPremiumUpsell)
             }
             .padding(.vertical, 4)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isPremium)
+        }
+    }
+
+    private func handleTimeframeTap(_ range: HistoryDayRange) {
+        switch HistoryOverviewPresentation.tapDecision(
+            tapped: range,
+            current: viewModel.dayRange,
+            isPremium: hasUnlimitedHistory
+        ) {
+        case .select(let selected):
+            viewModel.dayRange = selected
+        case .presentPaywall(let keeping):
+            if viewModel.dayRange != keeping {
+                viewModel.dayRange = keeping
+            }
+            paywallTrigger = .unlimitedHistory
+            showPaywall = true
         }
     }
 

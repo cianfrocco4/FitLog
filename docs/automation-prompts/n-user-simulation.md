@@ -19,7 +19,7 @@ Then stop.
 
 ## Catalog (N users, in order)
 1. newFree — empty Home, create Push A, Coach local tip and Premium upgrade card
-2. returningFree — library + history; Start sheet Recent; History 30-day range is locked
+2. returningFree — library + history; Start sheet Recent; History 30-day chart is visible and 3M / 1Y / All stay locked
 3. premiumLifter — history + Active subscription; 90-day range unlocked
 4. cardioHobbyist — Zone 2 cardio workout on Home
 5. planFollower — today assigned Push A on Plan

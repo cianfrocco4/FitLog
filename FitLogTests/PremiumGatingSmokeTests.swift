@@ -37,22 +37,20 @@ struct PremiumGatingSmokeTests {
         #expect(EntitlementStore.grantsAccess(isPremium: store.isPremium, to: .dataExport))
     }
 
-    @Test func freeTierDayRanges_onlyInclude7And14() {
-        #expect(HistoryDayRange.freeTierCases == [.d7, .d14])
-        #expect(HistoryDayRange.d30.requiresPremium)
-        #expect(HistoryDayRange.d90.requiresPremium)
-        #expect(HistoryDayRange.ytd.requiresPremium)
-        #expect(!HistoryDayRange.d7.requiresPremium)
-        #expect(!HistoryDayRange.d14.requiresPremium)
+    @Test func freeTierDayRanges_onlyIncludeThirtyDays() {
+        #expect(HistoryDayRange.freeTierCases == [.d30])
+        #expect(!HistoryDayRange.d30.requiresPremium)
+        #expect(HistoryDayRange.m3.requiresPremium)
+        #expect(HistoryDayRange.y1.requiresPremium)
+        #expect(HistoryDayRange.all.requiresPremium)
     }
 
     @Test func freeUser_proposedPremiumRanges_areRejectedWithoutMutationSemantics() {
-        #expect(HistoryDayRange.allowsSelection(.d7, isPremium: false))
-        #expect(HistoryDayRange.allowsSelection(.d14, isPremium: false))
-        #expect(!HistoryDayRange.allowsSelection(.d30, isPremium: false))
-        #expect(!HistoryDayRange.allowsSelection(.d90, isPremium: false))
-        #expect(!HistoryDayRange.allowsSelection(.ytd, isPremium: false))
-        #expect(HistoryDayRange.allowsSelection(.d90, isPremium: true))
+        #expect(HistoryDayRange.allowsSelection(.d30, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.m3, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.y1, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.all, isPremium: false))
+        #expect(HistoryDayRange.allowsSelection(.m3, isPremium: true))
 
         #expect(ExerciseHistoryDataScope.allowsSelection(.selectedRange, isPremium: false))
         #expect(!ExerciseHistoryDataScope.allowsSelection(.allTime, isPremium: false))

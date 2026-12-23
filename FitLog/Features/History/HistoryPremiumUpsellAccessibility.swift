@@ -2,33 +2,27 @@
 //  HistoryPremiumUpsellAccessibility.swift
 //  FitLog
 //
-//  VoiceOver copy for History overview Premium unlock CTAs.
+//  VoiceOver copy for the single History overview Premium entry.
 //
 
 import Foundation
 
 enum HistoryPremiumUpsellKind: Equatable {
-    case fullTrainingHistory
-    case advancedAnalytics
+    case overviewPremium
 }
 
 enum HistoryPremiumUpsellAccessibility {
-    /// Distinct spoken labels so both “Unlock Premium” buttons are distinguishable.
     static func unlockLabel(for kind: HistoryPremiumUpsellKind) -> String {
         switch kind {
-        case .fullTrainingHistory:
-            return "Unlock Premium for the 365-day training heatmap"
-        case .advancedAnalytics:
-            return "Unlock Premium for advanced analytics"
+        case .overviewPremium:
+            return "See Premium for longer History ranges and deeper analytics"
         }
     }
 
     static func unlockHint(for kind: HistoryPremiumUpsellKind) -> String {
         switch kind {
-        case .fullTrainingHistory:
-            return "Shows Premium options for the 365-day heatmap and extended date ranges"
-        case .advancedAnalytics:
-            return "Shows Premium options for muscle balance, recovery trends, and volume charts"
+        case .overviewPremium:
+            return "Shows Premium options for 3 month, 1 year, and all-time ranges, the training heatmap, and advanced analytics"
         }
     }
 }

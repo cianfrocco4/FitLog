@@ -2,7 +2,7 @@
 //  HistorySessionsListAccessTests.swift
 //  FitLogTests
 //
-//  Free users can browse every logged session. Overview analytics stay range-capped.
+//  Free users can browse every logged session. Overview analytics stay on the 30-day range.
 //
 
 import Foundation
@@ -47,34 +47,38 @@ struct HistorySessionsListAccessTests {
         #expect(matches.first?.id == older.id)
     }
 
-    @Test func overviewAnalytics_stillUseFourteenDayRangeForFreeUsers() throws {
+    @Test func overviewAnalytics_useThirtyDayRangeForFreeUsers() throws {
         let now = Date()
         let recent = completedSession(name: "Push A", ended: now.addingTimeInterval(-2 * 86400))
-        let older = completedSession(name: "Pull A", ended: now.addingTimeInterval(-30 * 86400))
-        let dataVM = try makeDataManager(sessions: [recent, older])
+        let insideThirty = completedSession(name: "Legs A", ended: now.addingTimeInterval(-20 * 86400))
+        let older = completedSession(name: "Pull A", ended: now.addingTimeInterval(-40 * 86400))
+        let dataVM = try makeDataManager(sessions: [recent, insideThirty, older])
         let viewModel = HistoryViewModel()
 
-        let clamped = HistoryDayRange.effectiveRange(selected: viewModel.dayRange, isPremium: false)
-        #expect(clamped == .d14)
+        let clamped = HistoryOverviewPresentation.resolvedRange(selected: viewModel.dayRange, isPremium: false)
+        #expect(clamped == .d30)
         viewModel.dayRange = clamped
         viewModel.recompute(dataVM: dataVM)
 
         let analyticsIDs = Set(viewModel.sessionsInDateRange.map(\.id))
         #expect(analyticsIDs.contains(recent.id))
+        #expect(analyticsIDs.contains(insideThirty.id))
         #expect(!analyticsIDs.contains(older.id))
-        #expect(viewModel.currentKPIs.sessions == 1)
+        #expect(viewModel.currentKPIs.sessions == 2)
         #expect(viewModel.filteredSessionsForSessionsTab.contains { $0.id == older.id })
+        #expect(HistoryOverviewPresentation.heroChartState(sessionCount: viewModel.currentKPIs.sessions) == .chart)
     }
 
     @Test func freeUser_premiumAnalyticsAndExtendedRanges_remainGated() {
         #expect(!EntitlementStore.grantsAccess(isPremium: false, to: .advancedAnalytics))
         #expect(!EntitlementStore.grantsAccess(isPremium: false, to: .unlimitedHistory))
         #expect(!EntitlementStore.grantsAccess(isPremium: false, to: .readinessTrends))
-        #expect(HistoryDayRange.freeTierCases == [.d7, .d14])
-        #expect(!HistoryDayRange.allowsSelection(.d30, isPremium: false))
-        #expect(!HistoryDayRange.allowsSelection(.d90, isPremium: false))
-        #expect(!HistoryDayRange.allowsSelection(.ytd, isPremium: false))
-        #expect(HistoryDayRange.effectiveRange(selected: .d90, isPremium: false) == .d14)
+        #expect(HistoryDayRange.freeTierCases == [.d30])
+        #expect(HistoryDayRange.allowsSelection(.d30, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.m3, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.y1, isPremium: false))
+        #expect(!HistoryDayRange.allowsSelection(.all, isPremium: false))
+        #expect(HistoryDayRange.effectiveRange(selected: .m3, isPremium: false) == .d30)
         #expect(!ExerciseHistoryDataScope.allowsSelection(.allTime, isPremium: false))
         #expect(PremiumFeature.unlimitedHistory.paywallBullet.contains("heatmap"))
         #expect(!PremiumFeature.unlimitedHistory.paywallBullet.localizedCaseInsensitiveContains("14"))
