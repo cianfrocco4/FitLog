@@ -48,6 +48,22 @@ enum HomeAppleHealthGuidanceHandoff {
             isReadinessWhyPresented: isReadinessWhyPresented
         ) == .home
     }
+
+    /// Route a finished connect onto the sheet that is presented now, even if
+    /// the tap started on Home before Adjust or Why today is adjusted opened.
+    static func routedGuidance(
+        outcome: HomeAppleHealthConnectOutcome,
+        isDailyAdjustPresented: Bool,
+        isReadinessWhyPresented: Bool
+    ) -> (host: HomeAppleHealthGuidanceHost, kind: HomeAppleHealthGuidanceKind?) {
+        (
+            host(
+                isDailyAdjustPresented: isDailyAdjustPresented,
+                isReadinessWhyPresented: isReadinessWhyPresented
+            ),
+            guidanceKind(from: outcome)
+        )
+    }
 }
 
 struct HomeAppleHealthGuidanceHandoffState: Equatable, Sendable {

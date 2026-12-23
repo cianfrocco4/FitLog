@@ -20,6 +20,7 @@ struct DailyAdjustSheet: View {
     let plannedWorkout: Workout?
     var healthConnectState: ReadinessHealthConnectState = .connect
     var connectAppleHealth: () async -> HomeAppleHealthConnectOutcome = { .connected }
+    @Binding var routedHealthGuidanceKind: HomeAppleHealthGuidanceKind?
     var onRequestSwap: ((FlaggedPlannedExercise) -> Void)? = nil
 
     @State private var viewModel = DailyAdjustViewModel()
@@ -172,12 +173,23 @@ struct DailyAdjustSheet: View {
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
             }
-            .sheet(item: $healthGuidanceKind) { kind in
+            .sheet(item: presentedHealthGuidanceKind) { kind in
                 HomeAppleHealthPermissionSheet(kind: kind) {
                     healthGuidanceKind = nil
+                    routedHealthGuidanceKind = nil
                 }
             }
         }
+    }
+
+    private var presentedHealthGuidanceKind: Binding<HomeAppleHealthGuidanceKind?> {
+        Binding(
+            get: { healthGuidanceKind ?? routedHealthGuidanceKind },
+            set: { newValue in
+                healthGuidanceKind = newValue
+                routedHealthGuidanceKind = newValue
+            }
+        )
     }
 
     private func connectHealthFromAdjustSheet() {

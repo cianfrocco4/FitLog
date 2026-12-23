@@ -32,6 +32,8 @@ struct HomeView: View {
     @State private var paywallAnalyticsSource: String?
     @State private var showDailyAdjust = false
     @State private var showReadinessWhySheet = false
+    @State private var readinessWhySession: HomeReadinessWhySheetSession?
+    @State private var nestedHealthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var pendingLimitationSwap: FlaggedPlannedExercise?
 
     @State private var showNewWorkout = false
@@ -532,14 +534,39 @@ struct HomeView: View {
         guard !readinessVM.isConnectingAppleHealth else { return }
         Task {
             let outcome = await performAppleHealthConnect()
-            guard HomeAppleHealthGuidanceHandoff.presentsOnHome(
-                isDailyAdjustPresented: showDailyAdjust,
-                isReadinessWhyPresented: showReadinessWhySheet
-            ) else { return }
-            if let kind = HomeAppleHealthGuidanceHandoff.guidanceKind(from: outcome) {
-                healthGuidanceKind = kind
-            }
+            applyHealthGuidance(from: outcome)
         }
+    }
+
+    private func applyHealthGuidance(from outcome: HomeAppleHealthConnectOutcome) {
+        let routed = HomeAppleHealthGuidanceHandoff.routedGuidance(
+            outcome: outcome,
+            isDailyAdjustPresented: showDailyAdjust,
+            isReadinessWhyPresented: showReadinessWhySheet
+        )
+        guard let kind = routed.kind else { return }
+        switch routed.host {
+        case .home:
+            healthGuidanceKind = kind
+            nestedHealthGuidanceKind = nil
+        case .dailyAdjust, .readinessWhy:
+            nestedHealthGuidanceKind = kind
+            healthGuidanceKind = nil
+        }
+    }
+
+    private func presentReadinessWhySheet() {
+        guard let workout = scheduledWorkoutForToday,
+              let banner = todayReadinessBanner(for: workout) else { return }
+        readinessWhySession = HomeReadinessWhySheetSession.make(
+            workoutID: workout.id,
+            bannerLine: banner.line,
+            adjustment: banner.adjustment,
+            plannedExercises: banner.plannedExercises,
+            showsConnectHealth: banner.showsConnectHealth,
+            connectHealthTitle: banner.connectHealthTitle
+        )
+        showReadinessWhySheet = true
     }
 
     private func refreshReadinessForCurrentDay() async {
@@ -1080,24 +1107,32 @@ struct HomeView: View {
                     healthGuidanceKind = nil
                 }
             }
-            .sheet(isPresented: $showReadinessWhySheet) {
-                if let workout = scheduledWorkoutForToday,
-                   let banner = todayReadinessBanner(for: workout) {
+            .sheet(isPresented: $showReadinessWhySheet, onDismiss: {
+                readinessWhySession = nil
+                nestedHealthGuidanceKind = nil
+            }) {
+                if let session = readinessWhySession {
                     HomeReadinessWhySheet(
-                        presentation: HomeReadinessWhyPresentation.make(
-                            adjustment: banner.adjustment,
-                            summary: banner.line
-                        ),
-                        adjustment: banner.adjustment,
-                        plannedExercises: banner.plannedExercises,
+                        presentation: session.presentation,
+                        adjustment: session.adjustment,
+                        plannedExercises: session.plannedExercises,
                         dayKey: dayMonitor.currentDayKey,
-                        showsConnectHealth: banner.showsConnectHealth,
-                        connectHealthTitle: banner.connectHealthTitle,
-                        connectAppleHealth: banner.connectAppleHealth,
-                        onUseAdjustedTargets: banner.onUseAdjusted,
-                        onUsePlannedTargets: banner.onUsePlanned,
+                        showsConnectHealth: session.showsConnectHealth,
+                        connectHealthTitle: session.connectHealthTitle,
+                        connectAppleHealth: performAppleHealthConnect,
+                        routedHealthGuidanceKind: $nestedHealthGuidanceKind,
+                        onUseAdjustedTargets: {
+                            readinessOverlayStore.accept(session.adjustment, dayKey: dayMonitor.currentDayKey)
+                        },
+                        onUsePlannedTargets: {
+                            readinessOverlayStore.revert(dayKey: dayMonitor.currentDayKey)
+                        },
                         onDismiss: { showReadinessWhySheet = false }
                     )
+                } else {
+                    HomeReadinessWhyUnavailableSheet {
+                        showReadinessWhySheet = false
+                    }
                 }
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
@@ -1158,6 +1193,7 @@ struct HomeView: View {
                 .environment(entitlementStore)
             }
             .sheet(isPresented: $showDailyAdjust, onDismiss: {
+                nestedHealthGuidanceKind = nil
                 guard let item = pendingLimitationSwap else { return }
                 pendingLimitationSwap = nil
                 openLimitationSwap(for: item)
@@ -1169,6 +1205,7 @@ struct HomeView: View {
                     plannedWorkout: scheduledWorkoutForToday,
                     healthConnectState: readinessVM.connectState,
                     connectAppleHealth: performAppleHealthConnect,
+                    routedHealthGuidanceKind: $nestedHealthGuidanceKind,
                     onRequestSwap: { item in
                         pendingLimitationSwap = item
                         showDailyAdjust = false
@@ -1565,7 +1602,7 @@ struct HomeView: View {
                         skipTitle: hero.overflow?.swapTitle,
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
                         onAdjustPlan: { showDailyAdjust = true },
-                        onShowReadinessWhy: { showReadinessWhySheet = true },
+                        onShowReadinessWhy: presentReadinessWhySheet,
                         readinessBanner: readinessBanner,
                         flaggedPlannedExercises: homeFlaggedPlannedExercises,
                         onSwapFlaggedExercise: { item in

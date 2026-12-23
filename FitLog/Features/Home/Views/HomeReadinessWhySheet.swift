@@ -16,6 +16,7 @@ struct HomeReadinessWhySheet: View {
     var showsConnectHealth: Bool = false
     var connectHealthTitle: String = "Connect Apple Health"
     var connectAppleHealth: () async -> HomeAppleHealthConnectOutcome = { .connected }
+    @Binding var routedHealthGuidanceKind: HomeAppleHealthGuidanceKind?
     var onUseAdjustedTargets: () -> Void
     var onUsePlannedTargets: () -> Void
     var onDismiss: () -> Void
@@ -69,11 +70,22 @@ struct HomeReadinessWhySheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(FitlogPalette.canvas)
         .accessibilityIdentifier(FitLogA11yID.homeReadinessWhySheet)
-        .sheet(item: $healthGuidanceKind) { kind in
+        .sheet(item: presentedHealthGuidanceKind) { kind in
             HomeAppleHealthPermissionSheet(kind: kind) {
                 healthGuidanceKind = nil
+                routedHealthGuidanceKind = nil
             }
         }
+    }
+
+    private var presentedHealthGuidanceKind: Binding<HomeAppleHealthGuidanceKind?> {
+        Binding(
+            get: { healthGuidanceKind ?? routedHealthGuidanceKind },
+            set: { newValue in
+                healthGuidanceKind = newValue
+                routedHealthGuidanceKind = newValue
+            }
+        )
     }
 
     private func connectHealthFromSheet() {
@@ -88,6 +100,32 @@ struct HomeReadinessWhySheet: View {
                 healthGuidanceKind = handoff.readinessWhyGuidance
             }
         }
+    }
+}
+
+struct HomeReadinessWhyUnavailableSheet: View {
+    var onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Text("Today's readiness details are no longer available.")
+                .font(.subheadline)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(FitlogPalette.canvas)
+                .navigationTitle(HomeReadinessWhyPresentation.sheetTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(HomeReadinessWhyPresentation.doneTitle, action: onDismiss)
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(FitlogPalette.canvas)
+        .accessibilityIdentifier(FitLogA11yID.homeReadinessWhySheet)
     }
 }
 
@@ -131,6 +169,7 @@ struct HomeReadinessWhySheet: View {
             confidence: .high,
             notes: []
         ),
+        routedHealthGuidanceKind: .constant(nil),
         onUseAdjustedTargets: {},
         onUsePlannedTargets: {},
         onDismiss: {}

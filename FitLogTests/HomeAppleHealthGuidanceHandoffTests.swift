@@ -70,6 +70,35 @@ import Testing
         #expect(state.presentedHost == .home)
     }
 
+    @Test func homeConnectFinishingAfterAdjustOpens_routesGuidanceToAdjust() {
+        let routed = HomeAppleHealthGuidanceHandoff.routedGuidance(
+            outcome: .presentPermissionGuidance,
+            isDailyAdjustPresented: true,
+            isReadinessWhyPresented: false
+        )
+        #expect(routed.host == .dailyAdjust)
+        #expect(routed.kind == .permissions)
+
+        var state = HomeAppleHealthGuidanceHandoffState()
+        state.presentDailyAdjust()
+        if let kind = routed.kind {
+            state.requestGuidance(kind)
+        }
+        #expect(state.dailyAdjustGuidance == .permissions)
+        #expect(state.homeGuidance == nil)
+        #expect(state.guidanceIsVisibleOnPresentedHost)
+    }
+
+    @Test func homeConnectFinishingAfterWhySheetOpens_routesGuidanceToWhySheet() {
+        let routed = HomeAppleHealthGuidanceHandoff.routedGuidance(
+            outcome: .presentUnavailableGuidance,
+            isDailyAdjustPresented: false,
+            isReadinessWhyPresented: true
+        )
+        #expect(routed.host == .readinessWhy)
+        #expect(routed.kind == .unavailable)
+    }
+
     @Test func readinessWhySheet_ownsGuidanceWhilePresented() {
         var state = HomeAppleHealthGuidanceHandoffState()
         state.presentReadinessWhy()

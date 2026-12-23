@@ -67,6 +67,38 @@ import Testing
         #expect(HomeReadinessWhyPresentation.usesInlineAccordion == false)
     }
 
+    @Test func whySheet_keepsSnapshotWhenLiveBannerDisappears() {
+        #expect(
+            HomeReadinessWhyPresentation.shouldKeepSheetContent(
+                hasSnapshot: true,
+                hasLiveBanner: false
+            )
+        )
+        #expect(
+            HomeReadinessWhyPresentation.shouldKeepSheetContent(
+                hasSnapshot: false,
+                hasLiveBanner: true
+            )
+        )
+        #expect(
+            !HomeReadinessWhyPresentation.shouldKeepSheetContent(
+                hasSnapshot: false,
+                hasLiveBanner: false
+            )
+        )
+
+        let session = HomeReadinessWhySheetSession.make(
+            workoutID: UUID(),
+            bannerLine: "Adjusted for moderate readiness · 9 sets",
+            adjustment: moderateAdjustment,
+            plannedExercises: [],
+            showsConnectHealth: false,
+            connectHealthTitle: "Connect Apple Health"
+        )
+        #expect(session.presentation.summary == "Adjusted for moderate readiness · 9 sets")
+        #expect(session.presentation.factors.count == 2)
+    }
+
     @Test func insufficientData_hidesAdjustedPill() {
         let presentation = HomeReadinessWhyPresentation.make(
             adjustment: ReadinessDailyPlanAdjustment(

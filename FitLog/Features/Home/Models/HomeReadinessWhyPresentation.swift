@@ -75,4 +75,40 @@ struct HomeReadinessWhyPresentation: Equatable, Sendable {
         _ = isSheetPresented
         return !usesInlineAccordion
     }
+
+    /// Keep the captured sheet session if the live Home banner disappears
+    /// while the half-sheet is still presented.
+    static func shouldKeepSheetContent(hasSnapshot: Bool, hasLiveBanner: Bool) -> Bool {
+        hasSnapshot || hasLiveBanner
+    }
+}
+
+struct HomeReadinessWhySheetSession: Equatable, Sendable, Identifiable {
+    var id: UUID
+    var presentation: HomeReadinessWhyPresentation
+    var adjustment: ReadinessDailyPlanAdjustment
+    var plannedExercises: [WorkoutExercise]
+    var showsConnectHealth: Bool
+    var connectHealthTitle: String
+
+    static func make(
+        workoutID: UUID,
+        bannerLine: String,
+        adjustment: ReadinessDailyPlanAdjustment,
+        plannedExercises: [WorkoutExercise],
+        showsConnectHealth: Bool,
+        connectHealthTitle: String
+    ) -> HomeReadinessWhySheetSession {
+        HomeReadinessWhySheetSession(
+            id: workoutID,
+            presentation: HomeReadinessWhyPresentation.make(
+                adjustment: adjustment,
+                summary: bannerLine
+            ),
+            adjustment: adjustment,
+            plannedExercises: plannedExercises,
+            showsConnectHealth: showsConnectHealth,
+            connectHealthTitle: connectHealthTitle
+        )
+    }
 }
