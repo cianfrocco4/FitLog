@@ -55,6 +55,28 @@ struct UnilateralLoggingTests {
         #expect(fetched.exerciseLogs[0].loggedSets[0].unilateral == entry)
     }
 
+    @Test func leftoverSideValues_doNotTurnABilateralLogUnilateral() throws {
+        let entry = UnilateralSetEntry(leftWeight: 40, leftReps: 10, rightWeight: 35, rightReps: 9)
+        let log = ExerciseLog(
+            id: UUID(),
+            workoutExercise: sampleWorkoutExercise(name: "Single-Arm Row"),
+            loggedSets: [
+                LoggedSet(
+                    id: UUID(),
+                    weight: entry.representativeWeight,
+                    reps: entry.representativeReps,
+                    restTime: 90,
+                    timestamp: Date(timeIntervalSince1970: 1_700_300_000),
+                    unilateral: entry
+                )
+            ],
+            isUnilateral: false
+        )
+        let restored = try #require(SDExerciseLogV2.from(log, orderIndex: 0).toDomain())
+        #expect(restored.isUnilateral == false)
+        #expect(restored.loggedSets.first?.unilateral == entry)
+    }
+
     @Test func legacyBareWorkoutExerciseBlob_decodesAsBilateral() throws {
         let workoutExercise = sampleWorkoutExercise(name: "Bench Press")
         let sd = SDExerciseLogV2(

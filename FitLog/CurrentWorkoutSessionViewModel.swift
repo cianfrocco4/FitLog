@@ -1119,6 +1119,14 @@ final class CurrentWorkoutSessionViewModel {
     func setUnilateral(exerciseIndex: Int, enabled: Bool) {
         guard var session = currentSession, exerciseIndex < session.exerciseLogs.count else { return }
         session.exerciseLogs[exerciseIndex].isUnilateral = enabled
+        if !enabled {
+            for index in session.exerciseLogs[exerciseIndex].loggedSets.indices {
+                session.exerciseLogs[exerciseIndex].loggedSets[index].unilateral = nil
+            }
+            for index in session.exerciseLogs[exerciseIndex].prefilledSets.indices {
+                session.exerciseLogs[exerciseIndex].prefilledSets[index].unilateral = nil
+            }
+        }
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()
@@ -1138,6 +1146,7 @@ final class CurrentWorkoutSessionViewModel {
             to: &session.exerciseLogs[exerciseIndex].loggedSets[setIndex],
             entry: entry
         )
+        session.exerciseLogs[exerciseIndex].isUnilateral = true
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {
