@@ -241,7 +241,7 @@ struct SessionWinHeroView: View {
     }
 
     private var deltaColor: Color {
-        switch presentation.volume.direction {
+        switch presentation.displayedDeltaDirection(unit: displayUnit) {
         case .up: return FitlogPalette.success
         case .down: return FitlogPalette.caution
         case .flat, .firstSession: return FitlogPalette.secondaryText
@@ -355,7 +355,8 @@ extension SessionWinHeroPresentation {
             ),
             isCardioOnly: false,
             cardioDurationSeconds: 0,
-            cardioDistanceMeters: 0
+            cardioDistanceMeters: 0,
+            previousCardioDurationSeconds: nil
         )
     }
 
@@ -378,7 +379,8 @@ extension SessionWinHeroPresentation {
             nextUp: nil,
             isCardioOnly: false,
             cardioDurationSeconds: 0,
-            cardioDistanceMeters: 0
+            cardioDistanceMeters: 0,
+            previousCardioDurationSeconds: nil
         )
     }
 }

@@ -115,6 +115,7 @@ struct SessionWinHeroPresentation: Equatable, Sendable {
     var isCardioOnly: Bool
     var cardioDurationSeconds: Int
     var cardioDistanceMeters: Double
+    var previousCardioDurationSeconds: Int?
 
     var hasComparablePrior: Bool {
         volume.direction != .firstSession
@@ -140,21 +141,60 @@ struct SessionWinHeroPresentation: Equatable, Sendable {
     func deltaCaption(unit: WeightDisplayUnit) -> String {
         let name = volume.comparableSessionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let lastLabel = name.isEmpty ? "last session" : "last \(name)"
-        switch volume.direction {
-        case .firstSession:
+        if volume.direction == .firstSession {
             let workout = workoutName.trimmingCharacters(in: .whitespacesAndNewlines)
             if workout.isEmpty {
                 return "First session"
             }
             return "First \(workout)"
+        }
+        if isCardioOnly {
+            return cardioDeltaCaption(lastLabel: lastLabel)
+        }
+        switch displayedDeltaDirection(unit: unit) {
+        case .firstSession:
+            return "First \(workoutName)"
         case .flat:
             return "Same volume as \(lastLabel)"
         case .up, .down:
             let delta = volume.deltaPounds ?? 0
             let display = WeightStoreConversion.displayValue(storedPounds: abs(delta), unit: unit)
             let formatted = String(format: "%.0f", display)
-            let sign = volume.direction == .up ? "+" : "−"
+            let sign = displayedDeltaDirection(unit: unit) == .up ? "+" : "−"
             return "\(sign)\(formatted) \(unit.shortLabel) vs \(lastLabel)"
+        }
+    }
+
+    func displayedDeltaDirection(unit: WeightDisplayUnit) -> SessionWinVolumeDelta.Direction {
+        if volume.direction == .firstSession {
+            return .firstSession
+        }
+        if isCardioOnly {
+            let previous = previousCardioDurationSeconds ?? 0
+            let delta = cardioDurationSeconds - previous
+            if delta > 0 { return .up }
+            if delta < 0 { return .down }
+            return .flat
+        }
+        let delta = volume.deltaPounds ?? 0
+        let display = WeightStoreConversion.displayValue(storedPounds: abs(delta), unit: unit)
+        if String(format: "%.0f", display) == "0" {
+            return .flat
+        }
+        return volume.direction
+    }
+
+    private func cardioDeltaCaption(lastLabel: String) -> String {
+        switch displayedDeltaDirection(unit: .pounds) {
+        case .firstSession:
+            return "First \(workoutName)"
+        case .flat:
+            return "Same duration as \(lastLabel)"
+        case .up, .down:
+            let previous = previousCardioDurationSeconds ?? 0
+            let delta = abs(cardioDurationSeconds - previous)
+            let sign = displayedDeltaDirection(unit: .pounds) == .up ? "+" : "−"
+            return "\(sign)\(CardioMetricsCalculator.formatDuration(seconds: delta)) vs \(lastLabel)"
         }
     }
 
@@ -190,7 +230,8 @@ struct SessionWinHeroPresentation: Equatable, Sendable {
             nextUp: nil,
             isCardioOnly: isCardioOnly,
             cardioDurationSeconds: summary.totalCardioDurationSeconds,
-            cardioDistanceMeters: summary.totalCardioDistanceMeters
+            cardioDistanceMeters: summary.totalCardioDistanceMeters,
+            previousCardioDurationSeconds: nil
         )
     }
 }
@@ -232,8 +273,17 @@ enum SessionWinHeroBuilder {
             nextUp: nextUp,
             isCardioOnly: isCardioOnly,
             cardioDurationSeconds: summary.totalCardioDurationSeconds,
-            cardioDistanceMeters: summary.totalCardioDistanceMeters
+            cardioDistanceMeters: summary.totalCardioDistanceMeters,
+            previousCardioDurationSeconds: prior.map(sessionCardioDurationSeconds)
         )
+    }
+
+    static func sessionCardioDurationSeconds(_ session: WorkoutSession) -> Int {
+        session.exerciseLogs
+            .flatMap(\.loggedSets)
+            .filter(\.countsTowardCardioTotals)
+            .compactMap(\.cardioMetrics?.durationSec)
+            .reduce(0, +)
     }
 
     /// Last completed session of the same library workout or workout name, excluding `session`.

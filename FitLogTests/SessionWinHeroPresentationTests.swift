@@ -70,6 +70,69 @@ struct SessionWinHeroPresentationTests {
         #expect(flatHero.deltaCaption(unit: .kilograms) == "Same volume as last Push A")
     }
 
+    @Test func volumeDelta_hidesRoundedZeroDisplayChanges() {
+        let previous = completedSession(
+            name: "Push A",
+            workoutId: pushAId,
+            endedAt: 1_700_000_000,
+            sets: [workingSet(weight: 100, reps: 10)]
+        )
+        let tinyGain = completedSession(
+            name: "Push A",
+            workoutId: pushAId,
+            endedAt: 1_700_100_000,
+            sets: [workingSet(weight: 100.06, reps: 10)]
+        )
+        let presentation = hero(session: tinyGain, previous: [previous], volume: 1_000.6)
+        #expect(presentation.volume.direction == .up)
+        #expect(presentation.deltaCaption(unit: .pounds) == "+1 lb vs last Push A")
+        #expect(presentation.deltaCaption(unit: .kilograms) == "Same volume as last Push A")
+        #expect(presentation.displayedDeltaDirection(unit: .kilograms) == .flat)
+        #expect(!presentation.deltaCaption(unit: .kilograms).contains("+0"))
+        #expect(!presentation.deltaCaption(unit: .pounds).contains("+0"))
+    }
+
+    @Test func cardioOnly_comparesDurationInsteadOfVolume() {
+        let previous = cardioSession(name: "Morning Run", endedAt: 1_700_000_000, durationSeconds: 1_800)
+        let current = cardioSession(name: "Morning Run", endedAt: 1_700_100_000, durationSeconds: 1_920)
+        let built = WorkoutCompletionSummary(
+            id: current.id,
+            workoutName: "Morning Run",
+            durationSeconds: 1_920,
+            totalSets: 0,
+            totalVolumePounds: 0,
+            exercisesWithSets: 1,
+            totalResolvedExercises: 1,
+            personalRecordCount: 0,
+            exerciseBreakdown: [],
+            personalRecordHighlights: [],
+            totalCardioDurationSeconds: 1_920,
+            totalCardioDistanceMeters: 5_000,
+            cardioSegmentCount: 1
+        )
+        let presentation = SessionWinHeroBuilder.make(
+            session: current,
+            summary: built,
+            completedSessions: [previous, current],
+            musclesForExerciseId: { _ in [] },
+            nextUp: nil
+        )
+        #expect(presentation.isCardioOnly)
+        #expect(presentation.volumeDisplay(unit: .pounds) == "32:00")
+        #expect(presentation.deltaCaption(unit: .pounds) == "+2:00 vs last Morning Run")
+        #expect(presentation.deltaCaption(unit: .kilograms) == "+2:00 vs last Morning Run")
+        #expect(!presentation.deltaCaption(unit: .pounds).localizedCaseInsensitiveContains("volume"))
+        #expect(presentation.displayedDeltaDirection(unit: .pounds) == .up)
+
+        let spoken = WorkoutCompletionAnnouncement.message(
+            summary: built,
+            hero: presentation,
+            displayUnit: .pounds
+        )
+        #expect(spoken.contains("+2:00 vs last Morning Run"))
+        #expect(!spoken.localizedCaseInsensitiveContains("same volume"))
+    }
+
     @Test func firstSession_hasNoComparablePrior() {
         let session = completedSession(
             name: "Push A",
@@ -401,6 +464,39 @@ struct SessionWinHeroPresentationTests {
             endTime: Date(timeIntervalSince1970: endedAt),
             exerciseLogs: logs,
             sessionPlanOrigin: .workout(workoutId)
+        )
+    }
+
+    private func cardioSession(
+        name: String,
+        endedAt: TimeInterval,
+        durationSeconds: Int
+    ) -> WorkoutSession {
+        let exercise = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Treadmill"))
+        )
+        let set = LoggedSet(
+            id: UUID(),
+            weight: 0,
+            reps: 0,
+            restTime: 0,
+            timestamp: Date(timeIntervalSince1970: endedAt - 60),
+            setType: .steadyState,
+            cardioMetrics: CardioMetrics(durationSec: durationSeconds, distanceM: 5_000)
+        )
+        return WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: name, exercises: [exercise]),
+            startTime: Date(timeIntervalSince1970: endedAt - TimeInterval(durationSeconds)),
+            endTime: Date(timeIntervalSince1970: endedAt),
+            exerciseLogs: [
+                ExerciseLog(
+                    id: UUID(),
+                    workoutExercise: exercise,
+                    loggedSets: [set]
+                )
+            ]
         )
     }
 
