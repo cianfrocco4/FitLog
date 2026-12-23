@@ -37,7 +37,7 @@ struct PreviousSetColumnCell: View {
                 labelText
             }
         }
-        .frame(minWidth: 52, maxWidth: 68, alignment: .center)
+        .frame(minWidth: 52, maxWidth: previousSet?.unilateral == nil ? 68 : 120, alignment: .center)
         .sensoryFeedback(.selection, trigger: fillHapticTick)
         .accessibilityIdentifier(PreviousSetColumnAccessibility.identifier(setNumber: setNumber))
         .accessibilityLabel(
@@ -56,7 +56,7 @@ struct PreviousSetColumnCell: View {
         Text(compactValue)
             .font(.caption.weight(isFillable ? .semibold : .regular).monospacedDigit())
             .foregroundStyle(isFillable ? FitlogPalette.primaryText : FitlogPalette.secondaryText.opacity(0.7))
-            .lineLimit(1)
+            .lineLimit(previousSet?.unilateral == nil ? 1 : 2)
             .minimumScaleFactor(0.65)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 32)

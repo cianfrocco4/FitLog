@@ -141,6 +141,16 @@ extension LoggedSet {
             let load = wStr(weight)
             return load == "0" ? timeStr : "\(load) \(unitLabel) · \(timeStr)"
         }
+        if let unilateral {
+            var parts = [
+                "L \(seg(unilateral.leftWeight, unilateral.leftReps))",
+                "R \(seg(unilateral.rightWeight, unilateral.rightReps))",
+            ]
+            for d in dropSegments {
+                parts.append("→ " + seg(d.weight, d.reps))
+            }
+            return parts.joined(separator: " · ")
+        }
         var parts = [seg(weight, reps)]
         for d in dropSegments {
             parts.append("→ " + seg(d.weight, d.reps))

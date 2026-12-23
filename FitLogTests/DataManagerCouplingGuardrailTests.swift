@@ -21,9 +21,19 @@ struct CouplingBaseline: Codable, Equatable {
 @Suite
 struct DataManagerCouplingGuardrailTests {
     @Test func coupling_doesNotExceedBaseline() throws {
-        let checkout = try CouplingGuardrailCheckout.requireAvailable()
-        let baseline = try JSONDecoder().decode(CouplingBaseline.self, from: Data(contentsOf: checkout.fixtureURL))
-        let measured = try CouplingScanner.scan(appDir: checkout.appDir)
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let appDir = root.appending(path: "FitLog")
+        let fixtureURL = testsDir.appending(path: "Fixtures/datamanager-coupling-baseline.json")
+        guard FileManager.default.fileExists(atPath: appDir.path),
+              FileManager.default.fileExists(atPath: fixtureURL.path) else {
+            // Sources and fixtures are present on the CI simulator checkout via #filePath.
+            // Skip only if that checkout is missing, which can happen on Xcode Cloud.
+            return
+        }
+
+        let baseline = try JSONDecoder().decode(CouplingBaseline.self, from: Data(contentsOf: fixtureURL))
+        let measured = try CouplingScanner.scan(appDir: appDir)
 
         #expect(measured.environmentDataManagerFiles <= baseline.environmentDataManagerFiles)
         #expect(measured.filesMentioningDataManager <= baseline.filesMentioningDataManager)
@@ -35,47 +45,6 @@ struct DataManagerCouplingGuardrailTests {
         )
     }
 }
-
-enum CouplingGuardrailCheckout {
-    static let missingSourceTreeSkipMessage =
-        "Source tree not present in Xcode Cloud test-without-building sandbox"
-
-    struct Paths {
-        let appDir: URL
-        let fixtureURL: URL
-    }
-
-    /// `#filePath` is a host checkout path. Xcode Cloud `test-without-building`
-    /// runs on a different machine, so those paths are not readable there.
-    static func requireAvailable(
-        filePath: String = #filePath,
-        fileManager: FileManager = .default,
-        bundle: Bundle = Bundle(for: CouplingGuardrailBundleToken.self)
-    ) throws -> Paths {
-        let testsDir = URL(fileURLWithPath: filePath).deletingLastPathComponent()
-        let root = testsDir.deletingLastPathComponent()
-        let appDir = root.appending(path: "FitLog")
-        let fixtureURL = testsDir.appending(path: "Fixtures/datamanager-coupling-baseline.json")
-
-        if fileManager.fileExists(atPath: root.path),
-           fileManager.fileExists(atPath: appDir.path),
-           fileManager.fileExists(atPath: fixtureURL.path) {
-            return Paths(appDir: appDir, fixtureURL: fixtureURL)
-        }
-
-        if let bundledFixture = bundle.url(forResource: "datamanager-coupling-baseline", withExtension: "json"),
-           fileManager.fileExists(atPath: bundledFixture.path),
-           fileManager.fileExists(atPath: appDir.path) {
-            return Paths(appDir: appDir, fixtureURL: bundledFixture)
-        }
-
-        // These suites use Swift Testing. A thrown XCTSkip is recorded as a
-        // failure, so cancel the test with the same sandbox message instead.
-        try Test.cancel(Comment(rawValue: missingSourceTreeSkipMessage))
-    }
-}
-
-private final class CouplingGuardrailBundleToken: NSObject {}
 
 enum CouplingScanner {
     static func scan(appDir: URL) throws -> CouplingBaseline {

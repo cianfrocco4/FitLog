@@ -57,7 +57,7 @@ final class SDExerciseV2 {
     func toDomain() -> Exercise {
         let muscleStrings = versionedDecode([String].self, from: targetedMusclesData) ?? []
         let muscles = muscleStrings.map { MuscleGroup(rawValue: $0) ?? .other }
-        let config = versionedDecode([ExerciseConfigurationOption].self, from: configurationOptionsData) ?? []
+        let decodedConfig = Self.decodeConfigurationPayload(configurationOptionsData)
         let role = ExerciseRole(rawValue: exerciseRoleRaw) ?? .accessory
         let pattern = movementPatternRaw.flatMap { MovementPattern(rawValue: $0) }
         let modality = ExerciseModality(rawValue: modalityRaw) ?? .strength
@@ -65,14 +65,15 @@ final class SDExerciseV2 {
         return Exercise(
             id: exerciseId, name: name, description: exerciseDescription,
             targetedMuscles: muscles, isCustom: isCustom,
-            configurationOptions: config, exerciseRole: role, movementPattern: pattern,
-            modality: modality, cardioMetadata: cardioMetadata
+            configurationOptions: decodedConfig.options, exerciseRole: role, movementPattern: pattern,
+            modality: modality, cardioMetadata: cardioMetadata,
+            isUnilateral: decodedConfig.isUnilateral
         )
     }
 
     static func from(_ e: Exercise) -> SDExerciseV2 {
         let musclesData = versionedEncode(e.targetedMuscles.map(\.rawValue))
-        let configData = versionedEncode(e.configurationOptions)
+        let configData = encodeConfigurationPayload(options: e.configurationOptions, isUnilateral: e.isUnilateral)
         let cardioData = e.cardioMetadata.map { versionedEncode($0) } ?? Data()
         return SDExerciseV2(
             exerciseId: e.id, name: e.name, exerciseDescription: e.description,
@@ -83,5 +84,35 @@ final class SDExerciseV2 {
             modalityRaw: e.modality.rawValue,
             cardioMetadataData: cardioData
         )
+    }
+
+    /// Unilateral flag rides in `configurationOptionsData`. Bilateral rows stay a bare options array.
+    private struct ExerciseConfigurationSidecar: Codable {
+        var configurationOptions: [ExerciseConfigurationOption]
+        var isUnilateral: Bool?
+    }
+
+    static func decodeConfigurationPayload(_ data: Data) -> (
+        options: [ExerciseConfigurationOption],
+        isUnilateral: Bool
+    ) {
+        if let sidecar = versionedDecode(ExerciseConfigurationSidecar.self, from: data),
+           sidecar.isUnilateral == true {
+            return (sidecar.configurationOptions, true)
+        }
+        let options = versionedDecode([ExerciseConfigurationOption].self, from: data) ?? []
+        return (options, false)
+    }
+
+    static func encodeConfigurationPayload(
+        options: [ExerciseConfigurationOption],
+        isUnilateral: Bool
+    ) -> Data {
+        if isUnilateral {
+            return versionedEncode(
+                ExerciseConfigurationSidecar(configurationOptions: options, isUnilateral: true)
+            )
+        }
+        return versionedEncode(options)
     }
 }

@@ -176,9 +176,30 @@ struct SessionDetailView: View {
         var map: [UUID: [PersonalRecordEvent.Kind]] = [:]
         for log in session.exerciseLogs {
             for set in log.loggedSets {
-                let kinds = dataVM.personalRecordKindsForHistoricalSet(set: set, log: log, session: session)
-                if !kinds.isEmpty {
-                    map[set.id] = kinds
+                if set.unilateral != nil, set.countsTowardLoadPRMetrics, let exerciseId = log.workoutExercise.exerciseId, let entry = set.unilateral {
+                    var kinds: [PersonalRecordEvent.Kind] = []
+                    let prior = UnilateralPersonalRecordDetector.priorSessions(
+                        before: set,
+                        log: log,
+                        session: session,
+                        completed: dataVM.completedSessions
+                    )
+                    for side in ExerciseSide.allCases {
+                        kinds.append(contentsOf: UnilateralPersonalRecordDetector.kindsBeaten(
+                            entry: entry,
+                            side: side,
+                            exerciseId: exerciseId,
+                            priorSessions: prior
+                        ))
+                    }
+                    if !kinds.isEmpty {
+                        map[set.id] = Array(Set(kinds))
+                    }
+                } else {
+                    let kinds = dataVM.personalRecordKindsForHistoricalSet(set: set, log: log, session: session)
+                    if !kinds.isEmpty {
+                        map[set.id] = kinds
+                    }
                 }
             }
         }

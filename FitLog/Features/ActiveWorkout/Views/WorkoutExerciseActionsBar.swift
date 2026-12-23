@@ -21,6 +21,8 @@ struct WorkoutExerciseActionsBar: View {
     var warmupDisabledHint: String = "Warm-up sets need a loaded working weight"
     var showsSupersetButton: Bool = true
     var isPairedInSuperset: Bool = false
+    var isUnilateral: Bool = false
+    var onToggleUnilateral: (() -> Void)? = nil
     let onSwap: () -> Void
     let onSkip: () -> Void
     let onRepeatLastSet: () -> Void
@@ -79,6 +81,13 @@ struct WorkoutExerciseActionsBar: View {
 
                 Menu {
                     Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
+                    if let onToggleUnilateral {
+                        Button(
+                            isUnilateral ? "Log both sides together" : "Log left and right separately",
+                            systemImage: isUnilateral ? "rectangle.split.2x1" : "figure.strengthtraining.functional",
+                            action: onToggleUnilateral
+                        )
+                    }
                     Button(supersetToggleTitle, systemImage: "bolt.horizontal", action: onToggleSuperset)
                     if showsEndSupersetRound {
                         Button("End superset round", systemImage: "bolt.horizontal.circle", action: onEndSupersetRound)
