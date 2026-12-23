@@ -43,6 +43,16 @@ struct OnboardingWelcomeView: View {
                     )
                 }
                 .padding(.top, 28)
+
+                if let footer = OfflineFirstConfidencePresentation.copy(for: .onboardingWelcome) {
+                    Text(footer)
+                        .font(.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 20)
+                        .accessibilityLabel(footer)
+                        .accessibilityHint("Carbide works offline for logging, History, and Plan, with no account required to log workouts")
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 12)
