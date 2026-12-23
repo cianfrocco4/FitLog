@@ -155,16 +155,57 @@ struct RestTimerAlertPreferencesTests {
     @Test func settingsPresentationDisablesDontInterruptWhenHapticsOnly() {
         #expect(RestTimerAlertSettingsPresentation.isDontInterruptAudioEnabled(hapticsOnly: false))
         #expect(!RestTimerAlertSettingsPresentation.isDontInterruptAudioEnabled(hapticsOnly: true))
+        #expect(
+            RestTimerAlertSettingsPresentation.hapticsOnlySoundMutedCaption
+                == "Alert sound is muted. In the app, rest complete uses haptics only. In the background, the rest notification arrives as a silent banner without sound or vibration."
+        )
+        #expect(
+            RestTimerAlertSettingsPresentation.musicFriendlyBackgroundCaption
+                == "When Carbide is in the background, the rest notification arrives as a silent banner without sound or vibration so Spotify and Apple Music keep playing. iOS notification sounds cannot duck other audio."
+        )
+        #expect(
+            RestTimerAlertSettingsPresentation.hapticsAlwaysCaption
+                == "In-app rest-timer haptics fire in every mode. Background notifications include sound and vibration only when Don't interrupt audio and Haptics only are both off."
+        )
+
         let hapticsCaption = RestTimerAlertSettingsPresentation.footerCaption(
             for: RestTimerAlertSettings(dontInterruptAudio: true, hapticsOnly: true)
         )
-        #expect(hapticsCaption.localizedCaseInsensitiveContains("muted"))
-        #expect(hapticsCaption.localizedCaseInsensitiveContains("haptics"))
+        #expect(hapticsCaption.contains(RestTimerAlertSettingsPresentation.hapticsOnlySoundMutedCaption))
+        #expect(hapticsCaption.contains(RestTimerAlertSettingsPresentation.hapticsAlwaysCaption))
+        #expect(hapticsCaption.localizedCaseInsensitiveContains("silent banner"))
+        #expect(hapticsCaption.localizedCaseInsensitiveContains("in-app"))
+
         let musicCaption = RestTimerAlertSettingsPresentation.footerCaption(
             for: RestTimerAlertSettings(dontInterruptAudio: true, hapticsOnly: false)
         )
-        #expect(musicCaption.localizedCaseInsensitiveContains("background"))
-        #expect(musicCaption.localizedCaseInsensitiveContains("silent"))
+        #expect(musicCaption.contains(RestTimerAlertSettingsPresentation.musicFriendlyBackgroundCaption))
+        #expect(musicCaption.contains(RestTimerAlertSettingsPresentation.hapticsAlwaysCaption))
+        #expect(musicCaption.localizedCaseInsensitiveContains("without sound or vibration"))
+
+        let standardCaption = RestTimerAlertSettingsPresentation.footerCaption(
+            for: RestTimerAlertSettings(dontInterruptAudio: false, hapticsOnly: false)
+        )
+        #expect(standardCaption.contains(RestTimerAlertSettingsPresentation.hapticsAlwaysCaption))
+        #expect(standardCaption.localizedCaseInsensitiveContains("sound and vibration only when"))
+    }
+
+    @Test func audioSessionSnapshotCapturesCategoryModeAndOptions() {
+        let snapshot = RestTimerAudioSessionSnapshot(
+            category: .ambient,
+            mode: .default,
+            categoryOptions: [.mixWithOthers]
+        )
+        #expect(snapshot.category == .ambient)
+        #expect(snapshot.mode == .default)
+        #expect(snapshot.categoryOptions == [.mixWithOthers])
+        #expect(
+            snapshot != RestTimerAudioSessionSnapshot(
+                category: .playback,
+                mode: .default,
+                categoryOptions: [.mixWithOthers, .duckOthers]
+            )
+        )
     }
 
     private func makeSuite() -> (UserDefaults, String) {

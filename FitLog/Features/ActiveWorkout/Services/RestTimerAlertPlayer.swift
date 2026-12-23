@@ -19,6 +19,7 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
 
     private var player: AVAudioPlayer?
     private var sessionActivatedForChime = false
+    private var previousSessionConfiguration: RestTimerAudioSessionSnapshot?
 
     static func playRestComplete(
         defaults: UserDefaults = .standard
@@ -51,6 +52,9 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
     private func playDuckedChime() {
         stopChimeAndReleaseSession()
         let session = AVAudioSession.sharedInstance()
+        if previousSessionConfiguration == nil {
+            previousSessionConfiguration = RestTimerAudioSessionSnapshot(session: session)
+        }
         do {
             // `.playback` + mix/duck keeps Spotify and Apple Music running and
             // lowers them only while the chime plays. `.ambient` would also mix,
@@ -64,6 +68,8 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
             try session.setActive(true)
             sessionActivatedForChime = true
         } catch {
+            restorePreviousSessionConfiguration()
+            previousSessionConfiguration = nil
             sessionActivatedForChime = false
             return
         }
@@ -89,10 +95,27 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
 
     private func deactivateSessionIfNeeded() {
         guard sessionActivatedForChime else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(
+                false,
+                options: .notifyOthersOnDeactivation
+            )
+        } catch {
+            // Keep the activation flag and saved snapshot so a later cleanup
+            // can retry unducking background music.
+            return
+        }
+        restorePreviousSessionConfiguration()
+        previousSessionConfiguration = nil
         sessionActivatedForChime = false
-        try? AVAudioSession.sharedInstance().setActive(
-            false,
-            options: .notifyOthersOnDeactivation
+    }
+
+    private func restorePreviousSessionConfiguration() {
+        guard let previousSessionConfiguration else { return }
+        try? AVAudioSession.sharedInstance().setCategory(
+            previousSessionConfiguration.category,
+            mode: previousSessionConfiguration.mode,
+            options: previousSessionConfiguration.categoryOptions
         )
     }
 
@@ -107,5 +130,29 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
         Task { @MainActor in
             self.stopChimeAndReleaseSession()
         }
+    }
+}
+
+struct RestTimerAudioSessionSnapshot: Equatable {
+    var category: AVAudioSession.Category
+    var mode: AVAudioSession.Mode
+    var categoryOptions: AVAudioSession.CategoryOptions
+
+    init(
+        category: AVAudioSession.Category,
+        mode: AVAudioSession.Mode,
+        categoryOptions: AVAudioSession.CategoryOptions
+    ) {
+        self.category = category
+        self.mode = mode
+        self.categoryOptions = categoryOptions
+    }
+
+    init(session: AVAudioSession) {
+        self.init(
+            category: session.category,
+            mode: session.mode,
+            categoryOptions: session.categoryOptions
+        )
     }
 }
