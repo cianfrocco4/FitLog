@@ -277,21 +277,14 @@ struct LogSetView: View {
             isUnilateral: true
         )
         guard match != .none else { return nil }
-        let sides = LimitationExerciseMatcher.matchedSides(
+        let matched = LimitationExerciseMatcher.matchingLimitations(
             exercise: exercise,
             displayName: displayName,
             limitations: trainingLimitationsModel.active,
             loggedSide: side,
             isUnilateral: true
         )
-        let regions: [LimitationBodyRegion]
-        switch match {
-        case .none:
-            return nil
-        case .avoid(let matched), .modifyCapLoad(let matched):
-            regions = matched
-        }
-        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+        let titles = LimitationCopy.joinedFlaggedTitles(from: matched)
         return "\(side.displayName): \(LimitationCopy.matchesSavedLimitation) (\(titles))"
     }
 

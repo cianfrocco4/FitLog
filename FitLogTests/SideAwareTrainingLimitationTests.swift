@@ -286,7 +286,7 @@ struct SideAwareTrainingLimitationTests {
             lastReps: 8,
             lastSets: 3,
             displayUnit: .pounds,
-            matchedSides: [.left]
+            matchedLimitations: [leftKnee]
         )
         #expect(notice.notice?.headline == "Flagged to avoid (Left Knee) — swap exercise")
         #expect(notice.notice?.detail == LimitationCopy.clinicianNotice)
@@ -301,16 +301,47 @@ struct SideAwareTrainingLimitationTests {
         legPress.isUnilateral = false
 
         let leftKnee = TrainingLimitation(region: .knee, side: .left, mode: .modifyCapLoad)
-        let result = LimitationSwapRanker.partition(
-            candidates: [(squat, 95), (legPress, 90), (splitSquat, 70)],
+        let tied = LimitationSwapRanker.partition(
+            candidates: [(squat, 90), (legPress, 90), (splitSquat, 90)],
             limitations: [leftKnee],
             searchActive: false
         )
 
-        #expect(result.recommended.map(\.exercise.id) == [splitSquat.id, squat.id, legPress.id])
-        #expect(result.badges[squat.id]?.accessibilityLabel.contains("Left Knee") == true)
+        #expect(tied.recommended.map(\.exercise.id) == [splitSquat.id, squat.id, legPress.id])
+        #expect(tied.badges[squat.id]?.accessibilityLabel.contains("Left Knee") == true)
         #expect(LimitationSwapRanker.sidePreferenceRank(exercise: splitSquat, limitations: [leftKnee]) == 2)
         #expect(LimitationSwapRanker.sidePreferenceRank(exercise: squat, limitations: [leftKnee]) == 0)
+
+        let scored = LimitationSwapRanker.partition(
+            candidates: [(squat, 95), (legPress, 90), (splitSquat, 70)],
+            limitations: [leftKnee],
+            searchActive: false
+        )
+        #expect(scored.recommended.map(\.exercise.id) == [squat.id, legPress.id, splitSquat.id])
+    }
+
+    @Test func sidedSwapRankingDoesNotBoostUnrelatedUnilateralExercises() {
+        var curl = catalogExercise("Barbell Bicep Curl")
+        curl.isUnilateral = false
+        var singleArmRow = catalogExercise("Single-Arm Dumbbell Row")
+        singleArmRow.isUnilateral = true
+        let leftKnee = TrainingLimitation(region: .knee, side: .left, mode: .avoid)
+        let result = LimitationSwapRanker.partition(
+            candidates: [(curl, 80), (singleArmRow, 60)],
+            limitations: [leftKnee],
+            searchActive: false
+        )
+        #expect(result.recommended.map(\.exercise.id) == [curl.id, singleArmRow.id])
+        #expect(LimitationSwapRanker.sidePreferenceRank(exercise: singleArmRow, limitations: [leftKnee]) == 1)
+    }
+
+    @Test func mixedLimitationSidesKeepEachRegionPairedWithItsOwnSide() {
+        let leftKnee = TrainingLimitation(region: .knee, side: .left, mode: .avoid)
+        let bothShoulder = TrainingLimitation(region: .shoulder, side: .both, mode: .modifyCapLoad)
+        #expect(
+            LimitationCopy.joinedFlaggedTitles(from: [leftKnee, bothShoulder])
+                == "Left Knee, Shoulder"
+        )
     }
 
     @Test func swapPreferenceLeavesOrderUnchangedWhenEveryLimitationIsBoth() {

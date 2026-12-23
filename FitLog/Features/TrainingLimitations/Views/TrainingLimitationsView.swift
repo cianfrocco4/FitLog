@@ -147,14 +147,14 @@ struct TrainingLimitationsView: View {
                         Button("Delete", role: .destructive) {
                             pendingDelete = limitation
                         }
-                        .accessibilityLabel("Delete \(limitation.region.displayTitle) limitation")
+                        .accessibilityLabel("Delete \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
 
                         if limitation.status != .resolved {
                             Button("Resolve") {
                                 model.resolve(id: limitation.id)
                             }
                             .tint(FitlogPalette.emerald)
-                            .accessibilityLabel("Resolve \(limitation.region.displayTitle) limitation")
+                            .accessibilityLabel("Resolve \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                         }
 
                         if limitation.status == .active {
@@ -162,13 +162,13 @@ struct TrainingLimitationsView: View {
                                 model.pause(id: limitation.id)
                             }
                             .tint(FitlogPalette.amber)
-                            .accessibilityLabel("Pause \(limitation.region.displayTitle) limitation")
+                            .accessibilityLabel("Pause \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                         } else if limitation.status == .paused {
                             Button("Resume") {
                                 model.resume(id: limitation.id)
                             }
                             .tint(FitlogPalette.accent)
-                            .accessibilityLabel("Resume \(limitation.region.displayTitle) limitation")
+                            .accessibilityLabel("Resume \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                         }
                     }
                 }

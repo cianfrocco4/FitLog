@@ -2916,21 +2916,14 @@ struct CurrentWorkoutPullUpSheet: View {
         let match = limitationMatch(for: log, loggedSide: side)
         guard LimitationActiveLookup.isConstrained(match) else { return nil }
         guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
-        let sides = LimitationExerciseMatcher.matchedSides(
+        let matched = LimitationExerciseMatcher.matchingLimitations(
             exercise: exercise,
             displayName: dataVM.displayName(for: log.workoutExercise),
             limitations: trainingLimitationsModel.active,
             loggedSide: side,
             isUnilateral: true
         )
-        let regions: [LimitationBodyRegion]
-        switch match {
-        case .none:
-            return nil
-        case .avoid(let matched), .modifyCapLoad(let matched):
-            regions = matched
-        }
-        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+        let titles = LimitationCopy.joinedFlaggedTitles(from: matched)
         return "\(side.displayName): \(LimitationCopy.matchesSavedLimitation) (\(titles))"
     }
 
@@ -2952,16 +2945,16 @@ struct CurrentWorkoutPullUpSheet: View {
             ).first(where: { !$0.workingSets.isEmpty })
         }
         let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
-        let sides: [LimitationSide]
+        let matched: [TrainingLimitation]
         if let exercise {
-            sides = LimitationExerciseMatcher.matchedSides(
+            matched = LimitationExerciseMatcher.matchingLimitations(
                 exercise: exercise,
                 displayName: dataVM.displayName(for: log.workoutExercise),
                 limitations: trainingLimitationsModel.active,
                 isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
             )
         } else {
-            sides = []
+            matched = []
         }
         return LimitationOverloadAdjuster.apply(
             recommendation: recommendation,
@@ -2972,7 +2965,7 @@ struct CurrentWorkoutPullUpSheet: View {
             displayUnit: userPreferences.weightDisplayUnit,
             exercise: exercise,
             incrementConfiguration: currentLoadIncrementConfiguration(),
-            matchedSides: sides
+            matchedLimitations: matched
         )
     }
 

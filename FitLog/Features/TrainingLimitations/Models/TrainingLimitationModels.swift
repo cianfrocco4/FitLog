@@ -409,16 +409,36 @@ enum LimitationCopy {
         }
     }
 
+    /// Pairs each matched limitation's region with its own side so a left-only
+    /// knee plus a both-side shoulder never becomes "Left Knee, Shoulder".
+    static func joinedFlaggedTitles(from limitations: [TrainingLimitation]) -> String {
+        var seen = Set<String>()
+        var titles: [String] = []
+        for limitation in limitations {
+            let title = displayTitle(region: limitation.region, side: limitation.side)
+            if seen.insert(title).inserted {
+                titles.append(title)
+            }
+        }
+        return titles.joined(separator: ", ")
+    }
+
     static func joinedFlaggedTitles(
         regions: [LimitationBodyRegion],
         sides: [LimitationSide]
     ) -> String {
-        let uniqueSides = Array(Set(sides.filter { $0 != .both }))
-        if uniqueSides.count == 1, let side = uniqueSides.first, regions.count == 1, let region = regions.first {
-            return displayTitle(region: region, side: side)
+        if regions.count == sides.count, !regions.isEmpty {
+            return joinedFlaggedTitles(
+                from: zip(regions, sides).map { region, side in
+                    TrainingLimitation(region: region, side: side, mode: .modifyCapLoad)
+                }
+            )
         }
-        if uniqueSides.count == 1, let side = uniqueSides.first {
-            return "\(side.displayTitle) \(joinedRegionTitles(regions))"
+        if sides.contains(.both) || Set(sides.filter { $0 != .both }).count != 1 {
+            return joinedRegionTitles(regions)
+        }
+        if let side = sides.first(where: { $0 != .both }), regions.count == 1, let region = regions.first {
+            return displayTitle(region: region, side: side)
         }
         return joinedRegionTitles(regions)
     }
@@ -440,9 +460,12 @@ struct LimitationBadgeModel: Equatable, Sendable {
 
     static func avoid(
         regions: [LimitationBodyRegion],
-        sides: [LimitationSide] = []
+        sides: [LimitationSide] = [],
+        matching limitations: [TrainingLimitation] = []
     ) -> LimitationBadgeModel {
-        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+        let titles = limitations.isEmpty
+            ? LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+            : LimitationCopy.joinedFlaggedTitles(from: limitations)
         let regionWord = regions.count == 1 ? "limitation" : "limitations"
         return LimitationBadgeModel(
             mode: .avoid,
@@ -454,9 +477,12 @@ struct LimitationBadgeModel: Equatable, Sendable {
 
     static func modify(
         regions: [LimitationBodyRegion],
-        sides: [LimitationSide] = []
+        sides: [LimitationSide] = [],
+        matching limitations: [TrainingLimitation] = []
     ) -> LimitationBadgeModel {
-        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+        let titles = limitations.isEmpty
+            ? LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+            : LimitationCopy.joinedFlaggedTitles(from: limitations)
         let regionWord = regions.count == 1 ? "limitation" : "limitations"
         return LimitationBadgeModel(
             mode: .modifyCapLoad,
