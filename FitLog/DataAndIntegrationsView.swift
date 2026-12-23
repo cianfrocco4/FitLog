@@ -172,6 +172,14 @@ struct DataAndIntegrationsView: View {
                 Text(LocalDataSnapshotPresentation.sectionCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if let note = OfflineFirstConfidencePresentation.copy(for: .dataAndIntegrations) {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(note)
+                        .accessibilityHint("Explains that core logging stays on this iPhone and optional features use the network only when you use them")
+                }
             }
         }
         .navigationTitle("Data & Integrations")

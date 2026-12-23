@@ -167,5 +167,10 @@ struct FirstRunOnboardingTests {
         #expect(OnboardingCopy.logWorkoutTitle == "Log a workout")
         #expect(!OnboardingCopy.welcomeHeadline.contains("A workout is a session"))
         #expect(!OnboardingCopy.benefitPlanDetail.contains("A workout is a session"))
+        #expect(OfflineFirstConfidencePresentation.isVisible(on: .onboardingWelcome))
+        #expect(
+            OfflineFirstConfidencePresentation.onboardingFooter
+                .localizedCaseInsensitiveContains("offline")
+        )
     }
 }
