@@ -473,19 +473,17 @@ Then select **every** data type below (you will configure each type in the next 
 **Select these data types** (checkboxes in the Data Types picker):
 
 
-| Group in ASC         | Data type to check     | Collected by Carbide (formerly Workout Log AI)?                                         |
-| -------------------- | ---------------------- | --------------------------------------------------------------------------------------- |
-| **Health & Fitness** | **Fitness**            | Yes — workouts, sets, training load, readiness score inputs                             |
-| **Health & Fitness** | **Health**             | Yes — optional HealthKit: sleep, HRV, resting HR; optional write of workouts/energy/HR  |
-| **Purchases**        | **Purchase History**   | Yes — subscription / lifetime status via StoreKit + RevenueCat                          |
-| **User Content**     | **Photos or Videos**   | Yes — optional progress photos (on device)                                              |
-| **User Content**     | **Other User Content** | Yes — workout/exercise text sent to AI proxy when Premium user uses Coach / form guides |
-| **Identifiers**      | **User ID**            | Yes — optional Sign in with Apple user identifier; RevenueCat App User ID               |
-| **Contact Info**     | **Name**               | Yes (optional) — only if user shares name via Sign in with Apple                        |
-| **Contact Info**     | **Email Address**      | Yes (optional) — only if user shares email via Sign in with Apple                       |
+| Group in ASC         | Data type to check     | Collected by Carbide (formerly Workout Log AI)?                                              |
+| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| **Health & Fitness** | **Fitness**            | Yes — Coach snapshots                                                                        |
+| **Health & Fitness** | **Health**             | Yes — readiness summaries in cloud fallbacks + injury/limitation notes                       |
+| **Purchases**        | **Purchase History**   | Yes — RevenueCat                                                                             |
+| **User Content**     | **Other User Content** | Yes — Coach chat/program notes                                                               |
+| **Identifiers**      | **User ID**            | Yes — RevenueCat ID / `X-FitLog-RC-User`                                                     |
+| **Identifiers**      | **Device ID**          | Yes — hashed per-install App Attest ID logged by proxy                                       |
 
 
-**Do not select** (for this app today): Location, Contacts, Precise/Coarse Location, Browsing History, Search History, Device ID / Advertising Data, Usage Data (product interaction analytics), Diagnostics (unless you add Crashlytics/Sentry later), Financial Info / Payment Info (Apple handles payments; you don’t collect card numbers), Sensitive Info, etc.
+**Do not select** (for this app today): Email Address, Name (optional Sign in with Apple stays in local `UserDefaults`), Photos or Videos (progress photos stay strictly on-device), Diagnostics, Usage Data, Location, Contacts, Precise/Coarse Location, Browsing History, Search History, Advertising Data, Financial Info / Payment Info (Apple handles payments; you don’t collect card numbers), Sensitive Info, etc.
 
 Click **Next** / continue after selecting types.
 
@@ -498,21 +496,23 @@ For **each** data type, ASC asks roughly:
 3. **Purpose(s)** → check **App Functionality** only (uncheck Advertising, Analytics, Product Personalization, Other unless true).
 
 
-| Data type          | Linked to identity? | Purpose           | Notes for the form                                                                                                                                                               |
-| ------------------ | ------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fitness            | **Yes**             | App Functionality | Workout logs, programs, history stored on device; used to run the app                                                                                                            |
-| Health             | **Yes**             | App Functionality | Optional readiness reads (sleep, HRV, RHR); optional HealthKit workout sync write                                                                                                |
-| Purchase History   | **Yes**             | App Functionality | Unlock Premium via Apple/RevenueCat; restore purchases                                                                                                                           |
-| Photos or Videos   | **Yes**             | App Functionality | Optional progress photos stored locally                                                                                                                                          |
-| Other User Content | **No**              | App Functionality | Exercise names / program structure / coach text sent to proxy → OpenAI / MuscleWiki when user invokes Premium AI. Privacy policy: not linked to Apple ID/email in those requests |
-| User ID            | **Yes**             | App Functionality | SIWA identifier (optional); RevenueCat App User ID for entitlements / comps                                                                                                      |
-| Name               | **Yes**             | App Functionality | Optional SIWA; stored on device for account display                                                                                                                              |
-| Email Address      | **Yes**             | App Functionality | Optional SIWA; stored on device for account display                                                                                                                              |
+| Data type          | Linked to identity? | Purpose           | Notes for the form                                                                                          |
+| ------------------ | ------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Fitness            | **Yes**             | App Functionality | Coach snapshots                                                                                             |
+| Health             | **Yes**             | App Functionality | Readiness summaries in cloud fallbacks + injury/limitation notes                                            |
+| Purchase History   | **Yes**             | App Functionality | RevenueCat                                                                                                  |
+| Other User Content | **Yes**             | App Functionality | Coach chat/program notes                                                                                    |
+| User ID            | **Yes**             | App Functionality | RevenueCat ID / `X-FitLog-RC-User`                                                                          |
+| Device ID          | **No**              | App Functionality | Hashed per-install App Attest ID logged by proxy                                                            |
 
 
-**Why “Other User Content” is Not Linked:** proxy requests intentionally omit Apple ID / email / name. Workout text alone is not tied to an account identifier in those network calls. Keep this consistent with the privacy policy AI section.
+**Data Linked to You (App Functionality):** Health (readiness summaries in cloud fallbacks + injury/limitation notes), Fitness (Coach snapshots), Other User Content (Coach chat/program notes), User ID (RevenueCat ID / `X-FitLog-RC-User`), Purchase History (RevenueCat).
 
-**Why Health/Fitness/Purchases/User ID/Photos are Linked:** they are associated with the person using the app on that device / optional Apple account / subscription customer, even when stored primarily on-device. Apple’s definition of “linked” is broad — when in doubt for account- or device-bound personal data used for app features, choose **Linked**.
+**Data Not Linked to You (App Functionality):** Device ID (hashed per-install App Attest ID logged by proxy).
+
+**Data Used to Track You:** None.
+
+**Not Collected (do NOT select):** Email Address, Name (optional Sign in with Apple stays in local `UserDefaults`), Photos or Videos (progress photos stay strictly on-device), Diagnostics, Usage Data.
 
 #### 4d. Third-party partners you must account for
 
@@ -522,9 +522,10 @@ Nutrition labels cover **your code + third-party SDKs**.
 | Partner                                             | Declare via                                                                     |
 | --------------------------------------------------- | ------------------------------------------------------------------------------- |
 | **RevenueCat** (`purchases-ios`)                    | Purchase History + User ID (already in table)                                   |
-| **OpenAI** (via your Render proxy)                  | Other User Content (AI prompts) — Not Linked                                    |
+| **OpenAI** (via your Render proxy)                  | Other User Content, Fitness, Health — Linked via `X-FitLog-RC-User`             |
 | **MuscleWiki** (via your Render proxy)              | Other User Content / form-guide related content — covered by Other User Content |
-| **Apple** (Sign in with Apple, StoreKit, HealthKit) | Covered by Contact Info / User ID / Purchases / Health & Fitness as above       |
+| **AI proxy App Attest**                             | Device ID — hashed per-install App Attest ID, Not Linked                        |
+| **Apple** (Sign in with Apple, StoreKit, HealthKit) | User ID / Purchases / Health & Fitness as above; SIWA email/name stay on-device |
 
 
 You do **not** declare “OpenAI collects data” as a separate tracking partner for ads. You declare that **your app** collects Other User Content for App Functionality (which may be processed by those services).
@@ -534,8 +535,8 @@ You do **not** declare “OpenAI collects data” as a separate tracking partner
 1. Finish every data-type questionnaire until App Privacy shows a complete summary.
 2. Confirm the product-page preview style summary matches intent:
   - **Data Used to Track You** — none / not listed  
-  - **Data Linked to You** — Health & Fitness, Purchases, Photos, Contact Info (if declared), Identifiers  
-  - **Data Not Linked to You** — Other User Content (AI), if you set Linked = No
+  - **Data Linked to You** — Health, Fitness, Other User Content, User ID, Purchase History  
+  - **Data Not Linked to You** — Device ID
 3. Click **Publish** / **Save** if ASC requires an explicit publish step (some accounts show “Publish” before the label goes live on the store page).
 4. Re-open App Privacy after saving and spot-check — edits can leave a type incomplete.
 
@@ -557,9 +558,11 @@ You do **not** declare “OpenAI collects data” as a separate tracking partner
 
 | Type                         | Why omitted                                                                                              |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Device ID / Advertising Data | No IDFA / ads                                                                                            |
+| Advertising Data             | No IDFA / ads                                                                                            |
 | Usage Data / Analytics       | `AnalyticsService` is local OSLog only — not a third-party analytics product collecting for your servers |
 | Diagnostics                  | No Crashlytics/Sentry in the shipping app today                                                          |
+| Email Address / Name         | Optional Sign in with Apple stays in local `UserDefaults`                                                |
+| Photos or Videos             | Progress photos stay strictly on-device                                                                  |
 | Payment Info                 | Card/payment data stays with Apple                                                                       |
 | Precise Location             | App does not request location                                                                            |
 
@@ -574,10 +577,10 @@ If you later add Firebase/Sentry/etc., return here and add Diagnostics / Usage D
 | Tracking                     | **No**                              |
 | Fitness + Health             | Linked, App Functionality           |
 | Purchase History             | Linked, App Functionality           |
-| Photos or Videos             | Linked, App Functionality           |
-| Other User Content (AI)      | **Not** linked, App Functionality   |
+| Other User Content (AI)      | Linked, App Functionality           |
 | User ID                      | Linked, App Functionality           |
-| Name + Email (optional SIWA) | Linked, App Functionality           |
+| Device ID                    | **Not** linked, App Functionality   |
+| Photos / Name / Email        | Not Collected                       |
 | Summary saved/published      | Visible and complete in App Privacy |
 | Matches privacy policy       | No contradictions                   |
 

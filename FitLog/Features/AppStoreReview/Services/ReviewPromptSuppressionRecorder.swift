@@ -26,6 +26,36 @@ enum ReviewPromptSuppressionRecorder {
         }
     }
 
+    /// File-picker cancel is not a user-visible failure and must not suppress review prompts.
+    static func isUserCancellation(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+        if let cocoaError = error as? CocoaError, cocoaError.code == .userCancelled {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError {
+            return true
+        }
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isUserCancellation(underlying)
+        }
+        return false
+    }
+
+    static func recordUserVisibleErrorIfNeeded(
+        _ error: Error,
+        at date: Date = Date(),
+        defaults: UserDefaults = .standard
+    ) {
+        guard !isUserCancellation(error) else { return }
+        recordUserVisibleError(at: date, defaults: defaults)
+    }
+
     static func recordPaywallDismissedWithoutPurchase(
         at date: Date = Date(),
         defaults: UserDefaults = .standard

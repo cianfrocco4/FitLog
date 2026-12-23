@@ -808,6 +808,68 @@ struct AppStoreReviewPromptCoordinatorTests {
     }
 }
 
+@Suite
+struct ReviewPromptSuppressionRecorderTests {
+
+    @Test func filePickerCancellation_doesNotRecordLastUserVisibleErrorAt() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.cancel.\(UUID().uuidString)")!
+        let recordedAt = reviewNow
+
+        ReviewPromptSuppressionRecorder.recordUserVisibleErrorIfNeeded(
+            CancellationError(),
+            at: recordedAt,
+            defaults: suite
+        )
+        #expect(
+            ReviewPromptSuppressionRecorder.date(
+                forKey: ReviewPromptSuppressionRecorder.lastUserVisibleErrorAtKey,
+                defaults: suite
+            ) == nil
+        )
+
+        ReviewPromptSuppressionRecorder.recordUserVisibleErrorIfNeeded(
+            CocoaError(.userCancelled),
+            at: recordedAt,
+            defaults: suite
+        )
+        #expect(
+            ReviewPromptSuppressionRecorder.date(
+                forKey: ReviewPromptSuppressionRecorder.lastUserVisibleErrorAtKey,
+                defaults: suite
+            ) == nil
+        )
+
+        ReviewPromptSuppressionRecorder.recordUserVisibleErrorIfNeeded(
+            NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError),
+            at: recordedAt,
+            defaults: suite
+        )
+        #expect(
+            ReviewPromptSuppressionRecorder.date(
+                forKey: ReviewPromptSuppressionRecorder.lastUserVisibleErrorAtKey,
+                defaults: suite
+            ) == nil
+        )
+    }
+
+    @Test func realFilePickerError_recordsLastUserVisibleErrorAt() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.real-error.\(UUID().uuidString)")!
+        let recordedAt = reviewNow
+
+        ReviewPromptSuppressionRecorder.recordUserVisibleErrorIfNeeded(
+            NSError(domain: "FitLogTests.FilePicker", code: 42),
+            at: recordedAt,
+            defaults: suite
+        )
+        #expect(
+            ReviewPromptSuppressionRecorder.date(
+                forKey: ReviewPromptSuppressionRecorder.lastUserVisibleErrorAtKey,
+                defaults: suite
+            ) == recordedAt
+        )
+    }
+}
+
 struct CompletionShareReviewGateTests {
 
     @Test func settledRequestsOnce() {
