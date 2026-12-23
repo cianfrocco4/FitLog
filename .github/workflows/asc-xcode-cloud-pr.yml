@@ -1,0 +1,95 @@
+# Idempotently create or update the Xcode Cloud "PR Tests" workflow.
+# Reuses ASC JWT helpers in scripts/asc/. Does not upload a binary.
+# dry_run defaults to true so a dispatch is a safe preview unless you opt in.
+name: ASC Xcode Cloud PR Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the planned POST/PATCH without mutating App Store Connect."
+        required: false
+        type: boolean
+        default: true
+      workflow_name:
+        description: "Xcode Cloud workflow name to create or update."
+        required: false
+        type: string
+        default: PR Tests
+  pull_request:
+    paths:
+      - FitLogPR.xctestplan
+      - FitLog.xctestplan
+      - FitLog.xcodeproj/xcshareddata/xcschemes/FitLog.xcscheme
+      - scripts/asc/**
+      - .github/workflows/asc-xcode-cloud-pr.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asc-xcode-cloud-pr-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    name: Xcode Cloud PR setup tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run ASC unit tests
+        run: node --test scripts/asc/*.test.mjs
+
+      - name: Validate PR test plan and scheme
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import {
+              validateFitLogPrTestPlan,
+              validateFitLogScheme,
+            } from "./scripts/asc/setup-xcode-cloud-pr.mjs";
+            const plan = JSON.parse(readFileSync("FitLogPR.xctestplan", "utf8"));
+            const fullPlan = JSON.parse(readFileSync("FitLog.xctestplan", "utf8"));
+            const scheme = readFileSync("FitLog.xcodeproj/xcshareddata/xcschemes/FitLog.xcscheme", "utf8");
+            const planResult = validateFitLogPrTestPlan(plan, fullPlan);
+            const schemeResult = validateFitLogScheme(scheme);
+            if (!planResult.ok || !schemeResult.ok) {
+              console.error([...planResult.errors, ...schemeResult.errors].join("\n"));
+              process.exit(1);
+            }
+            console.log("FitLogPR.xctestplan and FitLog.xcscheme look valid.");
+          '
+
+  setup:
+    name: App Store Connect
+    needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Xcode Cloud PR Tests workflow
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_APP_ID: ${{ secrets.APP_STORE_CONNECT_APP_ID }}
+          DRY_RUN: ${{ github.event_name != 'workflow_dispatch' && 'true' || (inputs.dry_run && 'true' || 'false') }}
+          ASC_WORKFLOW_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.workflow_name || 'PR Tests' }}
+        run: node scripts/asc/setup-xcode-cloud-pr.mjs
