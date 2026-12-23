@@ -4094,7 +4094,10 @@ struct CurrentWorkoutPullUpSheet: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
-                    if set.unilateral != nil {
+                    if set.unilateral != nil,
+                       let session = currentVM.currentSession,
+                       exerciseIndex < session.exerciseLogs.count,
+                       session.exerciseLogs[exerciseIndex].isUnilateral {
                         unilateralEditFields(fieldPadding: fieldPadding)
                     } else {
                         HStack(spacing: 8) {
@@ -4434,7 +4437,8 @@ struct CurrentWorkoutPullUpSheet: View {
               exIdx < session.exerciseLogs.count,
               sIdx < session.exerciseLogs[exIdx].loggedSets.count
         else { return false }
-        return session.exerciseLogs[exIdx].loggedSets[sIdx].unilateral != nil
+        return session.exerciseLogs[exIdx].isUnilateral
+            && session.exerciseLogs[exIdx].loggedSets[sIdx].unilateral != nil
     }
 
     private func confirmEditingSet() {

@@ -74,7 +74,7 @@ struct UnilateralLoggingTests {
         )
         let restored = try #require(SDExerciseLogV2.from(log, orderIndex: 0).toDomain())
         #expect(restored.isUnilateral == false)
-        #expect(restored.loggedSets.first?.unilateral == entry)
+        #expect(restored.loggedSets.first?.unilateral == nil)
     }
 
     @Test func legacyBareWorkoutExerciseBlob_decodesAsBilateral() throws {

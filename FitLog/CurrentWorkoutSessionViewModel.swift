@@ -860,7 +860,7 @@ final class CurrentWorkoutSessionViewModel {
             configuration: last.configuration,
             dropSegments: last.dropSegments,
             rpe: last.rpe,
-            unilateral: last.unilateral
+            unilateral: session.exerciseLogs[exerciseIndex].isUnilateral ? last.unilateral : nil
         )
     }
     
@@ -1142,11 +1142,20 @@ final class CurrentWorkoutSessionViewModel {
               exerciseIndex < session.exerciseLogs.count,
               setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count
         else { return }
+        guard session.exerciseLogs[exerciseIndex].isUnilateral else {
+            updateSet(
+                exerciseIndex: exerciseIndex,
+                setIndex: setIndex,
+                weight: entry.representativeWeight,
+                reps: entry.representativeReps,
+                setType: setType
+            )
+            return
+        }
         UnilateralLogging.applyRepresentativeLoad(
             to: &session.exerciseLogs[exerciseIndex].loggedSets[setIndex],
             entry: entry
         )
-        session.exerciseLogs[exerciseIndex].isUnilateral = true
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {

@@ -62,13 +62,23 @@ final class SDExerciseLogV2 {
         // Trust the persisted log flag. Leftover set payloads must not turn a
         // bilateral session back into unilateral logging after restore.
         let isUnilateral = decoded?.isUnilateral == true
+        let restoredSets = isUnilateral ? mergedSets : mergedSets.map { set in
+            var cleaned = set
+            cleaned.unilateral = nil
+            return cleaned
+        }
+        let restoredPrefill = isUnilateral ? (decoded?.prefilledSets ?? []) : (decoded?.prefilledSets ?? []).map { set in
+            var cleaned = set
+            cleaned.unilateral = nil
+            return cleaned
+        }
         return ExerciseLog(
             id: logId,
             workoutExercise: we,
-            loggedSets: mergedSets,
+            loggedSets: restoredSets,
             notes: notes,
             sessionRestOverrideSeconds: sessionRestOverrideSeconds,
-            prefilledSets: decoded?.prefilledSets ?? [],
+            prefilledSets: restoredPrefill,
             prefilledSetCursor: decoded?.prefilledSetCursor ?? 0,
             supersetTag: decoded?.supersetTag,
             isUnilateral: isUnilateral
