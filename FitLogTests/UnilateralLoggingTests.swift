@@ -150,6 +150,7 @@ struct UnilateralLoggingTests {
                     reps: entry.representativeReps,
                     restTime: 90,
                     timestamp: Date(timeIntervalSince1970: 1_700_300_000),
+                    setType: .working,
                     unilateral: entry
                 )
             ],
@@ -179,7 +180,8 @@ struct UnilateralLoggingTests {
                     weight: 135,
                     reps: 8,
                     restTime: 90,
-                    timestamp: Date(timeIntervalSince1970: 1_700_000_000)
+                    timestamp: Date(timeIntervalSince1970: 1_700_000_000),
+                    setType: .working
                 ),
                 orderIndex: 0
             )
@@ -253,6 +255,7 @@ struct UnilateralLoggingTests {
                     reps: entry.representativeReps,
                     restTime: 90,
                     timestamp: Date(timeIntervalSince1970: 1_700_400_000),
+                    setType: .working,
                     unilateral: entry
                 )
             ],
@@ -370,7 +373,8 @@ struct UnilateralLoggingTests {
             weight: 185,
             reps: 5,
             restTime: 180,
-            timestamp: Date(timeIntervalSince1970: 1_700_700_000)
+            timestamp: Date(timeIntervalSince1970: 1_700_700_000),
+            setType: .working
         )
         let log = ExerciseLog(
             id: UUID(),
@@ -441,6 +445,7 @@ struct UnilateralLoggingTests {
                             reps: entry.representativeReps,
                             restTime: 90,
                             timestamp: Date(timeIntervalSince1970: 1_700_800_100),
+                            setType: .working,
                             unilateral: entry
                         )
                     ],
@@ -497,6 +502,7 @@ struct UnilateralLoggingTests {
                             reps: entry.representativeReps,
                             restTime: 60,
                             timestamp: Date(timeIntervalSince1970: 1_700_900_100),
+                            setType: .working,
                             unilateral: entry
                         )
                     ],
@@ -537,6 +543,7 @@ struct UnilateralLoggingTests {
             reps: entry.representativeReps,
             restTime: 90,
             timestamp: Date(),
+            setType: .working,
             unilateral: entry
         )
     }
@@ -562,6 +569,7 @@ struct UnilateralLoggingTests {
                             reps: entry.representativeReps,
                             restTime: 90,
                             timestamp: Date(timeIntervalSince1970: timestamp + 60),
+                            setType: .working,
                             unilateral: entry
                         )
                     ],
