@@ -80,6 +80,7 @@ enum OnboardingCompletionPath: String, Sendable, Equatable {
     case explore
     case planWeek = "plan_week"
     case logWorkout = "log_workout"
+    case csvImport = "csv_import"
 }
 
 /// Dispatch seam for on-device analytics.

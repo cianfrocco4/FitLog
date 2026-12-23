@@ -7,6 +7,7 @@
 //
 
 enum FitLogA11yID {
+    static let onboardingSwitchingApps = "onboarding.switchingApps"
     static let startWorkout = "fitlog.startWorkout"
     static let newWorkout = "fitlog.newWorkout"
     static let fromTemplate = "fitlog.fromTemplate"
