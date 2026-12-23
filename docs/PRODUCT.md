@@ -60,7 +60,7 @@ Verified from [`FitLog/Features/`](../FitLog/Features/) plus the matching root v
 | Plan | Templates, calendar, split builder, dynamic / AI-adjacent program builder | `Features/Plan/`, `Features/SplitBuilder/`, `Features/DynamicProgram/` |
 | Coach | Free rule-based local tips (`CoachLocalTipEngine`); Premium AI tries on-device Apple Foundation Models first, then cloud fallback | `Features/Coach/`, `Features/OnDeviceAI/`, [`docs/ON_DEVICE_AI.md`](ON_DEVICE_AI.md) |
 | Form guides | MuscleWiki-backed exercise form guides via the proxy | `Features/FormGuide/`, [`FORM_GUIDE_SETUP.md`](../FORM_GUIDE_SETUP.md) |
-| History / analytics | Session history, PRs, charts; longer ranges and advanced analytics are Premium | `Features/History/` |
+| History / analytics | Session history, PRs, and a free 30-day strength and consistency hero chart; 3M / 1Y / All ranges, heatmap, and advanced analytics are Premium | `Features/History/` |
 | Cardio | Cardio logging, templates, and prescriptions | `Features/Cardio/` |
 | Consistency Lock | Streak / lock progression | `Features/ConsistencyLock/` |
 | Injury / training limitations | Limitation profile used by planning and Coach cards | `Features/InjuryLimitations/`, `Features/TrainingLimitations/` |

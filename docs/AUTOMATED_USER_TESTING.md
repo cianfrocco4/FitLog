@@ -75,8 +75,8 @@ Catalog (`FitLogSimulatedUserPersona`, N=5):
 | Persona | Premium | Starting data | Workflow under test |
 |---------|---------|---------------|---------------------|
 | `newFree` | No | Empty library | Create Push A; Coach gate |
-| `returningFree` | No | Push/Pull/Legs + recent and 40-day-old sessions | Start sheet Recent; History 30-day range locked |
-| `premiumLifter` | Yes | Same library, deeper history | 90-day history unlocked; Subscription Active |
+| `returningFree` | No | Push/Pull/Legs + recent and 40-day-old sessions | Start sheet Recent; History 30-day chart visible; 3M / 1Y / All locked |
+| `premiumLifter` | Yes | Same library, deeper history | 3M / 1Y / All history unlocked; Subscription Active |
 | `cardioHobbyist` | No | Zone 2 cardio workout + sessions | Home shows Zone 2 |
 | `planFollower` | No | Push A assigned to today | Plan calendar shows today’s workout |
 

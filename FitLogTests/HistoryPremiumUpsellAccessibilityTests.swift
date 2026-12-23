@@ -8,29 +8,17 @@ import Testing
 
 struct HistoryPremiumUpsellAccessibilityTests {
 
-    @Test func unlockLabels_areDistinctPerUpsell() {
+    @Test func unlockLabel_describesSingleOverviewEntry() {
         #expect(
-            HistoryPremiumUpsellAccessibility.unlockLabel(for: .fullTrainingHistory)
-                == "Unlock Premium for the 365-day training heatmap"
-        )
-        #expect(
-            HistoryPremiumUpsellAccessibility.unlockLabel(for: .advancedAnalytics)
-                == "Unlock Premium for advanced analytics"
-        )
-        #expect(
-            HistoryPremiumUpsellAccessibility.unlockLabel(for: .fullTrainingHistory)
-                != HistoryPremiumUpsellAccessibility.unlockLabel(for: .advancedAnalytics)
+            HistoryPremiumUpsellAccessibility.unlockLabel(for: .overviewPremium)
+                == "See Premium for longer History ranges and deeper analytics"
         )
     }
 
-    @Test func unlockHints_describeFeatureBenefit() {
-        #expect(
-            HistoryPremiumUpsellAccessibility.unlockHint(for: .fullTrainingHistory)
-                .contains("heatmap")
-        )
-        #expect(
-            HistoryPremiumUpsellAccessibility.unlockHint(for: .advancedAnalytics)
-                .contains("muscle balance")
-        )
+    @Test func unlockHint_describesLongerRangesAndAnalytics() {
+        let hint = HistoryPremiumUpsellAccessibility.unlockHint(for: .overviewPremium)
+        #expect(hint.localizedCaseInsensitiveContains("3 month"))
+        #expect(hint.localizedCaseInsensitiveContains("heatmap"))
+        #expect(hint.localizedCaseInsensitiveContains("advanced analytics"))
     }
 }

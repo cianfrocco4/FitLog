@@ -614,7 +614,7 @@ Apple requires **one review screenshot per auto-renewable subscription** (or per
 
 1. Run **Carbide** on an iPhone simulator (e.g. iPhone 16 or 16 Pro Max). Prefer a build that can load StoreKit products (scheme StoreKit Configuration = `Configuration.storekit`, or TestFlight) so `SubscriptionStoreView` shows real plans — not the static fallback-only state.
 2. Navigate: **More** → **Subscription** → **Upgrade to Premium**.
-  - Alternate: trigger any Premium gate (Coach send, History 30/90 days, AI program) so `PaywallView` opens.
+  - Alternate: trigger any Premium gate (Coach send, History 3M / 1Y / All, AI program) so `PaywallView` opens.
 3. Wait until subscription title, length, and price render. Scroll so Terms of Use and Privacy Policy are visible if needed.
 4. Capture:
   - Simulator menu → **Device → Trigger Screenshot**, or  
@@ -681,7 +681,7 @@ Required because the binary targets **iPhone and iPad** (`TARGETED_DEVICE_FAMILY
 1. **Home + readiness** — today’s score / Connect Health CTA visible
 2. **Paywall** — plans + Restore + legal links visible
 3. **Coach** — Premium chat (sandbox Premium or promo)
-4. **History** — sessions list (free 14-day range is fine)
+4. **History** — sessions list (free 30-day Overview chart is fine)
 5. **Widget** — Home Screen with readiness / quick-log widget
 
 Tips: use Release or TestFlight UI (not DEBUG paywall “Configure RevenueCat” text); light or dark is fine if readable; no status-bar secrets. Specs: [Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications).

@@ -10,7 +10,7 @@ Carbide (formerly Workout Log AI) is a local-first iOS strength-training app bui
 - Manual plans, templates, and custom exercises
 - Today's **Readiness Score** (training load + optional Apple Health)
 - Home screen readiness widget and quick-log deep link
-- Basic history (7–14 day ranges)
+- History with a free 30-day progress chart; longer ranges and advanced analytics stay Premium
 - Deterministic coach recommendations (no cloud AI)
 
 ## Premium

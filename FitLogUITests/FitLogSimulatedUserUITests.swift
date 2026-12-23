@@ -85,14 +85,15 @@ final class FitLogSimulatedUserUITests: XCTestCase {
 
         FitLogUITestSupport.tapTab("History", in: app)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
-        let filters = app.buttons["History filters"]
-        XCTAssertTrue(filters.waitForExistence(timeout: 8), "History filters should be available")
-        filters.tap()
-
-        let lockedRange = app.descendants(matching: .any)["Last 30 days (Premium)"]
+        let thirtyDayPill = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.history.timeframe.30d")
+        XCTAssertTrue(
+            thirtyDayPill.waitForExistence(timeout: 8),
+            "Free user should see the 30-day History timeframe"
+        )
+        let lockedRange = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.history.timeframe.3m")
         XCTAssertTrue(
             lockedRange.waitForExistence(timeout: 8),
-            "Free user should see Last 30 days as Premium-locked"
+            "Free user should see 3M as a Premium History timeframe"
         )
         lockedRange.tap()
         XCTAssertTrue(
@@ -111,14 +112,16 @@ final class FitLogSimulatedUserUITests: XCTestCase {
 
         FitLogUITestSupport.tapTab("History", in: app)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 10))
-        let filters = app.buttons["History filters"]
-        XCTAssertTrue(filters.waitForExistence(timeout: 8))
-        filters.tap()
+        let threeMonthPill = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.history.timeframe.3m")
         XCTAssertTrue(
-            app.descendants(matching: .any)["Last 90 days"].waitForExistence(timeout: 8),
-            "Premium lifter should see unlocked 90-day history"
+            threeMonthPill.waitForExistence(timeout: 8),
+            "Premium lifter should see the unlocked 3-month History timeframe"
         )
-        app.swipeDown()
+        threeMonthPill.tap()
+        XCTAssertFalse(
+            app.buttons["Restore purchases"].waitForExistence(timeout: 2),
+            "Premium lifter should open 3M without the paywall"
+        )
 
         FitLogUITestSupport.tapTab("More", in: app)
         let subscription = app.buttons["Subscription"]

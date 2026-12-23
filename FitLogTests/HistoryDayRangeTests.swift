@@ -8,19 +8,19 @@ import Testing
 
 struct HistoryDayRangeTests {
 
-    @Test func freeUserEffectiveRange_clampsPremiumSelectionTo14Days() {
-        #expect(HistoryDayRange.effectiveRange(selected: .d90, isPremium: false) == .d14)
-        #expect(HistoryDayRange.effectiveRange(selected: .d30, isPremium: false) == .d14)
-        #expect(HistoryDayRange.effectiveRange(selected: .ytd, isPremium: false) == .d14)
+    @Test func freeUserEffectiveRange_clampsPremiumSelectionToThirtyDays() {
+        #expect(HistoryDayRange.effectiveRange(selected: .m3, isPremium: false) == .d30)
+        #expect(HistoryDayRange.effectiveRange(selected: .y1, isPremium: false) == .d30)
+        #expect(HistoryDayRange.effectiveRange(selected: .all, isPremium: false) == .d30)
     }
 
-    @Test func freeUserEffectiveRange_keepsFreeSelections() {
-        #expect(HistoryDayRange.effectiveRange(selected: .d7, isPremium: false) == .d7)
-        #expect(HistoryDayRange.effectiveRange(selected: .d14, isPremium: false) == .d14)
+    @Test func freeUserEffectiveRange_keepsThirtyDaySelection() {
+        #expect(HistoryDayRange.effectiveRange(selected: .d30, isPremium: false) == .d30)
     }
 
     @Test func premiumUserEffectiveRange_preservesSelection() {
-        #expect(HistoryDayRange.effectiveRange(selected: .d90, isPremium: true) == .d90)
-        #expect(HistoryDayRange.effectiveRange(selected: .ytd, isPremium: true) == .ytd)
+        #expect(HistoryDayRange.effectiveRange(selected: .m3, isPremium: true) == .m3)
+        #expect(HistoryDayRange.effectiveRange(selected: .y1, isPremium: true) == .y1)
+        #expect(HistoryDayRange.effectiveRange(selected: .all, isPremium: true) == .all)
     }
 }

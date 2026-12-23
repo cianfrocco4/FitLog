@@ -50,6 +50,12 @@ enum FitLogA11yID {
     static let homeCardioRow = "fitlog.home.cardioRow"
     static let homeLimitationRow = "fitlog.home.limitationRow"
     static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
+    static let historyTimeframe30D = "fitlog.history.timeframe.30d"
+    static let historyTimeframe3M = "fitlog.history.timeframe.3m"
+    static let historyTimeframe1Y = "fitlog.history.timeframe.1y"
+    static let historyTimeframeAll = "fitlog.history.timeframe.all"
+    static let historyOverviewPremiumUpsell = "fitlog.history.overview.premiumUpsell"
+    static let historyHeroLowData = "fitlog.history.hero.lowData"
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }
