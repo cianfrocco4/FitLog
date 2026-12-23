@@ -66,9 +66,10 @@ struct FitLogRecoverySheet: View {
                         ReviewPromptSuppressionRecorder.recordUserVisibleError()
                     }
                 }
-            case .failure:
-                restoreError = "File selection was cancelled or failed."
-                ReviewPromptSuppressionRecorder.recordUserVisibleError()
+            case .failure(let error):
+                guard !ReviewPromptSuppressionRecorder.isUserCancellation(error) else { return }
+                restoreError = "File selection failed."
+                ReviewPromptSuppressionRecorder.recordUserVisibleErrorIfNeeded(error)
             }
         }
         .interactiveDismissDisabled()

@@ -189,7 +189,8 @@ struct DataAndIntegrationsView: View {
             case .success(let url):
                 handlePickedFile(url)
             case .failure(let error):
-                presentUserVisibleError("Import cancelled or failed: \(error.localizedDescription)")
+                guard !ReviewPromptSuppressionRecorder.isUserCancellation(error) else { return }
+                presentUserVisibleError("Import failed: \(error.localizedDescription)")
             }
         }
         .confirmationDialog(
