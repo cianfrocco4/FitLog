@@ -541,12 +541,12 @@ struct HomeView: View {
             showPremiumTrendsCTA: !entitlementStore.isPremium && readinessVM.todayScore != nil,
             onTap: { showReadinessDetail = true },
             onConnectHealth: connectAppleHealthFromHome,
-            isConnectInFlight: readinessVM.isConnectingAppleHealth,
             onUnlockTrends: {
                 paywallTrigger = .readinessTrends
                 paywallAnalyticsSource = PaywallSource.homeReadiness.rawValue
                 showPaywall = true
-            }
+            },
+            isConnectInFlight: readinessVM.isConnectingAppleHealth
         )
         .listRowInsets(homeDashboardListInsets)
         .listRowSeparator(.hidden)
@@ -1437,7 +1437,7 @@ struct HomeView: View {
             workout.hasFlexibleSlots ? dataVM.sessionInstance(from: workout) : workout
         }
         let thisPlanActive: Bool = {
-            guard let scheduledWorkout, let sessionWorkout, let ref = scheduledPlanRefForToday else { return false }
+            guard scheduledWorkout != nil, let sessionWorkout, let ref = scheduledPlanRefForToday else { return false }
             return currentVM.isActiveSessionMatching(workout: sessionWorkout, planRef: ref)
         }()
         let duration = scheduledWorkout.map {
