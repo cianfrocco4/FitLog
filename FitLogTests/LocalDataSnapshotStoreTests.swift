@@ -39,6 +39,7 @@ struct LocalDataSnapshotStoreTests {
         #expect(saved.exerciseCount == 1)
         #expect(saved.byteSize == payload.count)
         #expect(FileManager.default.fileExists(atPath: directory.appending(path: saved.fileName).path))
+        #expect(try isExcludedFromBackup(directory))
 
         let reloaded = LocalDataSnapshotStore(directoryURL: directory)
         let listed = reloaded.listSnapshots()
@@ -184,11 +185,42 @@ struct LocalDataSnapshotStoreTests {
         #expect(!FileManager.default.fileExists(atPath: directory.appending(path: saved.fileName).path))
     }
 
+    @Test func existingSnapshotDirectoryIsExcludedFromBackupOnEnsure() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = LocalDataSnapshotStore(directoryURL: directory)
+        _ = store.listSnapshots()
+        #expect(try isExcludedFromBackup(directory))
+
+        let snapshot = makeBackup(workoutName: "Push Day", exerciseName: "Bench Press")
+        let payload = try DataTransferService.makeExportData(format: .json, snapshot: snapshot)
+        let id = UUID()
+        _ = try store.saveSnapshot(
+            payload: payload,
+            metadata: LocalDataSnapshotMetadata(
+                id: id,
+                createdAt: Date(),
+                reason: .manual,
+                workoutCount: 1,
+                exerciseCount: 1,
+                byteSize: payload.count,
+                fileName: LocalDataSnapshotStore.fileName(for: id)
+            )
+        )
+        #expect(try isExcludedFromBackup(directory))
+    }
+
     private func makeDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "CarbideSnapshotsTests_\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+
+    private func isExcludedFromBackup(_ directory: URL) throws -> Bool {
+        let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        return values.isExcludedFromBackup == true
     }
 
     private func snapshotJSONFiles(in directory: URL) -> [String] {

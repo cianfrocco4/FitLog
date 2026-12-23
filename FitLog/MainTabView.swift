@@ -596,6 +596,7 @@ struct MainTabView: View {
         }
         if FitLogUITestLaunch.shouldResetStore {
             dataVM.eraseAllAppData(createSafetyBackup: false)
+            FitLogUITestLaunch.purgeLocalSnapshotsForStoreReset(dataVM.dataTransferService)
             if let persona = FitLogUITestLaunch.persona {
                 FitLogSimulatedUserSeeder.seed(
                     persona,

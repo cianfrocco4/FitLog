@@ -61,7 +61,8 @@ enum ComebackSuggestionPresentation {
         lastWorkingWeightLb: Double?,
         recommendation: AdaptiveOverloadRecommendation?,
         isScheduledDeload: Bool,
-        limitationMatch: LimitationMatch = .none
+        limitationMatch: LimitationMatch = .none,
+        consistencyLockActive: Bool = false
     ) -> InlineProgressionTarget? {
         if case .avoid = limitationMatch {
             return nil
@@ -71,7 +72,7 @@ enum ComebackSuggestionPresentation {
             return cappedForLimitation(advisorSuggestion, match: limitationMatch, lastWorkingWeightLb: lastWorkingWeightLb)
         }
 
-        if comebackTier != .none, let recommendation {
+        if !consistencyLockActive, comebackTier != .none, let recommendation {
             let last = lastWorkingWeightLb ?? recommendation.targetWeightLb
             let weight = min(recommendation.targetWeightLb, max(0, last))
             let days = daysSinceLastPerformed ?? (comebackTier == .long ? 28 : 14)

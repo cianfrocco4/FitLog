@@ -80,11 +80,11 @@ struct AccountSettingsView: View {
         }
         .sensoryFeedback(.warning, trigger: showDeleteConfirmation)
         .confirmationDialog(
-            "Erase all app data?",
+            LocalDataSnapshotPresentation.eraseAllConfirmTitle,
             isPresented: $showEraseDataConfirm,
             titleVisibility: .visible
         ) {
-            Button("Erase everything", role: .destructive) {
+            Button(LocalDataSnapshotPresentation.eraseAllConfirmAction, role: .destructive) {
                 currentVM.cancelWorkout()
                 dataVM.dataTransferService.captureDestructiveActionSnapshot(label: "Erase all app data")
                 dataVM.eraseAllAppData()
@@ -92,7 +92,7 @@ struct AccountSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently removes workouts, history, programs, Coach chats, readiness history, body metrics, and progress photos from this device. Workouts already written to Apple Health stay in Health until you delete them there. Export a backup first if you need one.")
+            Text(LocalDataSnapshotPresentation.eraseAllConfirmMessage)
         }
     }
 
@@ -149,10 +149,10 @@ struct AccountSettingsView: View {
                 showEraseDataConfirm = true
             }
             .accessibilityLabel("Erase all app data")
-            .accessibilityHint("Deletes workouts, history, Coach chats, readiness, photos, and other local data from this device")
+            .accessibilityHint(LocalDataSnapshotPresentation.eraseAllAccessibilityHint)
             .accessibilityAddTraits(.isButton)
         } footer: {
-            Text("Erase all app data permanently removes workouts, history, programs, Coach chats, readiness, body metrics, and progress photos from this device.")
+            Text(LocalDataSnapshotPresentation.eraseAllFooter)
         }
     }
 }

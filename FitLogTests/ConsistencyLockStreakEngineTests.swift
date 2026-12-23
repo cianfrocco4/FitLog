@@ -65,7 +65,7 @@ struct ConsistencyLockStreakEngineTests {
         #expect(streak == 4)
     }
 
-    @Test func restDaysAdjacentToPauseDoNotBreakStreak() {
+    @Test func adjacentMissedDayOutsidePauseBreaksStreak() {
         let trained: Set<Date> = [day(2026, 6, 8), day(2026, 6, 9), day(2026, 6, 13)]
         let window = ConsistencyLockWindow(
             startDate: day(2026, 6, 11),
@@ -74,14 +74,54 @@ struct ConsistencyLockStreakEngineTests {
             reason: .plannedBreak,
             calendar: calendar
         )
-        // June 10 is the rest day immediately before the pause; June 12 is adjacent after resume.
+        // June 10 is untrained and outside the pause, so it still breaks the streak.
+        let bridging = ConsistencyLockCalendar.bridgingDays(
+            windows: [window],
+            trainedDays: trained,
+            asOf: day(2026, 6, 13, hour: 18),
+            calendar: calendar
+        )
+        #expect(bridging.contains(day(2026, 6, 11)))
+        #expect(!bridging.contains(day(2026, 6, 10)))
+        #expect(!bridging.contains(day(2026, 6, 12)))
         let streak = ConsistencyLockStreakEngine.dayStreak(
             trainedDays: trained,
             windows: [window],
             referenceDate: day(2026, 6, 13, hour: 18),
             calendar: calendar
         )
-        #expect(streak == 3)
+        #expect(streak == 1)
+    }
+
+    @Test func pauseCoveredDaysPreserveStreakWithoutAdjacentForgiveness() {
+        let trained: Set<Date> = [
+            day(2026, 6, 8), day(2026, 6, 9), day(2026, 6, 10),
+            day(2026, 6, 15)
+        ]
+        let window = ConsistencyLockWindow(
+            startDate: day(2026, 6, 11),
+            plannedEndDate: day(2026, 6, 14),
+            endedAt: day(2026, 6, 15),
+            reason: .travel,
+            calendar: calendar
+        )
+        let bridging = ConsistencyLockCalendar.bridgingDays(
+            windows: [window],
+            trainedDays: trained,
+            asOf: day(2026, 6, 15, hour: 20),
+            calendar: calendar
+        )
+        #expect(bridging.contains(day(2026, 6, 11)))
+        #expect(bridging.contains(day(2026, 6, 14)))
+        #expect(!bridging.contains(day(2026, 6, 10)))
+        #expect(!bridging.contains(day(2026, 6, 15)))
+        let streak = ConsistencyLockStreakEngine.dayStreak(
+            trainedDays: trained,
+            windows: [window],
+            referenceDate: day(2026, 6, 15, hour: 20),
+            calendar: calendar
+        )
+        #expect(streak == 4)
     }
 
     @Test func multiDayTravelPauseBridgesDayAndWeekStreaks() {

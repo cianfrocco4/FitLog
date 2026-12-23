@@ -34,14 +34,32 @@ enum ConsistencyLockCopy {
     }
 
     static func historySubtitle(window: ConsistencyLockWindow, calendar: Calendar = .current) -> String {
-        let start = formattedDay(window.startDate, calendar: calendar)
-        if let endedAt = window.endedAt {
-            return "\(start) – \(formattedDay(endedAt, calendar: calendar))"
+        let start = formattedDay(
+            ConsistencyLockCalendar.resolvedStart(of: window, calendar: calendar),
+            calendar: calendar
+        )
+        if window.endedAt != nil {
+            return "\(start) – \(formattedDay(historyDisplayEnd(window: window, calendar: calendar), calendar: calendar))"
         }
-        if let planned = window.plannedEndDate {
+        if let planned = ConsistencyLockCalendar.resolvedPlannedEnd(of: window, calendar: calendar) {
             return "\(start) – \(formattedDay(planned, calendar: calendar))"
         }
         return "\(start) – open"
+    }
+
+    /// Auto-expired pauses store `endedAt` as the day after the planned end so
+    /// coverage stays inclusive. History should still show the planned end date.
+    /// Manual early resumes keep the actual resume day.
+    static func historyDisplayEnd(window: ConsistencyLockWindow, calendar: Calendar = .current) -> Date {
+        let ended = ConsistencyLockCalendar.resolvedEndedDay(of: window, calendar: calendar)
+            ?? calendar.startOfDay(for: window.endedAt ?? window.startDate)
+        guard let planned = ConsistencyLockCalendar.resolvedPlannedEnd(of: window, calendar: calendar),
+              let dayAfterPlanned = calendar.date(byAdding: .day, value: 1, to: planned),
+              calendar.isDate(ended, inSameDayAs: dayAfterPlanned)
+        else {
+            return ended
+        }
+        return planned
     }
 
     static func formattedDay(_ date: Date, calendar: Calendar = .current) -> String {

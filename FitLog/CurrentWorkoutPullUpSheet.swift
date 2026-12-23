@@ -3204,14 +3204,11 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         let context = siblingComebackContext(for: log)
         let library = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
-        let lockStore = UserDefaultsConsistencyLockStore()
-        let lockWindows = lockStore.reload()
-        let lockActive = lockWindows.contains { $0.endedAt == nil }
         let lastPerformed = context.days.flatMap { days in
             Calendar.current.date(byAdding: .day, value: -days, to: Date())
         }
-        let shortBreak = ConsistencyLockProgressionPolicy.isShortPlannedBreak(
-            windows: lockWindows,
+        let lockProtection = ConsistencyLockRuntime.liveProgressionProtection(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: dataVM.completedSessions),
             lastPerformed: lastPerformed,
             now: Date(),
             calendar: .current
@@ -3226,8 +3223,8 @@ struct CurrentWorkoutPullUpSheet: View {
             displayUnit: userPreferences.weightDisplayUnit,
             incrementConfiguration: currentLoadIncrementConfiguration(),
             exercise: library,
-            consistencyLockActive: lockActive,
-            shortPlannedBreak: shortBreak
+            consistencyLockActive: lockProtection.lockActive,
+            shortPlannedBreak: lockProtection.shortPlannedBreak
         )
         let latestUsableSnapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
             exerciseId: exId,
@@ -3244,11 +3241,16 @@ struct CurrentWorkoutPullUpSheet: View {
             lastWorkingWeightLb: topWorkingWeightLb ?? lastWorkingSets.first?.weight,
             recommendation: context.recommendation,
             isScheduledDeload: context.isScheduledDeload,
-            limitationMatch: context.limitationMatch
+            limitationMatch: context.limitationMatch,
+            consistencyLockActive: lockProtection.lockActive
         )
         // Only relabel Last from the top set when the engine target is actually applied.
         let usesTopSetBaseline = context.recommendation != nil
-            && (context.tier != .none || context.isScheduledDeload || LimitationActiveLookup.isConstrained(context.limitationMatch))
+            && (
+                (!lockProtection.lockActive && context.tier != .none)
+                    || context.isScheduledDeload
+                    || LimitationActiveLookup.isConstrained(context.limitationMatch)
+            )
         let chipLastWeightLb = ComebackSuggestionPresentation.chipLastWeightLb(
             displayedFirstSetWeightLb: lastWorkingSets.first?.weight,
             topWorkingWeightLb: topWorkingWeightLb,

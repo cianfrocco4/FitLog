@@ -10,7 +10,7 @@ import Foundation
 
 enum ConsistencyLockStreakEngine {
     /// Same grace as the Home day-streak walk: today if trained,
-    /// otherwise yesterday, then walk backward. Bridging days skip without
+    /// otherwise yesterday, then walk backward. Pause-covered days skip without
     /// incrementing. Unpaused untrained days still break the streak.
     static func dayStreak(
         trainedDays: Set<Date>,
@@ -58,7 +58,7 @@ enum ConsistencyLockStreakEngine {
     }
 
     /// Same walk as the Home week-consistency streak. A week with no
-    /// workouts bridges when every elapsed day is paused or an adjacent rest day.
+    /// workouts bridges when every elapsed day is covered by a pause.
     static func weekStreak(
         trainedDays: Set<Date>,
         windows: [ConsistencyLockWindow],

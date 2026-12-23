@@ -40,7 +40,7 @@ enum ProgressionAdvisor {
     ///   - displayUnit: Active logging unit. Defaults to pounds so existing call sites stay unchanged.
     ///   - incrementConfiguration: Pure override snapshot. Defaults to equipment defaults.
     ///   - exercise: Optional library exercise for equipment classification. When nil, the log name is used.
-    ///   - consistencyLockActive: When true, consecutive-miss deloads are suppressed. Comeback ramps still use `daysSinceLastPerformed`.
+    ///   - consistencyLockActive: When true, consecutive-miss deloads and calendar comeback ramps are suppressed for the live pause.
     ///   - shortPlannedBreak: When true, a covered short pause does not trigger consecutive-miss deloads.
     static func suggest(
         for exerciseLog: ExerciseLog,
@@ -93,7 +93,8 @@ enum ProgressionAdvisor {
             displayUnit: displayUnit,
             incrementConfiguration: incrementConfiguration,
             incrementLb: incrementLb,
-            incrementDisplay: incrementDisplay
+            incrementDisplay: incrementDisplay,
+            consistencyLockActive: consistencyLockActive
         )
         let capped = applyLimitationCap(
             unrestricted,
@@ -124,7 +125,8 @@ enum ProgressionAdvisor {
         displayUnit: WeightDisplayUnit,
         incrementConfiguration: LoadIncrementConfiguration,
         incrementLb: Double,
-        incrementDisplay: Double
+        incrementDisplay: Double,
+        consistencyLockActive: Bool
     ) -> InlineProgressionTarget? {
 
         // Deload after ≥2 missed sessions
@@ -154,7 +156,8 @@ enum ProgressionAdvisor {
         }
 
         // Assisted / negative net-load stays on the existing path (already returned above).
-        if let days = daysSinceLastPerformed, days >= 14 {
+        // An active Consistency Lock covers planned breaks, including those longer than 14 days.
+        if !consistencyLockActive, let days = daysSinceLastPerformed, days >= 14 {
             let longBreak = days >= 28
             let multiplier = longBreak ? 0.85 : 0.90
             let comebackWeight = conservativeComebackWeight(

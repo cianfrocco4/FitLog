@@ -139,6 +139,15 @@ final class LocalDataSnapshotStore: LocalDataSnapshotStoring {
         if !fileManager.fileExists(atPath: directoryURL.path) {
             try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         }
+        try excludeDirectoryFromBackup()
+    }
+
+    /// Snapshots stay on-device; keep `CarbideSnapshots/` out of iCloud and iTunes backups.
+    private func excludeDirectoryFromBackup() throws {
+        var url = directoryURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
     }
 
     private func manifestURL() -> URL {

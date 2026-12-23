@@ -32,6 +32,15 @@ enum LocalDataSnapshotPresentation {
     static let offlineFooter =
         "Snapshots are stored only on this device. Restoring always saves the current data first so you can reverse it."
 
+    static let eraseAllConfirmTitle = "Erase all app data?"
+    static let eraseAllConfirmAction = "Erase everything"
+    static let eraseAllConfirmMessage =
+        "This removes workouts, history, programs, Coach chats, readiness history, body metrics, and progress photos from this device. A local recovery snapshot is saved on this device first. Restore it from Data & Integrations → Local Snapshots & Recovery, delete snapshots there, or use Delete Account to remove everything permanently. Workouts already written to Apple Health stay in Health until you delete them there. Export a backup first if you need one."
+    static let eraseAllFooter =
+        "Erase all app data removes workouts, history, programs, Coach chats, readiness, body metrics, and progress photos from this device. A local recovery snapshot stays on this device so you can restore from Data & Integrations → Local Snapshots & Recovery. Delete Account removes snapshots permanently."
+    static let eraseAllAccessibilityHint =
+        "Saves a local recovery snapshot, then deletes workouts, history, Coach chats, readiness, photos, and other local data from this device"
+
     static func snapshotCountLabel(_ count: Int) -> String {
         count == 1 ? "1 snapshot" : "\(count) snapshots"
     }
