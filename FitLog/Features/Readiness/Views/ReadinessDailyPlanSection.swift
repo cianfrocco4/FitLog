@@ -11,7 +11,9 @@ struct ReadinessDailyPlanSection: View {
     let adjustment: ReadinessDailyPlanAdjustment
     var plannedExercises: [WorkoutExercise] = []
     var overlayActive: Bool = false
+    var dayKey: String? = nil
     var showsHeadline: Bool = true
+    var showsWhyHeading: Bool = true
     var showsConnectHealth: Bool = false
     var connectHealthTitle: String = "Connect Apple Health"
     var onConnectHealth: (() -> Void)?
@@ -24,12 +26,11 @@ struct ReadinessDailyPlanSection: View {
     var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
-        adjustment.mode != .insufficientData
-            && (adjustment.setMultiplier < 0.999 || adjustment.targetRPEDelta != 0 || adjustment.mode == .recoveryDay)
+        adjustment.showsTargetToggle(overlayActive: overlayActive)
     }
 
     private var activeMultiplier: Double {
-        overlayActive ? (ReadinessDailyPlanTargets.activeOverlay()?.setMultiplier ?? adjustment.setMultiplier) : adjustment.setMultiplier
+        overlayActive ? (ReadinessDailyPlanTargets.activeOverlay(dayKey: dayKey)?.setMultiplier ?? adjustment.setMultiplier) : adjustment.setMultiplier
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct ReadinessDailyPlanSection: View {
 
             if let hint = ReadinessDailyPlanAdjustment.intensityHint(
                 rpeDelta: overlayActive
-                    ? (ReadinessDailyPlanTargets.activeOverlay()?.targetRPEDelta ?? adjustment.targetRPEDelta)
+                    ? (ReadinessDailyPlanTargets.activeOverlay(dayKey: dayKey)?.targetRPEDelta ?? adjustment.targetRPEDelta)
                     : adjustment.targetRPEDelta
             ) {
                 Text(hint)
@@ -61,9 +62,11 @@ struct ReadinessDailyPlanSection: View {
                     .accessibilityLabel(hint)
             }
 
-            Text("Why today is adjusted")
-                .font(.subheadline.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
+            if showsWhyHeading {
+                Text("Why today is adjusted")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+            }
 
             if adjustment.reasons.isEmpty, adjustment.notes.isEmpty, adjustment.missingHealthNote == nil {
                 Text(adjustment.headline)

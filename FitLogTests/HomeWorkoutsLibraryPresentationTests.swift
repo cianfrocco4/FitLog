@@ -60,4 +60,31 @@ import Testing
     @Test func emptyLibrary_hidesSearchControlSoExpandedSearchCannotStick() {
         #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0) == false)
     }
+
+    @Test func emptyQuery_keepsLibraryListWithoutEmptySearchMessage() {
+        #expect(
+            HomeWorkoutsLibraryPresentation.searchListState(query: "", matchCount: 4) == .idle
+        )
+        #expect(
+            HomeWorkoutsLibraryPresentation.searchListState(query: "   ", matchCount: 0) == .idle
+        )
+    }
+
+    @Test func matchingQuery_keepsFilteredRows() {
+        #expect(
+            HomeWorkoutsLibraryPresentation.searchListState(query: "Push", matchCount: 2) == .matches
+        )
+    }
+
+    @Test func unmatchedQuery_showsMutedEmptySearchMessage() {
+        let state = HomeWorkoutsLibraryPresentation.searchListState(
+            query: "  Zercher  ",
+            matchCount: 0
+        )
+        #expect(state == .empty(message: "No workouts match \"Zercher\""))
+        #expect(
+            HomeWorkoutsLibraryPresentation.emptySearchMessage(query: "Zercher")
+                == "No workouts match \"Zercher\""
+        )
+    }
 }

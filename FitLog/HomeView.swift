@@ -31,6 +31,9 @@ struct HomeView: View {
     @State private var paywallTrigger: PremiumFeature?
     @State private var paywallAnalyticsSource: String?
     @State private var showDailyAdjust = false
+    @State private var showReadinessWhySheet = false
+    @State private var readinessWhySession: HomeReadinessWhySheetSession?
+    @State private var nestedHealthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var pendingLimitationSwap: FlaggedPlannedExercise?
 
     @State private var showNewWorkout = false
@@ -368,6 +371,19 @@ struct HomeView: View {
         }
     }
 
+    private func homeWorkoutEmptySearchRow(message: String) -> some View {
+        Text(message)
+            .font(.subheadline)
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+            .listRowInsets(homeDashboardListInsets)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .accessibilityLabel(message)
+            .accessibilityIdentifier(FitLogA11yID.homeWorkoutEmptySearch)
+    }
+
     private var homeEmptyWorkoutsCallout: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("No workouts yet")
@@ -505,24 +521,58 @@ struct HomeView: View {
         }
     }
 
+    private func performAppleHealthConnect() async -> HomeAppleHealthConnectOutcome {
+        await readinessVM.connectAppleHealth(
+            dataVM: dataVM,
+            dayKey: dayMonitor.currentDayKey,
+            userPreferences: userPreferences,
+            activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
+        )
+    }
+
     private func connectAppleHealthFromHome() {
         guard !readinessVM.isConnectingAppleHealth else { return }
         Task {
-            let outcome = await readinessVM.connectAppleHealth(
-                dataVM: dataVM,
-                dayKey: dayMonitor.currentDayKey,
-                userPreferences: userPreferences,
-                activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
-            )
-            switch outcome {
-            case .connected:
-                break
-            case .presentPermissionGuidance:
-                healthGuidanceKind = .permissions
-            case .presentUnavailableGuidance:
-                healthGuidanceKind = .unavailable
-            }
+            let outcome = await performAppleHealthConnect()
+            applyHealthGuidance(from: outcome)
         }
+    }
+
+    private func applyHealthGuidance(from outcome: HomeAppleHealthConnectOutcome) {
+        let routed = HomeAppleHealthGuidanceHandoff.routedGuidance(
+            outcome: outcome,
+            isDailyAdjustPresented: showDailyAdjust,
+            isReadinessWhyPresented: showReadinessWhySheet
+        )
+        guard let kind = routed.kind else { return }
+        switch routed.host {
+        case .home:
+            healthGuidanceKind = kind
+            nestedHealthGuidanceKind = nil
+        case .dailyAdjust, .readinessWhy:
+            nestedHealthGuidanceKind = kind
+            healthGuidanceKind = nil
+        }
+    }
+
+    private func liveReadinessWhySession() -> HomeReadinessWhySheetSession? {
+        guard let workout = scheduledWorkoutForToday,
+              let banner = todayReadinessBanner(for: workout) else { return nil }
+        return HomeReadinessWhySheetSession.make(
+            workoutID: workout.id,
+            dayKey: dayMonitor.currentDayKey,
+            bannerLine: banner.line,
+            adjustment: banner.adjustment,
+            plannedExercises: banner.plannedExercises,
+            showsConnectHealth: banner.showsConnectHealth,
+            connectHealthTitle: banner.connectHealthTitle
+        )
+    }
+
+    private func presentReadinessWhySheet() {
+        guard let session = liveReadinessWhySession() else { return }
+        readinessWhySession = session
+        showReadinessWhySheet = true
     }
 
     private func refreshReadinessForCurrentDay() async {
@@ -895,14 +945,22 @@ struct HomeView: View {
                     }
                     .onMove(perform: dataVM.moveWorkout)
                 } else {
-                    ForEach(filteredWorkouts) { workout in
-                        HomeWorkoutListRow(
-                            workout: workout,
-                            lastWorkingWeightLine: weightLines[workout.id],
-                            workoutToRename: $workoutToRename,
-                            renameText: $renameText,
-                            onStartLibrary: startWorkoutFromLibrary
-                        )
+                    switch HomeWorkoutsLibraryPresentation.searchListState(
+                        query: workoutSearchTrimmed,
+                        matchCount: filteredWorkouts.count
+                    ) {
+                    case .empty(let message):
+                        homeWorkoutEmptySearchRow(message: message)
+                    case .idle, .matches:
+                        ForEach(filteredWorkouts) { workout in
+                            HomeWorkoutListRow(
+                                workout: workout,
+                                lastWorkingWeightLine: weightLines[workout.id],
+                                workoutToRename: $workoutToRename,
+                                renameText: $renameText,
+                                onStartLibrary: startWorkoutFromLibrary
+                            )
+                        }
                     }
                 }
             } header: {
@@ -1055,6 +1113,37 @@ struct HomeView: View {
                     healthGuidanceKind = nil
                 }
             }
+            .sheet(isPresented: $showReadinessWhySheet, onDismiss: {
+                readinessWhySession = nil
+                nestedHealthGuidanceKind = nil
+            }) {
+                if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
+                    live: liveReadinessWhySession(),
+                    snapshot: readinessWhySession
+                ) {
+                    HomeReadinessWhySheet(
+                        presentation: session.presentation,
+                        adjustment: session.adjustment,
+                        plannedExercises: session.plannedExercises,
+                        dayKey: session.dayKey,
+                        showsConnectHealth: session.showsConnectHealth,
+                        connectHealthTitle: session.connectHealthTitle,
+                        connectAppleHealth: performAppleHealthConnect,
+                        routedHealthGuidanceKind: $nestedHealthGuidanceKind,
+                        onUseAdjustedTargets: {
+                            readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
+                        },
+                        onUsePlannedTargets: {
+                            readinessOverlayStore.revert(dayKey: session.dayKey)
+                        },
+                        onDismiss: { showReadinessWhySheet = false }
+                    )
+                } else {
+                    HomeReadinessWhyUnavailableSheet {
+                        showReadinessWhySheet = false
+                    }
+                }
+            }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
                 startPendingSpotlightIfNeeded()
@@ -1113,6 +1202,7 @@ struct HomeView: View {
                 .environment(entitlementStore)
             }
             .sheet(isPresented: $showDailyAdjust, onDismiss: {
+                nestedHealthGuidanceKind = nil
                 guard let item = pendingLimitationSwap else { return }
                 pendingLimitationSwap = nil
                 openLimitationSwap(for: item)
@@ -1123,7 +1213,8 @@ struct HomeView: View {
                     completedSessionCount: dataVM.completedSessions.count,
                     plannedWorkout: scheduledWorkoutForToday,
                     healthConnectState: readinessVM.connectState,
-                    onConnectAppleHealth: connectAppleHealthFromHome,
+                    connectAppleHealth: performAppleHealthConnect,
+                    routedHealthGuidanceKind: $nestedHealthGuidanceKind,
                     onRequestSwap: { item in
                         pendingLimitationSwap = item
                         showDailyAdjust = false
@@ -1520,6 +1611,7 @@ struct HomeView: View {
                         skipTitle: hero.overflow?.swapTitle,
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
                         onAdjustPlan: { showDailyAdjust = true },
+                        onShowReadinessWhy: presentReadinessWhySheet,
                         readinessBanner: readinessBanner,
                         flaggedPlannedExercises: homeFlaggedPlannedExercises,
                         onSwapFlaggedExercise: { item in
@@ -1601,7 +1693,7 @@ struct HomeView: View {
             connectHealthTitle: readinessVM.connectState == .noData
                 ? "Check Apple Health access"
                 : "Connect Apple Health",
-            onConnectHealth: connectAppleHealthFromHome,
+            connectAppleHealth: performAppleHealthConnect,
             onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
             onUsePlanned: { readinessOverlayStore.revert(dayKey: dayKey) }
         )
@@ -1929,18 +2021,31 @@ private struct HomeWorkoutLibraryView: View {
     var body: some View {
         let weightLines = lastWorkingWeightLines
         List {
-            ForEach(displayedWorkouts) { workout in
-                HomeWorkoutListRow(
-                    workout: workout,
-                    lastWorkingWeightLine: weightLines[workout.id],
-                    workoutToRename: $workoutToRename,
-                    renameText: $renameText,
-                    onStartLibrary: startWorkoutFromLibrary
-                )
-            }
-            .onMove { source, dest in
-                guard searchTrimmed.isEmpty else { return }
-                dataVM.moveWorkout(from: source, to: dest)
+            switch HomeWorkoutsLibraryPresentation.searchListState(
+                query: searchTrimmed,
+                matchCount: displayedWorkouts.count
+            ) {
+            case .empty(let message):
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(message)
+                    .accessibilityIdentifier(FitLogA11yID.homeWorkoutEmptySearch)
+            case .idle, .matches:
+                ForEach(displayedWorkouts) { workout in
+                    HomeWorkoutListRow(
+                        workout: workout,
+                        lastWorkingWeightLine: weightLines[workout.id],
+                        workoutToRename: $workoutToRename,
+                        renameText: $renameText,
+                        onStartLibrary: startWorkoutFromLibrary
+                    )
+                }
+                .onMove { source, dest in
+                    guard searchTrimmed.isEmpty else { return }
+                    dataVM.moveWorkout(from: source, to: dest)
+                }
             }
         }
         .listStyle(.plain)
@@ -1991,7 +2096,7 @@ private struct TodayReadinessBanner {
     var plannedExercises: [WorkoutExercise]
     var showsConnectHealth: Bool
     var connectHealthTitle: String = "Connect Apple Health"
-    var onConnectHealth: () -> Void
+    var connectAppleHealth: () async -> HomeAppleHealthConnectOutcome
     var onUseAdjusted: () -> Void
     var onUsePlanned: () -> Void
 
@@ -2042,6 +2147,7 @@ private struct TodayWorkoutCard: View {
     var skipTitle: String? = nil
     var onSkipToNext: (() -> Void)? = nil
     var onAdjustPlan: (() -> Void)? = nil
+    var onShowReadinessWhy: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
     var showsCatchUpBadge: Bool = false
     var flaggedPlannedExercises: [FlaggedPlannedExercise] = []
@@ -2050,8 +2156,8 @@ private struct TodayWorkoutCard: View {
     var unavailableSwapMessage: (FlaggedPlannedExercise) -> String = { _ in "Start this workout to swap" }
     var onManageLimitations: (() -> Void)? = nil
 
-    @State private var whyExpanded = false
     @State private var limitationsExpanded = false
+    @State private var readinessWhyTapSerial = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -2211,11 +2317,12 @@ private struct TodayWorkoutCard: View {
         if let banner = readinessBanner {
             VStack(alignment: .leading, spacing: 6) {
                 Button {
-                    whyExpanded.toggle()
+                    readinessWhyTapSerial += 1
+                    onShowReadinessWhy?()
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         if banner.adjustment.mode != .insufficientData {
-                            Text("Adjusted for readiness")
+                            Text(HomeReadinessWhyPresentation.pillTitle)
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
@@ -2229,24 +2336,12 @@ private struct TodayWorkoutCard: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(whyExpanded ? "Adjusted for readiness. \(banner.line)" : banner.accessibilitySummary)
-                .accessibilityHint("Shows why today is adjusted")
-
-                if whyExpanded {
-                    ReadinessDailyPlanSection(
-                        adjustment: banner.adjustment,
-                        plannedExercises: banner.plannedExercises,
-                        overlayActive: banner.overlay != nil,
-                        showsHeadline: false,
-                        showsConnectHealth: banner.showsConnectHealth,
-                        connectHealthTitle: banner.connectHealthTitle,
-                        onConnectHealth: banner.onConnectHealth,
-                        onUseAdjustedTargets: banner.onUseAdjusted,
-                        onUsePlannedTargets: banner.onUsePlanned
-                    )
-                }
+                .accessibilityLabel(banner.accessibilitySummary)
+                .accessibilityHint(HomeReadinessWhyPresentation.pillAccessibilityHint)
+                .accessibilityIdentifier(FitLogA11yID.homeReadinessAdjustedPill)
+                .accessibilityAddTraits(.isButton)
             }
-            .sensoryFeedback(.selection, trigger: whyExpanded)
+            .sensoryFeedback(.selection, trigger: readinessWhyTapSerial)
         }
     }
 
