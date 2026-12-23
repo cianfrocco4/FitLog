@@ -560,6 +560,7 @@ struct HomeView: View {
               let banner = todayReadinessBanner(for: workout) else { return nil }
         return HomeReadinessWhySheetSession.make(
             workoutID: workout.id,
+            dayKey: dayMonitor.currentDayKey,
             bannerLine: banner.line,
             adjustment: banner.adjustment,
             plannedExercises: banner.plannedExercises,
@@ -1124,16 +1125,16 @@ struct HomeView: View {
                         presentation: session.presentation,
                         adjustment: session.adjustment,
                         plannedExercises: session.plannedExercises,
-                        dayKey: dayMonitor.currentDayKey,
+                        dayKey: session.dayKey,
                         showsConnectHealth: session.showsConnectHealth,
                         connectHealthTitle: session.connectHealthTitle,
                         connectAppleHealth: performAppleHealthConnect,
                         routedHealthGuidanceKind: $nestedHealthGuidanceKind,
                         onUseAdjustedTargets: {
-                            readinessOverlayStore.accept(session.adjustment, dayKey: dayMonitor.currentDayKey)
+                            readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
                         },
                         onUsePlannedTargets: {
-                            readinessOverlayStore.revert(dayKey: dayMonitor.currentDayKey)
+                            readinessOverlayStore.revert(dayKey: session.dayKey)
                         },
                         onDismiss: { showReadinessWhySheet = false }
                     )

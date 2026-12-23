@@ -90,6 +90,7 @@ import Testing
 
         let session = HomeReadinessWhySheetSession.make(
             workoutID: UUID(),
+            dayKey: "2026-12-23",
             bannerLine: "Adjusted for moderate readiness · 9 sets",
             adjustment: moderateAdjustment,
             plannedExercises: [],
@@ -101,6 +102,7 @@ import Testing
 
         let refreshed = HomeReadinessWhySheetSession.make(
             workoutID: session.id,
+            dayKey: session.dayKey,
             bannerLine: "Adjusted for full readiness · 12 sets",
             adjustment: moderateAdjustment,
             plannedExercises: [],
@@ -118,6 +120,49 @@ import Testing
                 live: nil,
                 snapshot: session
             )?.presentation.summary == "Adjusted for moderate readiness · 9 sets"
+        )
+
+        let otherWorkout = HomeReadinessWhySheetSession.make(
+            workoutID: UUID(),
+            dayKey: "2026-12-24",
+            bannerLine: "Train as planned.",
+            adjustment: moderateAdjustment,
+            plannedExercises: [],
+            showsConnectHealth: false,
+            connectHealthTitle: "Connect Apple Health"
+        )
+        #expect(
+            HomeReadinessWhyPresentation.resolvedSheetSession(
+                live: otherWorkout,
+                snapshot: session
+            )?.id == session.id
+        )
+        #expect(moderateAdjustment.showsTargetToggle(overlayActive: false))
+        #expect(
+            ReadinessDailyPlanAdjustment(
+                mode: .asPlanned,
+                setMultiplier: 1,
+                targetRPEDelta: 0,
+                headline: "Train as planned.",
+                reasons: [],
+                missingHealthSignals: [],
+                dataBasis: .fullHealth,
+                confidence: .high,
+                notes: []
+            ).showsTargetToggle(overlayActive: true)
+        )
+        #expect(
+            !ReadinessDailyPlanAdjustment(
+                mode: .asPlanned,
+                setMultiplier: 1,
+                targetRPEDelta: 0,
+                headline: "Train as planned.",
+                reasons: [],
+                missingHealthSignals: [],
+                dataBasis: .fullHealth,
+                confidence: .high,
+                notes: []
+            ).showsTargetToggle(overlayActive: false)
         )
     }
 

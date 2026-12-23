@@ -78,6 +78,14 @@ struct ReadinessDailyPlanAdjustment: Equatable, Sendable {
         Self.missingHealthSentence(missingHealthSignals)
     }
 
+    /// Show the target toggle when today's suggestion can change sets or effort,
+    /// and always when an overlay is already active so the user can revert.
+    func showsTargetToggle(overlayActive: Bool) -> Bool {
+        if overlayActive { return true }
+        return mode != .insufficientData
+            && (setMultiplier < 0.999 || targetRPEDelta != 0 || mode == .recoveryDay)
+    }
+
     /// Headline, reasons, notes, and the missing-signal sentence. Used by tests and VoiceOver.
     var explanationText: String {
         var parts = [headline]

@@ -25,8 +25,7 @@ struct ReadinessDailyPlanSection: View {
     var onManageLimitations: (() -> Void)? = nil
 
     private var canToggle: Bool {
-        adjustment.mode != .insufficientData
-            && (adjustment.setMultiplier < 0.999 || adjustment.targetRPEDelta != 0 || adjustment.mode == .recoveryDay)
+        adjustment.showsTargetToggle(overlayActive: overlayActive)
     }
 
     private var activeMultiplier: Double {

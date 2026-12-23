@@ -83,17 +83,22 @@ struct HomeReadinessWhyPresentation: Equatable, Sendable {
     }
 
     /// Prefer the live Home banner so an in-sheet Health connect or readiness
-    /// refresh updates the why sheet. Fall back to the open-time snapshot.
+    /// refresh updates the why sheet. Keep the open-time snapshot if the live
+    /// banner disappears or belongs to a different workout.
     static func resolvedSheetSession(
         live: HomeReadinessWhySheetSession?,
         snapshot: HomeReadinessWhySheetSession?
     ) -> HomeReadinessWhySheetSession? {
-        live ?? snapshot
+        if let live, let snapshot {
+            return live.id == snapshot.id ? live : snapshot
+        }
+        return live ?? snapshot
     }
 }
 
 struct HomeReadinessWhySheetSession: Equatable, Sendable, Identifiable {
     var id: UUID
+    var dayKey: String
     var presentation: HomeReadinessWhyPresentation
     var adjustment: ReadinessDailyPlanAdjustment
     var plannedExercises: [WorkoutExercise]
@@ -102,6 +107,7 @@ struct HomeReadinessWhySheetSession: Equatable, Sendable, Identifiable {
 
     static func make(
         workoutID: UUID,
+        dayKey: String,
         bannerLine: String,
         adjustment: ReadinessDailyPlanAdjustment,
         plannedExercises: [WorkoutExercise],
@@ -110,6 +116,7 @@ struct HomeReadinessWhySheetSession: Equatable, Sendable, Identifiable {
     ) -> HomeReadinessWhySheetSession {
         HomeReadinessWhySheetSession(
             id: workoutID,
+            dayKey: dayKey,
             presentation: HomeReadinessWhyPresentation.make(
                 adjustment: adjustment,
                 summary: bannerLine
