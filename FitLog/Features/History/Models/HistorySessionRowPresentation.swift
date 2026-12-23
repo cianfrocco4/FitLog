@@ -44,6 +44,14 @@ enum HistorySessionRowPresentation {
         }
     }
 
+    /// Compact date caption. Today’s sessions say “Today” so the log → History loop is obvious.
+    static func dateLine(
+        dateText: String,
+        isToday: Bool
+    ) -> String {
+        isToday ? "Today" : dateText
+    }
+
     static func accessibilitySummary(
         workoutName: String,
         dateText: String,

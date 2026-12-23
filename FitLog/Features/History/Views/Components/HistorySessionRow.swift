@@ -11,7 +11,11 @@ struct HistorySessionRow: View {
     let volumeUnit: WeightDisplayUnit
 
     private var dateText: String {
-        HistoryFormatters.formatDateTime(session.endTime ?? session.startTime)
+        let end = session.endTime ?? session.startTime
+        return HistorySessionRowPresentation.dateLine(
+            dateText: HistoryFormatters.formatDateTime(end),
+            isToday: Calendar.current.isDateInToday(end)
+        )
     }
 
     private var durationText: String {

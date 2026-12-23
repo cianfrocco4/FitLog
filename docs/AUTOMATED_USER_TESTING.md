@@ -260,6 +260,7 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.startWorkout` | Home FAB “Start workout” |
 | `fitlog.newWorkout` | Empty Home / start-sheet “New workout” |
 | `fitlog.fromTemplate` | Empty Home “From template” |
+| `fitlog.history.todayLogged` | History Overview “Logged today” recap |
 | `fitlog.createWorkout` | New-workout sheet **Create** |
 | `fitlog.quickStart.pushA` | Quick-start template **Push A** |
 | `fitlog.startLibrary.{name}` | Start-sheet row for a saved workout |

@@ -71,6 +71,21 @@ import Testing
         )
     }
 
+    @Test func dateLine_usesTodayForSameCalendarDay() {
+        #expect(
+            HistorySessionRowPresentation.dateLine(
+                dateText: "Dec 23, 2026 at 6:12 PM",
+                isToday: true
+            ) == "Today"
+        )
+        #expect(
+            HistorySessionRowPresentation.dateLine(
+                dateText: "Dec 21, 2026 at 6:12 PM",
+                isToday: false
+            ) == "Dec 21, 2026 at 6:12 PM"
+        )
+    }
+
     @Test func accessibilitySummary_joinsVisibleMetrics() {
         let summary = HistorySessionRowPresentation.accessibilitySummary(
             workoutName: "Push A",
