@@ -32,6 +32,9 @@ enum FitLogA11yID {
     static let shareTransparentBackground = "fitlog.share.transparent"
     static let reviewPrompt = "fitlog.review.prompt"
     static let homePremiumCard = "fitlog.home.premiumCard"
+    static let restTimerDontInterruptAudio = "fitlog.restTimer.dontInterruptAudio"
+    static let restTimerHapticsOnly = "fitlog.restTimer.hapticsOnly"
+    static let restTimerAlertCaption = "fitlog.restTimer.alertCaption"
     static let homePremiumUpgrade = "fitlog.home.premiumUpgrade"
     static let planPremiumUpgrade = "fitlog.plan.premiumUpgrade"
     static func previousSetColumn(setNumber: Int) -> String {

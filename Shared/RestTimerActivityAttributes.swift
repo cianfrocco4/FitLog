@@ -27,6 +27,26 @@ extension Notification.Name {
 /// can reschedule or cancel it from the main app process.
 enum RestTimerNotification {
     static let completeIdentifier = "com.fitlog.restTimer.complete"
+    static let dontInterruptAudioDefaultsKey = "fitlog.restTimer.dontInterruptAudio"
+    static let hapticsOnlyDefaultsKey = "fitlog.restTimer.hapticsOnly"
+
+    /// iOS notification sounds cannot mix or duck another app's audio.
+    /// `UNNotificationSound.default` interrupts Spotify and Apple Music, so rest-complete
+    /// notifications stay silent when Don't interrupt audio (default on) or Haptics only is on.
+    static func restCompleteSound(defaults: UserDefaults = .standard) -> UNNotificationSound? {
+        if storedBool(defaults: defaults, key: hapticsOnlyDefaultsKey, default: false) {
+            return nil
+        }
+        if storedBool(defaults: defaults, key: dontInterruptAudioDefaultsKey, default: true) {
+            return nil
+        }
+        return .default
+    }
+
+    private static func storedBool(defaults: UserDefaults, key: String, default defaultValue: Bool) -> Bool {
+        guard defaults.object(forKey: key) != nil else { return defaultValue }
+        return defaults.bool(forKey: key)
+    }
 }
 
 enum RestTimerLiveActivityFormatting {
@@ -545,7 +565,7 @@ final class RestTimerLiveActivityCommandBridge: @unchecked Sendable {
         let content = UNMutableNotificationContent()
         content.title = "Rest Over! 💪"
         content.body = "Time for the next set"
-        content.sound = .default
+        content.sound = RestTimerNotification.restCompleteSound()
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         center.add(request)

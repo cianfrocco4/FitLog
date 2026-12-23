@@ -7,10 +7,6 @@
 
 import Foundation
 import UserNotifications
-import AudioToolbox
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// When opening the pull-up sheet from elsewhere (e.g. workout plan), expand this row and optionally present the log-set sheet.
 struct PendingPullUpFocus: Equatable {
@@ -1184,12 +1180,7 @@ final class CurrentWorkoutSessionViewModel {
     }
 
     private static func playRestCompleteFeedback() {
-        #if canImport(UIKit)
-        let gen = UINotificationFeedbackGenerator()
-        gen.prepare()
-        gen.notificationOccurred(.success)
-        #endif
-        AudioServicesPlaySystemSound(1005)
+        RestTimerAlertPlayer.playRestComplete()
     }
     
     func cancelRestTimer() {
@@ -1256,7 +1247,7 @@ final class CurrentWorkoutSessionViewModel {
         let content = UNMutableNotificationContent()
         content.title = "Rest Over! 💪"
         content.body = "Time for the next set"
-        content.sound = .default
+        content.sound = RestTimerAlertPolicy.unNotificationSound()
         
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)
         let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
