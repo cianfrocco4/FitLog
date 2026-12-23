@@ -63,10 +63,12 @@ struct FitLogRecoverySheet: View {
                     isRestoring = false
                     if !ok {
                         restoreError = "Could not restore from the selected file. Choose a valid \(AppBrand.name) .fitlog or .json export."
+                        ReviewPromptSuppressionRecorder.recordUserVisibleError()
                     }
                 }
             case .failure:
                 restoreError = "File selection was cancelled or failed."
+                ReviewPromptSuppressionRecorder.recordUserVisibleError()
             }
         }
         .interactiveDismissDisabled()
@@ -115,6 +117,7 @@ struct FitLogRecoverySheet: View {
                     isRestoring = false
                     if !ok {
                         restoreError = "No JSON backup was found in Application Support/Backups (or restore failed). If this is a simulator you’ve never backed up, use “Reset and continue”. On a real device, use an iTunes/Finder or iCloud backup of the device to recover older data."
+                        ReviewPromptSuppressionRecorder.recordUserVisibleError()
                     }
                 }
             } label: {

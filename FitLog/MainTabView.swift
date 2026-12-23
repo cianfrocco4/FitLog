@@ -228,6 +228,11 @@ struct MainTabView: View {
         } message: {
             Text(dataVM.persistenceFailureReporter.alertMessage ?? "")
         }
+        .onChange(of: dataVM.persistenceFailureReporter.alertMessage) { _, message in
+            if message != nil {
+                userPreferences.recordUserVisibleError()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
             guard !userPreferences.hasLoggedFirstWorkout else { return }
             userPreferences.hasLoggedFirstWorkout = true
@@ -400,6 +405,7 @@ struct MainTabView: View {
             completedSessionCount: dataVM.completedSessions.count,
             isOnboarding: showOnboarding || !userPreferences.hasCompletedOnboarding,
             isPaywallPresented: showPostWorkoutPaywall || upcomingPaywall,
+            isWorkoutInProgress: currentVM.isInProgress,
             preferences: userPreferences
         )
     }

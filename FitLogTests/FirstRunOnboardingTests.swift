@@ -34,6 +34,10 @@ struct FirstRunOnboardingTests {
         #expect(prefs.lastAppStoreReviewPromptAt == nil)
         #expect(!prefs.hasLoggedPersonalRecord)
         #expect(!prefs.hasUnresolvedPurchaseFailure)
+        #expect(prefs.appStoreReviewPromptHistory().isEmpty)
+        #expect(prefs.lastUserVisibleErrorAt == nil)
+        #expect(prefs.lastPaywallDismissedWithoutPurchaseAt == nil)
+        #expect(prefs.lastCrashDetectedAt == nil)
     }
 
     @Test @MainActor func applyUITestDefaults_skipsOnboardingAndSpotlight() {
@@ -56,6 +60,7 @@ struct FirstRunOnboardingTests {
         #expect(prefs.lastAppStoreReviewPromptAt == nil)
         #expect(!prefs.hasLoggedPersonalRecord)
         #expect(!prefs.hasUnresolvedPurchaseFailure)
+        #expect(prefs.appStoreReviewPromptHistory().isEmpty)
         #expect(prefs.appLaunchCount >= 2)
         #expect(!prefs.isFirstLaunch)
     }

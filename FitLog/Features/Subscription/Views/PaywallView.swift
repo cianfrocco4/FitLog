@@ -629,6 +629,10 @@ struct PaywallView: View {
         guard !didTrackDismiss else { return }
         didTrackDismiss = true
         AnalyticsService.shared.track(.paywallDismissed, properties: sourcedProperties())
+        if !entitlementStore.isPremium {
+            ReviewPromptSuppressionRecorder.recordPaywallDismissedWithoutPurchase()
+            NotificationCenter.default.post(name: .fitlogPaywallDismissedWithoutPurchase, object: nil)
+        }
         onDismiss?()
     }
 }

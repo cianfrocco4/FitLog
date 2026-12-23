@@ -15,6 +15,7 @@ final class PersistenceFailureReporter {
 
     func report(_ message: String) {
         alertMessage = message
+        ReviewPromptSuppressionRecorder.recordUserVisibleError()
     }
 
     func clear() {

@@ -215,6 +215,12 @@ final class UserPreferences: ObservableObject {
         static let lastAppStoreReviewPromptAt = "fitlog.lastAppStoreReviewPromptAt"
         static let hasLoggedPersonalRecord = "fitlog.hasLoggedPersonalRecord"
         static let hasUnresolvedPurchaseFailure = "fitlog.hasUnresolvedPurchaseFailure"
+        static let appStoreReviewPromptHistory = "fitlog.appStoreReviewPromptHistory"
+        static let lastUserVisibleErrorAt = ReviewPromptSuppressionRecorder.lastUserVisibleErrorAtKey
+        static let lastPaywallDismissedWithoutPurchaseAt = ReviewPromptSuppressionRecorder.lastPaywallDismissedWithoutPurchaseAtKey
+        static let lastLaunchStartedAt = ReviewPromptSuppressionRecorder.lastLaunchStartedAtKey
+        static let lastLaunchCleanExitAt = ReviewPromptSuppressionRecorder.lastLaunchCleanExitAtKey
+        static let lastCrashDetectedAt = ReviewPromptSuppressionRecorder.lastCrashDetectedAtKey
     }
 
     private let defaults: UserDefaults
@@ -346,6 +352,29 @@ final class UserPreferences: ObservableObject {
         didSet { defaults.set(hasUnresolvedPurchaseFailure, forKey: Keys.hasUnresolvedPurchaseFailure) }
     }
 
+    /// Last user-visible error. Review prompts stay off for 24 hours after this.
+    @Published private(set) var lastUserVisibleErrorAt: Date? {
+        didSet { persistOptionalDate(lastUserVisibleErrorAt, forKey: Keys.lastUserVisibleErrorAt) }
+    }
+
+    /// Last paywall dismiss without a purchase or trial. Review prompts stay off for 24 hours after this.
+    @Published private(set) var lastPaywallDismissedWithoutPurchaseAt: Date? {
+        didSet {
+            persistOptionalDate(
+                lastPaywallDismissedWithoutPurchaseAt,
+                forKey: Keys.lastPaywallDismissedWithoutPurchaseAt
+            )
+        }
+    }
+
+    /// Detected when the previous process started and never recorded a clean exit.
+    @Published private(set) var lastCrashDetectedAt: Date? {
+        didSet { persistOptionalDate(lastCrashDetectedAt, forKey: Keys.lastCrashDetectedAt) }
+    }
+
+    /// True after this process has recorded its launch. Resume must wait for that.
+    private var didRecordLaunchThisProcess = false
+
     /// The current process is the install's first launch (or launch has not been recorded yet).
     var isFirstLaunch: Bool { appLaunchCount <= 1 }
 
@@ -411,6 +440,11 @@ final class UserPreferences: ObservableObject {
         }
         _hasLoggedPersonalRecord = Published(initialValue: defaults.bool(forKey: Keys.hasLoggedPersonalRecord))
         _hasUnresolvedPurchaseFailure = Published(initialValue: defaults.bool(forKey: Keys.hasUnresolvedPurchaseFailure))
+        _lastUserVisibleErrorAt = Published(initialValue: Self.storedDate(forKey: Keys.lastUserVisibleErrorAt, defaults: defaults))
+        _lastPaywallDismissedWithoutPurchaseAt = Published(
+            initialValue: Self.storedDate(forKey: Keys.lastPaywallDismissedWithoutPurchaseAt, defaults: defaults)
+        )
+        _lastCrashDetectedAt = Published(initialValue: Self.storedDate(forKey: Keys.lastCrashDetectedAt, defaults: defaults))
     }
 
     func formGuideMuscleWikiOverride(for exerciseId: UUID) -> Int? {
@@ -453,6 +487,7 @@ final class UserPreferences: ObservableObject {
         lastAppStoreReviewPromptAt = nil
         hasLoggedPersonalRecord = false
         hasUnresolvedPurchaseFailure = false
+        clearReviewPromptSuppressionState()
     }
 
     /// UI-test review probe: eligible completion, no leftover cooldown from an earlier launch.
@@ -460,6 +495,7 @@ final class UserPreferences: ObservableObject {
         lastAppStoreReviewPromptAt = nil
         hasLoggedPersonalRecord = false
         hasUnresolvedPurchaseFailure = false
+        clearReviewPromptSuppressionState()
         if appLaunchCount < 2 {
             let needed = 2 - appLaunchCount
             for _ in 0..<needed {
@@ -505,15 +541,117 @@ final class UserPreferences: ObservableObject {
     }
 
     func recordAppStoreReviewPrompt(at date: Date) {
+        var history = appStoreReviewPromptHistory(now: date)
+        history.append(date)
+        persistPromptHistory(history.map(\.timeIntervalSince1970), now: date)
         lastAppStoreReviewPromptAt = date
     }
 
-    func recordPurchaseFailure() {
+    /// Rolling prompt epochs, seeding from `lastAppStoreReviewPromptAt` when history is empty.
+    func appStoreReviewPromptHistory(now: Date = Date()) -> [Date] {
+        var epochs = storedPromptHistoryEpochs()
+        if epochs.isEmpty, let lastAppStoreReviewPromptAt {
+            epochs = [lastAppStoreReviewPromptAt.timeIntervalSince1970]
+            persistPromptHistory(epochs, now: now)
+        }
+        let dates = epochs.map { Date(timeIntervalSince1970: $0) }
+        let pruned = AppStoreReviewPromptPolicy.prunedPromptHistory(dates, now: now)
+        persistPromptHistory(pruned.map(\.timeIntervalSince1970), now: now)
+        return pruned
+    }
+
+    func recordPurchaseFailure(at date: Date = Date()) {
         hasUnresolvedPurchaseFailure = true
+        recordUserVisibleError(at: date)
     }
 
     func clearPurchaseFailure() {
         guard hasUnresolvedPurchaseFailure else { return }
         hasUnresolvedPurchaseFailure = false
+    }
+
+    func recordUserVisibleError(at date: Date = Date()) {
+        lastUserVisibleErrorAt = date
+    }
+
+    func recordPaywallDismissedWithoutPurchase(at date: Date = Date()) {
+        lastPaywallDismissedWithoutPurchaseAt = date
+    }
+
+    /// Reloads suppression timestamps written by `ReviewPromptSuppressionRecorder`.
+    func reloadReviewPromptSuppressionState() {
+        lastUserVisibleErrorAt = Self.storedDate(forKey: Keys.lastUserVisibleErrorAt, defaults: defaults)
+        lastPaywallDismissedWithoutPurchaseAt = Self.storedDate(
+            forKey: Keys.lastPaywallDismissedWithoutPurchaseAt,
+            defaults: defaults
+        )
+        lastCrashDetectedAt = Self.storedDate(forKey: Keys.lastCrashDetectedAt, defaults: defaults)
+    }
+
+    /// Detects a crash from the previous process, then marks this launch as started.
+    func recordLaunchStarted(at date: Date = Date()) {
+        let previousStart = Self.storedDate(forKey: Keys.lastLaunchStartedAt, defaults: defaults)
+        let previousCleanExit = Self.storedDate(forKey: Keys.lastLaunchCleanExitAt, defaults: defaults)
+        if let previousStart, previousCleanExit == nil || previousCleanExit! < previousStart {
+            lastCrashDetectedAt = date
+        }
+        defaults.set(date.timeIntervalSince1970, forKey: Keys.lastLaunchStartedAt)
+        defaults.removeObject(forKey: Keys.lastLaunchCleanExitAt)
+        didRecordLaunchThisProcess = true
+    }
+
+    func recordCleanLaunchExit(at date: Date = Date()) {
+        defaults.set(date.timeIntervalSince1970, forKey: Keys.lastLaunchCleanExitAt)
+    }
+
+    /// After a clean background, returning to the foreground starts a new session so a later crash is visible.
+    /// Cold-start `scenePhase == .active` can run before launch is recorded; ignore that case.
+    func recordForegroundResume(at date: Date = Date()) {
+        guard didRecordLaunchThisProcess else { return }
+        let previousStart = Self.storedDate(forKey: Keys.lastLaunchStartedAt, defaults: defaults)
+        let previousCleanExit = Self.storedDate(forKey: Keys.lastLaunchCleanExitAt, defaults: defaults)
+        guard let previousStart, let previousCleanExit, previousCleanExit >= previousStart else { return }
+        recordLaunchStarted(at: date)
+    }
+
+    private func clearReviewPromptSuppressionState() {
+        defaults.removeObject(forKey: Keys.appStoreReviewPromptHistory)
+        lastUserVisibleErrorAt = nil
+        lastPaywallDismissedWithoutPurchaseAt = nil
+        lastCrashDetectedAt = nil
+        defaults.removeObject(forKey: Keys.lastLaunchStartedAt)
+        defaults.removeObject(forKey: Keys.lastLaunchCleanExitAt)
+    }
+
+    private func persistOptionalDate(_ date: Date?, forKey key: String) {
+        if let date {
+            defaults.set(date.timeIntervalSince1970, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private static func storedDate(forKey key: String, defaults: UserDefaults) -> Date? {
+        ReviewPromptSuppressionRecorder.date(forKey: key, defaults: defaults)
+    }
+
+    private func storedPromptHistoryEpochs() -> [Double] {
+        if let values = defaults.array(forKey: Keys.appStoreReviewPromptHistory) as? [Double] {
+            return values
+        }
+        if let values = defaults.array(forKey: Keys.appStoreReviewPromptHistory) as? [NSNumber] {
+            return values.map(\.doubleValue)
+        }
+        return []
+    }
+
+    private func persistPromptHistory(_ epochs: [Double], now: Date) {
+        let dates = epochs.map { Date(timeIntervalSince1970: $0) }
+        let pruned = AppStoreReviewPromptPolicy.prunedPromptHistory(dates, now: now)
+        if pruned.isEmpty {
+            defaults.removeObject(forKey: Keys.appStoreReviewPromptHistory)
+        } else {
+            defaults.set(pruned.map(\.timeIntervalSince1970), forKey: Keys.appStoreReviewPromptHistory)
+        }
     }
 }

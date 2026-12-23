@@ -64,6 +64,10 @@ extension Notification.Name {
     static let fitlogPurchaseFailed = Notification.Name("fitlogPurchaseFailed")
     /// A purchase or restore left Premium active, clearing a prior purchase failure.
     static let fitlogPurchaseSucceeded = Notification.Name("fitlogPurchaseSucceeded")
+    /// A user-visible error was presented (save, export, restore, Health sync, purchase).
+    static let fitlogUserVisibleError = Notification.Name("fitlogUserVisibleError")
+    /// A paywall closed without a purchase or trial start.
+    static let fitlogPaywallDismissedWithoutPurchase = Notification.Name("fitlogPaywallDismissedWithoutPurchase")
 }
 
 enum FitLogDeepLink: Equatable {

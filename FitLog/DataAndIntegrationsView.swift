@@ -80,7 +80,7 @@ struct DataAndIntegrationsView: View {
                             do {
                                 archiveExportURL = try dataVM.dataTransferService.writeArchiveExportFile()
                             } catch {
-                                alertMessage = "Could not build archive export: \(error.localizedDescription)"
+                                presentUserVisibleError("Could not build archive export: \(error.localizedDescription)")
                             }
                         } label: {
                             Label("Prepare full archive (.fitlog)", systemImage: "square.and.arrow.up")
@@ -96,7 +96,7 @@ struct DataAndIntegrationsView: View {
                             do {
                                 csvExportURL = try dataVM.dataTransferService.writeCSVExportFile()
                             } catch {
-                                alertMessage = "Could not build CSV export: \(error.localizedDescription)"
+                                presentUserVisibleError("Could not build CSV export: \(error.localizedDescription)")
                             }
                         } label: {
                             Label("Prepare sessions CSV", systemImage: "tablecells")
@@ -189,7 +189,7 @@ struct DataAndIntegrationsView: View {
             case .success(let url):
                 handlePickedFile(url)
             case .failure(let error):
-                alertMessage = "Import cancelled or failed: \(error.localizedDescription)"
+                presentUserVisibleError("Import cancelled or failed: \(error.localizedDescription)")
             }
         }
         .confirmationDialog(
@@ -319,7 +319,7 @@ struct DataAndIntegrationsView: View {
             }
         } catch {
             pendingImport = nil
-            alertMessage = "Import failed: \(error.localizedDescription)"
+            presentUserVisibleError("Import failed: \(error.localizedDescription)")
         }
     }
 
@@ -352,8 +352,14 @@ struct DataAndIntegrationsView: View {
                 }
             }
         } catch {
+            ReviewPromptSuppressionRecorder.recordUserVisibleError()
             presentImportMessage("Import failed: \(error.localizedDescription)", deferred: deferPresentation)
         }
+    }
+
+    private func presentUserVisibleError(_ message: String) {
+        ReviewPromptSuppressionRecorder.recordUserVisibleError()
+        alertMessage = message
     }
 
     private func presentImportMessage(_ message: String, deferred: Bool) {
@@ -386,7 +392,7 @@ struct DataAndIntegrationsView: View {
             _ = try dataVM.dataTransferService.localSnapshots.createManualSnapshot()
             refreshSnapshots()
         } catch {
-            alertMessage = "Could not create a snapshot: \(error.localizedDescription)"
+            presentUserVisibleError("Could not create a snapshot: \(error.localizedDescription)")
         }
     }
 
@@ -396,7 +402,7 @@ struct DataAndIntegrationsView: View {
             refreshSnapshots()
             alertMessage = "Last import undone. Your pre-import data is restored."
         } catch {
-            alertMessage = "Could not undo the last import: \(error.localizedDescription)"
+            presentUserVisibleError("Could not undo the last import: \(error.localizedDescription)")
         }
     }
 
@@ -426,9 +432,10 @@ struct DataAndIntegrationsView: View {
         } catch {
             if presentedPreview == nil {
                 pendingImport = nil
-                alertMessage = "Import failed: \(error.localizedDescription)"
+                presentUserVisibleError("Import failed: \(error.localizedDescription)")
             } else {
                 previewErrorMessage = "Could not parse the file as that source. The previous preview is unchanged."
+                ReviewPromptSuppressionRecorder.recordUserVisibleError()
                 previewSelectionEpoch += 1
             }
         }
