@@ -103,9 +103,9 @@ enum LimitationSwapRanker {
         displayName: (Exercise) -> String? = { _ in nil }
     ) -> [(exercise: Exercise, score: Int)] {
         let sided = limitations.filter { $0.status == .active && $0.side != .both }
-        guard !sided.isEmpty else { return candidates }
         return candidates.enumerated().sorted { lhs, rhs in
             if lhs.element.score != rhs.element.score { return lhs.element.score > rhs.element.score }
+            guard !sided.isEmpty else { return lhs.offset < rhs.offset }
             let leftRank = sidePreferenceRank(
                 exercise: lhs.element.exercise,
                 displayName: displayName(lhs.element.exercise),

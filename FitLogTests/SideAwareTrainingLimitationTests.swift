@@ -357,6 +357,13 @@ struct SideAwareTrainingLimitationTests {
             searchActive: false
         )
         #expect(result.recommended.map(\.exercise.id) == [squat.id, splitSquat.id])
+
+        let unsorted = LimitationSwapRanker.partition(
+            candidates: [(splitSquat, 70), (squat, 95)],
+            limitations: [bothKnee],
+            searchActive: false
+        )
+        #expect(unsorted.recommended.map(\.exercise.id) == [squat.id, splitSquat.id])
     }
 
     @Test func promptBlockFormatsLeftRightAndBothWithoutBloatingBoth() {
