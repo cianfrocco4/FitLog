@@ -17,6 +17,8 @@ enum FitLogA11yID {
     static let coachPremiumUpgrade = "fitlog.coach.premiumUpgrade"
     static func startLibrary(_ name: String) -> String { "fitlog.startLibrary.\(name)" }
     static let completionImageShare = "fitlog.completion.imageShare"
+    static let completionSessionWinHero = "fitlog.completion.sessionWinHero"
+    static let completionShareWin = "fitlog.completion.shareWin"
     static let prDismiss = "fitlog.pr.dismiss"
     static let sharePreview = "fitlog.share.preview"
     static let shareCard = "fitlog.share.card"

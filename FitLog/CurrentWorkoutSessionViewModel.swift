@@ -49,6 +49,8 @@ final class CurrentWorkoutSessionViewModel {
     var supersetAdvanceNotice: SupersetAdvanceNotice?
     /// Populated when a workout is finished; consume to show the completion summary sheet.
     var pendingWorkoutCompletionSummary: WorkoutCompletionSummary?
+    /// Session Win Hero built with the completion summary. Cleared with the sheet.
+    var pendingSessionWinHero: SessionWinHeroPresentation?
 
     /// Granular timer clock — views that only need elapsed time observe this instead of the full VM.
     let clock = WorkoutTimerClock()
@@ -184,6 +186,17 @@ final class CurrentWorkoutSessionViewModel {
                 weekStreak: dataManager.currentWorkoutWeekStreak(referenceDate: finishedAt)
             )
             : nil
+        let hero: SessionWinHeroPresentation? = summary.map { built in
+            SessionWinHeroBuilder.make(
+                session: session,
+                summary: built,
+                completedSessions: dataManager.completedSessions,
+                musclesForExerciseId: { exerciseId in
+                    dataManager.globalExercises.first(where: { $0.id == exerciseId })?.targetedMuscles ?? []
+                },
+                nextUp: Self.nextUpPreview(after: finishedAt, dataManager: dataManager)
+            )
+        }
         dataManager.syncSessionToHealthIfEnabled(session)
         if isNewCompletion {
             AnalyticsService.shared.trackWorkoutLogged(sessionID: sessionID)
@@ -199,6 +212,32 @@ final class CurrentWorkoutSessionViewModel {
         clearInactivityReminder()
         clearPersistedActiveSession()
         pendingWorkoutCompletionSummary = summary
+        pendingSessionWinHero = hero
+    }
+
+    /// Next scheduled workout after `finishedAt`, looking ahead two weeks. Nil when nothing is planned.
+    static func nextUpPreview(
+        after finishedAt: Date,
+        dataManager: DataManager,
+        calendar: Calendar = .current
+    ) -> SessionWinNextUp? {
+        let start = calendar.startOfDay(for: finishedAt)
+        var upcoming: [SessionWinScheduleDay] = []
+        for offset in 1...SessionWinHeroBuilder.nextUpLookaheadDays {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            switch dataManager.resolvedScheduleDay(for: date, calendar: calendar) {
+            case .workout(let ref):
+                upcoming.append(
+                    SessionWinScheduleDay(
+                        date: date,
+                        workoutName: dataManager.planLabel(for: ref)
+                    )
+                )
+            case .rest, .unscheduled:
+                upcoming.append(SessionWinScheduleDay(date: date, workoutName: nil))
+            }
+        }
+        return SessionWinHeroBuilder.nextUp(from: upcoming, calendar: calendar)
     }
 
     private func normalizeConcreteSnapshotsOnExerciseLogs(_ logs: inout [ExerciseLog]) {

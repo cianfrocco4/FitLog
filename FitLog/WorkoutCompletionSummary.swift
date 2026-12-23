@@ -484,6 +484,7 @@ extension DataManager {
 
 struct WorkoutCompletionSummaryView: View {
     let summary: WorkoutCompletionSummary
+    var hero: SessionWinHeroPresentation? = nil
     var onDone: () -> Void
     /// When set, shows a “View in History” action that opens this session in History.
     var onViewInHistory: (() -> Void)? = nil
@@ -498,53 +499,45 @@ struct WorkoutCompletionSummaryView: View {
     @State private var textShareItems: [Any] = []
     #endif
 
+    private var resolvedHero: SessionWinHeroPresentation {
+        hero ?? SessionWinHeroPresentation.fallback(from: summary)
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                if let reviewProbeReason, FitLogUITestLaunch.shouldSurfaceReviewPrompt {
-                    Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if let reviewProbeReason, FitLogUITestLaunch.shouldSurfaceReviewPrompt {
                         Label("In-app review prompt", systemImage: "star.fill")
                             .accessibilityElement(children: .ignore)
                             .accessibilityIdentifier(FitLogA11yID.reviewPrompt)
                             .accessibilityLabel("In-app review prompt \(reviewProbeReason)")
                             .accessibilityValue(reviewProbeReason)
                     }
-                }
-                if summary.cardioSegmentCount > 0 {
-                    Section("Cardio") {
-                        CardioCompletionRingView(
-                            durationSeconds: summary.totalCardioDurationSeconds,
-                            distanceMeters: summary.totalCardioDistanceMeters,
-                            durationGoalSeconds: nil,
-                            distanceGoalMeters: nil
-                        )
-                        LabeledContent("Segments", value: "\(summary.cardioSegmentCount)")
-                    }
-                }
 
-                Section {
-                    LabeledContent("Workout", value: summary.workoutName)
-                    LabeledContent("Duration", value: summary.durationFormatted)
-                    LabeledContent("Working sets", value: "\(summary.totalSets)")
-                    let vol = WeightStoreConversion.displayValue(
-                        storedPounds: summary.totalVolumePounds,
-                        unit: userPreferences.weightDisplayUnit
+                    SessionWinHeroView(
+                        presentation: resolvedHero,
+                        displayUnit: userPreferences.weightDisplayUnit,
+                        onShare: {
+                            #if canImport(UIKit)
+                            beginImageShare()
+                            #endif
+                        }
                     )
-                    LabeledContent(
-                        "Volume",
-                        value: "\(String(format: "%.0f", vol)) \(userPreferences.weightDisplayUnit.shortLabel)"
-                    )
-                    LabeledContent(
-                        "Exercises logged",
-                        value: "\(summary.exercisesWithSets) of \(summary.totalResolvedExercises)"
-                    )
-                    if summary.personalRecordCount > 0 {
-                        LabeledContent("PR sets (this workout)", value: "\(summary.personalRecordCount)")
-                    }
-                }
 
-                if let onViewInHistory {
-                    Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("SESSION DETAILS")
+                            .font(.caption.weight(.semibold))
+                            .tracking(1.1)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                        preservedSummaryDetails
+                    }
+
+                    if summary.cardioSegmentCount > 0 {
+                        cardioSection
+                    }
+
+                    if let onViewInHistory {
                         Button {
                             onViewInHistory()
                         } label: {
@@ -559,75 +552,19 @@ struct WorkoutCompletionSummaryView: View {
                             )
                         )
                     }
-                }
 
-                if !summary.personalRecordHighlights.isEmpty {
-                    Section("PR highlights") {
-                        ForEach(Array(summary.personalRecordHighlights.enumerated()), id: \.offset) { i, line in
-                            Label(line, systemImage: "trophy.fill")
-                                .id(i)
-                                .font(.subheadline)
-                                .foregroundStyle(.orange)
-                                .symbolRenderingMode(.hierarchical)
-                        }
+                    if !summary.personalRecordHighlights.isEmpty {
+                        prHighlightsSection
+                    }
+
+                    if !summary.exerciseBreakdown.isEmpty {
+                        exerciseBreakdownSection
                     }
                 }
-
-                if !summary.exerciseBreakdown.isEmpty {
-                    Section("By exercise") {
-                        ForEach(summary.exerciseBreakdown) { row in
-                            HStack(alignment: .firstTextBaseline) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(row.exerciseName)
-                                        .font(.body.weight(.medium))
-                                    if let cardio = row.cardioSummary {
-                                        Text(cardio)
-                                            .font(.caption)
-                                            .foregroundStyle(FitlogPalette.chartSecondary)
-                                    } else {
-                                        Text("\(row.workingSetCount) working sets")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                if row.newPRSetCount > 0 {
-                                    Text("PR")
-                                        .font(.caption2.weight(.bold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 3)
-                                        .background(Capsule().fill(Color.orange.opacity(0.22)))
-                                }
-                                if let cardio = row.cardioSummary, row.volumePounds > 0 {
-                                    let v = WeightStoreConversion.displayValue(
-                                        storedPounds: row.volumePounds,
-                                        unit: userPreferences.weightDisplayUnit
-                                    )
-                                    let unit = userPreferences.weightDisplayUnit.shortLabel
-                                    let volStr = v == floor(v) ? "\(Int(v)) \(unit)" : String(format: "%.1f %@", v, unit)
-                                    Text("\(volStr) · \(cardio)")
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.trailing)
-                                } else if row.cardioSummary != nil {
-                                    Text("\(row.workingSetCount) segments")
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    let v = WeightStoreConversion.displayValue(
-                                        storedPounds: row.volumePounds,
-                                        unit: userPreferences.weightDisplayUnit
-                                    )
-                                    let unit = userPreferences.weightDisplayUnit.shortLabel
-                                    Text(v == floor(v) ? "\(Int(v)) \(unit)" : String(format: "%.1f %@", v, unit))
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             }
+            .carbideScreen()
             .navigationTitle("Workout complete")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -670,6 +607,7 @@ struct WorkoutCompletionSummaryView: View {
                 AccessibilityNotification.Announcement(
                     WorkoutCompletionAnnouncement.message(
                         summary: summary,
+                        hero: resolvedHero,
                         displayUnit: userPreferences.weightDisplayUnit
                     )
                 ).post()
@@ -723,6 +661,142 @@ struct WorkoutCompletionSummaryView: View {
             }
             #endif
         }
+    }
+
+    private var preservedSummaryDetails: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            detailRow("Workout", value: summary.workoutName)
+            detailRow("Duration", value: summary.durationFormatted)
+            detailRow("Working sets", value: "\(summary.totalSets)")
+            let vol = WeightStoreConversion.displayValue(
+                storedPounds: summary.totalVolumePounds,
+                unit: userPreferences.weightDisplayUnit
+            )
+            detailRow(
+                "Volume",
+                value: "\(String(format: "%.0f", vol)) \(userPreferences.weightDisplayUnit.shortLabel)"
+            )
+            detailRow(
+                "Exercises logged",
+                value: "\(summary.exercisesWithSets) of \(summary.totalResolvedExercises)"
+            )
+            if summary.personalRecordCount > 0 {
+                detailRow("PR sets (this workout)", value: "\(summary.personalRecordCount)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var cardioSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("CARDIO")
+                .font(.caption.weight(.semibold))
+                .tracking(1.1)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            CardioCompletionRingView(
+                durationSeconds: summary.totalCardioDurationSeconds,
+                distanceMeters: summary.totalCardioDistanceMeters,
+                durationGoalSeconds: nil,
+                distanceGoalMeters: nil
+            )
+            detailRow("Segments", value: "\(summary.cardioSegmentCount)")
+        }
+    }
+
+    private var prHighlightsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("PR HIGHLIGHTS")
+                .font(.caption.weight(.semibold))
+                .tracking(1.1)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            ForEach(Array(summary.personalRecordHighlights.enumerated()), id: \.offset) { i, line in
+                Label(line, systemImage: "trophy.fill")
+                    .id(i)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.caution)
+                    .symbolRenderingMode(.hierarchical)
+            }
+        }
+    }
+
+    private var exerciseBreakdownSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("BY EXERCISE")
+                .font(.caption.weight(.semibold))
+                .tracking(1.1)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            ForEach(summary.exerciseBreakdown) { row in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.exerciseName)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        if let cardio = row.cardioSummary {
+                            Text(cardio)
+                                .font(.caption)
+                                .foregroundStyle(FitlogPalette.chartSecondary)
+                        } else {
+                            Text("\(row.workingSetCount) working sets")
+                                .font(.caption)
+                                .foregroundStyle(FitlogPalette.secondaryText)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if row.newPRSetCount > 0 {
+                        Text("PR")
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(FitlogPalette.caution.opacity(0.22)))
+                    }
+                    if let cardio = row.cardioSummary, row.volumePounds > 0 {
+                        let v = WeightStoreConversion.displayValue(
+                            storedPounds: row.volumePounds,
+                            unit: userPreferences.weightDisplayUnit
+                        )
+                        let unit = userPreferences.weightDisplayUnit.shortLabel
+                        let volStr = v == floor(v) ? "\(Int(v)) \(unit)" : String(format: "%.1f %@", v, unit)
+                        Text("\(volStr) · \(cardio)")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .multilineTextAlignment(.trailing)
+                    } else if row.cardioSummary != nil {
+                        Text("\(row.workingSetCount) segments")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    } else {
+                        let v = WeightStoreConversion.displayValue(
+                            storedPounds: row.volumePounds,
+                            unit: userPreferences.weightDisplayUnit
+                        )
+                        let unit = userPreferences.weightDisplayUnit.shortLabel
+                        Text(v == floor(v) ? "\(Int(v)) \(unit)" : String(format: "%.1f %@", v, unit))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    }
+                }
+                .padding(.vertical, 6)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(FitlogPalette.cardBorder)
+                        .frame(height: 1)
+                }
+            }
+        }
+    }
+
+    private func detailRow(_ title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(FitlogPalette.primaryText)
+                .multilineTextAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func deliverReview(_ action: CompletionShareReviewGate.Action) {
