@@ -77,6 +77,29 @@ struct ReadinessDetailView: View {
                         }
                         .buttonStyle(.bordered)
                         .accessibilityHint("Opens the Apple Health app")
+                        Button {
+                            Task {
+                                let outcome = await viewModel.connectAppleHealth(
+                                    dataVM: dataVM,
+                                    dayKey: dayKey,
+                                    userPreferences: userPreferences
+                                )
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
+                                }
+                            }
+                        } label: {
+                            Label("Check Apple Health access", systemImage: "heart.text.square.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isLoading || viewModel.isConnectingAppleHealth)
+                        .accessibilityHint("Checks Apple Health samples and explains how to turn on Carbide sharing")
                     }
                     .padding(.vertical, 4)
                 }
@@ -132,6 +155,9 @@ struct ReadinessDetailView: View {
                         plannedExercises: plannedExercises,
                         overlayActive: ReadinessDailyPlanOverlayStore.shared.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectOnPlan,
+                        connectHealthTitle: viewModel.connectState == .noData
+                            ? "Check Apple Health access"
+                            : "Connect Apple Health",
                         onConnectHealth: {
                             Task {
                                 let outcome = await viewModel.connectAppleHealth(
@@ -279,7 +305,7 @@ extension ReadinessDetailView {
 
     fileprivate var showsConnectOnPlan: Bool {
         let basis = todayPlanAdjustment.dataBasis
-        return viewModel.connectState == .connect
+        return (viewModel.connectState == .connect || viewModel.connectState == .noData)
             && (basis == .trainingLoadOnly || basis == .none)
     }
 }

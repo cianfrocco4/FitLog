@@ -13,6 +13,7 @@ struct ReadinessDailyPlanSection: View {
     var overlayActive: Bool = false
     var showsHeadline: Bool = true
     var showsConnectHealth: Bool = false
+    var connectHealthTitle: String = "Connect Apple Health"
     var onConnectHealth: (() -> Void)?
     var onUseAdjustedTargets: () -> Void
     var onUsePlannedTargets: () -> Void
@@ -123,10 +124,14 @@ struct ReadinessDailyPlanSection: View {
 
             if showsConnectHealth, let onConnectHealth {
                 Button(action: onConnectHealth) {
-                    Label("Connect Apple Health", systemImage: "heart.text.square.fill")
+                    Label(connectHealthTitle, systemImage: "heart.text.square.fill")
                 }
                 .buttonStyle(.bordered)
-                .accessibilityHint("Requests permission to read sleep, heart rate, and HRV from Apple Health")
+                .accessibilityHint(
+                    connectHealthTitle == "Connect Apple Health"
+                        ? "Requests permission to read sleep, heart rate, and HRV from Apple Health"
+                        : "Checks Apple Health samples and explains how to turn on Carbide sharing"
+                )
             }
 
             Text(ReadinessDailyPlanAdjustment.medicalFooter)

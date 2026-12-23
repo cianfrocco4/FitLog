@@ -9,6 +9,7 @@ import Foundation
 
 enum HomeReadinessStripKind: Equatable, Sendable {
     case connectHealth
+    case noRecoveryData
     case loading
     case measured(score: Int, status: String)
     case unavailable
@@ -21,6 +22,8 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         switch kind {
         case .connectHealth:
             return "Connect Apple Health"
+        case .noRecoveryData:
+            return "No recovery data yet"
         case .loading:
             return "Readiness"
         case .measured(let score, let status):
@@ -32,7 +35,7 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
 
     var subtitle: String? {
         switch kind {
-        case .connectHealth:
+        case .connectHealth, .noRecoveryData:
             return nil
         case .loading:
             return "Updating…"
@@ -47,6 +50,8 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         switch kind {
         case .connectHealth:
             return "Connect Apple Health"
+        case .noRecoveryData:
+            return "No recovery data yet"
         case .loading:
             return "Updating readiness"
         case .measured(let score, let status):
@@ -60,13 +65,15 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         switch kind {
         case .connectHealth:
             return "Requests permission to read sleep, heart rate, and HRV from Apple Health"
+        case .noRecoveryData:
+            return "Checks Apple Health samples and explains how to turn on Carbide sharing"
         case .loading, .measured, .unavailable:
             return "Opens readiness details and how your score is calculated"
         }
     }
 
     var connectsHealthOnTap: Bool {
-        kind == .connectHealth
+        kind == .connectHealth || kind == .noRecoveryData
     }
 
     /// Home shows a measured score only when recovery metrics (or the UI-test fixture) are present.
@@ -78,6 +85,9 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
     ) -> HomeReadinessStripPresentation {
         if showsConnectPrompt(score: score, healthConnectState: healthConnectState) {
             return HomeReadinessStripPresentation(kind: .connectHealth)
+        }
+        if showsNoRecoveryDataPrompt(score: score, healthConnectState: healthConnectState) {
+            return HomeReadinessStripPresentation(kind: .noRecoveryData)
         }
         if isLoading, score == nil || score?.isMeasured != true {
             return HomeReadinessStripPresentation(kind: .loading)
@@ -114,14 +124,20 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         }
     }
 
+    static func showsNoRecoveryDataPrompt(
+        score: ReadinessScore?,
+        healthConnectState: ReadinessHealthConnectState
+    ) -> Bool {
+        healthConnectState == .noData && score?.hasHealthRecoveryMetrics != true
+    }
+
     static func showsMeasuredScore(
         score: ReadinessScore,
         healthConnectState: ReadinessHealthConnectState
     ) -> Bool {
         if score.hasHealthRecoveryMetrics { return true }
-        // HealthKit unavailable, or connected with no samples yet: show the
-        // training-load score instead of asking the user to connect again.
-        return healthConnectState == .hidden || healthConnectState == .noData
+        // HealthKit unavailable: still show a training-load score rather than a dead Connect prompt.
+        return healthConnectState == .hidden
     }
 }
 

@@ -1595,8 +1595,11 @@ struct HomeView: View {
             adjustment: adjustment,
             overlay: readinessOverlayStore.overlay(for: dayKey),
             plannedExercises: workout.exercises,
-            showsConnectHealth: readinessVM.connectState == .connect
+            showsConnectHealth: (readinessVM.connectState == .connect || readinessVM.connectState == .noData)
                 && (adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none),
+            connectHealthTitle: readinessVM.connectState == .noData
+                ? "Check Apple Health access"
+                : "Connect Apple Health",
             onConnectHealth: connectAppleHealthFromHome,
             onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
             onUsePlanned: { readinessOverlayStore.revert(dayKey: dayKey) }
@@ -1986,6 +1989,7 @@ private struct TodayReadinessBanner {
     var overlay: ReadinessDailyPlanOverlay?
     var plannedExercises: [WorkoutExercise]
     var showsConnectHealth: Bool
+    var connectHealthTitle: String = "Connect Apple Health"
     var onConnectHealth: () -> Void
     var onUseAdjusted: () -> Void
     var onUsePlanned: () -> Void
@@ -2234,6 +2238,7 @@ private struct TodayWorkoutCard: View {
                         overlayActive: banner.overlay != nil,
                         showsHeadline: false,
                         showsConnectHealth: banner.showsConnectHealth,
+                        connectHealthTitle: banner.connectHealthTitle,
                         onConnectHealth: banner.onConnectHealth,
                         onUseAdjustedTargets: banner.onUseAdjusted,
                         onUsePlannedTargets: banner.onUsePlanned

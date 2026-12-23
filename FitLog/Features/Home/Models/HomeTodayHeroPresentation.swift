@@ -142,6 +142,8 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
         switch strip.kind {
         case .connectHealth:
             return "Readiness needs Apple Health"
+        case .noRecoveryData:
+            return "No recovery data yet"
         case .loading:
             return "Updating readiness"
         case .measured(_, let status):
