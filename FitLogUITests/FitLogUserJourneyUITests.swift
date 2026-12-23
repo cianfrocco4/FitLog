@@ -31,6 +31,8 @@ final class FitLogUserJourneyUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["No workouts yet"].waitForExistence(timeout: 8)
                 || app.staticTexts["Today's Workout"].waitForExistence(timeout: 2)
+                || app.staticTexts["TODAY'S WORKOUT"].waitForExistence(timeout: 2)
+                || app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 2)
                 || app.staticTexts["Create something to train"].waitForExistence(timeout: 2)
                 || FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
                     .waitForExistence(timeout: 4),
@@ -43,10 +45,16 @@ final class FitLogUserJourneyUITests: XCTestCase {
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("Home", in: app)
 
-        let todayHero = app.staticTexts["Today's Workout"]
+        // `.textCase(.uppercase)` exposes the hero as TODAY'S WORKOUT to XCUITest.
+        let todayHero = app.descendants(matching: .any)["fitlog.home.todayHero"]
+        let todayTitle = app.staticTexts["Today's Workout"]
+        let todayTitleUppercased = app.staticTexts["TODAY'S WORKOUT"]
         let firstRunHero = app.staticTexts["Create something to train"]
         XCTAssertTrue(
-            todayHero.waitForExistence(timeout: 10) || firstRunHero.waitForExistence(timeout: 2),
+            todayHero.waitForExistence(timeout: 10)
+                || todayTitle.waitForExistence(timeout: 2)
+                || todayTitleUppercased.waitForExistence(timeout: 2)
+                || firstRunHero.waitForExistence(timeout: 2),
             "Home should lead with Today's Workout or the first-run hero"
         )
         XCTAssertTrue(
