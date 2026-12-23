@@ -32,6 +32,15 @@ enum ShareCardVariant: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Funnel token. `prCelebration` is reported as `pr`.
+    var analyticsToken: String {
+        switch self {
+        case .summary: return "summary"
+        case .prCelebration: return "pr"
+        case .milestone: return "milestone"
+        }
+    }
+
     /// Default card. Milestone is never returned, even when one was reached.
     static func automatic(personalRecordCount: Int) -> ShareCardVariant {
         personalRecordCount > 0 ? .prCelebration : .summary
@@ -77,6 +86,14 @@ enum ShareCardFormat: String, CaseIterable, Identifiable {
         case .story9x16: return "Tall story image, 9 by 16"
         case .portrait4x5: return "Portrait post image, 4 by 5"
         case .square1x1: return "Square image, 1 by 1"
+        }
+    }
+
+    var analyticsToken: String {
+        switch self {
+        case .story9x16: return "story_9x16"
+        case .portrait4x5: return "post_4x5"
+        case .square1x1: return "square_1x1"
         }
     }
 
@@ -180,6 +197,15 @@ enum ShareCardCopy {
     static var footerBrand: String { AppBrand.wordmark }
     static var footerStoreLine: String { "\(AppBrand.name) on the App Store" }
     static var footerSearchLine: String { "Search \"\(AppBrand.appStoreSearchHint)\"" }
+    /// Printed on 9:16 cards only, under the search line.
+    static var footerAppStoreURLLine: String { "apps.apple.com/app/id6759616774" }
+
+    static func showsPrintedAppStoreURL(for format: ShareCardFormat) -> Bool {
+        format == .story9x16
+    }
+
+    /// Optional QR on 9:16. Off unless a caller opts in.
+    static let showQRCodeByDefault = false
 
     static var canvas: Color { FitlogPalette.obsidian }
     static var card: Color { FitlogPalette.graphite }

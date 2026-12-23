@@ -20,6 +20,8 @@ enum FunnelStep: String, Codable, CaseIterable, Sendable {
     case trialRecapAction = "trial_recap_action"
     case trialConvertedToPaid = "trial_converted_to_paid"
     case reviewPromptShown = "review_prompt_shown"
+    case sharePreviewOpened = "share_preview_opened"
+    case shareCompleted = "share_completed"
 
     init?(event: AnalyticsEvent) {
         switch event {
@@ -43,6 +45,10 @@ enum FunnelStep: String, Codable, CaseIterable, Sendable {
             self = .trialConvertedToPaid
         case .reviewPromptShown:
             self = .reviewPromptShown
+        case .sharePreviewOpened:
+            self = .sharePreviewOpened
+        case .shareCompleted:
+            self = .shareCompleted
         case .paywallShown, .paywallDismissed, .purchaseStarted, .purchaseCompleted,
              .subscriptionPurchased,
              .purchaseCancelled, .purchaseFailed, .aiBlockedByPaywall, .readinessViewed,
@@ -100,6 +106,17 @@ struct FunnelSnapshot: Codable, Equatable, Sendable {
     var lastReviewPromptShownAt: Date?
     var lastReviewSurface: String?
 
+    var sharePreviewOpenedCount: Int = 0
+    var lastSharePreviewOpenedAt: Date?
+    var lastSharePreviewVariant: String?
+    var lastSharePreviewFormat: String?
+
+    var shareCompletedCount: Int = 0
+    var lastShareCompletedAt: Date?
+    var lastShareCompletedVariant: String?
+    var lastShareCompletedFormat: String?
+    var lastShareCompletedChannel: String?
+
     static let empty = FunnelSnapshot()
 
     func count(for step: FunnelStep) -> Int {
@@ -114,6 +131,8 @@ struct FunnelSnapshot: Codable, Equatable, Sendable {
         case .trialRecapAction: return trialRecapActionCount
         case .trialConvertedToPaid: return trialConvertedToPaidCount
         case .reviewPromptShown: return reviewPromptShownCount
+        case .sharePreviewOpened: return sharePreviewOpenedCount
+        case .shareCompleted: return shareCompletedCount
         }
     }
 
@@ -134,6 +153,9 @@ extension FunnelSnapshot {
         case trialRecapActionCount, lastTrialRecapAction
         case trialConvertedToPaidCount, trialConvertedToPaidAt
         case reviewPromptShownCount, firstReviewPromptShownAt, lastReviewPromptShownAt, lastReviewSurface
+        case sharePreviewOpenedCount, lastSharePreviewOpenedAt, lastSharePreviewVariant, lastSharePreviewFormat
+        case shareCompletedCount, lastShareCompletedAt, lastShareCompletedVariant, lastShareCompletedFormat
+        case lastShareCompletedChannel
     }
 
     init(from decoder: Decoder) throws {
@@ -169,6 +191,15 @@ extension FunnelSnapshot {
         firstReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .firstReviewPromptShownAt)
         lastReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .lastReviewPromptShownAt)
         lastReviewSurface = try c.decodeIfPresent(String.self, forKey: .lastReviewSurface)
+        sharePreviewOpenedCount = try c.decodeIfPresent(Int.self, forKey: .sharePreviewOpenedCount) ?? 0
+        lastSharePreviewOpenedAt = try c.decodeIfPresent(Date.self, forKey: .lastSharePreviewOpenedAt)
+        lastSharePreviewVariant = try c.decodeIfPresent(String.self, forKey: .lastSharePreviewVariant)
+        lastSharePreviewFormat = try c.decodeIfPresent(String.self, forKey: .lastSharePreviewFormat)
+        shareCompletedCount = try c.decodeIfPresent(Int.self, forKey: .shareCompletedCount) ?? 0
+        lastShareCompletedAt = try c.decodeIfPresent(Date.self, forKey: .lastShareCompletedAt)
+        lastShareCompletedVariant = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedVariant)
+        lastShareCompletedFormat = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedFormat)
+        lastShareCompletedChannel = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedChannel)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -204,6 +235,15 @@ extension FunnelSnapshot {
         try c.encodeIfPresent(firstReviewPromptShownAt, forKey: .firstReviewPromptShownAt)
         try c.encodeIfPresent(lastReviewPromptShownAt, forKey: .lastReviewPromptShownAt)
         try c.encodeIfPresent(lastReviewSurface, forKey: .lastReviewSurface)
+        try c.encode(sharePreviewOpenedCount, forKey: .sharePreviewOpenedCount)
+        try c.encodeIfPresent(lastSharePreviewOpenedAt, forKey: .lastSharePreviewOpenedAt)
+        try c.encodeIfPresent(lastSharePreviewVariant, forKey: .lastSharePreviewVariant)
+        try c.encodeIfPresent(lastSharePreviewFormat, forKey: .lastSharePreviewFormat)
+        try c.encode(shareCompletedCount, forKey: .shareCompletedCount)
+        try c.encodeIfPresent(lastShareCompletedAt, forKey: .lastShareCompletedAt)
+        try c.encodeIfPresent(lastShareCompletedVariant, forKey: .lastShareCompletedVariant)
+        try c.encodeIfPresent(lastShareCompletedFormat, forKey: .lastShareCompletedFormat)
+        try c.encodeIfPresent(lastShareCompletedChannel, forKey: .lastShareCompletedChannel)
     }
 }
 
@@ -354,6 +394,27 @@ final class FunnelAnalyticsStore {
             if let surface = safe["surface"] ?? safe["reason"] {
                 state.lastReviewSurface = surface
             }
+        case .sharePreviewOpened:
+            state.sharePreviewOpenedCount += 1
+            state.lastSharePreviewOpenedAt = timestamp
+            if let variant = safe["variant"] {
+                state.lastSharePreviewVariant = variant
+            }
+            if let format = safe["format"] {
+                state.lastSharePreviewFormat = format
+            }
+        case .shareCompleted:
+            state.shareCompletedCount += 1
+            state.lastShareCompletedAt = timestamp
+            if let variant = safe["variant"] {
+                state.lastShareCompletedVariant = variant
+            }
+            if let format = safe["format"] {
+                state.lastShareCompletedFormat = format
+            }
+            if let channel = safe["channel"] {
+                state.lastShareCompletedChannel = channel
+            }
         }
 
         save(state)
@@ -384,6 +445,10 @@ final class FunnelAnalyticsStore {
         case .trialConvertedToPaid:
             return state.trialConversionDedupeKeys.contains(dedupeKey ?? "trial_convert|unspecified")
         case .reviewPromptShown:
+            return false
+        case .sharePreviewOpened:
+            return false
+        case .shareCompleted:
             return false
         }
     }
@@ -457,6 +522,17 @@ final class FunnelAnalyticsStore {
         var lastReviewPromptShownAt: Date?
         var lastReviewSurface: String?
 
+        var sharePreviewOpenedCount: Int = 0
+        var lastSharePreviewOpenedAt: Date?
+        var lastSharePreviewVariant: String?
+        var lastSharePreviewFormat: String?
+
+        var shareCompletedCount: Int = 0
+        var lastShareCompletedAt: Date?
+        var lastShareCompletedVariant: String?
+        var lastShareCompletedFormat: String?
+        var lastShareCompletedChannel: String?
+
         init() {}
 
         init(from decoder: Decoder) throws {
@@ -500,6 +576,15 @@ final class FunnelAnalyticsStore {
             firstReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .firstReviewPromptShownAt)
             lastReviewPromptShownAt = try c.decodeIfPresent(Date.self, forKey: .lastReviewPromptShownAt)
             lastReviewSurface = try c.decodeIfPresent(String.self, forKey: .lastReviewSurface)
+            sharePreviewOpenedCount = try c.decodeIfPresent(Int.self, forKey: .sharePreviewOpenedCount) ?? 0
+            lastSharePreviewOpenedAt = try c.decodeIfPresent(Date.self, forKey: .lastSharePreviewOpenedAt)
+            lastSharePreviewVariant = try c.decodeIfPresent(String.self, forKey: .lastSharePreviewVariant)
+            lastSharePreviewFormat = try c.decodeIfPresent(String.self, forKey: .lastSharePreviewFormat)
+            shareCompletedCount = try c.decodeIfPresent(Int.self, forKey: .shareCompletedCount) ?? 0
+            lastShareCompletedAt = try c.decodeIfPresent(Date.self, forKey: .lastShareCompletedAt)
+            lastShareCompletedVariant = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedVariant)
+            lastShareCompletedFormat = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedFormat)
+            lastShareCompletedChannel = try c.decodeIfPresent(String.self, forKey: .lastShareCompletedChannel)
         }
 
         var snapshot: FunnelSnapshot {
@@ -534,7 +619,16 @@ final class FunnelAnalyticsStore {
                 reviewPromptShownCount: reviewPromptShownCount,
                 firstReviewPromptShownAt: firstReviewPromptShownAt,
                 lastReviewPromptShownAt: lastReviewPromptShownAt,
-                lastReviewSurface: lastReviewSurface
+                lastReviewSurface: lastReviewSurface,
+                sharePreviewOpenedCount: sharePreviewOpenedCount,
+                lastSharePreviewOpenedAt: lastSharePreviewOpenedAt,
+                lastSharePreviewVariant: lastSharePreviewVariant,
+                lastSharePreviewFormat: lastSharePreviewFormat,
+                shareCompletedCount: shareCompletedCount,
+                lastShareCompletedAt: lastShareCompletedAt,
+                lastShareCompletedVariant: lastShareCompletedVariant,
+                lastShareCompletedFormat: lastShareCompletedFormat,
+                lastShareCompletedChannel: lastShareCompletedChannel
             )
         }
 

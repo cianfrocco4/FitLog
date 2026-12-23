@@ -42,6 +42,8 @@ enum AnalyticsEvent: String, Sendable {
     case trialRecapAction = "trial_recap_action"
     case trialConvertedToPaid = "trial_converted_to_paid"
     case reviewPromptShown = "review_prompt_shown"
+    case sharePreviewOpened = "share_preview_opened"
+    case shareCompleted = "share_completed"
 }
 
 /// Coarse onboarding duration. Categorical only — never a raw timestamp pair.

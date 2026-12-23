@@ -277,8 +277,8 @@ final class FitLogUserJourneyUITests: XCTestCase {
         let shownReview = review.exists ? review : reviewByLabel
         let reason = shownReview.value as? String ?? ""
         XCTAssertTrue(
-            reason == "first_personal_record" || shownReview.label.contains("first_personal_record"),
-            "Expected the first personal-record trigger, got value \(reason), label \(shownReview.label)"
+            reason == "personal_record" || shownReview.label.contains("personal_record"),
+            "Expected the personal-record trigger, got value \(reason), label \(shownReview.label)"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "ReviewPrompt-AfterShare", in: self)
 

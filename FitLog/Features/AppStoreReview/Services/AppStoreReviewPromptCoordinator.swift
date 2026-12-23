@@ -23,6 +23,7 @@ final class AppStoreReviewPromptCoordinator {
         let completedSessionCount: Int
         let isOnboarding: Bool
         let isPaywallPresented: Bool
+        let isWorkoutInProgress: Bool
         let preferences: UserPreferences
     }
 
@@ -66,6 +67,7 @@ final class AppStoreReviewPromptCoordinator {
         completedSessionCount: Int,
         isOnboarding: Bool,
         isPaywallPresented: Bool,
+        isWorkoutInProgress: Bool = false,
         preferences: UserPreferences
     ) -> Bool {
         if sharePresentationActive {
@@ -74,6 +76,7 @@ final class AppStoreReviewPromptCoordinator {
                 completedSessionCount: completedSessionCount,
                 isOnboarding: isOnboarding,
                 isPaywallPresented: isPaywallPresented,
+                isWorkoutInProgress: isWorkoutInProgress,
                 preferences: preferences
             )
             return false
@@ -84,6 +87,7 @@ final class AppStoreReviewPromptCoordinator {
             completedSessionCount: completedSessionCount,
             isOnboarding: isOnboarding,
             isPaywallPresented: isPaywallPresented,
+            isWorkoutInProgress: isWorkoutInProgress,
             preferences: preferences
         )
     }
@@ -96,6 +100,7 @@ final class AppStoreReviewPromptCoordinator {
             completedSessionCount: pending.completedSessionCount,
             isOnboarding: pending.isOnboarding,
             isPaywallPresented: pending.isPaywallPresented,
+            isWorkoutInProgress: pending.isWorkoutInProgress,
             preferences: pending.preferences
         )
         return true
@@ -106,20 +111,26 @@ final class AppStoreReviewPromptCoordinator {
         completedSessionCount: Int,
         isOnboarding: Bool,
         isPaywallPresented: Bool,
+        isWorkoutInProgress: Bool,
         preferences: UserPreferences
     ) -> Bool {
-        let isFirstPersonalRecord = preferences.registerFirstPersonalRecordIfNeeded(
+        _ = preferences.registerFirstPersonalRecordIfNeeded(
             personalRecordCount: personalRecordCount
         )
         let moment = now()
         let context = AppStoreReviewPromptContext(
             completedSessionCount: completedSessionCount,
-            isFirstPersonalRecord: isFirstPersonalRecord,
+            personalRecordCount: personalRecordCount,
             isFirstLaunch: preferences.isFirstLaunch,
             isOnboarding: isOnboarding,
             isPaywallPresented: isPaywallPresented,
             hasFailedPurchase: preferences.hasUnresolvedPurchaseFailure,
+            isWorkoutInProgress: isWorkoutInProgress,
             lastPromptAt: preferences.lastAppStoreReviewPromptAt,
+            lastUserVisibleErrorAt: preferences.lastUserVisibleErrorAt,
+            lastPaywallDismissedAt: preferences.lastPaywallDismissedWithoutPurchaseAt,
+            lastCrashDetectedAt: preferences.lastCrashDetectedAt,
+            promptHistory: preferences.appStoreReviewPromptHistory(now: moment),
             now: moment
         )
         guard let trigger = AppStoreReviewPromptPolicy.trigger(for: context) else { return false }

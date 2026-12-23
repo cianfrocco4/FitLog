@@ -158,7 +158,7 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
             )
         }
         lines.append("")
-        lines.append(AppBrand.storeCreditLine)
+        lines.append(AppBrand.storeCreditLine(campaign: AppBrand.textShareCampaign))
         lines.append(AppBrand.storeSearchLine)
         return lines.joined(separator: "\n")
     }
@@ -170,7 +170,7 @@ struct WorkoutCompletionSummary: Equatable, Identifiable {
         if let phrase = readinessSharePhrase(includeReadiness: includeReadiness) {
             detail += " · \(phrase)"
         }
-        return "\(workoutName) done: \(detail)\n\(AppBrand.storeCreditLine)"
+        return "\(workoutName) done: \(detail)\n\(AppBrand.storeCreditLine(campaign: AppBrand.imageShareCampaign))"
     }
 
     func readinessSharePhrase(includeReadiness: Bool) -> String? {
@@ -707,7 +707,12 @@ struct WorkoutCompletionSummaryView: View {
             .sheet(item: $shareRoute, onDismiss: handleShareDismiss) { route in
                 switch route {
                 case .text:
-                    ActivityShareSheet(items: textShareItems)
+                    ActivityShareSheet(
+                        items: textShareItems,
+                        variant: summary.automaticShareVariant,
+                        format: nil,
+                        channel: .text
+                    )
                         .ignoresSafeArea()
                 case .imagePreview:
                     WorkoutSharePreviewSheet(

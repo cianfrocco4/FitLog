@@ -11,25 +11,38 @@ private let reviewNow = Date(timeIntervalSince1970: 1_700_000_000)
 
 private func eligibleContext(
     completedSessionCount: Int = 3,
-    isFirstPersonalRecord: Bool = false,
+    personalRecordCount: Int = 0,
     isFirstLaunch: Bool = false,
     isOnboarding: Bool = false,
     isPaywallPresented: Bool = false,
     hasFailedPurchase: Bool = false,
+    isWorkoutInProgress: Bool = false,
     lastPromptAt: Date? = nil,
+    lastUserVisibleErrorAt: Date? = nil,
+    lastPaywallDismissedAt: Date? = nil,
+    lastCrashDetectedAt: Date? = nil,
+    promptHistory: [Date] = [],
     now: Date = reviewNow
 ) -> AppStoreReviewPromptContext {
     AppStoreReviewPromptContext(
         completedSessionCount: completedSessionCount,
-        isFirstPersonalRecord: isFirstPersonalRecord,
+        personalRecordCount: personalRecordCount,
         isFirstLaunch: isFirstLaunch,
         isOnboarding: isOnboarding,
         isPaywallPresented: isPaywallPresented,
         hasFailedPurchase: hasFailedPurchase,
+        isWorkoutInProgress: isWorkoutInProgress,
         lastPromptAt: lastPromptAt,
+        lastUserVisibleErrorAt: lastUserVisibleErrorAt,
+        lastPaywallDismissedAt: lastPaywallDismissedAt,
+        lastCrashDetectedAt: lastCrashDetectedAt,
+        promptHistory: promptHistory,
         now: now
     )
 }
+
+private let hour: TimeInterval = 60 * 60
+private let day: TimeInterval = 24 * hour
 
 @Suite
 struct AppStoreReviewPromptPolicyTests {
@@ -45,34 +58,41 @@ struct AppStoreReviewPromptPolicyTests {
         #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .completedSession)
     }
 
-    @Test func firstPersonalRecord_isEligibleBeforeThirdSession() {
-        let context = eligibleContext(completedSessionCount: 1, isFirstPersonalRecord: true)
+    @Test func personalRecord_isEligibleBeforeThirdSession() {
+        let context = eligibleContext(completedSessionCount: 1, personalRecordCount: 1)
         #expect(AppStoreReviewPromptPolicy.isEligible(context))
-        #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .firstPersonalRecord)
+        #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .personalRecord)
     }
 
-    @Test func firstPersonalRecord_onThirdSession_prefersFirstPRTrigger() {
-        let context = eligibleContext(completedSessionCount: 3, isFirstPersonalRecord: true)
-        #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .firstPersonalRecord)
+    @Test func secondPersonalRecord_isEligibleWhenNothingBlocks() {
+        let context = eligibleContext(completedSessionCount: 2, personalRecordCount: 1)
+        #expect(AppStoreReviewPromptPolicy.isEligible(context))
+        #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .personalRecord)
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: context) == nil)
+    }
+
+    @Test func personalRecord_onThirdSession_prefersPRTrigger() {
+        let context = eligibleContext(completedSessionCount: 3, personalRecordCount: 1)
+        #expect(AppStoreReviewPromptPolicy.trigger(for: context) == .personalRecord)
     }
 
     @Test func fewerThanThreeSessions_withoutPR_isIneligible() {
         for count in 0..<AppStoreReviewPromptPolicy.minimumCompletedSessions {
-            let context = eligibleContext(completedSessionCount: count, isFirstPersonalRecord: false)
+            let context = eligibleContext(completedSessionCount: count, personalRecordCount: 0)
             #expect(!AppStoreReviewPromptPolicy.isEligible(context))
             #expect(AppStoreReviewPromptPolicy.trigger(for: context) == nil)
         }
     }
 
-    @Test func repeatPR_beforeThirdSession_isIneligible() {
-        let context = eligibleContext(completedSessionCount: 2, isFirstPersonalRecord: false)
+    @Test func zeroPersonalRecords_withFewerThanThreeSessions_isIneligible() {
+        let context = eligibleContext(completedSessionCount: 2, personalRecordCount: 0)
         #expect(!AppStoreReviewPromptPolicy.isEligible(context))
     }
 
     @Test func cooldownActive_blocksSessionMilestoneAndFirstPR() {
         let lastPrompt = reviewNow.addingTimeInterval(-AppStoreReviewPromptPolicy.cooldownInterval + 1)
         let session = eligibleContext(completedSessionCount: 6, lastPromptAt: lastPrompt)
-        let firstPR = eligibleContext(completedSessionCount: 1, isFirstPersonalRecord: true, lastPromptAt: lastPrompt)
+        let firstPR = eligibleContext(completedSessionCount: 1, personalRecordCount: 1, lastPromptAt: lastPrompt)
         #expect(AppStoreReviewPromptPolicy.isCooldownActive(lastPromptAt: lastPrompt, now: reviewNow))
         #expect(!AppStoreReviewPromptPolicy.isEligible(session))
         #expect(!AppStoreReviewPromptPolicy.isEligible(firstPR))
@@ -87,7 +107,7 @@ struct AppStoreReviewPromptPolicyTests {
 
     @Test func expiredCooldown_withoutPositiveMoment_staysIneligible() {
         let lastPrompt = reviewNow.addingTimeInterval(-AppStoreReviewPromptPolicy.cooldownInterval)
-        let context = eligibleContext(completedSessionCount: 2, isFirstPersonalRecord: false, lastPromptAt: lastPrompt)
+        let context = eligibleContext(completedSessionCount: 2, personalRecordCount: 0, lastPromptAt: lastPrompt)
         #expect(!AppStoreReviewPromptPolicy.isEligible(context))
     }
 
@@ -97,28 +117,28 @@ struct AppStoreReviewPromptPolicyTests {
 
     @Test func firstLaunch_blocksOtherwiseEligibleMoments() {
         let session = eligibleContext(completedSessionCount: 5, isFirstLaunch: true)
-        let firstPR = eligibleContext(completedSessionCount: 1, isFirstPersonalRecord: true, isFirstLaunch: true)
+        let firstPR = eligibleContext(completedSessionCount: 1, personalRecordCount: 1, isFirstLaunch: true)
         #expect(!AppStoreReviewPromptPolicy.isEligible(session))
         #expect(!AppStoreReviewPromptPolicy.isEligible(firstPR))
     }
 
     @Test func onboarding_blocksOtherwiseEligibleMoments() {
         let session = eligibleContext(completedSessionCount: 5, isOnboarding: true)
-        let firstPR = eligibleContext(completedSessionCount: 2, isFirstPersonalRecord: true, isOnboarding: true)
+        let firstPR = eligibleContext(completedSessionCount: 2, personalRecordCount: 1, isOnboarding: true)
         #expect(!AppStoreReviewPromptPolicy.isEligible(session))
         #expect(!AppStoreReviewPromptPolicy.isEligible(firstPR))
     }
 
     @Test func paywall_blocksOtherwiseEligibleMoments() {
         let session = eligibleContext(completedSessionCount: 5, isPaywallPresented: true)
-        let firstPR = eligibleContext(completedSessionCount: 1, isFirstPersonalRecord: true, isPaywallPresented: true)
+        let firstPR = eligibleContext(completedSessionCount: 1, personalRecordCount: 1, isPaywallPresented: true)
         #expect(!AppStoreReviewPromptPolicy.isEligible(session))
         #expect(!AppStoreReviewPromptPolicy.isEligible(firstPR))
     }
 
     @Test func failedPurchase_blocksOtherwiseEligibleMoments() {
         let session = eligibleContext(completedSessionCount: 5, hasFailedPurchase: true)
-        let firstPR = eligibleContext(completedSessionCount: 1, isFirstPersonalRecord: true, hasFailedPurchase: true)
+        let firstPR = eligibleContext(completedSessionCount: 1, personalRecordCount: 1, hasFailedPurchase: true)
         #expect(!AppStoreReviewPromptPolicy.isEligible(session))
         #expect(!AppStoreReviewPromptPolicy.isEligible(firstPR))
     }
@@ -170,6 +190,114 @@ struct AppStoreReviewPromptPolicyTests {
         #expect(AppStoreLinks.writeReview.absoluteString == "https://apps.apple.com/app/id6759616774?action=write-review")
         #expect(AppStoreLinks.writeReview.scheme == "https")
         #expect(AppStoreLinks.rateLinkTitle == "Rate Carbide")
+    }
+
+    @Test func cooldownBoundary_119DaysBlocked_120DaysAllowed() {
+        let blockedAt = reviewNow.addingTimeInterval(-(119 * day))
+        let allowedAt = reviewNow.addingTimeInterval(-(120 * day))
+        let blocked = eligibleContext(completedSessionCount: 4, lastPromptAt: blockedAt, promptHistory: [blockedAt])
+        let allowed = eligibleContext(completedSessionCount: 4, lastPromptAt: allowedAt, promptHistory: [allowedAt])
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: blocked) == .cooldown)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(blocked))
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: allowed) == nil)
+        #expect(AppStoreReviewPromptPolicy.isEligible(allowed))
+    }
+
+    @Test func activeWorkout_blocksOtherwiseEligibleMoments() {
+        let session = eligibleContext(completedSessionCount: 5, isWorkoutInProgress: true)
+        let pr = eligibleContext(completedSessionCount: 1, personalRecordCount: 1, isWorkoutInProgress: true)
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: session) == .workoutInProgress)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(session))
+        #expect(!AppStoreReviewPromptPolicy.isEligible(pr))
+    }
+
+    @Test func recentError_23HoursBlocked_25HoursAllowed() {
+        let blocked = eligibleContext(
+            completedSessionCount: 4,
+            lastUserVisibleErrorAt: reviewNow.addingTimeInterval(-(23 * hour))
+        )
+        let allowed = eligibleContext(
+            completedSessionCount: 4,
+            lastUserVisibleErrorAt: reviewNow.addingTimeInterval(-(25 * hour))
+        )
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: blocked) == .recentError)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(blocked))
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: allowed) == nil)
+        #expect(AppStoreReviewPromptPolicy.isEligible(allowed))
+    }
+
+    @Test func recentPaywallDismissal_23HoursBlocked_25HoursAllowed() {
+        let blocked = eligibleContext(
+            completedSessionCount: 4,
+            lastPaywallDismissedAt: reviewNow.addingTimeInterval(-(23 * hour))
+        )
+        let allowed = eligibleContext(
+            completedSessionCount: 4,
+            lastPaywallDismissedAt: reviewNow.addingTimeInterval(-(25 * hour))
+        )
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: blocked) == .recentPaywallDismissal)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(blocked))
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: allowed) == nil)
+        #expect(AppStoreReviewPromptPolicy.isEligible(allowed))
+    }
+
+    @Test func recentCrash_6DaysBlocked_8DaysAllowed() {
+        let blocked = eligibleContext(
+            completedSessionCount: 4,
+            lastCrashDetectedAt: reviewNow.addingTimeInterval(-(6 * day))
+        )
+        let allowed = eligibleContext(
+            completedSessionCount: 4,
+            lastCrashDetectedAt: reviewNow.addingTimeInterval(-(8 * day))
+        )
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: blocked) == .recentCrash)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(blocked))
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: allowed) == nil)
+        #expect(AppStoreReviewPromptPolicy.isEligible(allowed))
+    }
+
+    @Test func rollingCap_threePromptsIn365Days_blocksFourthEvenAfterCooldown() {
+        let history = [
+            reviewNow.addingTimeInterval(-(360 * day)),
+            reviewNow.addingTimeInterval(-(240 * day)),
+            reviewNow.addingTimeInterval(-(120 * day))
+        ]
+        let context = eligibleContext(
+            completedSessionCount: 6,
+            lastPromptAt: history.last,
+            promptHistory: history
+        )
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: context) == .rollingCap)
+        #expect(!AppStoreReviewPromptPolicy.isEligible(context))
+    }
+
+    @Test func rollingCap_promptOlderThan365Days_isPrunedAndFreesSlot() {
+        let history = [
+            reviewNow.addingTimeInterval(-(400 * day)),
+            reviewNow.addingTimeInterval(-(240 * day)),
+            reviewNow.addingTimeInterval(-(120 * day))
+        ]
+        let pruned = AppStoreReviewPromptPolicy.prunedPromptHistory(history, now: reviewNow)
+        #expect(pruned.count == 2)
+        let context = eligibleContext(
+            completedSessionCount: 6,
+            lastPromptAt: history.last,
+            promptHistory: history
+        )
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: context) == nil)
+        #expect(AppStoreReviewPromptPolicy.isEligible(context))
+    }
+
+    @Test func emptyHistory_seedsFromLegacyLastPromptAt() {
+        let lastPrompt = reviewNow.addingTimeInterval(-(30 * day))
+        let history = AppStoreReviewPromptPolicy.effectivePromptHistory(
+            history: [],
+            lastPromptAt: lastPrompt,
+            now: reviewNow
+        )
+        #expect(history == [lastPrompt])
+        let context = eligibleContext(completedSessionCount: 4, lastPromptAt: lastPrompt, promptHistory: [])
+        #expect(AppStoreReviewPromptPolicy.suppressionReason(for: context) == .cooldown)
     }
 }
 
@@ -314,7 +442,26 @@ struct AppStoreReviewPromptCoordinatorTests {
         )
         #expect(prompted)
         #expect(preferences.hasLoggedPersonalRecord)
-        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.firstPersonalRecord.rawValue)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.personalRecord.rawValue)
+    }
+
+    @Test func secondPR_requestsReviewAfterFirstWasAlreadyLogged() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+        _ = preferences.registerFirstPersonalRecordIfNeeded(personalRecordCount: 1)
+        #expect(preferences.hasLoggedPersonalRecord)
+
+        let prompted = coordinator.considerPrompt(
+            personalRecordCount: 1,
+            completedSessionCount: 2,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(prompted)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.personalRecord.rawValue)
     }
 
     @Test func fewerThanThreeSessions_withoutPR_doesNotEmitAnalytics() {
@@ -355,15 +502,16 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(sink.events.isEmpty)
 
         preferences.recordAppLaunch()
-        let stillNotFirstPR = coordinator.considerPrompt(
+        let laterPR = coordinator.considerPrompt(
             personalRecordCount: 1,
             completedSessionCount: 2,
             isOnboarding: false,
             isPaywallPresented: false,
             preferences: preferences
         )
-        #expect(!stillNotFirstPR)
-        #expect(requester.requestCount == 0)
+        #expect(laterPR)
+        #expect(requester.requestCount == 1)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.personalRecord.rawValue)
     }
 
     @Test func onboarding_doesNotRequestOrEmitAnalytics() {
@@ -408,7 +556,7 @@ struct AppStoreReviewPromptCoordinatorTests {
         let preferences = UserPreferences(defaults: suite)
         preferences.recordAppLaunch()
         preferences.recordAppLaunch()
-        preferences.recordPurchaseFailure()
+        preferences.recordPurchaseFailure(at: reviewNow)
 
         let reloaded = UserPreferences(defaults: suite)
         #expect(reloaded.hasUnresolvedPurchaseFailure)
@@ -427,7 +575,22 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(sink.events.isEmpty)
 
         reloaded.clearPurchaseFailure()
-        let prompted = coordinator.considerPrompt(
+        let stillBlockedByRecentError = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 4,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: reloaded
+        )
+        #expect(!stillBlockedByRecentError)
+        #expect(!reloaded.hasUnresolvedPurchaseFailure)
+
+        let later = makeCoordinator(
+            requester: requester,
+            sink: sink,
+            now: reviewNow.addingTimeInterval(25 * hour)
+        )
+        let prompted = later.considerPrompt(
             personalRecordCount: 0,
             completedSessionCount: 4,
             isOnboarding: false,
@@ -436,7 +599,6 @@ struct AppStoreReviewPromptCoordinatorTests {
         )
         #expect(prompted)
         #expect(sink.events.map(\.event) == [.reviewPromptShown])
-        #expect(!reloaded.hasUnresolvedPurchaseFailure)
     }
 
     @Test func unavailableScene_doesNotPersistCooldownOrAnalytics() {
@@ -456,6 +618,7 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(!prompted)
         #expect(requester.requestCount == 1)
         #expect(preferences.lastAppStoreReviewPromptAt == nil)
+        #expect(preferences.appStoreReviewPromptHistory(now: reviewNow).isEmpty)
         #expect(sink.events.isEmpty)
 
         requester.result = true
@@ -493,7 +656,7 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(flushed)
         #expect(requester.requestCount == 1)
         #expect(preferences.hasLoggedPersonalRecord)
-        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.firstPersonalRecord.rawValue)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.personalRecord.rawValue)
 
         let later = coordinator.considerPrompt(
             personalRecordCount: 0,
@@ -554,6 +717,66 @@ struct AppStoreReviewPromptCoordinatorTests {
         )
         #expect(prompted)
         #expect(requester.requestCount == 1)
+    }
+
+    @Test func activeWorkout_doesNotRequestOrEmitAnalytics() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        let prompted = coordinator.considerPrompt(
+            personalRecordCount: 1,
+            completedSessionCount: 4,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            isWorkoutInProgress: true,
+            preferences: preferences
+        )
+        #expect(!prompted)
+        #expect(requester.requestCount == 0)
+        #expect(sink.events.isEmpty)
+    }
+
+    @Test func seedingHistory_fromLegacyLastPrompt_blocksDuringCooldown() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.seed.\(UUID().uuidString)")!
+        let preferences = UserPreferences(defaults: suite)
+        preferences.recordAppLaunch()
+        preferences.recordAppLaunch()
+        let storedAt = reviewNow.addingTimeInterval(-(30 * day))
+        suite.set(storedAt.timeIntervalSince1970, forKey: "fitlog.lastAppStoreReviewPromptAt")
+        let reloaded = UserPreferences(defaults: suite)
+        #expect(reloaded.appStoreReviewPromptHistory(now: reviewNow) == [storedAt])
+
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let prompted = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 5,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: reloaded
+        )
+        #expect(!prompted)
+        #expect(sink.events.isEmpty)
+    }
+
+    @Test func crashDetection_recordsWhenPreviousLaunchHasNoCleanExit() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.crash.\(UUID().uuidString)")!
+        let preferences = UserPreferences(defaults: suite)
+        let firstLaunch = reviewNow.addingTimeInterval(-(2 * day))
+        preferences.recordLaunchStarted(at: firstLaunch)
+        #expect(preferences.lastCrashDetectedAt == nil)
+
+        let secondLaunch = reviewNow
+        preferences.recordLaunchStarted(at: secondLaunch)
+        #expect(preferences.lastCrashDetectedAt == secondLaunch)
+
+        preferences.recordCleanLaunchExit(at: secondLaunch.addingTimeInterval(60))
+        let thirdLaunch = secondLaunch.addingTimeInterval(day)
+        preferences.recordLaunchStarted(at: thirdLaunch)
+        #expect(preferences.lastCrashDetectedAt == secondLaunch)
     }
 }
 

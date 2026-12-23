@@ -115,6 +115,7 @@ struct WorkoutCSVExportSettingsRow: View {
                 shareURL = nil
                 showShare = false
                 presentAfterDialog {
+                    ReviewPromptSuppressionRecorder.recordUserVisibleError()
                     alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
                 }
             }
@@ -216,6 +217,7 @@ struct WorkoutCSVExportToolbarButton: View {
             } catch {
                 shareURL = nil
                 showShare = false
+                ReviewPromptSuppressionRecorder.recordUserVisibleError()
                 alertMessage = "Could not build workout CSV: \(error.localizedDescription)"
             }
         }

@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct WorkoutShareCardView: View {
     let summary: WorkoutCompletionSummary
@@ -14,6 +17,7 @@ struct WorkoutShareCardView: View {
     let format: ShareCardFormat
     var opaqueBackground: Bool = true
     var includeReadiness: Bool = false
+    var showQRCode: Bool = ShareCardCopy.showQRCodeByDefault
 
     private var resolvedVariant: ShareCardVariant {
         if variant == .milestone, summary.shareMilestone == nil {
@@ -333,12 +337,43 @@ struct WorkoutShareCardView: View {
                     .foregroundStyle(FitlogPalette.steel)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                if ShareCardCopy.showsPrintedAppStoreURL(for: format) {
+                    Text(ShareCardCopy.footerAppStoreURLLine)
+                        .font(.system(size: ShareCardCopy.minimumFooterPointSize, weight: .medium))
+                        .foregroundStyle(FitlogPalette.steel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                if format == .story9x16, showQRCode, let qrImage = storyQRImage {
+                    Image(uiImage: qrImage)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(AppBrand.name). \(ShareCardCopy.footerStoreLine). \(ShareCardCopy.footerSearchLine)")
+        .accessibilityLabel(footerAccessibilityLabel)
     }
+
+    private var footerAccessibilityLabel: String {
+        var parts = [AppBrand.name, ShareCardCopy.footerStoreLine, ShareCardCopy.footerSearchLine]
+        if ShareCardCopy.showsPrintedAppStoreURL(for: format) {
+            parts.append(ShareCardCopy.footerAppStoreURLLine)
+        }
+        return parts.joined(separator: ". ")
+    }
+
+    #if canImport(UIKit)
+    private var storyQRImage: UIImage? {
+        ShareCardQRCode.makeImage(
+            for: AppBrand.appStoreCampaignURL(campaign: AppBrand.imageShareCampaign)
+        )
+    }
+    #endif
 
     @ViewBuilder
     private var background: some View {

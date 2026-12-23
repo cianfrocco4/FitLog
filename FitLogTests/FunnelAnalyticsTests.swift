@@ -23,6 +23,8 @@ struct FunnelAnalyticsTests {
         #expect(AnalyticsEvent.trialRecapAction.rawValue == "trial_recap_action")
         #expect(AnalyticsEvent.trialConvertedToPaid.rawValue == "trial_converted_to_paid")
         #expect(AnalyticsEvent.reviewPromptShown.rawValue == "review_prompt_shown")
+        #expect(AnalyticsEvent.sharePreviewOpened.rawValue == "share_preview_opened")
+        #expect(AnalyticsEvent.shareCompleted.rawValue == "share_completed")
         #expect(AnalyticsEvent.paywallShown.rawValue == "paywall_shown")
         #expect(AnalyticsEvent.firstWorkoutLogged.rawValue == "first_workout_logged")
         #expect(FunnelStep.allCases.map(\.rawValue) == [
@@ -35,7 +37,9 @@ struct FunnelAnalyticsTests {
             "trial_recap_shown",
             "trial_recap_action",
             "trial_converted_to_paid",
-            "review_prompt_shown"
+            "review_prompt_shown",
+            "share_preview_opened",
+            "share_completed"
         ])
     }
 
@@ -772,7 +776,16 @@ private func assertSnapshotKeysAreCategorical(_ snapshot: FunnelSnapshot) throws
         "reviewPromptShownCount",
         "firstReviewPromptShownAt",
         "lastReviewPromptShownAt",
-        "lastReviewSurface"
+        "lastReviewSurface",
+        "sharePreviewOpenedCount",
+        "lastSharePreviewOpenedAt",
+        "lastSharePreviewVariant",
+        "lastSharePreviewFormat",
+        "shareCompletedCount",
+        "lastShareCompletedAt",
+        "lastShareCompletedVariant",
+        "lastShareCompletedFormat",
+        "lastShareCompletedChannel"
     ]
     #expect(Set(object.keys).isSubset(of: allowed))
 }

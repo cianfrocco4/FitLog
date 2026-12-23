@@ -1962,6 +1962,9 @@ final class DataManager {
             let granted = await healthSyncService.setSyncEnabled(enabled)
             healthSyncEnabled = granted
             healthSyncStatusMessage = healthSyncService.statusMessage
+            if enabled && !granted {
+                ReviewPromptSuppressionRecorder.recordUserVisibleError()
+            }
         }
     }
 

@@ -18,6 +18,7 @@ struct WorkoutSharePreviewSheet: View {
     @State private var format: ShareCardFormat
     @State private var transparentBackground = false
     @State private var showReadiness = ShareCardReadiness.includeByDefault
+    @State private var showQRCode = ShareCardCopy.showQRCodeByDefault
     @State private var shareHapticTick = 0
     @Environment(\.dismiss) private var dismiss
     #if canImport(UIKit)
@@ -73,12 +74,20 @@ struct WorkoutSharePreviewSheet: View {
             }
             .sensoryFeedback(.selection, trigger: variant)
             .sensoryFeedback(.selection, trigger: format)
+            .onAppear {
+                ShareFunnelAnalytics.recordPreviewOpened(variant: variant, format: format)
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         #if canImport(UIKit)
         .sheet(isPresented: $showActivitySheet) {
-            ActivityShareSheet(items: activityItems)
+            ActivityShareSheet(
+                items: activityItems,
+                variant: variant,
+                format: format,
+                channel: .image
+            )
                 .ignoresSafeArea()
         }
         #endif
@@ -105,7 +114,8 @@ struct WorkoutSharePreviewSheet: View {
                     variant: variant,
                     format: format,
                     opaqueBackground: !transparentBackground,
-                    includeReadiness: showReadiness
+                    includeReadiness: showReadiness,
+                    showQRCode: format == .story9x16 && showQRCode
                 )
                 .scaleEffect(scale, anchor: .top)
             }
@@ -251,7 +261,8 @@ struct WorkoutSharePreviewSheet: View {
             variant: variant,
             format: format,
             opaqueBackground: format == .story9x16 ? !transparentBackground : true,
-            includeReadiness: showReadiness && summary.hasShareableReadiness
+            includeReadiness: showReadiness && summary.hasShareableReadiness,
+            showQRCode: format == .story9x16 && showQRCode
         ) else { return }
         activityItems = [
             image,
@@ -277,7 +288,8 @@ enum WorkoutShareCardRenderer {
         variant: ShareCardVariant,
         format: ShareCardFormat,
         opaqueBackground: Bool,
-        includeReadiness: Bool = false
+        includeReadiness: Bool = false,
+        showQRCode: Bool = ShareCardCopy.showQRCodeByDefault
     ) -> UIImage? {
         let card = WorkoutShareCardView(
             summary: summary,
@@ -285,7 +297,8 @@ enum WorkoutShareCardRenderer {
             variant: variant,
             format: format,
             opaqueBackground: opaqueBackground,
-            includeReadiness: includeReadiness
+            includeReadiness: includeReadiness,
+            showQRCode: showQRCode
         )
         let renderer = ImageRenderer(content: card)
         renderer.scale = ShareCardFormat.exportScale
@@ -300,15 +313,36 @@ enum WorkoutShareCardRenderer {
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
+    var variant: ShareCardVariant = .summary
+    var format: ShareCardFormat? = nil
+    var channel: ShareFunnelChannel = .text
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         configurePopover(controller)
+        configureCompletion(controller)
         return controller
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {
         configurePopover(controller)
+        configureCompletion(controller)
+    }
+
+    private func configureCompletion(_ controller: UIActivityViewController) {
+        let variant = variant
+        let format = format
+        let channel = channel
+        controller.completionWithItemsHandler = { _, completed, _, _ in
+            Task { @MainActor in
+                ShareFunnelAnalytics.recordShareCompleted(
+                    completed: completed,
+                    variant: variant,
+                    format: format,
+                    channel: channel
+                )
+            }
+        }
     }
 
     /// iPhone and iPad both ship. Without a source rect the iPad share popover crashes.

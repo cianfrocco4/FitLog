@@ -86,8 +86,12 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
         XCTAssertTrue(text.contains("Working sets: 12"))
         XCTAssertTrue(text.contains("Volume: 4500 lb"))
         XCTAssertTrue(text.hasSuffix("\(AppBrand.storeCreditLine)\n\(AppBrand.storeSearchLine)"))
-        XCTAssertTrue(text.contains(AppBrand.appStoreURL.absoluteString))
+        XCTAssertTrue(text.contains(AppBrand.appStoreCampaignURL(campaign: AppBrand.textShareCampaign).absoluteString))
         XCTAssertTrue(text.contains(AppBrand.appStoreSearchHint))
+        XCTAssertEqual(
+            text.components(separatedBy: AppBrand.appStoreCampaignURL(campaign: AppBrand.textShareCampaign).absoluteString).count - 1,
+            1
+        )
 
         let sets = text.range(of: "Working sets:")
         let credit = text.range(of: AppBrand.storeCreditLine)
@@ -141,7 +145,7 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
             "Push + Row done: 8 sets · 2000 lb\n\(AppBrand.storeCreditLine)"
         )
         XCTAssertFalse(text.contains("0 sets"))
-        XCTAssertTrue(text.contains(AppBrand.appStoreURL.absoluteString))
+        XCTAssertTrue(text.contains(AppBrand.appStoreCampaignURL(campaign: AppBrand.imageShareCampaign).absoluteString))
 
         let kg = summary.shareCaption(displayUnit: .kilograms)
         XCTAssertTrue(kg.contains("8 sets"))
@@ -268,7 +272,7 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
 
         let optedIn = scored.shareCaption(displayUnit: .pounds, includeReadiness: true)
         XCTAssertTrue(optedIn.contains("Readiness 88"))
-        XCTAssertTrue(optedIn.contains(AppBrand.appStoreURL.absoluteString))
+        XCTAssertTrue(optedIn.contains(AppBrand.appStoreCampaignURL(campaign: AppBrand.imageShareCampaign).absoluteString))
         XCTAssertFalse(optedIn.localizedCaseInsensitiveContains("premium"))
 
         let missing = strengthSummary()
@@ -279,6 +283,119 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
                 .localizedCaseInsensitiveContains("readiness")
         )
         XCTAssertNil(missing.readinessSharePhrase(includeReadiness: true))
+    }
+
+    func testCampaignURLFormattingAndPlainFallback() {
+        XCTAssertNil(AppBrand.appStoreCampaignProviderToken)
+        XCTAssertEqual(
+            AppBrand.appStoreCampaignURL(campaign: "pr-share-card").absoluteString,
+            "https://apps.apple.com/app/id6759616774"
+        )
+        XCTAssertEqual(
+            AppBrand.appStoreCampaignURL(campaign: "pr-share-card", providerToken: nil).absoluteString,
+            AppBrand.appStoreURL.absoluteString
+        )
+        XCTAssertEqual(
+            AppBrand.appStoreCampaignURL(campaign: "pr-share-card", providerToken: "").absoluteString,
+            AppBrand.appStoreURL.absoluteString
+        )
+        XCTAssertEqual(
+            AppBrand.appStoreCampaignURL(campaign: "PR Share Card!!", providerToken: "123456").absoluteString,
+            "https://apps.apple.com/app/id6759616774?pt=123456&ct=prsharecard&mt=8"
+        )
+        XCTAssertEqual(
+            AppBrand.appStoreCampaignURL(campaign: AppBrand.imageShareCampaign, providerToken: "tok_en").absoluteString,
+            "https://apps.apple.com/app/id6759616774?pt=tok_en&ct=pr-share-card&mt=8"
+        )
+        let long = String(repeating: "a", count: 50)
+        XCTAssertEqual(AppBrand.sanitizedCampaignToken(long).count, 40)
+        XCTAssertEqual(AppBrand.imageShareCampaign, "pr-share-card")
+        XCTAssertEqual(AppBrand.textShareCampaign, "workout-share-text")
+    }
+
+    func testShareCaptionAndLinesContainChosenURLOnceAndSearchHint() {
+        let caption = strengthSummary().shareCaption(displayUnit: .pounds)
+        let lines = strengthSummary().shareLines(displayUnit: .pounds)
+        let imageURL = AppBrand.appStoreCampaignURL(campaign: AppBrand.imageShareCampaign).absoluteString
+        let textURL = AppBrand.appStoreCampaignURL(campaign: AppBrand.textShareCampaign).absoluteString
+        XCTAssertEqual(caption.components(separatedBy: imageURL).count - 1, 1)
+        XCTAssertFalse(caption.contains(AppBrand.storeSearchLine))
+        XCTAssertEqual(lines.components(separatedBy: textURL).count - 1, 1)
+        XCTAssertTrue(lines.contains(AppBrand.storeSearchLine))
+        XCTAssertTrue(lines.contains(AppBrand.appStoreSearchHint))
+    }
+
+    func testStoryFooterPrintsURLAndQRDefaultsOff() {
+        XCTAssertTrue(ShareCardCopy.showsPrintedAppStoreURL(for: .story9x16))
+        XCTAssertFalse(ShareCardCopy.showsPrintedAppStoreURL(for: .portrait4x5))
+        XCTAssertFalse(ShareCardCopy.showsPrintedAppStoreURL(for: .square1x1))
+        XCTAssertEqual(ShareCardCopy.footerAppStoreURLLine, "apps.apple.com/app/id6759616774")
+        XCTAssertFalse(ShareCardCopy.showQRCodeByDefault)
+        XCTAssertGreaterThanOrEqual(ShareCardCopy.minimumFooterPointSize, 9)
+        XCTAssertEqual(ShareCardFormat.story9x16.bottomInset, 113)
+        XCTAssertFalse(ShareCardCopy.footerAppStoreURLLine.contains("@"))
+        XCTAssertNil(ShareCardCopy.footerAppStoreURLLine.range(of: "carbidegym"))
+        XCTAssertNil(ShareCardCopy.footerAppStoreURLLine.range(of: "carbideapp"))
+    }
+
+    @MainActor
+    func testShareCompletedIncrementsOnlyWhenCompleted() {
+        let suiteName = "fitlog.tests.share-funnel.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let store = FunnelAnalyticsStore(defaults: defaults)
+        let service = AnalyticsService(sink: ShareFunnelTestSink(), store: store)
+
+        ShareFunnelAnalytics.recordPreviewOpened(
+            variant: .prCelebration,
+            format: .story9x16,
+            analytics: service
+        )
+        XCTAssertEqual(service.funnelSnapshot.sharePreviewOpenedCount, 1)
+        XCTAssertEqual(service.funnelSnapshot.lastSharePreviewVariant, "pr")
+        XCTAssertEqual(service.funnelSnapshot.lastSharePreviewFormat, "story_9x16")
+
+        ShareFunnelAnalytics.recordShareCompleted(
+            completed: false,
+            variant: .summary,
+            format: .portrait4x5,
+            channel: .image,
+            analytics: service
+        )
+        XCTAssertEqual(service.funnelSnapshot.shareCompletedCount, 0)
+
+        ShareFunnelAnalytics.recordShareCompleted(
+            completed: true,
+            variant: .milestone,
+            format: .square1x1,
+            channel: .image,
+            analytics: service
+        )
+        XCTAssertEqual(service.funnelSnapshot.shareCompletedCount, 1)
+        XCTAssertEqual(service.funnelSnapshot.lastShareCompletedVariant, "milestone")
+        XCTAssertEqual(service.funnelSnapshot.lastShareCompletedFormat, "square_1x1")
+        XCTAssertEqual(service.funnelSnapshot.lastShareCompletedChannel, "image")
+
+        ShareFunnelAnalytics.recordShareCompleted(
+            completed: true,
+            variant: .summary,
+            format: nil,
+            channel: .text,
+            analytics: service
+        )
+        XCTAssertEqual(service.funnelSnapshot.shareCompletedCount, 2)
+        XCTAssertEqual(service.funnelSnapshot.lastShareCompletedChannel, "text")
+
+        let leaked = AnalyticsPrivacy.sanitize(
+            event: .shareCompleted,
+            properties: [
+                "variant": "pr",
+                "format": "story_9x16",
+                "channel": "image",
+                "email": "user@example.com"
+            ]
+        )
+        XCTAssertEqual(leaked, ["variant": "pr", "format": "story_9x16", "channel": "image"])
     }
 
     func testShareTextOmitsPricingAndTierCopy() {
@@ -292,7 +409,8 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
             AppBrand.storeSearchLine,
             ShareCardCopy.footerBrand,
             ShareCardCopy.footerStoreLine,
-            ShareCardCopy.footerSearchLine
+            ShareCardCopy.footerSearchLine,
+            ShareCardCopy.footerAppStoreURLLine
         ]
         let banned = ["$", "99.99", "Premium", "Pro", "lifetime"]
         for sample in samples {
@@ -303,6 +421,11 @@ final class WorkoutCompletionSummaryShareTests: XCTestCase {
                 )
             }
         }
+    }
+
+    @MainActor
+    private final class ShareFunnelTestSink: AnalyticsSink {
+        func track(_ event: AnalyticsEvent, properties: [String: String]) {}
     }
 
     private func milestone(

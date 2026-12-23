@@ -255,7 +255,11 @@ final class HealthKitSyncService {
     func writeWorkoutIfAuthorized(session: WorkoutSession, exercises: [Exercise]) async {
         guard syncEnabled else { return }
         guard authorizationState() == .authorized else { return }
-        _ = try? await saveCompletedSession(session, exercises: exercises)
+        do {
+            try await saveCompletedSession(session, exercises: exercises)
+        } catch {
+            ReviewPromptSuppressionRecorder.recordUserVisibleError()
+        }
     }
 
     /// Read access for body mass (separate from workout write permission).

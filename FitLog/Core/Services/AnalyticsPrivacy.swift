@@ -135,6 +135,29 @@ enum PurchaseFailureCode: String, Sendable, Equatable {
     }
 }
 
+enum ShareAnalyticsToken {
+    static func variant(_ value: String) -> String? {
+        switch value {
+        case "summary", "pr", "milestone": return value
+        default: return nil
+        }
+    }
+
+    static func format(_ value: String) -> String? {
+        switch value {
+        case "story_9x16", "post_4x5", "square_1x1": return value
+        default: return nil
+        }
+    }
+
+    static func channel(_ value: String) -> String? {
+        switch value {
+        case "image", "text": return value
+        default: return nil
+        }
+    }
+}
+
 enum AnalyticsPrivacy {
     /// Properties safe to hand to a sink.
     ///
@@ -253,6 +276,12 @@ enum AnalyticsPrivacy {
             return TrialRecapAnalyticsAction(rawValue: value)?.rawValue ?? safeToken(value)
         case (.reviewPromptShown, "surface"), (.reviewPromptShown, "reason"):
             return safeToken(value)
+        case (.sharePreviewOpened, "variant"), (.shareCompleted, "variant"):
+            return ShareAnalyticsToken.variant(value)
+        case (.sharePreviewOpened, "format"), (.shareCompleted, "format"):
+            return ShareAnalyticsToken.format(value)
+        case (.sharePreviewOpened, "channel"), (.shareCompleted, "channel"):
+            return ShareAnalyticsToken.channel(value)
         default:
             return nil
         }

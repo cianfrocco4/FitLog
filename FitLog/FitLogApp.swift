@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 import UserNotifications
 import UniformTypeIdentifiers
 import os
@@ -18,6 +19,7 @@ private let log = Logger(
 
 @main
 struct FitLogApp: App {
+    @UIApplicationDelegateAdaptor(FitLogAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var authVM = AuthViewModel()
     @StateObject private var aiService = AIService(apiKey: OpenAIConfig.apiKey, baseURL: OpenAIConfig.aiBaseURL, model: OpenAIConfig.aiModel)
@@ -99,6 +101,12 @@ struct FitLogApp: App {
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
                             userPreferences.recordPurchaseFailure()
                         }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogUserVisibleError)) { _ in
+                            userPreferences.reloadReviewPromptSuppressionState()
+                        }
+                        .onReceive(NotificationCenter.default.publisher(for: .fitlogPaywallDismissedWithoutPurchase)) { _ in
+                            userPreferences.reloadReviewPromptSuppressionState()
+                        }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseSucceeded)) { _ in
                             userPreferences.clearPurchaseFailure()
                         }
@@ -112,6 +120,7 @@ struct FitLogApp: App {
                                 didRecordAppLaunch = true
                                 if !FitLogUITestLaunch.isActive {
                                     userPreferences.recordAppLaunch()
+                                    userPreferences.recordLaunchStarted()
                                 }
                             }
                             entitlementStore.configureIfNeeded()
@@ -155,6 +164,9 @@ struct FitLogApp: App {
             switch newPhase {
             case .background:
                 currentVM.appDidEnterBackground()
+                if !FitLogUITestLaunch.isActive {
+                    userPreferences.recordCleanLaunchExit()
+                }
                 if (authVM.isLoggedIn || authVM.usesLocalOnlyMode), !FitLogUITestLaunch.isActive {
                     formGuideService.stopKeepAlive()
                 }
