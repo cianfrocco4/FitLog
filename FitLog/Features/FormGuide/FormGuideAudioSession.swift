@@ -8,37 +8,43 @@
 import AVFoundation
 
 enum FormGuideAudioSession {
-    private static var isMutedPlaybackActive = false
+    private static var activePlaybackOwners: Set<ObjectIdentifier> = []
 
     /// Use `.ambient` + `.mixWithOthers` so AVPlayer does not take over the audio route.
     /// Re-applies when the shared session is stale, but never while a rest chime owns
     /// `.playback` + ducking.
-    static func activateForMutedVideoPlayback() {
-        isMutedPlaybackActive = true
+    static func activateForMutedVideoPlayback(owner: ObjectIdentifier) {
+        activePlaybackOwners.insert(owner)
         applyAmbientIfNeeded(allowDuringRestChime: false)
     }
 
-    /// Called when form-guide playback tears down so a later rest chime can restore
-    /// the pre-chime session without immediately switching back to ambient.
-    static func mutedPlaybackDidStop() {
-        isMutedPlaybackActive = false
+    /// Called when one form-guide player tears down. Other live players keep
+    /// muted-playback ownership so rest-chime cleanup can still restore ambient.
+    static func mutedPlaybackDidStop(owner: ObjectIdentifier) {
+        activePlaybackOwners.remove(owner)
     }
 
     /// After a rest chime releases the shared session, restore ambient mixing if
-    /// form-guide video is still playing.
+    /// any form-guide video is still playing.
     static func reapplyAmbientAfterRestChime() {
-        guard isMutedPlaybackActive else { return }
+        guard mutedPlaybackIsActive else { return }
         applyAmbientIfNeeded(allowDuringRestChime: true)
     }
 
-    static var mutedPlaybackIsActive: Bool { isMutedPlaybackActive }
+    static var mutedPlaybackIsActive: Bool { !activePlaybackOwners.isEmpty }
+
+    static var activePlaybackOwnerCount: Int { activePlaybackOwners.count }
+
+    static func activePlaybackOwnersContain(_ owner: ObjectIdentifier) -> Bool {
+        activePlaybackOwners.contains(owner)
+    }
 
     private static func applyAmbientIfNeeded(allowDuringRestChime: Bool) {
         let session = AVAudioSession.sharedInstance()
         let current = RestTimerAudioSessionSnapshot(session: session)
         let shouldApply = allowDuringRestChime
             ? FormGuideAudioSessionPolicy.shouldReapplyAfterRestChime(
-                isMutedPlaybackActive: isMutedPlaybackActive,
+                isMutedPlaybackActive: mutedPlaybackIsActive,
                 current: current
             )
             : FormGuideAudioSessionPolicy.shouldApplyAmbient(current: current)

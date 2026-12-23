@@ -286,6 +286,25 @@ struct RestTimerAlertPreferencesTests {
         )
     }
 
+    @Test func formGuidePlaybackOwnershipSurvivesSiblingPlayerTeardown() {
+        let first = NSObject()
+        let second = NSObject()
+        let firstOwner = ObjectIdentifier(first)
+        let secondOwner = ObjectIdentifier(second)
+
+        FormGuideAudioSession.activateForMutedVideoPlayback(owner: firstOwner)
+        FormGuideAudioSession.activateForMutedVideoPlayback(owner: secondOwner)
+        #expect(FormGuideAudioSession.activePlaybackOwnerCount >= 2)
+        #expect(FormGuideAudioSession.mutedPlaybackIsActive)
+
+        FormGuideAudioSession.mutedPlaybackDidStop(owner: firstOwner)
+        #expect(FormGuideAudioSession.mutedPlaybackIsActive)
+
+        FormGuideAudioSession.mutedPlaybackDidStop(owner: secondOwner)
+        #expect(!FormGuideAudioSession.activePlaybackOwnersContain(firstOwner))
+        #expect(!FormGuideAudioSession.activePlaybackOwnersContain(secondOwner))
+    }
+
     private func makeSuite() -> (UserDefaults, String) {
         let suite = "fitlog.tests.restTimerAlerts.\(UUID().uuidString)"
         return (UserDefaults(suiteName: suite)!, suite)
