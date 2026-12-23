@@ -64,6 +64,7 @@ struct HomeView: View {
     @State private var homeFirstPaintSkeleton = true
     @State private var homeBlockTransitionToast: String?
     @State private var homeBlockTransitionToastSerial = 0
+    @State private var homeBlockTransitionToastDismissSerial = 0
     @State private var showCardioResolveFailureAlert = false
     @State private var homeCardioFinisherOffered = false
     @State private var showHomeFinishEmptyConfirm = false
@@ -1620,15 +1621,22 @@ struct HomeView: View {
     }
 
     private func scheduleBlockTransitionToastDismissIfVisible() {
+        homeBlockTransitionToastDismissSerial += 1
         guard HomeContextualBannerArbitration.shouldStartBlockTransitionDismissTimer(
             visibleBanner: visibleHomeContextualBanner,
             isFirstPaintSkeleton: homeFirstPaintSkeleton
         ) else { return }
-        let serial = homeBlockTransitionToastSerial
+        let toastSerial = homeBlockTransitionToastSerial
+        let dismissSerial = homeBlockTransitionToastDismissSerial
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
-            if serial == homeBlockTransitionToastSerial,
-               visibleHomeContextualBanner == .blockTransition {
+            if HomeContextualBannerArbitration.shouldDismissBlockTransitionToast(
+                scheduledDismissSerial: dismissSerial,
+                currentDismissSerial: homeBlockTransitionToastDismissSerial,
+                scheduledToastSerial: toastSerial,
+                currentToastSerial: homeBlockTransitionToastSerial,
+                visibleBanner: visibleHomeContextualBanner
+            ) {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                     homeBlockTransitionToast = nil
                 }

@@ -146,6 +146,24 @@ import Testing
                 isFirstPaintSkeleton: false
             )
         )
+        #expect(
+            HomeContextualBannerArbitration.shouldDismissBlockTransitionToast(
+                scheduledDismissSerial: 1,
+                currentDismissSerial: 2,
+                scheduledToastSerial: 4,
+                currentToastSerial: 4,
+                visibleBanner: .blockTransition
+            ) == false
+        )
+        #expect(
+            HomeContextualBannerArbitration.shouldDismissBlockTransitionToast(
+                scheduledDismissSerial: 3,
+                currentDismissSerial: 3,
+                scheduledToastSerial: 4,
+                currentToastSerial: 4,
+                visibleBanner: .blockTransition
+            )
+        )
     }
 
     @Test func emptyCandidates_showNoBanner() {

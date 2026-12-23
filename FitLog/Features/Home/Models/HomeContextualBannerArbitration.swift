@@ -97,6 +97,20 @@ enum HomeContextualBannerArbitration {
         !isFirstPaintSkeleton && visibleBanner == .blockTransition
     }
 
+    /// A dismiss task may clear the toast only if it is still the latest timer
+    /// for the current toast and that toast is visible again.
+    static func shouldDismissBlockTransitionToast(
+        scheduledDismissSerial: Int,
+        currentDismissSerial: Int,
+        scheduledToastSerial: Int,
+        currentToastSerial: Int,
+        visibleBanner: HomeContextualBanner?
+    ) -> Bool {
+        scheduledDismissSerial == currentDismissSerial
+            && scheduledToastSerial == currentToastSerial
+            && visibleBanner == .blockTransition
+    }
+
     static func visibleBannerCount(
         isFirstRunHome: Bool,
         candidates: HomeContextualBannerCandidates
