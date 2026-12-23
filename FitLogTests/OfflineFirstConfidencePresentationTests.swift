@@ -39,10 +39,13 @@ struct OfflineFirstConfidencePresentationTests {
     @Test func dataNoteNamesOptionalNetworkFeaturesWithoutBlanketOfflineClaims() {
         let note = OfflineFirstConfidencePresentation.dataAndIntegrationsNote
         #expect(note.localizedCaseInsensitiveContains("AI Coach"))
+        #expect(note.localizedCaseInsensitiveContains("form guides"))
         #expect(note.localizedCaseInsensitiveContains("Apple Health"))
-        #expect(note.localizedCaseInsensitiveContains("subscription"))
+        #expect(note.localizedCaseInsensitiveContains("Premium"))
         #expect(note.localizedCaseInsensitiveContains("network"))
-        #expect(note.localizedCaseInsensitiveContains("only when you use them"))
+        #expect(note.localizedCaseInsensitiveContains("on launch"))
+        #expect(!note.localizedCaseInsensitiveContains("only when you use them"))
+        #expect(note.localizedCaseInsensitiveContains("Apple Health sync stays on this iPhone"))
     }
 
     @Test func copyDoesNotOverclaimPrivacyLabel() {

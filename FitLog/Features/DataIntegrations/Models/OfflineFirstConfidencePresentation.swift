@@ -21,7 +21,7 @@ enum OfflineFirstConfidencePresentation {
 
     /// Data & Integrations note, shown beside local snapshots and backups.
     static let dataAndIntegrationsNote =
-        "Workout logging, History, and Plan work offline and stay stored on this iPhone. No account is required to log workouts. Optional AI Coach requests, Apple Health sync, and subscription checks use the network only when you use them."
+        "Workout logging, History, and Plan work offline and stay stored on this iPhone. No account is required to log workouts. Premium status checks can use the network on launch. Optional AI Coach and form guides use the network when those features run. Apple Health sync stays on this iPhone when you enable it."
 
     static let forbiddenOverclaimPhrases: [String] = [
         "collect nothing",
