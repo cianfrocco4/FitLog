@@ -14,6 +14,7 @@ struct ReadinessCardView: View {
     var onTap: () -> Void
     var onConnectHealth: (() -> Void)?
     var onUnlockTrends: (() -> Void)?
+    var isConnectInFlight: Bool = false
 
     private var presentation: HomeReadinessStripPresentation {
         HomeReadinessStripPresentation.make(
@@ -53,6 +54,7 @@ struct ReadinessCardView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .disabled(presentation.connectsHealthOnTap && isConnectInFlight)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)

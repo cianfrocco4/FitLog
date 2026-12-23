@@ -506,6 +506,7 @@ struct HomeView: View {
     }
 
     private func connectAppleHealthFromHome() {
+        guard !readinessVM.isConnectingAppleHealth else { return }
         Task {
             let outcome = await readinessVM.connectAppleHealth(
                 dataVM: dataVM,
@@ -540,6 +541,7 @@ struct HomeView: View {
             showPremiumTrendsCTA: !entitlementStore.isPremium && readinessVM.todayScore != nil,
             onTap: { showReadinessDetail = true },
             onConnectHealth: connectAppleHealthFromHome,
+            isConnectInFlight: readinessVM.isConnectingAppleHealth,
             onUnlockTrends: {
                 paywallTrigger = .readinessTrends
                 paywallAnalyticsSource = PaywallSource.homeReadiness.rawValue

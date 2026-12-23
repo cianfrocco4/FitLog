@@ -11,6 +11,7 @@ final class ReadinessViewModel {
     private(set) var todayScore: ReadinessScore?
     private(set) var trendScores: [ReadinessScore] = []
     private(set) var isLoading = false
+    private(set) var isConnectingAppleHealth = false
     private(set) var errorMessage: String?
     private(set) var connectState: ReadinessHealthConnectState = .hidden
     private(set) var isHealthDataAvailable = false
@@ -132,6 +133,10 @@ final class ReadinessViewModel {
         calendar: Calendar = .current,
         activeWorkoutStart: Date? = nil
     ) async -> HomeAppleHealthConnectOutcome {
+        guard !isConnectingAppleHealth else { return .connected }
+        isConnectingAppleHealth = true
+        defer { isConnectingAppleHealth = false }
+
         isHealthDataAvailable = reader.isHealthDataAvailable
         let requestStatus = await reader.authorizationRequestStatus()
         let action = HomeAppleHealthConnectPolicy.actionOnTap(
@@ -163,6 +168,10 @@ final class ReadinessViewModel {
                 calendar: calendar,
                 activeWorkoutStart: activeWorkoutStart
             )
+            // `refresh` clears `isLoading` when it finishes. Keep the connect
+            // row busy through the follow-up Health read so a second tap cannot
+            // race in after authorization was already requested.
+            isLoading = true
             let fetchedInputs = await healthInputsAfterConnect(
                 dataVM: dataVM,
                 now: now,

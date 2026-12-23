@@ -53,7 +53,7 @@ struct ReadinessDetailView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(viewModel.isLoading)
+                        .disabled(viewModel.isLoading || viewModel.isConnectingAppleHealth)
                         .accessibilityHint("Opens the Apple Health permission sheet")
                     }
                     .padding(.vertical, 4)

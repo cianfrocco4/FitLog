@@ -14,6 +14,7 @@ final class StubReadinessHealthReader: ReadinessHealthMetricsReading {
     var inputs: ReadinessInputs = .empty
     var fetchError: Error?
     var requestAuthorizationCallCount = 0
+    var fetchDelayNanoseconds: UInt64 = 0
 
     func authorizationRequestStatus() async -> HomeAppleHealthRequestStatus {
         isHealthDataAvailable ? requestStatus : .unavailable
@@ -30,6 +31,9 @@ final class StubReadinessHealthReader: ReadinessHealthMetricsReading {
         firstWorkoutStart: Date?,
         calendar: Calendar
     ) async throws -> ReadinessInputs {
+        if fetchDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: fetchDelayNanoseconds)
+        }
         if let fetchError { throw fetchError }
         var resolved = inputs
         resolved.recentHardSets = trainingLoad.recentHardSets
@@ -294,6 +298,36 @@ struct ReadinessViewModelStabilityTests {
 
         #expect(outcome == .connected)
         #expect(env.reader.inputs.hasAnyHealthKitMetric)
+    }
+
+    @Test @MainActor func connectAppleHealth_overlappingTap_doesNotShowGuidance() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = healthInputs(hrv: 82, rhr: 51, sleep: 7.8)
+        env.reader.fetchDelayNanoseconds = 80_000_000
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        async let first = env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let second = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        let firstOutcome = await first
+
+        #expect(firstOutcome == .connected)
+        #expect(second == .connected)
+        #expect(env.reader.requestAuthorizationCallCount == 1)
     }
 
     @Test @MainActor func connectAppleHealth_alreadyRequestedWithoutMetrics_asksForGuidance() async throws {
