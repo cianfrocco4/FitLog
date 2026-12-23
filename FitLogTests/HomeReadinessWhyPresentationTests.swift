@@ -3,6 +3,7 @@
 //  FitLogTests
 //
 
+import Foundation
 import Testing
 @testable import FitLog
 
@@ -97,6 +98,27 @@ import Testing
         )
         #expect(session.presentation.summary == "Adjusted for moderate readiness · 9 sets")
         #expect(session.presentation.factors.count == 2)
+
+        let refreshed = HomeReadinessWhySheetSession.make(
+            workoutID: session.id,
+            bannerLine: "Adjusted for full readiness · 12 sets",
+            adjustment: moderateAdjustment,
+            plannedExercises: [],
+            showsConnectHealth: true,
+            connectHealthTitle: "Check Apple Health access"
+        )
+        let resolved = HomeReadinessWhyPresentation.resolvedSheetSession(
+            live: refreshed,
+            snapshot: session
+        )
+        #expect(resolved?.presentation.summary == "Adjusted for full readiness · 12 sets")
+        #expect(resolved?.showsConnectHealth == true)
+        #expect(
+            HomeReadinessWhyPresentation.resolvedSheetSession(
+                live: nil,
+                snapshot: session
+            )?.presentation.summary == "Adjusted for moderate readiness · 9 sets"
+        )
     }
 
     @Test func insufficientData_hidesAdjustedPill() {

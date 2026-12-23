@@ -555,10 +555,10 @@ struct HomeView: View {
         }
     }
 
-    private func presentReadinessWhySheet() {
+    private func liveReadinessWhySession() -> HomeReadinessWhySheetSession? {
         guard let workout = scheduledWorkoutForToday,
-              let banner = todayReadinessBanner(for: workout) else { return }
-        readinessWhySession = HomeReadinessWhySheetSession.make(
+              let banner = todayReadinessBanner(for: workout) else { return nil }
+        return HomeReadinessWhySheetSession.make(
             workoutID: workout.id,
             bannerLine: banner.line,
             adjustment: banner.adjustment,
@@ -566,6 +566,11 @@ struct HomeView: View {
             showsConnectHealth: banner.showsConnectHealth,
             connectHealthTitle: banner.connectHealthTitle
         )
+    }
+
+    private func presentReadinessWhySheet() {
+        guard let session = liveReadinessWhySession() else { return }
+        readinessWhySession = session
         showReadinessWhySheet = true
     }
 
@@ -1111,7 +1116,10 @@ struct HomeView: View {
                 readinessWhySession = nil
                 nestedHealthGuidanceKind = nil
             }) {
-                if let session = readinessWhySession {
+                if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
+                    live: liveReadinessWhySession(),
+                    snapshot: readinessWhySession
+                ) {
                     HomeReadinessWhySheet(
                         presentation: session.presentation,
                         adjustment: session.adjustment,

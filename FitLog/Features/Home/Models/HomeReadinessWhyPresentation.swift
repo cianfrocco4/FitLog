@@ -81,6 +81,15 @@ struct HomeReadinessWhyPresentation: Equatable, Sendable {
     static func shouldKeepSheetContent(hasSnapshot: Bool, hasLiveBanner: Bool) -> Bool {
         hasSnapshot || hasLiveBanner
     }
+
+    /// Prefer the live Home banner so an in-sheet Health connect or readiness
+    /// refresh updates the why sheet. Fall back to the open-time snapshot.
+    static func resolvedSheetSession(
+        live: HomeReadinessWhySheetSession?,
+        snapshot: HomeReadinessWhySheetSession?
+    ) -> HomeReadinessWhySheetSession? {
+        live ?? snapshot
+    }
 }
 
 struct HomeReadinessWhySheetSession: Equatable, Sendable, Identifiable {
