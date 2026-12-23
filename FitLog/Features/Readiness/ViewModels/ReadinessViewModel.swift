@@ -172,11 +172,17 @@ final class ReadinessViewModel {
             // row busy through the follow-up Health read so a second tap cannot
             // race in after authorization was already requested.
             isLoading = true
+            let morningOf = calendar.startOfDay(for: now)
             let fetchedInputs = await healthInputsAfterConnect(
-                dataVM: dataVM,
-                now: now,
-                calendar: calendar,
-                activeWorkoutStart: activeWorkoutStart
+                trainingLoad: dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar),
+                firstWorkoutStart: dataVM.firstWorkoutStart(
+                    on: morningOf,
+                    calendar: calendar,
+                    now: now,
+                    activeSessionStart: activeWorkoutStart
+                ),
+                morningOf: morningOf,
+                calendar: calendar
             )
             let hasMetrics = fetchedInputs.hasAnyHealthKitMetric
                 || todayScore?.hasHealthRecoveryMetrics == true
@@ -221,19 +227,11 @@ final class ReadinessViewModel {
     /// Reads Health after a connect tap without relying on morning-lock `latestInputs`,
     /// which can still be the pre-connect training-load snapshot.
     private func healthInputsAfterConnect(
-        dataVM: DataManager,
-        now: Date,
-        calendar: Calendar,
-        activeWorkoutStart: Date?
+        trainingLoad: (recentHardSets: Int, typicalHardSets72h: Double),
+        firstWorkoutStart: Date?,
+        morningOf: Date,
+        calendar: Calendar
     ) async -> ReadinessInputs {
-        let morningOf = calendar.startOfDay(for: now)
-        let trainingLoad = dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar)
-        let firstWorkoutStart = dataVM.firstWorkoutStart(
-            on: morningOf,
-            calendar: calendar,
-            now: now,
-            activeSessionStart: activeWorkoutStart
-        )
         do {
             return try await reader.fetchInputs(
                 trainingLoad: trainingLoad,
