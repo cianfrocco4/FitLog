@@ -234,6 +234,32 @@ struct RestTimerAlertPreferencesTests {
         )
     }
 
+    @Test func formGuideDoesNotOverrideActiveRestChimeSession() {
+        #expect(
+            !FormGuideAudioSessionPolicy.shouldApplyAmbient(
+                current: RestTimerAudioSessionRestorePolicy.chimeSnapshot
+            )
+        )
+        #expect(
+            !FormGuideAudioSessionPolicy.shouldApplyAmbient(
+                current: RestTimerAudioSessionSnapshot(
+                    category: .ambient,
+                    mode: .default,
+                    categoryOptions: [.mixWithOthers]
+                )
+            )
+        )
+        #expect(
+            FormGuideAudioSessionPolicy.shouldApplyAmbient(
+                current: RestTimerAudioSessionSnapshot(
+                    category: .soloAmbient,
+                    mode: .default,
+                    categoryOptions: []
+                )
+            )
+        )
+    }
+
     private func makeSuite() -> (UserDefaults, String) {
         let suite = "fitlog.tests.restTimerAlerts.\(UUID().uuidString)"
         return (UserDefaults(suiteName: suite)!, suite)
