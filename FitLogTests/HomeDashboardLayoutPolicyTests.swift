@@ -153,4 +153,12 @@ import Testing
         #expect(HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: true) == false)
         #expect(HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: false))
     }
+
+    @Test func homePolish_movesSearchIntoLibraryAndDropsFloatingStartCTA() {
+        #expect(HomeDashboardLayoutPolicy.workoutSearchPlacement == .workoutsLibrarySection)
+        #expect(HomeDashboardLayoutPolicy.showsFloatingStartWorkoutCTA == false)
+        #expect(HomeWorkoutsLibraryPresentation.searchPlacement == .workoutsLibrarySection)
+        #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 3))
+        #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0) == false)
+    }
 }

@@ -26,6 +26,11 @@ struct ReadinessCardView: View {
     var body: some View {
         Button(action: primaryAction) {
             HStack(alignment: .center, spacing: 12) {
+                Image(systemName: HomeUtilityRowLayout.readinessSystemImage)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(width: HomeUtilityRowLayout.leadingIconWidth)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(presentation.title)
                         .font(.body.weight(.semibold))
@@ -47,7 +52,7 @@ struct ReadinessCardView: View {
             .padding(.vertical, 12)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)

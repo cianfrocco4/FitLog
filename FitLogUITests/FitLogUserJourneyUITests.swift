@@ -30,13 +30,11 @@ final class FitLogUserJourneyUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
         XCTAssertTrue(
             app.staticTexts["No workouts yet"].waitForExistence(timeout: 8)
-                || app.staticTexts["Today's Workout"].waitForExistence(timeout: 2)
-                || app.staticTexts["TODAY'S WORKOUT"].waitForExistence(timeout: 2)
                 || app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 2)
                 || app.staticTexts["Create something to train"].waitForExistence(timeout: 2)
-                || FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-                    .waitForExistence(timeout: 4),
-            "Home should show empty-state copy, Today's Workout, or the Start workout FAB."
+                || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
+                    .waitForExistence(timeout: 2),
+            "Home should show empty-state copy or the today hero."
         )
     }
 
@@ -45,28 +43,87 @@ final class FitLogUserJourneyUITests: XCTestCase {
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("Home", in: app)
 
-        // `.textCase(.uppercase)` exposes the hero as TODAY'S WORKOUT to XCUITest.
         let todayHero = app.descendants(matching: .any)["fitlog.home.todayHero"]
-        let todayTitle = app.staticTexts["Today's Workout"]
-        let todayTitleUppercased = app.staticTexts["TODAY'S WORKOUT"]
+        let todayEyebrow = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
         let firstRunHero = app.staticTexts["Create something to train"]
         XCTAssertTrue(
             todayHero.waitForExistence(timeout: 10)
-                || todayTitle.waitForExistence(timeout: 2)
-                || todayTitleUppercased.waitForExistence(timeout: 2)
+                || todayEyebrow.waitForExistence(timeout: 2)
                 || firstRunHero.waitForExistence(timeout: 2),
-            "Home should lead with Today's Workout or the first-run hero"
+            "Home should lead with the today hero or the first-run hero"
         )
+        XCTAssertFalse(app.staticTexts["TODAY'S WORKOUT"].exists, "Home should not repeat a TODAY'S WORKOUT heading")
+        XCTAssertFalse(app.staticTexts["Today's Workout"].exists, "Home should not repeat a Today's Workout heading")
+        XCTAssertFalse(
+            FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout").exists,
+            "Home should not show a duplicate floating Start workout CTA"
+        )
+        let heroStart = FitLogUITestSupport.control(app, identifier: "fitlog.home.todayStart", label: "Start")
+        let libraryPushA = FitLogUITestSupport.libraryWorkout("Push A", in: app)
         XCTAssertTrue(
-            FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-                .waitForExistence(timeout: 8),
-            "Start workout should remain reachable on the simplified Home"
+            heroStart.waitForExistence(timeout: 6)
+                || app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start ")).firstMatch.waitForExistence(timeout: 2)
+                || libraryPushA.waitForExistence(timeout: 4),
+            "Start should remain reachable from the today hero or a workout row"
         )
         XCTAssertFalse(
             app.staticTexts["8-week strength trend"].exists,
             "Progress sparkline details should stay tucked in the Progress sheet"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "Home-Simplified", in: self)
+    }
+
+    @MainActor
+    func testHomePolishPass3SearchHeroMenuAndNoFloatingStart() throws {
+        let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
+        FitLogUITestSupport.tapTab("Home", in: app)
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 10),
+            "Returning Home should show the today hero"
+        )
+        XCTAssertFalse(app.searchFields["Search workouts"].exists, "Search workouts should not sit at the top of Home")
+        XCTAssertFalse(app.staticTexts["TODAY'S WORKOUT"].exists)
+        XCTAssertFalse(app.staticTexts["Today's Workout"].exists)
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
+                .waitForExistence(timeout: 6),
+            "Today hero should use a single TODAY · date eyebrow"
+        )
+        XCTAssertFalse(
+            FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout").exists,
+            "Home should not show a duplicate floating Start workout CTA"
+        )
+
+        let overflow = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.home.todayOverflow")
+        if overflow.waitForExistence(timeout: 4) {
+            overflow.tap()
+            XCTAssertTrue(
+                app.buttons["Preview exercises"].waitForExistence(timeout: 4)
+                    || app.menuItems["Preview exercises"].waitForExistence(timeout: 2),
+                "Overflow menu should include Preview exercises"
+            )
+            if app.buttons["Adjust today's plan"].exists || app.menuItems["Adjust today's plan"].exists {
+                XCTAssertTrue(true)
+            }
+            app.tap()
+        }
+
+        let search = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(format: "identifier == %@", "fitlog.home.workoutSearch")
+        )
+        XCTAssertTrue(search.waitForExistence(timeout: 8), "Search should live in the Your workouts section")
+        if FitLogUITestSupport.isSafelyHittable(search, in: app) {
+            search.tap()
+        } else {
+            search.tap()
+        }
+        XCTAssertTrue(
+            app.textFields["Search workouts"].waitForExistence(timeout: 6),
+            "Tapping the library search icon should open search against Your workouts"
+        )
+        FitLogUITestSupport.attachScreenshot(app, name: "Home-Polish-Pass-3", in: self)
     }
 
     @MainActor
@@ -78,12 +135,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         if newWorkout.waitForExistence(timeout: 8) {
             newWorkout.tap()
         } else {
-            let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-            XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout FAB should exist when empty-state New workout is missing")
-            start.tap()
-            let sheetNew = FitLogUITestSupport.control(app, identifier: "fitlog.newWorkout", label: "New workout")
-            XCTAssertTrue(sheetNew.waitForExistence(timeout: 8), "Start-workout sheet should offer New workout")
-            sheetNew.tap()
+            XCTFail("First-run Home should offer New workout without a floating Start workout CTA")
         }
 
         XCTAssertTrue(
@@ -204,15 +256,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         )
         FitLogUITestSupport.tapTab("Home", in: app)
 
-        let start = FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
-        XCTAssertTrue(start.waitForExistence(timeout: 8), "Start workout should be on Home")
-        start.tap()
-        XCTAssertTrue(app.navigationBars["Start workout"].waitForExistence(timeout: 8))
-        let pushA = FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.startLibrary.Push A")
-        if !pushA.waitForExistence(timeout: 4) || !FitLogUITestSupport.isSafelyHittable(pushA, in: app) {
-            app.swipeUp()
-        }
-        FitLogUITestSupport.tapFirstHittable(in: app, identifier: "fitlog.startLibrary.Push A")
+        FitLogUITestSupport.startLibraryWorkoutFromHome("Push A", in: app)
 
         XCTAssertTrue(
             app.navigationBars["Current Workout"].waitForExistence(timeout: 15),

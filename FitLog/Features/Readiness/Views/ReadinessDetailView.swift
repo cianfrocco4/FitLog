@@ -22,6 +22,7 @@ struct ReadinessDetailView: View {
 
     @State private var showPaywall = false
     @State private var trendDays = 30
+    @State private var showHealthPermissionGuidance = false
 
     var body: some View {
         List {
@@ -38,11 +39,14 @@ struct ReadinessDetailView: View {
                             .foregroundStyle(.secondary)
                         Button {
                             Task {
-                                await viewModel.connectAppleHealth(
+                                let outcome = await viewModel.connectAppleHealth(
                                     dataVM: dataVM,
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
+                                if outcome == .presentPermissionGuidance {
+                                    showHealthPermissionGuidance = true
+                                }
                             }
                         } label: {
                             Label("Connect Apple Health", systemImage: "heart.fill")
@@ -125,11 +129,14 @@ struct ReadinessDetailView: View {
                         showsConnectHealth: showsConnectOnPlan,
                         onConnectHealth: {
                             Task {
-                                await viewModel.connectAppleHealth(
+                                let outcome = await viewModel.connectAppleHealth(
                                     dataVM: dataVM,
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
+                                if outcome == .presentPermissionGuidance {
+                                    showHealthPermissionGuidance = true
+                                }
                             }
                         },
                         onUseAdjustedTargets: {
@@ -220,6 +227,11 @@ struct ReadinessDetailView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
+        }
+        .sheet(isPresented: $showHealthPermissionGuidance) {
+            HomeAppleHealthPermissionSheet {
+                showHealthPermissionGuidance = false
+            }
         }
         .sheet(isPresented: $showTrainingLimitations) {
             NavigationStack {

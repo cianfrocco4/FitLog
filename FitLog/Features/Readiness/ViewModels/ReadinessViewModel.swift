@@ -123,6 +123,7 @@ final class ReadinessViewModel {
     }
 
     /// User-initiated Apple Health connection — only path that requests read authorization.
+    @discardableResult
     func connectAppleHealth(
         dataVM: DataManager,
         dayKey: String,
@@ -130,20 +131,30 @@ final class ReadinessViewModel {
         now: Date = Date(),
         calendar: Calendar = .current,
         activeWorkoutStart: Date? = nil
-    ) async {
-        guard reader.isHealthDataAvailable else {
+    ) async -> HomeAppleHealthConnectOutcome {
+        isHealthDataAvailable = reader.isHealthDataAvailable
+        let requestStatus = await reader.authorizationRequestStatus()
+        let action = HomeAppleHealthConnectPolicy.actionOnTap(
+            isHealthDataAvailable: isHealthDataAvailable,
+            requestStatus: requestStatus
+        )
+        switch action {
+        case .presentPermissionGuidance:
             errorMessage = HealthMetricsReaderError.unavailable.localizedDescription
-            return
+            return .presentPermissionGuidance
+        case .requestAuthorization, .refreshThenGuideIfNeeded:
+            break
         }
+
         isLoading = true
         defer { isLoading = false }
 
         do {
-            if !userPreferences.healthKitAuthorizationAttempted {
+            if action == .requestAuthorization {
                 try await reader.requestAuthorization()
-                userPreferences.healthKitAuthorizationAttempted = true
                 AnalyticsService.shared.track(.readinessAuthorized)
             }
+            userPreferences.healthKitAuthorizationAttempted = true
             await refresh(
                 dataVM: dataVM,
                 dayKey: dayKey,
@@ -152,9 +163,13 @@ final class ReadinessViewModel {
                 calendar: calendar,
                 activeWorkoutStart: activeWorkoutStart
             )
+            let hasMetrics = todayScore?.hasHealthRecoveryMetrics == true
+                || latestInputs.hasAnyHealthKitMetric
+            return HomeAppleHealthConnectPolicy.outcomeAfterAuthorizationRequest(hasHealthMetrics: hasMetrics)
         } catch {
             errorMessage = error.localizedDescription
             connectState = userPreferences.healthKitAuthorizationAttempted ? .noData : .connect
+            return .presentPermissionGuidance
         }
     }
 

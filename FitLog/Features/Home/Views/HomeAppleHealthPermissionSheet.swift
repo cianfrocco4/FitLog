@@ -1,0 +1,85 @@
+//
+//  HomeAppleHealthPermissionSheet.swift
+//  FitLog
+//
+//  Guidance when HealthKit cannot present the permission sheet again.
+//
+
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+struct HomeAppleHealthPermissionSheet: View {
+    var onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Label(HomeAppleHealthConnectPolicy.guidanceTitle, systemImage: "heart.text.square.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(HomeAppleHealthConnectPolicy.guidanceMessage)
+                    .font(.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    openSettings()
+                } label: {
+                    Text(HomeAppleHealthConnectPolicy.openSettingsTitle)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityHint("Opens iOS Settings so you can enable Carbide in Health")
+
+                Button {
+                    openHealthApp()
+                } label: {
+                    Text(HomeAppleHealthConnectPolicy.openHealthTitle)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("Opens the Apple Health app")
+
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(FitlogPalette.canvas)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(HomeAppleHealthConnectPolicy.dismissTitle, action: onDismiss)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("home.readiness.healthPermissionGuidance")
+    }
+
+    private func openSettings() {
+#if canImport(UIKit)
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+#endif
+    }
+
+    private func openHealthApp() {
+#if canImport(UIKit)
+        guard let url = URL(string: "x-apple-health://") else { return }
+        UIApplication.shared.open(url)
+#endif
+    }
+}
+
+#if DEBUG
+#Preview("Health permission guidance") {
+    HomeAppleHealthPermissionSheet(onDismiss: {})
+        .preferredColorScheme(.dark)
+}
+#endif

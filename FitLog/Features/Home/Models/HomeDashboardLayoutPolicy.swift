@@ -28,8 +28,17 @@ enum HomeDashboardSection: String, Equatable, Sendable, CaseIterable {
     case promoBanner
 }
 
+enum HomeWorkoutSearchPlacement: String, Equatable, Sendable {
+    case topOfHome
+    case workoutsLibrarySection
+}
+
 enum HomeDashboardLayoutPolicy {
     static let maxVisiblePromoBanners = 1
+    /// Search belongs with the workout library it filters, not above Today's Workout.
+    static let workoutSearchPlacement: HomeWorkoutSearchPlacement = .workoutsLibrarySection
+    /// Home uses the today hero Start CTA and library row start actions.
+    static let showsFloatingStartWorkoutCTA = false
 
     /// Active-session resume is the only chrome allowed above Today's Workout.
     static func showsActiveSessionAboveHero(isWorkoutInProgress: Bool) -> Bool {
