@@ -15,6 +15,7 @@ struct TrainingLimitationEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var region: LimitationBodyRegion = .shoulder
+    @State private var side: LimitationSide = .both
     @State private var selectedPatterns: Set<MovementPattern> = []
     @State private var mode: LimitationMode = .modifyCapLoad
     @State private var excludedIDs: [UUID] = []
@@ -35,6 +36,7 @@ struct TrainingLimitationEditorSheet: View {
         TrainingLimitation(
             id: existing?.id ?? UUID(),
             region: region,
+            side: side,
             movementPatterns: Array(selectedPatterns),
             mode: mode,
             excludedExerciseIDs: excludedIDs,
@@ -81,6 +83,7 @@ struct TrainingLimitationEditorSheet: View {
         NavigationStack {
             Form {
                 regionSection
+                sideSection
                 patternSection
                 modeSection
                 explicitExerciseSection
@@ -165,6 +168,23 @@ struct TrainingLimitationEditorSheet: View {
                 }
             }
             .padding(.vertical, 4)
+        }
+    }
+
+    private var sideSection: some View {
+        Section {
+            Picker("Side", selection: $side) {
+                ForEach(LimitationSide.allCases) { item in
+                    Text(item.displayTitle).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Affected side")
+            .accessibilityHint("Choose Left, Right, or Both. Both is the default.")
+        } header: {
+            Text("Side")
+        } footer: {
+            Text("Left or Right flags only that side on unilateral exercises. Both keeps the previous behavior.")
         }
     }
 
@@ -326,6 +346,7 @@ struct TrainingLimitationEditorSheet: View {
     private func hydrate() {
         if let existing {
             region = existing.region
+            side = existing.side
             selectedPatterns = Set(existing.movementPatterns)
             mode = existing.mode
             excludedIDs = existing.excludedExerciseIDs

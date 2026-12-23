@@ -25,6 +25,7 @@ struct TrainingLimitationBackupTests {
         let limitation = TrainingLimitation(
             id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
             region: .lowerBack,
+            side: .left,
             movementPatterns: [.hinge, .squat],
             mode: .modifyCapLoad,
             excludedExerciseIDs: [UUID(uuidString: "11111111-2222-3333-4444-555555555555")!],
@@ -67,6 +68,7 @@ struct TrainingLimitationBackupTests {
         let roundTrip = try #require(restored.limitations.first)
         #expect(roundTrip.id == limitation.id)
         #expect(roundTrip.region == .lowerBack)
+        #expect(roundTrip.side == .left)
         #expect(roundTrip.movementPatterns == [.hinge, .squat].sorted { $0.rawValue < $1.rawValue })
         #expect(roundTrip.mode == .modifyCapLoad)
         #expect(roundTrip.excludedExerciseIDs == limitation.excludedExerciseIDs)

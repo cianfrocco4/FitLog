@@ -18,6 +18,8 @@ struct UnilateralSetEntryFields: View {
     var onLeftRepsChange: (String) -> Void
     var onRightWeightChange: (String) -> Void
     var onRightRepsChange: (String) -> Void
+    var leftWarning: String? = nil
+    var rightWarning: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -26,14 +28,16 @@ struct UnilateralSetEntryFields: View {
                 weightText: $leftWeightText,
                 repsText: $leftRepsText,
                 onWeightChange: onLeftWeightChange,
-                onRepsChange: onLeftRepsChange
+                onRepsChange: onLeftRepsChange,
+                warning: leftWarning
             )
             sideRow(
                 side: .right,
                 weightText: $rightWeightText,
                 repsText: $rightRepsText,
                 onWeightChange: onRightWeightChange,
-                onRepsChange: onRightRepsChange
+                onRepsChange: onRightRepsChange,
+                warning: rightWarning
             )
         }
     }
@@ -43,37 +47,52 @@ struct UnilateralSetEntryFields: View {
         weightText: Binding<String>,
         repsText: Binding<String>,
         onWeightChange: @escaping (String) -> Void,
-        onRepsChange: @escaping (String) -> Void
+        onRepsChange: @escaping (String) -> Void,
+        warning: String?
     ) -> some View {
-        HStack(alignment: .center, spacing: 6) {
-            Text(side.shortLabel)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(FitlogPalette.accent)
-                .frame(width: 28, alignment: .leading)
-                .accessibilityHidden(true)
-            TextField("Wt", text: weightText)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .frame(minWidth: 44, minHeight: 36)
-                .padding(EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9))
-                .background(FitlogPalette.subtleFill)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("\(side.displayName) weight, \(unitLabel)")
-                .onChange(of: weightText.wrappedValue) { _, raw in
-                    onWeightChange(raw)
-                }
-            TextField("Reps", text: repsText)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.center)
-                .frame(minWidth: 36, minHeight: 36)
-                .padding(EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9))
-                .background(FitlogPalette.subtleFill)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel("\(side.displayName) reps")
-                .onChange(of: repsText.wrappedValue) { _, raw in
-                    onRepsChange(raw)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(side.shortLabel)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(warning == nil ? FitlogPalette.accent : FitlogPalette.coral)
+                    .frame(width: 28, alignment: .leading)
+                    .accessibilityHidden(true)
+                TextField("Wt", text: weightText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 44, minHeight: 36)
+                    .padding(EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) weight, \(unitLabel)", warning: warning))
+                    .onChange(of: weightText.wrappedValue) { _, raw in
+                        onWeightChange(raw)
+                    }
+                TextField("Reps", text: repsText)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .padding(EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) reps", warning: warning))
+                    .onChange(of: repsText.wrappedValue) { _, raw in
+                        onRepsChange(raw)
+                    }
+            }
+            if let warning {
+                Text(warning)
+                    .font(.caption2)
+                    .foregroundStyle(FitlogPalette.coral)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(warning)
+            }
         }
+    }
+
+    private func sideAccessibilityLabel(_ base: String, warning: String?) -> String {
+        guard let warning else { return base }
+        return "\(base). \(warning)"
     }
 }
 

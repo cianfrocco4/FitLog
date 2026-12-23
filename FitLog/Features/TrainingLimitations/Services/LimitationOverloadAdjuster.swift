@@ -34,7 +34,8 @@ enum LimitationOverloadAdjuster {
         lastSets: Int? = nil,
         displayUnit: WeightDisplayUnit,
         exercise: Exercise? = nil,
-        incrementConfiguration: LoadIncrementConfiguration = .default
+        incrementConfiguration: LoadIncrementConfiguration = .default,
+        matchedSides: [LimitationSide] = []
     ) -> Outcome {
         let outcome: Outcome
         switch match {
@@ -48,7 +49,7 @@ enum LimitationOverloadAdjuster {
             )
 
         case .avoid(let regions):
-            let titles = LimitationCopy.joinedRegionTitles(regions)
+            let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: matchedSides)
             let headline = "Flagged to avoid (\(titles)) — swap exercise"
             let notice = LimitationNotice(
                 mode: .avoid,
@@ -73,7 +74,8 @@ enum LimitationOverloadAdjuster {
                 regions: regions,
                 lastTopWeightLb: lastTopWeightLb,
                 lastReps: lastReps,
-                lastSets: lastSets
+                lastSets: lastSets,
+                matchedSides: matchedSides
             )
         }
         guard case .modifyCapLoad = match else { return outcome }
@@ -91,9 +93,10 @@ enum LimitationOverloadAdjuster {
         regions: [LimitationBodyRegion],
         lastTopWeightLb: Double,
         lastReps: Int,
-        lastSets: Int?
+        lastSets: Int?,
+        matchedSides: [LimitationSide]
     ) -> Outcome {
-        let titles = LimitationCopy.joinedRegionTitles(regions)
+        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: matchedSides)
         var adjusted = recommendation
         let isComeback = recommendation.factors.contains {
             $0.summary.localizedCaseInsensitiveContains("Returning after")
@@ -109,7 +112,8 @@ enum LimitationOverloadAdjuster {
                 recommendation: adjusted,
                 regions: regions,
                 headline: adjusted.headline,
-                suppressIncreaseSuggestions: false
+                suppressIncreaseSuggestions: false,
+                matchedSides: matchedSides
             )
         }
 
@@ -124,7 +128,8 @@ enum LimitationOverloadAdjuster {
                 recommendation: adjusted,
                 regions: regions,
                 headline: adjusted.headline,
-                suppressIncreaseSuggestions: false
+                suppressIncreaseSuggestions: false,
+                matchedSides: matchedSides
             )
         }
 
@@ -150,7 +155,8 @@ enum LimitationOverloadAdjuster {
             recommendation: adjusted,
             regions: regions,
             headline: adjusted.headline,
-            suppressIncreaseSuggestions: true
+            suppressIncreaseSuggestions: true,
+            matchedSides: matchedSides
         )
     }
 
@@ -158,9 +164,10 @@ enum LimitationOverloadAdjuster {
         recommendation: AdaptiveOverloadRecommendation,
         regions: [LimitationBodyRegion],
         headline: String,
-        suppressIncreaseSuggestions: Bool
+        suppressIncreaseSuggestions: Bool,
+        matchedSides: [LimitationSide] = []
     ) -> Outcome {
-        let titles = LimitationCopy.joinedRegionTitles(regions)
+        let titles = LimitationCopy.joinedFlaggedTitles(regions: regions, sides: matchedSides)
         let notice = LimitationNotice(
             mode: .modifyCapLoad,
             regions: regions,

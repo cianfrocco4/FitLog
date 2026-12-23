@@ -179,7 +179,7 @@ struct TrainingLimitationsView: View {
     private func limitationRow(_ limitation: TrainingLimitation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(limitation.region.displayTitle)
+                Text(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side))
                     .font(.headline)
                     .foregroundStyle(FitlogPalette.primaryText)
                 Spacer()
@@ -201,13 +201,16 @@ struct TrainingLimitationsView: View {
 
     private func badgeModel(for limitation: TrainingLimitation) -> LimitationBadgeModel {
         switch limitation.mode {
-        case .avoid: return .avoid(regions: [limitation.region])
-        case .modifyCapLoad: return .modify(regions: [limitation.region])
+        case .avoid: return .avoid(regions: [limitation.region], sides: [limitation.side])
+        case .modifyCapLoad: return .modify(regions: [limitation.region], sides: [limitation.side])
         }
     }
 
     private func rowAccessibilityLabel(_ limitation: TrainingLimitation) -> String {
-        var parts = [limitation.region.displayTitle, limitation.mode.displayTitle]
+        var parts = [
+            LimitationCopy.displayTitle(region: limitation.region, side: limitation.side),
+            limitation.mode.displayTitle
+        ]
         if !limitation.movementPatterns.isEmpty {
             parts.append(limitation.movementPatterns.map(\.rawValue).joined(separator: ", "))
         }

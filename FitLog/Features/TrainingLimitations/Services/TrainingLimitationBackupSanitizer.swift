@@ -50,6 +50,7 @@ enum TrainingLimitationBackupSanitizer {
         TrainingLimitation(
             id: limitation.id,
             region: limitation.region,
+            side: limitation.side,
             movementPatterns: limitation.movementPatterns,
             mode: limitation.mode,
             excludedExerciseIDs: limitation.excludedExerciseIDs,

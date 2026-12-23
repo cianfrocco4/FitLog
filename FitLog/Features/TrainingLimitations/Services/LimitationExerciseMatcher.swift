@@ -18,15 +18,20 @@ enum LimitationExerciseMatcher {
     static func match(
         exercise: Exercise,
         displayName: String? = nil,
-        limitations: [TrainingLimitation]
+        limitations: [TrainingLimitation],
+        loggedSide: ExerciseSide? = nil,
+        isUnilateral: Bool? = nil
     ) -> LimitationMatch {
         var avoidRegions: [LimitationBodyRegion] = []
         var modifyRegions: [LimitationBodyRegion] = []
 
-        for limitation in limitations where limitation.status == .active {
-            guard matches(exercise: exercise, displayName: displayName, limitation: limitation) else {
-                continue
-            }
+        for limitation in matchingLimitations(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: limitations,
+            loggedSide: loggedSide,
+            isUnilateral: isUnilateral
+        ) {
             switch limitation.mode {
             case .avoid:
                 avoidRegions.append(limitation.region)
@@ -43,6 +48,70 @@ enum LimitationExerciseMatcher {
             return .modifyCapLoad(regions: matchedRegions)
         }
         return .none
+    }
+
+    /// Active limitations that match this exercise. When `loggedSide` is set on a
+    /// unilateral exercise, left / right limitations apply only to that side.
+    /// Bilateral exercises ignore side and still flag for any matching limitation.
+    static func matchingLimitations(
+        exercise: Exercise,
+        displayName: String? = nil,
+        limitations: [TrainingLimitation],
+        loggedSide: ExerciseSide? = nil,
+        isUnilateral: Bool? = nil
+    ) -> [TrainingLimitation] {
+        let unilateral = isUnilateral ?? exercise.isUnilateral
+        return limitations.filter { limitation in
+            guard matches(exercise: exercise, displayName: displayName, limitation: limitation) else {
+                return false
+            }
+            return appliesToLoggedSide(
+                limitation: limitation,
+                loggedSide: loggedSide,
+                isUnilateral: unilateral
+            )
+        }
+    }
+
+    static func matchedSides(
+        exercise: Exercise,
+        displayName: String? = nil,
+        limitations: [TrainingLimitation],
+        loggedSide: ExerciseSide? = nil,
+        isUnilateral: Bool? = nil
+    ) -> [LimitationSide] {
+        matchingLimitations(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: limitations,
+            loggedSide: loggedSide,
+            isUnilateral: isUnilateral
+        ).map(\.side)
+    }
+
+    static func warns(
+        exercise: Exercise,
+        displayName: String? = nil,
+        limitations: [TrainingLimitation],
+        loggedSide: ExerciseSide? = nil,
+        isUnilateral: Bool? = nil
+    ) -> Bool {
+        match(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: limitations,
+            loggedSide: loggedSide,
+            isUnilateral: isUnilateral
+        ) != .none
+    }
+
+    static func appliesToLoggedSide(
+        limitation: TrainingLimitation,
+        loggedSide: ExerciseSide?,
+        isUnilateral: Bool
+    ) -> Bool {
+        guard isUnilateral, let loggedSide else { return true }
+        return limitation.side.affects(loggedSide)
     }
 
     static func inferredPattern(for exercise: Exercise) -> MovementPattern? {
