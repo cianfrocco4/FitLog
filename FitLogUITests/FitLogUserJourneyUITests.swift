@@ -30,10 +30,35 @@ final class FitLogUserJourneyUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
         XCTAssertTrue(
             app.staticTexts["No workouts yet"].waitForExistence(timeout: 8)
+                || app.staticTexts["Today's Workout"].waitForExistence(timeout: 2)
+                || app.staticTexts["Create something to train"].waitForExistence(timeout: 2)
                 || FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
                     .waitForExistence(timeout: 4),
-            "Home should show empty-state copy or the Start workout FAB."
+            "Home should show empty-state copy, Today's Workout, or the Start workout FAB."
         )
+    }
+
+    @MainActor
+    func testHomeSimplifiedLayoutKeepsHeroAndStartReachable() throws {
+        let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
+        FitLogUITestSupport.tapTab("Home", in: app)
+
+        let todayHero = app.staticTexts["Today's Workout"]
+        let firstRunHero = app.staticTexts["Create something to train"]
+        XCTAssertTrue(
+            todayHero.waitForExistence(timeout: 10) || firstRunHero.waitForExistence(timeout: 2),
+            "Home should lead with Today's Workout or the first-run hero"
+        )
+        XCTAssertTrue(
+            FitLogUITestSupport.control(app, identifier: "fitlog.startWorkout", label: "Start workout")
+                .waitForExistence(timeout: 8),
+            "Start workout should remain reachable on the simplified Home"
+        )
+        XCTAssertFalse(
+            app.staticTexts["8-week strength trend"].exists,
+            "Progress sparkline details should stay tucked in the Progress sheet"
+        )
+        FitLogUITestSupport.attachScreenshot(app, name: "Home-Simplified", in: self)
     }
 
     @MainActor

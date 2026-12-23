@@ -50,6 +50,20 @@ struct HomeActiveWorkoutCard: View {
         loggedSetCount == 0
     }
 
+    private var activeSessionSubtitle: String {
+        var parts = [currentVM.workoutElapsedFormatted, currentExerciseName]
+        if currentVM.isWorkoutPaused {
+            parts.append("Paused")
+        }
+        if totalExerciseCount > 0 {
+            parts.append("\(completedExerciseCount)/\(totalExerciseCount)")
+        }
+        if shouldShowLoggingHint {
+            parts.append("Log Sets")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var activeWorkoutOpenAccessibilityLabel: String {
         var parts = ["Workout in progress"]
         if let name = session?.workout.name, !name.isEmpty {
@@ -67,48 +81,28 @@ struct HomeActiveWorkoutCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
                 HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(FitlogPalette.success.opacity(pulsePhase ? 0.35 : 0.15))
-                            .frame(width: 36, height: 36)
-                        Circle()
-                            .fill(FitlogPalette.success)
-                            .frame(width: 10, height: 10)
-                    }
-                    .accessibilityHidden(true)
+                    Circle()
+                        .fill(FitlogPalette.success)
+                        .frame(width: 8, height: 8)
+                        .opacity(pulsePhase ? 1 : 0.45)
+                        .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Workout in progress")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Text(session?.workout.name ?? "")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session?.workout.name ?? "Workout in progress")
                             .font(.headline)
                             .foregroundStyle(.primary)
-                        Text("Now: \(currentExerciseName)")
-                            .font(.subheadline)
+                            .lineLimit(1)
+                        Text(activeSessionSubtitle)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        HStack(spacing: 8) {
-                            Text(currentVM.workoutElapsedFormatted)
-                                .font(.subheadline.weight(.medium).monospacedDigit())
-                            if currentVM.isWorkoutPaused {
-                                Text("Paused")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(FitlogPalette.caution)
-                            }
-                            if totalExerciseCount > 0 {
-                                Text("· \(completedExerciseCount)/\(totalExerciseCount) exercises")
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.circle.fill")
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -120,13 +114,6 @@ struct HomeActiveWorkoutCard: View {
                 ProgressView(value: progressFraction)
                     .tint(FitlogPalette.success)
                     .accessibilityLabel("Exercise progress, \(completedExerciseCount) of \(totalExerciseCount)")
-            }
-
-            if shouldShowLoggingHint {
-                Text("Tap Log Sets to record your exercises")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
             }
 
             HStack(spacing: 10) {
@@ -181,10 +168,11 @@ struct HomeActiveWorkoutCard: View {
             }
             .padding(.top, 4)
         }
-        .homeCardTier(.primary)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(FitlogPalette.success.opacity(pulsePhase ? 0.55 : 0.25), lineWidth: 2)
+        .padding(.vertical, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.success.opacity(0.45))
+                .frame(height: 1)
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {

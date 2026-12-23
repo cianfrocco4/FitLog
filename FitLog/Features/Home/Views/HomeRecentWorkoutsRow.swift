@@ -13,14 +13,14 @@ struct HomeRecentWorkoutsRow: View {
     let onStart: (Workout) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Quick start", systemImage: "clock.arrow.circlepath")
-                .font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Quick start")
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     ForEach(workouts) { workout in
                         Button {
                             onStart(workout)
@@ -43,7 +43,12 @@ struct HomeRecentWorkoutsRow: View {
                 }
             }
         }
-        .homeCardTier(.secondary)
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.hairline)
+                .frame(height: 1)
+        }
     }
 }
 
@@ -52,32 +57,19 @@ private struct HomeRecentWorkoutChip: View {
     let lastDone: Date?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: workout.workoutKind.homeSystemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(workout.workoutKind.homeAccentColor)
-                Text(workout.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(workout.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
             Text(HomeWorkoutFormatting.lastDoneLabel(for: lastDone))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text("\(workout.exercises.count) exercises")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .lineLimit(1)
         }
-        .frame(width: 148, alignment: .leading)
-        .padding(12)
-        .background(workout.workoutKind.homeAccentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(workout.workoutKind.homeAccentColor)
-                .frame(width: 4)
-        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(FitlogPalette.subtleFill.opacity(0.7), in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(workout.name), \(HomeWorkoutFormatting.lastDoneLabel(for: lastDone))")
     }

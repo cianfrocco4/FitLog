@@ -13,12 +13,12 @@ struct FirstRunHomeHeroView: View {
     var onBuildProgram: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Create something to train")
                     .font(.title2.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
-                Text("A workout is a session you log. A program fills your week so Home knows what to train today.")
+                Text("Log a session, or build a program so Home knows what to train today.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -34,21 +34,13 @@ struct FirstRunHomeHeroView: View {
 
     private var workoutCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "dumbbell.fill")
-                    .font(.title2)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Log a workout")
-                        .font(.headline)
-                    Text("Pick a template or start from scratch, then add exercises.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Log a workout")
+                    .font(.headline)
+                Text("Pick a template or start from scratch, then add exercises.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 10) {
@@ -63,54 +55,42 @@ struct FirstRunHomeHeroView: View {
                     .accessibilityHint("Opens quick-start workout templates")
             }
         }
-        .homeCardTier(.primary)
+        .padding(.vertical, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.hairline)
+                .frame(height: 1)
+        }
         .accessibilityElement(children: .contain)
     }
 
     private var programCard: some View {
         Button(action: onBuildProgram) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "calendar.badge.clock")
-                        .font(.title2)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            Color.accentColor.opacity(0.14),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text("Build a weekly program")
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            Text("Recommended")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(FitlogPalette.highlight.opacity(0.18)))
-                                .foregroundStyle(FitlogPalette.highlight)
-                        }
-                        Text("Choose a split and we’ll schedule your training days.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("Build a weekly program")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        Text("Recommended")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.highlight)
                     }
-                    Spacer(minLength: 0)
+                    Text("Choose a split and we’ll schedule your training days.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Get started")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.accentColor)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
+            .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
-        .homeCardTier(.tertiary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("firstRun.buildProgram")
         .accessibilityLabel("Build a weekly program")

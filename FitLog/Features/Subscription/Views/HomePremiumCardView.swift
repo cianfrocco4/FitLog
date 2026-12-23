@@ -65,9 +65,13 @@ struct HomePremiumCardView: View {
                 .accessibilityHint("Hides this card for two weeks")
             }
         }
-        .padding(14)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .carbideCardChrome()
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.hairline)
+                .frame(height: 1)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.homePremiumCard)
         .sensoryFeedback(.selection, trigger: hapticTick)

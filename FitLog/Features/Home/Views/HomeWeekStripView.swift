@@ -12,33 +12,24 @@ struct HomeWeekStripView: View {
     let streakDays: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
-                Label("This week", systemImage: "calendar")
-                    .font(.subheadline.weight(.semibold))
+                Text("This week")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 0)
 
                 if streakDays > 0 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "flame.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(FitlogPalette.highlight)
-                        Text("\(streakDays)d streak")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("\(streakDays) day workout streak")
+                    Text("\(streakDays)d streak")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(streakDays) day workout streak")
                 }
 
-                if let goal = glance.weeklyGoal, goal > 0 {
-                    HomeWeeklyGoalRing(completed: glance.completedCount, goal: goal)
-                }
+                goalSummaryLine
             }
-
-            goalSummaryLine
 
             HStack(spacing: 0) {
                 ForEach(glance.days, id: \.date) { day in
@@ -124,15 +115,15 @@ private struct HomeWeekDayColumn: View {
             ZStack {
                 Circle()
                     .fill(isToday ? Color.accentColor.opacity(0.18) : Color.clear)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 26, height: 26)
                 if hasWorkout {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: 16))
                         .foregroundStyle(FitlogPalette.success)
                 } else {
                     Circle()
-                        .stroke(Color.secondary.opacity(0.45), lineWidth: 2)
-                        .frame(width: 22, height: 22)
+                        .stroke(Color.secondary.opacity(0.45), lineWidth: 1.5)
+                        .frame(width: 16, height: 16)
                 }
             }
         }
