@@ -194,7 +194,7 @@ final class CurrentWorkoutSessionViewModel {
                 musclesForExerciseId: { exerciseId in
                     dataManager.globalExercises.first(where: { $0.id == exerciseId })?.targetedMuscles ?? []
                 },
-                nextUp: Self.nextUpPreview(after: finishedAt, dataManager: dataManager)
+                nextUp: nextUpPreview(after: finishedAt)
             )
         }
         dataManager.syncSessionToHealthIfEnabled(session)
@@ -216,9 +216,8 @@ final class CurrentWorkoutSessionViewModel {
     }
 
     /// Next scheduled workout after `finishedAt`, looking ahead two weeks. Nil when nothing is planned.
-    static func nextUpPreview(
+    func nextUpPreview(
         after finishedAt: Date,
-        dataManager: DataManager,
         calendar: Calendar = .current
     ) -> SessionWinNextUp? {
         let start = calendar.startOfDay(for: finishedAt)
