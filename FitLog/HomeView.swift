@@ -667,7 +667,8 @@ struct HomeView: View {
 
     @ViewBuilder
     private var homeContextualBannerSection: some View {
-        if !homeFirstPaintSkeleton, let banner = visibleHomeContextualBanner {
+        if let banner = visibleHomeContextualBanner,
+           !homeFirstPaintSkeleton || isFirstRunHome {
             Section {
                 homeContextualBannerContent(banner)
                     .listRowInsets(homeDashboardListInsets)
@@ -924,6 +925,12 @@ struct HomeView: View {
                     isWorkoutLibraryExpanded = false
                 }
             }
+            .onChange(of: visibleHomeContextualBanner) { _, _ in
+                scheduleBlockTransitionToastDismissIfVisible()
+            }
+            .onChange(of: homeFirstPaintSkeleton) { _, _ in
+                scheduleBlockTransitionToastDismissIfVisible()
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     CarbideWordmark()
@@ -1072,18 +1079,10 @@ struct HomeView: View {
                 let idx = (note.userInfo?["newBlockIndex"] as? Int) ?? 0
                 let total = (note.userInfo?["blockCount"] as? Int) ?? 0
                 homeBlockTransitionToastSerial += 1
-                let serial = homeBlockTransitionToastSerial
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                     homeBlockTransitionToast = total > 0 ? "Now in block \(idx) of \(total): \(name)" : "New training phase: \(name)"
                 }
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
-                    if serial == homeBlockTransitionToastSerial {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            homeBlockTransitionToast = nil
-                        }
-                    }
-                }
+                scheduleBlockTransitionToastDismissIfVisible()
             }
             .sheet(isPresented: $showSplitBuilder, onDismiss: startPendingSpotlightIfNeeded) {
                 SplitBuilderView()
@@ -1493,23 +1492,8 @@ struct HomeView: View {
                     .foregroundStyle(FitlogPalette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if !hero.metadataLine.isEmpty {
-                    Button(action: openReadinessFromHero) {
-                        Text(hero.metadataLine)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(homeReadinessStrip.accessibilityLabel)
-                    .accessibilityHint(
-                        homeReadinessStrip.connectsHealthOnTap
-                            ? homeReadinessStrip.accessibilityHint
-                            : "Opens readiness details and how your score is calculated"
-                    )
-                    .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
-                    .accessibilityAddTraits(.isButton)
+                if !hero.workoutMetadataLine.isEmpty || hero.readinessLine != nil {
+                    homeTodayHeroMetadata(hero)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -1586,6 +1570,69 @@ struct HomeView: View {
             Rectangle()
                 .fill(FitlogPalette.hairline)
                 .frame(height: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func homeTodayHeroMetadata(_ hero: HomeTodayHeroPresentation) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                homeTodayHeroWorkoutMetadata(hero, showsSeparator: hero.readinessLine != nil)
+                homeTodayHeroReadinessButton(hero)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                homeTodayHeroWorkoutMetadata(hero, showsSeparator: false)
+                homeTodayHeroReadinessButton(hero)
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func homeTodayHeroWorkoutMetadata(
+        _ hero: HomeTodayHeroPresentation,
+        showsSeparator: Bool
+    ) -> some View {
+        if !hero.workoutMetadataLine.isEmpty {
+            Text(showsSeparator ? "\(hero.workoutMetadataLine) · " : hero.workoutMetadataLine)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func homeTodayHeroReadinessButton(_ hero: HomeTodayHeroPresentation) -> some View {
+        if let readinessLine = hero.readinessLine {
+            Button(action: openReadinessFromHero) {
+                Text(readinessLine)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(homeReadinessStrip.accessibilityLabel)
+            .accessibilityHint(
+                homeReadinessStrip.connectsHealthOnTap
+                    ? homeReadinessStrip.accessibilityHint
+                    : "Opens readiness details and how your score is calculated"
+            )
+            .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private func scheduleBlockTransitionToastDismissIfVisible() {
+        guard HomeContextualBannerArbitration.shouldStartBlockTransitionDismissTimer(
+            visibleBanner: visibleHomeContextualBanner,
+            isFirstPaintSkeleton: homeFirstPaintSkeleton
+        ) else { return }
+        let serial = homeBlockTransitionToastSerial
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if serial == homeBlockTransitionToastSerial,
+               visibleHomeContextualBanner == .blockTransition {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    homeBlockTransitionToast = nil
+                }
+            }
         }
     }
 

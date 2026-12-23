@@ -80,10 +80,21 @@ enum HomeContextualBannerArbitration {
         isFirstRunHome: Bool,
         candidates: HomeContextualBannerCandidates
     ) -> HomeContextualBanner? {
-        guard !isFirstRunHome else { return nil }
+        if isFirstRunHome {
+            // Empty Home still needs Consistency Lock resume/manage controls.
+            return candidates.consistencyLock ? .consistencyLock : nil
+        }
         return HomeContextualBanner.allCases
             .filter { candidates.isEligible($0) }
             .min()
+    }
+
+    /// The block-transition toast may expire only after it is the visible banner.
+    static func shouldStartBlockTransitionDismissTimer(
+        visibleBanner: HomeContextualBanner?,
+        isFirstPaintSkeleton: Bool
+    ) -> Bool {
+        !isFirstPaintSkeleton && visibleBanner == .blockTransition
     }
 
     static func visibleBannerCount(

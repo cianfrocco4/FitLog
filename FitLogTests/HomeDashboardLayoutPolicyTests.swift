@@ -70,6 +70,16 @@ import Testing
                     healthConnect: true,
                     premiumTeaser: true
                 )
+            ) == .consistencyLock
+        )
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: true,
+                candidates: HomeContextualBannerCandidates(
+                    missedDayReschedule: true,
+                    healthConnect: true,
+                    premiumTeaser: true
+                )
             ) == nil
         )
     }

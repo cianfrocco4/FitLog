@@ -24,6 +24,10 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
     let eyebrow: String
     let title: String
     let metadataLine: String
+    /// Workout facts only. Readiness stays on `readinessLine` so the hero can
+    /// keep plan copy non-interactive.
+    let workoutMetadataLine: String
+    let readinessLine: String?
     let primaryActionTitle: String?
     let overflow: HomeTodayHeroOverflowActions?
 
@@ -55,17 +59,18 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
         locale: Locale = .current
     ) -> HomeTodayHeroPresentation {
         let eyebrow = eyebrow(for: date, calendar: calendar, locale: locale)
+        let trimmedReadiness = trimmed(readinessLine)
         switch plan {
         case .workout(let name, let isCompleted, let isActive):
             let title = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Workout" : name
-            let metadata = metadataLine(
+            let workoutMetadata = metadataLine(
                 parts: [
                     workoutDetail,
                     durationSummary,
-                    completedOrActiveLabel(isCompleted: isCompleted, isActive: isActive),
-                    readinessLine
+                    completedOrActiveLabel(isCompleted: isCompleted, isActive: isActive)
                 ]
             )
+            let metadata = metadataLine(parts: [workoutMetadata, trimmedReadiness])
             let primary: String
             if isActive {
                 primary = "Open workout"
@@ -83,14 +88,19 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
                 eyebrow: eyebrow,
                 title: title,
                 metadataLine: metadata,
+                workoutMetadataLine: workoutMetadata,
+                readinessLine: trimmedReadiness,
                 primaryActionTitle: primary,
                 overflow: overflow
             )
         case .rest:
+            let workoutMetadata = "Recovery is part of the program."
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Rest day",
-                metadataLine: metadataLine(parts: ["Recovery is part of the program.", readinessLine]),
+                metadataLine: metadataLine(parts: [workoutMetadata, trimmedReadiness]),
+                workoutMetadataLine: workoutMetadata,
+                readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
                 overflow: nil
             )
@@ -101,15 +111,20 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Nothing scheduled",
-                metadataLine: metadataLine(parts: [detail, readinessLine]),
+                metadataLine: metadataLine(parts: [detail, trimmedReadiness]),
+                workoutMetadataLine: detail,
+                readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
                 overflow: nil
             )
         case .missingWorkout:
+            let detail = "Your plan references a workout that isn’t in your library. Update the split in Plan."
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Missing workout",
-                metadataLine: "Your plan references a workout that isn’t in your library. Update the split in Plan.",
+                metadataLine: detail,
+                workoutMetadataLine: detail,
+                readinessLine: nil,
                 primaryActionTitle: nil,
                 overflow: nil
             )
@@ -161,11 +176,13 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
 
     private static func metadataLine(parts: [String?]) -> String {
         parts
-            .compactMap { value -> String? in
-                guard let value else { return nil }
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
-            }
+            .compactMap { trimmed($0) }
             .joined(separator: " · ")
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }

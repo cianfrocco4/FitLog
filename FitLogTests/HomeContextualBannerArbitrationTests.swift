@@ -108,6 +108,46 @@ import Testing
         )
     }
 
+    @Test func firstRunHome_stillShowsConsistencyLock() {
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: true,
+                candidates: HomeContextualBannerCandidates(
+                    consistencyLock: true,
+                    healthConnect: true,
+                    premiumTeaser: true
+                )
+            ) == .consistencyLock
+        )
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: true,
+                candidates: HomeContextualBannerCandidates(healthConnect: true)
+            ) == nil
+        )
+    }
+
+    @Test func blockTransitionToast_dismissTimerWaitsUntilVisible() {
+        #expect(
+            HomeContextualBannerArbitration.shouldStartBlockTransitionDismissTimer(
+                visibleBanner: .blockTransition,
+                isFirstPaintSkeleton: true
+            ) == false
+        )
+        #expect(
+            HomeContextualBannerArbitration.shouldStartBlockTransitionDismissTimer(
+                visibleBanner: .consistencyLock,
+                isFirstPaintSkeleton: false
+            ) == false
+        )
+        #expect(
+            HomeContextualBannerArbitration.shouldStartBlockTransitionDismissTimer(
+                visibleBanner: .blockTransition,
+                isFirstPaintSkeleton: false
+            )
+        )
+    }
+
     @Test func emptyCandidates_showNoBanner() {
         #expect(
             HomeContextualBannerArbitration.visibleBanner(
