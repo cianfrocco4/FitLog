@@ -95,8 +95,18 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
 
     private func deactivateSessionIfNeeded() {
         guard sessionActivatedForChime else { return }
+        let session = AVAudioSession.sharedInstance()
+        let current = RestTimerAudioSessionSnapshot(session: session)
+        guard RestTimerAudioSessionRestorePolicy.shouldRestoreSnapshot(current: current) else {
+            // Another owner, such as form-guide playback, reconfigured the
+            // shared session while the chime was active. Leave that newer
+            // category in place instead of restoring a stale snapshot.
+            previousSessionConfiguration = nil
+            sessionActivatedForChime = false
+            return
+        }
         do {
-            try AVAudioSession.sharedInstance().setActive(
+            try session.setActive(
                 false,
                 options: .notifyOthersOnDeactivation
             )
@@ -112,7 +122,13 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
 
     private func restorePreviousSessionConfiguration() {
         guard let previousSessionConfiguration else { return }
-        try? AVAudioSession.sharedInstance().setCategory(
+        let session = AVAudioSession.sharedInstance()
+        guard RestTimerAudioSessionRestorePolicy.shouldRestoreSnapshot(
+            current: RestTimerAudioSessionSnapshot(session: session)
+        ) else {
+            return
+        }
+        try? session.setCategory(
             previousSessionConfiguration.category,
             mode: previousSessionConfiguration.mode,
             options: previousSessionConfiguration.categoryOptions
@@ -154,5 +170,23 @@ struct RestTimerAudioSessionSnapshot: Equatable {
             mode: session.mode,
             categoryOptions: session.categoryOptions
         )
+    }
+}
+
+enum RestTimerAudioSessionRestorePolicy {
+    static let chimeSnapshot = RestTimerAudioSessionSnapshot(
+        category: .playback,
+        mode: .default,
+        categoryOptions: [.mixWithOthers, .duckOthers]
+    )
+
+    /// Restore the pre-chime snapshot only while the shared session is still
+    /// the ducked chime configuration. A later owner such as form guide may
+    /// already have switched to `.ambient`.
+    static func shouldRestoreSnapshot(current: RestTimerAudioSessionSnapshot) -> Bool {
+        current.category == chimeSnapshot.category
+            && current.mode == chimeSnapshot.mode
+            && current.categoryOptions.contains(.mixWithOthers)
+            && current.categoryOptions.contains(.duckOthers)
     }
 }

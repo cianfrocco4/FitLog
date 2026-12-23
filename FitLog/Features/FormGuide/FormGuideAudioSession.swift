@@ -8,15 +8,13 @@
 import AVFoundation
 
 enum FormGuideAudioSession {
-    private static var didConfigure = false
-
-    /// Idempotent: use `.ambient` + `.mixWithOthers` so AVPlayer does not take over the audio route.
+    /// Re-applies `.ambient` + `.mixWithOthers` so AVPlayer does not take over the audio route.
+    /// Called on every muted playback start because another feature may have changed the
+    /// shared session since the last form-guide configuration.
     static func activateForMutedVideoPlayback() {
-        guard !didConfigure else { return }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-            didConfigure = true
         } catch {
             // Best-effort; playback remains muted regardless.
         }

@@ -208,6 +208,32 @@ struct RestTimerAlertPreferencesTests {
         )
     }
 
+    @Test func audioSessionRestoreSkipsWhenFormGuideAlreadyReconfiguredAmbient() {
+        #expect(
+            RestTimerAudioSessionRestorePolicy.shouldRestoreSnapshot(
+                current: RestTimerAudioSessionRestorePolicy.chimeSnapshot
+            )
+        )
+        #expect(
+            !RestTimerAudioSessionRestorePolicy.shouldRestoreSnapshot(
+                current: RestTimerAudioSessionSnapshot(
+                    category: .ambient,
+                    mode: .default,
+                    categoryOptions: [.mixWithOthers]
+                )
+            )
+        )
+        #expect(
+            !RestTimerAudioSessionRestorePolicy.shouldRestoreSnapshot(
+                current: RestTimerAudioSessionSnapshot(
+                    category: .soloAmbient,
+                    mode: .default,
+                    categoryOptions: []
+                )
+            )
+        )
+    }
+
     private func makeSuite() -> (UserDefaults, String) {
         let suite = "fitlog.tests.restTimerAlerts.\(UUID().uuidString)"
         return (UserDefaults(suiteName: suite)!, suite)
