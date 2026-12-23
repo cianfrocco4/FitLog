@@ -32,7 +32,7 @@ final class OnboardingCSVImportCoordinator {
 
     private var pending: PendingFileImport?
     private var preferredUnit: WeightDisplayUnit = .pounds
-    private var userChoseUnit = false
+    private var confirmedUnit: WeightDisplayUnit?
     private var pendingAlertAfterPreview: String?
 
     var staysOnOnboarding: Bool { !didFinishImport }
@@ -47,7 +47,7 @@ final class OnboardingCSVImportCoordinator {
         alertMessage = nil
         previewErrorMessage = nil
         pendingAlertAfterPreview = nil
-        userChoseUnit = false
+        confirmedUnit = nil
         isFileImporterPresented = true
     }
 
@@ -124,7 +124,7 @@ final class OnboardingCSVImportCoordinator {
         }
 
         preferredUnit = defaultUnit
-        userChoseUnit = false
+        confirmedUnit = nil
         let initialSource = detection.isAmbiguous ? nil : thirdPartySource
         let unit = previewUnit(for: initialSource)
 
@@ -162,10 +162,9 @@ final class OnboardingCSVImportCoordinator {
         library: [Exercise],
         existingSessionKeys: Set<String>
     ) {
-        let currentUnit = presentedPreview?.preview.selectedWeightUnit ?? preferredUnit
         rebuildPreview(
             sourceOverride: source,
-            unit: unitForSourceChange(to: source, currentUnit: currentUnit),
+            unit: unitForSourceChange(to: source),
             library: library,
             existingSessionKeys: existingSessionKeys
         )
@@ -176,7 +175,7 @@ final class OnboardingCSVImportCoordinator {
         library: [Exercise],
         existingSessionKeys: Set<String>
     ) {
-        userChoseUnit = true
+        confirmedUnit = unit
         rebuildPreview(
             sourceOverride: presentedPreview?.preview.source,
             unit: unit,
@@ -185,15 +184,12 @@ final class OnboardingCSVImportCoordinator {
         )
     }
 
-    private func unitForSourceChange(
-        to source: CSVWorkoutLogSource,
-        currentUnit: WeightDisplayUnit
-    ) -> WeightDisplayUnit {
+    private func unitForSourceChange(to source: CSVWorkoutLogSource) -> WeightDisplayUnit {
         switch source {
         case .strong, .hevy:
             return .pounds
         case .fitbod, .jefit, .boostcamp, .fitlog:
-            return userChoseUnit ? currentUnit : preferredUnit
+            return confirmedUnit ?? preferredUnit
         }
     }
 

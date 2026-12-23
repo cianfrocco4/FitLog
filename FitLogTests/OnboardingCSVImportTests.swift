@@ -226,6 +226,19 @@ struct OnboardingCSVImportTests {
         #expect(coordinator.previewUnit(for: .boostcamp) == .kilograms)
         #expect(coordinator.previewUnit(for: .strong) == .pounds)
 
+        coordinator.changePreviewWeightUnit(
+            .kilograms,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        coordinator.changePreviewSource(
+            .strong,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        #expect(coordinator.presentedPreview?.preview.source == .strong)
+        #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .pounds)
+
         coordinator.changePreviewSource(
             .boostcamp,
             library: dm.globalExercises,
@@ -261,11 +274,21 @@ struct OnboardingCSVImportTests {
         #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .kilograms)
 
         coordinator.changePreviewSource(
+            .strong,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        coordinator.changePreviewSource(
             .jefit,
             library: dm.globalExercises,
             existingSessionKeys: sessionKeys(dm)
         )
+        #expect(coordinator.presentedPreview?.preview.source == .jefit)
         #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .kilograms)
+        let set = try #require(
+            coordinator.presentedPreview?.preview.summary.sessions.first?.exerciseLogs.first?.loggedSets.first
+        )
+        #expect(abs(set.weight - (80 * WeightStoreConversion.poundsPerKilogram)) < 0.05)
         #expect(dm.completedSessions.isEmpty)
     }
 
