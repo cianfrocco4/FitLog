@@ -21,6 +21,7 @@ private struct LogSetSheetSelection: Identifiable {
     var prefillBodyweightMode: Bool = false
     /// Opens `LogSetView` with drop-set mode enabled and first drop row seeded.
     var prefillDropSetEnabled: Bool = false
+    var prefillUnilateral: UnilateralSetEntry? = nil
 }
 
 private struct InlineDropDraft: Equatable {
@@ -593,6 +594,10 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var editWeightDisplay: Double = 0
     @State private var editReps: Int = 0
     @State private var editSetType: ExerciseSetType = .working
+    @State private var editLeftWeightDisplay: Double = 0
+    @State private var editLeftReps: Int = 0
+    @State private var editRightWeightDisplay: Double = 0
+    @State private var editRightReps: Int = 0
 
     /// Shown briefly after auto-advance when rest completes.
     @State private var restCompleteBannerMessage: String?
@@ -1210,7 +1215,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     prefillDisplayWeight: selection.prefillDisplayWeight,
                     prefillReps: selection.prefillReps,
                     prefillBodyweightMode: selection.prefillBodyweightMode,
-                    prefillDropSetEnabled: selection.prefillDropSetEnabled
+                    prefillDropSetEnabled: selection.prefillDropSetEnabled,
+                    prefillUnilateral: selection.prefillUnilateral
                 )
                 .environment(dataVM)
                 .environmentObject(userPreferences)
@@ -2219,11 +2225,12 @@ struct CurrentWorkoutPullUpSheet: View {
         let exerciseName = dataVM.displayName(for: exerciseLog.workoutExercise)
         if chosenType == .dropSet, !exerciseLog.loggedSets.isEmpty {
             let lastIndex = exerciseLog.loggedSets.count - 1
+            let dropEntry = isUnilateral ? currentUnilateralDraft(logId: logId) : nil
             let didAppend = currentVM.appendDropSegment(
                 exerciseIndex: exerciseIndex,
                 setIndex: lastIndex,
-                weight: stored,
-                reps: r
+                weight: dropEntry?.representativeWeight ?? stored,
+                reps: dropEntry?.representativeReps ?? r
             )
             guard didAppend else { return }
             syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
@@ -2339,6 +2346,9 @@ struct CurrentWorkoutPullUpSheet: View {
             draftStore.weightByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(netClamped, unit: unit)
         }
         draftStore.repsByLogId[logId] = template.reps
+        if let entry = template.unilateral {
+            applyUnilateralEntryToDraft(entry, logId: logId)
+        }
         let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
         draftStore.setTypeByLogId[logId] = draftType
         if template.configuration.isEmpty {
@@ -3648,12 +3658,23 @@ struct CurrentWorkoutPullUpSheet: View {
                         exerciseIndex: exerciseIndex,
                         prefillDisplayWeight: bwMode ? inlineNetDisplayWeight(for: logId) : draftStore.weightByLogId[logId],
                         prefillReps: draftStore.repsByLogId[logId],
-                        prefillBodyweightMode: bwMode
+                        prefillBodyweightMode: bwMode,
+                        prefillUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
+                            ? currentUnilateralDraft(logId: logId)
+                            : nil
                     )
                 }
             )
             ActiveWorkoutSetTableHeader()
-            if bwMode {
+            if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
+                unilateralInlineEntryRow(
+                    exerciseIndex: exerciseIndex,
+                    log: log,
+                    logId: logId,
+                    unit: unit,
+                    unitLabel: unitLabel
+                )
+            } else if bwMode {
                 HStack(alignment: .center, spacing: 6) {
                     upcomingSetIndexLabel(for: log)
                     upcomingPreviousSetCell(
@@ -3732,14 +3753,6 @@ struct CurrentWorkoutPullUpSheet: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-            } else if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
-                unilateralInlineEntryRow(
-                    exerciseIndex: exerciseIndex,
-                    log: log,
-                    logId: logId,
-                    unit: unit,
-                    unitLabel: unitLabel
-                )
             } else {
                 HStack(alignment: .center, spacing: 6) {
                     upcomingSetIndexLabel(for: log)
@@ -4074,33 +4087,37 @@ struct CurrentWorkoutPullUpSheet: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 8) {
-                        TextField("Wt", value: Binding(
-                            get: { editWeightDisplay },
-                            set: { editWeightDisplay = clampSignedNetDisplayForUser($0) }
-                        ), format: .number.precision(.fractionLength(0...2)))
-                        .keyboardType(.decimalPad)
-                        .focused($numericFieldFocus, equals: .editWeight)
-                        .multilineTextAlignment(.trailing)
-                        .frame(minWidth: 52, minHeight: 36)
-                        .padding(fieldPadding)
-                        .background(Color(.systemGray5))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text(userPreferences.weightDisplayUnit.shortLabel)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("×")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                        TextField("Reps", value: $editReps, format: .number)
-                            .keyboardType(.numberPad)
-                            .focused($numericFieldFocus, equals: .editReps)
-                            .multilineTextAlignment(.center)
-                            .frame(minWidth: 44, minHeight: 36)
+                    if set.unilateral != nil {
+                        unilateralEditFields(fieldPadding: fieldPadding)
+                    } else {
+                        HStack(spacing: 8) {
+                            TextField("Wt", value: Binding(
+                                get: { editWeightDisplay },
+                                set: { editWeightDisplay = clampSignedNetDisplayForUser($0) }
+                            ), format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad)
+                            .focused($numericFieldFocus, equals: .editWeight)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minWidth: 52, minHeight: 36)
                             .padding(fieldPadding)
                             .background(Color(.systemGray5))
                             .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Spacer(minLength: 0)
+                            Text(userPreferences.weightDisplayUnit.shortLabel)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("×")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                            TextField("Reps", value: $editReps, format: .number)
+                                .keyboardType(.numberPad)
+                                .focused($numericFieldFocus, equals: .editReps)
+                                .multilineTextAlignment(.center)
+                                .frame(minWidth: 44, minHeight: 36)
+                                .padding(fieldPadding)
+                                .background(Color(.systemGray5))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -4141,8 +4158,8 @@ struct CurrentWorkoutPullUpSheet: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(editReps <= 0 ? Color.secondary : FitlogPalette.emerald)
-                    .disabled(editReps <= 0)
+                    .foregroundStyle(editSaveDisabled ? Color.secondary : FitlogPalette.emerald)
+                    .disabled(editSaveDisabled)
                     .accessibilityLabel(
                         InlineLogSetAccessibility.confirmEditSetLabel(setNumber: chronologicalSetNumber)
                     )
@@ -4379,6 +4396,16 @@ struct CurrentWorkoutPullUpSheet: View {
             WeightStoreConversion.displayValue(storedPounds: set.weight, unit: unit)
         )
         editReps = set.reps
+        if let entry = set.unilateral {
+            editLeftWeightDisplay = clampSignedNetDisplayForUser(
+                WeightStoreConversion.displayValue(storedPounds: entry.leftWeight, unit: unit)
+            )
+            editRightWeightDisplay = clampSignedNetDisplayForUser(
+                WeightStoreConversion.displayValue(storedPounds: entry.rightWeight, unit: unit)
+            )
+            editLeftReps = entry.leftReps
+            editRightReps = entry.rightReps
+        }
         if set.dropSegments.isEmpty {
             editSetType = set.setType == .dropSet ? .working : set.setType
         } else {
@@ -4386,14 +4413,25 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private var editSaveDisabled: Bool {
+        if editingSetHasUnilateral {
+            return editLeftReps <= 0 && editRightReps <= 0
+        }
+        return editReps <= 0
+    }
+
+    private var editingSetHasUnilateral: Bool {
+        guard let exIdx = editingSetExerciseIndex,
+              let sIdx = editingSetIndex,
+              let session = currentVM.currentSession,
+              exIdx < session.exerciseLogs.count,
+              sIdx < session.exerciseLogs[exIdx].loggedSets.count
+        else { return false }
+        return session.exerciseLogs[exIdx].loggedSets[sIdx].unilateral != nil
+    }
+
     private func confirmEditingSet() {
         guard let exIdx = editingSetExerciseIndex, let sIdx = editingSetIndex else { return }
-        guard editReps > 0 else { return }
-        let unit = userPreferences.weightDisplayUnit
-        let stored = WeightStoreConversion.storedPounds(
-            displayValue: clampSignedNetDisplayForUser(editWeightDisplay),
-            unit: unit
-        )
         let typeArg: ExerciseSetType? = {
             guard let session = currentVM.currentSession,
                   exIdx < session.exerciseLogs.count,
@@ -4401,8 +4439,81 @@ struct CurrentWorkoutPullUpSheet: View {
             else { return nil }
             return session.exerciseLogs[exIdx].loggedSets[sIdx].dropSegments.isEmpty ? editSetType : nil
         }()
+        if editingSetHasUnilateral {
+            guard editLeftReps > 0 || editRightReps > 0 else { return }
+            let unit = userPreferences.weightDisplayUnit
+            let entry = UnilateralSetEntry(
+                leftWeight: WeightStoreConversion.storedPounds(
+                    displayValue: clampSignedNetDisplayForUser(editLeftWeightDisplay),
+                    unit: unit
+                ),
+                leftReps: editLeftReps,
+                rightWeight: WeightStoreConversion.storedPounds(
+                    displayValue: clampSignedNetDisplayForUser(editRightWeightDisplay),
+                    unit: unit
+                ),
+                rightReps: editRightReps
+            )
+            currentVM.updateUnilateralSet(exerciseIndex: exIdx, setIndex: sIdx, entry: entry, setType: typeArg)
+            clearEditingSet()
+            return
+        }
+        guard editReps > 0 else { return }
+        let unit = userPreferences.weightDisplayUnit
+        let stored = WeightStoreConversion.storedPounds(
+            displayValue: clampSignedNetDisplayForUser(editWeightDisplay),
+            unit: unit
+        )
         currentVM.updateSet(exerciseIndex: exIdx, setIndex: sIdx, weight: stored, reps: editReps, setType: typeArg)
         clearEditingSet()
+    }
+
+    @ViewBuilder
+    private func unilateralEditFields(fieldPadding: EdgeInsets) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("L")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 16, alignment: .leading)
+                TextField("Wt", value: $editLeftWeightDisplay, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 52, minHeight: 36)
+                    .padding(fieldPadding)
+                    .background(Color(.systemGray5))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Left weight")
+                TextField("Reps", value: $editLeftReps, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .frame(minWidth: 44, minHeight: 36)
+                    .padding(fieldPadding)
+                    .background(Color(.systemGray5))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Left reps")
+            }
+            HStack(spacing: 8) {
+                Text("R")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 16, alignment: .leading)
+                TextField("Wt", value: $editRightWeightDisplay, format: .number.precision(.fractionLength(0...2)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 52, minHeight: 36)
+                    .padding(fieldPadding)
+                    .background(Color(.systemGray5))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Right weight")
+                TextField("Reps", value: $editRightReps, format: .number)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .frame(minWidth: 44, minHeight: 36)
+                    .padding(fieldPadding)
+                    .background(Color(.systemGray5))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Right reps")
+            }
+        }
     }
 
     /// Leaves edit mode even with dirty fields — Cancel must always be an exit.
@@ -4419,6 +4530,10 @@ struct CurrentWorkoutPullUpSheet: View {
         editWeightDisplay = 0
         editReps = 0
         editSetType = .working
+        editLeftWeightDisplay = 0
+        editLeftReps = 0
+        editRightWeightDisplay = 0
+        editRightReps = 0
     }
 
     private func clearEditingSetIfNeeded(setId: UUID) {

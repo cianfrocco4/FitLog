@@ -315,8 +315,8 @@ enum DataTransferService {
                         isoDate(end),
                         csvEscape(session.workout.name),
                         csvEscape(exerciseName),
-                        csvNumber(set.weight),
-                        "\(set.reps)",
+                        csvNumber(set.unilateral?.representativeWeight ?? set.weight),
+                        "\(max(set.reps, set.unilateral?.representativeReps ?? 0))",
                         "\(set.restTime)",
                         set.isWarmup ? "1" : "0",
                         csvNumber(set.dropSegments.reduce(0.0) { $0 + ($1.weight * Double($1.reps)) }),
@@ -417,11 +417,18 @@ enum DataTransferService {
                 )
             }()
 
-            guard !workoutName.isEmpty, !exerciseName.isEmpty, reps > 0 else { continue }
+            let hasUnilateralWork = (unilateralEntry?.leftReps ?? 0) > 0 || (unilateralEntry?.rightReps ?? 0) > 0
+            guard !workoutName.isEmpty, !exerciseName.isEmpty, reps > 0 || hasUnilateralWork else { continue }
             let setDate = parseDate(dateText) ?? Date()
 
             let exercise: Exercise = {
-                if let existing = exercisesByName[exerciseName.lowercased()] { return existing }
+                if var existing = exercisesByName[exerciseName.lowercased()] {
+                    if unilateralEntry != nil, !existing.isUnilateral {
+                        existing.isUnilateral = true
+                        exercisesByName[exerciseName.lowercased()] = existing
+                    }
+                    return existing
+                }
                 let ex = Exercise(
                     id: UUID(),
                     name: exerciseName,
@@ -484,8 +491,8 @@ enum DataTransferService {
                 session.exerciseLogs[idx].loggedSets.append(
                     LoggedSet(
                         id: UUID(),
-                        weight: weight,
-                        reps: reps,
+                        weight: unilateralEntry?.representativeWeight ?? weight,
+                        reps: max(reps, unilateralEntry?.representativeReps ?? 0),
                         restTime: rest,
                         timestamp: setDate,
                         isWarmup: warm,

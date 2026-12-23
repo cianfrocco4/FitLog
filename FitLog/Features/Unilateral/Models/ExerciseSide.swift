@@ -79,6 +79,8 @@ struct UnilateralSetEntry: Codable, Equatable, Hashable, Sendable {
     }
 
     var representativeReps: Int {
+        if leftReps <= 0 { return rightReps }
+        if rightReps <= 0 { return leftReps }
         if leftWeight > rightWeight + 0.0001 { return leftReps }
         if rightWeight > leftWeight + 0.0001 { return rightReps }
         return max(leftReps, rightReps)

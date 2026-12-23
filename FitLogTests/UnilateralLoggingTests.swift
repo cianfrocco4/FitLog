@@ -291,6 +291,25 @@ struct UnilateralLoggingTests {
         #expect(!json.contains("isUnilateral"))
     }
 
+    @Test func representativeReps_usesTheSideThatHasWork() {
+        let entry = UnilateralSetEntry(leftWeight: 80, leftReps: 0, rightWeight: 40, rightReps: 8)
+        #expect(entry.representativeWeight == 80)
+        #expect(entry.representativeReps == 8)
+    }
+
+    @Test func warmupUnilateralSet_doesNotCountTowardLoadPRs() {
+        let set = LoggedSet(
+            id: UUID(),
+            weight: 20,
+            reps: 8,
+            restTime: 60,
+            timestamp: Date(),
+            setType: .warmup,
+            unilateral: UnilateralSetEntry(leftWeight: 20, leftReps: 8, rightWeight: 20, rightReps: 8)
+        )
+        #expect(set.countsTowardLoadPRMetrics == false)
+    }
+
     @Test func nativeCSV_roundTripsLeftRightColumns() throws {
         let exercise = Exercise(
             id: UUID(),
@@ -345,6 +364,55 @@ struct UnilateralLoggingTests {
         #expect(importedSet.unilateral?.rightWeight == 55)
         #expect(importedSet.unilateral?.leftReps == 8)
         #expect(importedSet.unilateral?.rightReps == 7)
+    }
+
+    @Test func nativeCSV_keepsOneSidedUnilateralSet() throws {
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Single-Arm Curl",
+            description: "",
+            targetedMuscles: [.biceps],
+            isUnilateral: true
+        )
+        let entry = UnilateralSetEntry(leftWeight: 50, leftReps: 0, rightWeight: 25, rightReps: 10)
+        let workoutExercise = WorkoutExercise(id: UUID(), exercise: exercise)
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Arms", exercises: [workoutExercise]),
+            startTime: Date(timeIntervalSince1970: 1_700_900_000),
+            endTime: Date(timeIntervalSince1970: 1_700_901_000),
+            exerciseLogs: [
+                ExerciseLog(
+                    id: UUID(),
+                    workoutExercise: workoutExercise,
+                    loggedSets: [
+                        LoggedSet(
+                            id: UUID(),
+                            weight: entry.representativeWeight,
+                            reps: entry.representativeReps,
+                            restTime: 60,
+                            timestamp: Date(timeIntervalSince1970: 1_700_900_100),
+                            unilateral: entry
+                        )
+                    ],
+                    isUnilateral: true
+                )
+            ]
+        )
+        let snapshot = BackupSnapshot(
+            schemaVersion: currentSchemaVersion,
+            exercises: [exercise],
+            workouts: [session.workout],
+            sessions: [session],
+            program: TrainingProgramState.empty(anchorDayKey: "2026-12-19"),
+            displayNames: [:]
+        )
+        let csv = try DataTransferService.makeExportData(format: .csv, snapshot: snapshot)
+        let imported = try DataTransferService.importSnapshot(from: csv, format: .csv)
+        let importedSet = try #require(imported.sessions.first?.exerciseLogs.first?.loggedSets.first)
+        #expect(importedSet.unilateral?.leftReps == 0)
+        #expect(importedSet.unilateral?.rightReps == 10)
+        #expect(imported.exercises.first?.isUnilateral == true)
     }
 
     private func sampleWorkoutExercise(name: String) -> WorkoutExercise {

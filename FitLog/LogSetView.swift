@@ -40,6 +40,7 @@ struct LogSetView: View {
     /// Reps-first layout with optional added vs assisted load (net stored as signed weight).
     var prefillBodyweightMode: Bool = false
     var prefillDropSetEnabled: Bool = false
+    var prefillUnilateral: UnilateralSetEntry? = nil
 
     @State private var weight: Double = 0.0
     @State private var reps: Int = 0
@@ -279,6 +280,9 @@ struct LogSetView: View {
         NavigationStack {
             Form {
                 Section("Log Set") {
+                    if isUnilateralLog {
+                        unilateralLogFields
+                    } else {
                     Toggle("Bodyweight mode (reps first)", isOn: $bodyweightMode)
                         .onChange(of: bodyweightMode) { _, on in
                             if on {
@@ -341,8 +345,6 @@ struct LogSetView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                    } else if isUnilateralLog {
-                        unilateralLogFields
                     } else {
                         LabeledContent("Weight") {
                             HStack(spacing: 10) {
@@ -369,6 +371,7 @@ struct LogSetView: View {
                             in: 0...50,
                             step: 1
                         )
+                    }
                     }
 
                     if let saveDisabledCaption {
@@ -501,17 +504,23 @@ struct LogSetView: View {
             .onAppear {
                 prefillFromRecentSet()
                 if isUnilateralLog {
-                    leftWeight = weight
-                    rightWeight = weight
-                    leftReps = reps
-                    rightReps = reps
-                    if let session = sessionVM.currentSession,
-                       exerciseIndex < session.exerciseLogs.count,
-                       let last = session.exerciseLogs[exerciseIndex].loggedSets.last?.unilateral {
+                    if let draft = prefillUnilateral {
+                        leftWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: draft.leftWeight, unit: displayUnit))
+                        rightWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: draft.rightWeight, unit: displayUnit))
+                        leftReps = draft.leftReps
+                        rightReps = draft.rightReps
+                    } else if let session = sessionVM.currentSession,
+                              exerciseIndex < session.exerciseLogs.count,
+                              let last = session.exerciseLogs[exerciseIndex].loggedSets.last?.unilateral {
                         leftWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: last.leftWeight, unit: displayUnit))
                         rightWeight = clampDisplay(WeightStoreConversion.displayValue(storedPounds: last.rightWeight, unit: displayUnit))
                         leftReps = last.leftReps
                         rightReps = last.rightReps
+                    } else {
+                        leftWeight = weight
+                        rightWeight = weight
+                        leftReps = reps
+                        rightReps = reps
                     }
                 }
                 if prefillBodyweightMode {

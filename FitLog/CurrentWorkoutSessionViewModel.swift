@@ -817,6 +817,12 @@ final class CurrentWorkoutSessionViewModel {
         var we = session.exerciseLogs[exerciseIndex].workoutExercise
         we.resolution = .concrete(snap)
         session.exerciseLogs[exerciseIndex].workoutExercise = we
+        session.exerciseLogs[exerciseIndex].isUnilateral = exercise.isUnilateral
+        if !exercise.isUnilateral {
+            for index in session.exerciseLogs[exerciseIndex].loggedSets.indices {
+                session.exerciseLogs[exerciseIndex].loggedSets[index].unilateral = nil
+            }
+        }
         if clearExistingSets {
             session.exerciseLogs[exerciseIndex].loggedSets = []
             if let priorExerciseId {
@@ -1155,14 +1161,6 @@ final class CurrentWorkoutSessionViewModel {
         else { return }
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].weight = weight
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].reps = reps
-        if session.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral != nil {
-            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral = UnilateralSetEntry(
-                leftWeight: weight,
-                leftReps: reps,
-                rightWeight: weight,
-                rightReps: reps
-            )
-        }
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {
