@@ -173,6 +173,9 @@ struct FitLogApp: App {
             case .active:
                 currentVM.appDidBecomeActive()
                 currentVM.processPendingIntentActions()
+                if !FitLogUITestLaunch.isActive {
+                    userPreferences.recordForegroundResume()
+                }
                 if authVM.isLoggedIn || authVM.usesLocalOnlyMode, !FitLogUITestLaunch.isActive {
                     aiService.wakeProxyHostIfNeeded()
                     formGuideService.wakeProxyAndRetryIfNeeded()

@@ -778,6 +778,22 @@ struct AppStoreReviewPromptCoordinatorTests {
         preferences.recordLaunchStarted(at: thirdLaunch)
         #expect(preferences.lastCrashDetectedAt == secondLaunch)
     }
+
+    @Test func foregroundResume_afterCleanBackground_detectsLaterCrash() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.review.resume.\(UUID().uuidString)")!
+        let preferences = UserPreferences(defaults: suite)
+        let launch = reviewNow
+        preferences.recordLaunchStarted(at: launch)
+        preferences.recordCleanLaunchExit(at: launch.addingTimeInterval(30))
+
+        let resume = launch.addingTimeInterval(60)
+        preferences.recordForegroundResume(at: resume)
+        #expect(preferences.lastCrashDetectedAt == nil)
+
+        let nextLaunch = resume.addingTimeInterval(120)
+        preferences.recordLaunchStarted(at: nextLaunch)
+        #expect(preferences.lastCrashDetectedAt == nextLaunch)
+    }
 }
 
 struct CompletionShareReviewGateTests {

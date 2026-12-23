@@ -600,6 +600,14 @@ final class UserPreferences: ObservableObject {
         defaults.set(date.timeIntervalSince1970, forKey: Keys.lastLaunchCleanExitAt)
     }
 
+    /// After a clean background, returning to the foreground starts a new session so a later crash is visible.
+    func recordForegroundResume(at date: Date = Date()) {
+        let previousStart = Self.storedDate(forKey: Keys.lastLaunchStartedAt, defaults: defaults)
+        let previousCleanExit = Self.storedDate(forKey: Keys.lastLaunchCleanExitAt, defaults: defaults)
+        guard let previousStart, let previousCleanExit, previousCleanExit >= previousStart else { return }
+        recordLaunchStarted(at: date)
+    }
+
     private func clearReviewPromptSuppressionState() {
         defaults.removeObject(forKey: Keys.appStoreReviewPromptHistory)
         lastUserVisibleErrorAt = nil
