@@ -293,7 +293,7 @@ struct UnilateralLoggingTests {
 
     @Test func representativeReps_usesTheSideThatHasWork() {
         let entry = UnilateralSetEntry(leftWeight: 80, leftReps: 0, rightWeight: 40, rightReps: 8)
-        #expect(entry.representativeWeight == 80)
+        #expect(entry.representativeWeight == 40)
         #expect(entry.representativeReps == 8)
     }
 

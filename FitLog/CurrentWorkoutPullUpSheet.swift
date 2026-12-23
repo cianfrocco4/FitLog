@@ -2420,18 +2420,23 @@ struct CurrentWorkoutPullUpSheet: View {
             dataVM.updateExercise(exercise)
         }
         if !currentlyOn {
-            seedUnilateralDraftIfNeeded(logId: log.id)
+            seedUnilateralDraftIfNeeded(log: log)
         }
     }
 
-    private func seedUnilateralDraftIfNeeded(logId: UUID) {
+    private func seedUnilateralDraftIfNeeded(log: ExerciseLog) {
+        let logId = log.id
         if draftStore.leftRepsByLogId[logId] == nil {
-            let weight = draftStore.weightByLogId[logId] ?? 0
-            let reps = draftStore.repsByLogId[logId] ?? 0
-            draftStore.leftWeightByLogId[logId] = weight
-            draftStore.rightWeightByLogId[logId] = weight
-            draftStore.leftRepsByLogId[logId] = reps
-            draftStore.rightRepsByLogId[logId] = reps
+            if let entry = log.prefilledSetForUpcomingLog()?.unilateral ?? log.loggedSets.last?.unilateral {
+                applyUnilateralEntryToDraft(entry, logId: logId)
+            } else {
+                let weight = draftStore.weightByLogId[logId] ?? 0
+                let reps = draftStore.repsByLogId[logId] ?? 0
+                draftStore.leftWeightByLogId[logId] = weight
+                draftStore.rightWeightByLogId[logId] = weight
+                draftStore.leftRepsByLogId[logId] = reps
+                draftStore.rightRepsByLogId[logId] = reps
+            }
         }
         draftStore.leftWeightTextByLogId[logId] = formattedInlineWeight(draftStore.leftWeightByLogId[logId] ?? 0)
         draftStore.rightWeightTextByLogId[logId] = formattedInlineWeight(draftStore.rightWeightByLogId[logId] ?? 0)
@@ -2549,7 +2554,7 @@ struct CurrentWorkoutPullUpSheet: View {
             )
         }
         .onAppear {
-            seedUnilateralDraftIfNeeded(logId: logId)
+            seedUnilateralDraftIfNeeded(log: log)
         }
     }
 
@@ -3659,9 +3664,11 @@ struct CurrentWorkoutPullUpSheet: View {
                         prefillDisplayWeight: bwMode ? inlineNetDisplayWeight(for: logId) : draftStore.weightByLogId[logId],
                         prefillReps: draftStore.repsByLogId[logId],
                         prefillBodyweightMode: bwMode,
-                        prefillUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
-                            ? currentUnilateralDraft(logId: logId)
-                            : nil
+                        prefillUnilateral: {
+                            guard UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) else { return nil }
+                            seedUnilateralDraftIfNeeded(log: log)
+                            return currentUnilateralDraft(logId: logId)
+                        }()
                     )
                 }
             )
@@ -4164,7 +4171,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         InlineLogSetAccessibility.confirmEditSetLabel(setNumber: chronologicalSetNumber)
                     )
                     .accessibilityHint(
-                        editReps <= 0
+                        editSaveDisabled
                             ? InlineLogSetAccessibility.confirmDisabledHint
                             : InlineLogSetAccessibility.confirmEditSetHint
                     )
@@ -5099,11 +5106,19 @@ struct CurrentWorkoutPullUpSheet: View {
             current: currentType,
             previous: fill.setType
         )
+        let currentIsUnilateral = currentVM.currentSession?.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral != nil
         if let entry = previous.unilateral {
             currentVM.updateUnilateralSet(
                 exerciseIndex: exerciseIndex,
                 setIndex: setIndex,
                 entry: entry,
+                setType: resolvedType
+            )
+        } else if currentIsUnilateral {
+            currentVM.updateUnilateralSet(
+                exerciseIndex: exerciseIndex,
+                setIndex: setIndex,
+                entry: UnilateralSetEntry.mirroring(previous),
                 setType: resolvedType
             )
         } else {

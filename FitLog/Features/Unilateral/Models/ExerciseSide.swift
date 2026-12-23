@@ -73,6 +73,8 @@ struct UnilateralSetEntry: Codable, Equatable, Hashable, Sendable {
     /// Heavier side, then higher reps, so existing bilateral charts and the PR
     /// table still see a representative load without mixing left and right records.
     var representativeWeight: Double {
+        if leftReps <= 0 { return rightWeight }
+        if rightReps <= 0 { return leftWeight }
         if leftWeight > rightWeight + 0.0001 { return leftWeight }
         if rightWeight > leftWeight + 0.0001 { return rightWeight }
         return max(leftWeight, rightWeight)
