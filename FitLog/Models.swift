@@ -177,6 +177,8 @@ struct Exercise: Identifiable, Codable, Equatable, Hashable {
     var modality: ExerciseModality
     /// Populated when `modality` is `.cardio` or `.hybrid`.
     var cardioMetadata: CardioExerciseMetadata?
+    /// Single-arm / single-leg logging. Default `false` keeps bilateral exercises unchanged.
+    var isUnilateral: Bool
 
     init(
         id: UUID,
@@ -188,7 +190,8 @@ struct Exercise: Identifiable, Codable, Equatable, Hashable {
         exerciseRole: ExerciseRole = .accessory,
         movementPattern: MovementPattern? = nil,
         modality: ExerciseModality = .strength,
-        cardioMetadata: CardioExerciseMetadata? = nil
+        cardioMetadata: CardioExerciseMetadata? = nil,
+        isUnilateral: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -200,6 +203,7 @@ struct Exercise: Identifiable, Codable, Equatable, Hashable {
         self.movementPattern = movementPattern
         self.modality = modality
         self.cardioMetadata = cardioMetadata
+        self.isUnilateral = isUnilateral
     }
 
     /// Placeholder row before the user picks a real exercise for a template slot (unique `id` per row).
@@ -243,6 +247,7 @@ struct Exercise: Identifiable, Codable, Equatable, Hashable {
             modality = .strength
         }
         cardioMetadata = try c.decodeIfPresent(CardioExerciseMetadata.self, forKey: .cardioMetadata)
+        isUnilateral = (try? c.decode(Bool.self, forKey: .isUnilateral)) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -263,11 +268,14 @@ struct Exercise: Identifiable, Codable, Equatable, Hashable {
         if let cardioMetadata {
             try c.encode(cardioMetadata, forKey: .cardioMetadata)
         }
+        if isUnilateral {
+            try c.encode(true, forKey: .isUnilateral)
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, description, targetedMuscles, isCustom, configurationOptions, exerciseRole, movementPattern
-        case modality, cardioMetadata
+        case modality, cardioMetadata, isUnilateral
     }
 }
 
@@ -947,6 +955,8 @@ struct LoggedSet: Identifiable, Codable {
     var rpe: Double?
     /// Cardio metrics overlay; when set this row is treated as a cardio log entry.
     var cardioMetrics: CardioMetrics?
+    /// Left / right load when this set was logged unilaterally. Nil for bilateral and legacy sets.
+    var unilateral: UnilateralSetEntry?
 
     /// Legacy warm-up flag; encoded for older payloads and toggles in the full log sheet.
     var isWarmup: Bool {
@@ -970,7 +980,8 @@ struct LoggedSet: Identifiable, Codable {
         configuration: [String: String] = [:],
         dropSegments: [DropSetSegment] = [],
         rpe: Double? = nil,
-        cardioMetrics: CardioMetrics? = nil
+        cardioMetrics: CardioMetrics? = nil,
+        unilateral: UnilateralSetEntry? = nil
     ) {
         self.id = id
         self.weight = weight
@@ -982,10 +993,11 @@ struct LoggedSet: Identifiable, Codable {
         self.dropSegments = dropSegments
         self.rpe = rpe
         self.cardioMetrics = cardioMetrics
+        self.unilateral = unilateral
     }
 
     /// Convenience initializer matching the legacy `isWarmup` parameter.
-    init(id: UUID, weight: Double, reps: Int, restTime: Int, timestamp: Date, isWarmup: Bool = false, configuration: [String: String] = [:], dropSegments: [DropSetSegment] = [], rpe: Double? = nil, cardioMetrics: CardioMetrics? = nil) {
+    init(id: UUID, weight: Double, reps: Int, restTime: Int, timestamp: Date, isWarmup: Bool = false, configuration: [String: String] = [:], dropSegments: [DropSetSegment] = [], rpe: Double? = nil, cardioMetrics: CardioMetrics? = nil, unilateral: UnilateralSetEntry? = nil) {
         self.init(
             id: id,
             weight: weight,
@@ -996,7 +1008,8 @@ struct LoggedSet: Identifiable, Codable {
             configuration: configuration,
             dropSegments: dropSegments,
             rpe: rpe,
-            cardioMetrics: cardioMetrics
+            cardioMetrics: cardioMetrics,
+            unilateral: unilateral
         )
     }
 
@@ -1011,6 +1024,7 @@ struct LoggedSet: Identifiable, Codable {
         dropSegments = (try? c.decode([DropSetSegment].self, forKey: .dropSegments)) ?? []
         rpe = try c.decodeIfPresent(Double.self, forKey: .rpe)
         cardioMetrics = try c.decodeIfPresent(CardioMetrics.self, forKey: .cardioMetrics)
+        unilateral = try c.decodeIfPresent(UnilateralSetEntry.self, forKey: .unilateral)
 
         if let decoded = try c.decodeIfPresent(ExerciseSetType.self, forKey: .setType) {
             setType = decoded
@@ -1036,10 +1050,11 @@ struct LoggedSet: Identifiable, Codable {
         if !dropSegments.isEmpty { try c.encode(dropSegments, forKey: .dropSegments) }
         if let rpe { try c.encode(rpe, forKey: .rpe) }
         if let cardioMetrics { try c.encode(cardioMetrics, forKey: .cardioMetrics) }
+        try c.encodeIfPresent(unilateral, forKey: .unilateral)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, weight, reps, restTime, timestamp, isWarmup, setType, configuration, dropSegments, rpe, cardioMetrics
+        case id, weight, reps, restTime, timestamp, isWarmup, setType, configuration, dropSegments, rpe, cardioMetrics, unilateral
     }
 }
 
@@ -1089,6 +1104,8 @@ struct ExerciseLog: Identifiable, Codable {
     var prefilledSetCursor: Int
     /// Optional superset / circuit membership. Nil for standalone exercises and legacy sessions.
     var supersetTag: ExerciseSupersetTag? = nil
+    /// When true, this log records left and right separately. Legacy sessions decode as bilateral.
+    var isUnilateral: Bool = false
 
     init(
         id: UUID,
@@ -1098,7 +1115,8 @@ struct ExerciseLog: Identifiable, Codable {
         sessionRestOverrideSeconds: Int? = nil,
         prefilledSets: [LoggedSet] = [],
         prefilledSetCursor: Int = 0,
-        supersetTag: ExerciseSupersetTag? = nil
+        supersetTag: ExerciseSupersetTag? = nil,
+        isUnilateral: Bool = false
     ) {
         self.id = id
         self.workoutExercise = workoutExercise
@@ -1108,6 +1126,7 @@ struct ExerciseLog: Identifiable, Codable {
         self.prefilledSets = prefilledSets
         self.prefilledSetCursor = prefilledSetCursor
         self.supersetTag = supersetTag
+        self.isUnilateral = isUnilateral
     }
 
     init(from decoder: Decoder) throws {
@@ -1120,6 +1139,7 @@ struct ExerciseLog: Identifiable, Codable {
         prefilledSets = try c.decodeIfPresent([LoggedSet].self, forKey: .prefilledSets) ?? []
         prefilledSetCursor = try c.decodeIfPresent(Int.self, forKey: .prefilledSetCursor) ?? 0
         supersetTag = try c.decodeIfPresent(ExerciseSupersetTag.self, forKey: .supersetTag)
+        isUnilateral = (try? c.decode(Bool.self, forKey: .isUnilateral)) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -1132,10 +1152,11 @@ struct ExerciseLog: Identifiable, Codable {
         if !prefilledSets.isEmpty { try c.encode(prefilledSets, forKey: .prefilledSets) }
         if prefilledSetCursor > 0 { try c.encode(prefilledSetCursor, forKey: .prefilledSetCursor) }
         try c.encodeIfPresent(supersetTag, forKey: .supersetTag)
+        if isUnilateral { try c.encode(true, forKey: .isUnilateral) }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds, prefilledSets, prefilledSetCursor, supersetTag
+        case id, workoutExercise, loggedSets, notes, sessionRestOverrideSeconds, prefilledSets, prefilledSetCursor, supersetTag, isUnilateral
     }
 }
 
@@ -1270,7 +1291,8 @@ struct WorkoutSession: Identifiable, Codable {
                     configuration: s.configuration,
                     dropSegments: s.dropSegments,
                     rpe: s.rpe,
-                    cardioMetrics: s.cardioMetrics
+                    cardioMetrics: s.cardioMetrics,
+                    unilateral: s.unilateral
                 )
             }
             return ExerciseLog(
@@ -1279,7 +1301,8 @@ struct WorkoutSession: Identifiable, Codable {
                 loggedSets: newSets,
                 notes: log.notes,
                 sessionRestOverrideSeconds: log.sessionRestOverrideSeconds,
-                supersetTag: log.supersetTag
+                supersetTag: log.supersetTag,
+                isUnilateral: log.isUnilateral
             )
         }
         var active = completed.activeExerciseIds
@@ -1320,7 +1343,8 @@ struct WorkoutSession: Identifiable, Codable {
                     configuration: set.configuration,
                     dropSegments: set.dropSegments,
                     rpe: set.rpe,
-                    cardioMetrics: set.cardioMetrics
+                    cardioMetrics: set.cardioMetrics,
+                    unilateral: set.unilateral
                 )
             }
             return ExerciseLog(
@@ -1330,7 +1354,8 @@ struct WorkoutSession: Identifiable, Codable {
                 notes: "",
                 sessionRestOverrideSeconds: log.sessionRestOverrideSeconds,
                 prefilledSets: templates,
-                supersetTag: log.supersetTag
+                supersetTag: log.supersetTag,
+                isUnilateral: log.isUnilateral
             )
         }
         var active: [UUID] = []
@@ -1394,7 +1419,8 @@ extension LoggedSet {
     /// Volume for analytics (top set + all drops). Warm-up, timed, and cardio rows contribute 0.
     var totalVolumeLoad: Double {
         guard countsTowardVolumeTotals else { return 0 }
-        return weight * Double(reps) + dropSegments.reduce(0) { $0 + $1.weight * Double($1.reps) }
+        let top = unilateral?.totalVolumeLoad ?? (weight * Double(reps))
+        return top + dropSegments.reduce(0) { $0 + $1.weight * Double($1.reps) }
     }
 
     /// Non-working set badge for session/history rows (nil when `.working`).
@@ -1443,6 +1469,16 @@ extension LoggedSet {
         func seg(_ w: Double, _ r: Int) -> String {
             let rw = r == 1 ? "rep" : "reps"
             return "\(wStr(w)) \(unit) × \(r) \(rw)"
+        }
+        if let unilateral {
+            func side(_ label: String, _ w: Double, _ r: Int) -> String {
+                "\(label) \(seg(w, r))"
+            }
+            var parts = [side("L", unilateral.leftWeight, unilateral.leftReps), side("R", unilateral.rightWeight, unilateral.rightReps)]
+            for d in dropSegments {
+                parts.append("→ " + seg(d.weight, d.reps))
+            }
+            return parts.joined(separator: " · ")
         }
         var parts = [seg(weight, reps)]
         for d in dropSegments {

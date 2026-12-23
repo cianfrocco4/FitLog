@@ -111,7 +111,7 @@ struct WorkoutCSVExporter: Sendable {
                             session.sessionNotes,
                             log.exerciseName,
                             log.supersetId,
-                            log.notes,
+                            hevyNotes(log: log, set: set),
                             "\(setIndex)",
                             hevySetType(set),
                             formatWeight(set.weightPounds, unit: payload.displayUnit),
@@ -184,7 +184,7 @@ struct WorkoutCSVExporter: Sendable {
                             reps,
                             formatDistanceMeters(set),
                             formatDurationSeconds(set),
-                            log.notes,
+                            strongNotes(log: log, set: set),
                             session.sessionNotes,
                             formatRPE(set.rpe),
                             log.supersetId,
@@ -318,6 +318,24 @@ struct WorkoutCSVExporter: Sendable {
     private func formatRPE(_ rpe: Double?) -> String {
         guard let rpe else { return "" }
         return formatNumber(rpe)
+    }
+
+    /// Hevy / Strong keep their published headers. Unilateral L/R values are
+    /// appended to the exercise notes so a spreadsheet still shows both sides.
+    private func hevyNotes(log: WorkoutCSVLogSnapshot, set: WorkoutCSVSetSnapshot) -> String {
+        notesWithUnilateral(base: log.notes, set: set)
+    }
+
+    private func strongNotes(log: WorkoutCSVLogSnapshot, set: WorkoutCSVSetSnapshot) -> String {
+        notesWithUnilateral(base: log.notes, set: set)
+    }
+
+    private func notesWithUnilateral(base: String, set: WorkoutCSVSetSnapshot) -> String {
+        guard let entry = set.unilateral else { return base }
+        let side = UnilateralLogging.compactLabel(for: entry, unit: .pounds)
+        let trimmed = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return side }
+        return "\(trimmed) · \(side)"
     }
 
     private func hevySetType(_ set: WorkoutCSVSetSnapshot) -> String {

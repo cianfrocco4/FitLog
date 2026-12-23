@@ -17,6 +17,7 @@ struct EditExerciseSheet: View {
     @State private var description: String
     @State private var selectedMuscles: [MuscleGroup]
     @State private var configurationOptions: [ExerciseConfigurationOption]
+    @State private var isUnilateral: Bool
     @State private var showMusclePicker = false
     @State private var showDeleteConfirmation = false
     @State private var showExactNameConflict = false
@@ -27,6 +28,7 @@ struct EditExerciseSheet: View {
         _description = State(initialValue: exercise.description)
         _selectedMuscles = State(initialValue: exercise.targetedMuscles)
         _configurationOptions = State(initialValue: exercise.configurationOptions)
+        _isUnilateral = State(initialValue: exercise.isUnilateral)
     }
     
     private var availableMuscles: [MuscleGroup] {
@@ -132,11 +134,14 @@ struct EditExerciseSheet: View {
 
     private var setupOptionsSection: some View {
         Section {
+            Toggle("Unilateral (left / right)", isOn: $isUnilateral)
+                .accessibilityLabel("Unilateral exercise")
+                .accessibilityHint("Logs left and right weight and reps separately for single-arm or single-leg work")
             ExerciseConfigurationOptionsEditor(options: $configurationOptions)
         } header: {
             Text("Setup options")
         } footer: {
-            Text("Record grip, seat, or attachment with each set. Use these for machine variants — a wide, medium, and narrow grip stay one exercise so history and records are not split.")
+            Text("Record grip, seat, or attachment with each set. Use these for machine variants — a wide, medium, and narrow grip stay one exercise so history and records are not split. Turn on unilateral to log left and right separately.")
         }
     }
 
@@ -171,6 +176,7 @@ struct EditExerciseSheet: View {
     private func saveAndDismiss() {
         var updated = exercise
         updated.configurationOptions = cleanedConfigurationOptions()
+        updated.isUnilateral = isUnilateral
         if !isBuiltIn {
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedName.isEmpty else { return }

@@ -30,6 +30,14 @@ final class SetEntryDraftStore {
     /// Setup chosen for the next set (grip, seat, attachment). Sticky across logs on purpose:
     /// the machine keeps its setting until the user changes it.
     var configurationByLogId: [UUID: [String: String]] = [:]
+    var leftWeightByLogId: [UUID: Double] = [:]
+    var leftRepsByLogId: [UUID: Int] = [:]
+    var rightWeightByLogId: [UUID: Double] = [:]
+    var rightRepsByLogId: [UUID: Int] = [:]
+    var leftWeightTextByLogId: [UUID: String] = [:]
+    var leftRepsTextByLogId: [UUID: String] = [:]
+    var rightWeightTextByLogId: [UUID: String] = [:]
+    var rightRepsTextByLogId: [UUID: String] = [:]
 
     func clear(logId: UUID) {
         weightByLogId.removeValue(forKey: logId)
@@ -46,5 +54,13 @@ final class SetEntryDraftStore {
         bodyweightAssistedTextByLogId.removeValue(forKey: logId)
         setTypeByLogId.removeValue(forKey: logId)
         configurationByLogId.removeValue(forKey: logId)
+        leftWeightByLogId.removeValue(forKey: logId)
+        leftRepsByLogId.removeValue(forKey: logId)
+        rightWeightByLogId.removeValue(forKey: logId)
+        rightRepsByLogId.removeValue(forKey: logId)
+        leftWeightTextByLogId.removeValue(forKey: logId)
+        leftRepsTextByLogId.removeValue(forKey: logId)
+        rightWeightTextByLogId.removeValue(forKey: logId)
+        rightRepsTextByLogId.removeValue(forKey: logId)
     }
 }

@@ -53,7 +53,7 @@ final class SDLoggedSetV2 {
 
     func toDomain() -> LoggedSet {
         let setType = ExerciseSetType(rawValue: setTypeRaw) ?? .working
-        let config = versionedDecode([String: String].self, from: configurationData) ?? [:]
+        let decodedConfig = Self.decodeConfigurationPayload(configurationData)
         let drops = dropSegments.sorted { $0.orderIndex < $1.orderIndex }.map { $0.toDomain() }
         let cardio = versionedDecode(CardioMetrics.self, from: cardioMetricsData)
         return LoggedSet(
@@ -63,15 +63,16 @@ final class SDLoggedSetV2 {
             restTime: restTime,
             timestamp: timestamp,
             setType: setType,
-            configuration: config,
+            configuration: decodedConfig.configuration,
             dropSegments: drops,
             rpe: rpe,
-            cardioMetrics: cardio
+            cardioMetrics: cardio,
+            unilateral: decodedConfig.unilateral
         )
     }
 
     static func from(_ s: LoggedSet, orderIndex: Int) -> SDLoggedSetV2 {
-        let configData = s.configuration.isEmpty ? Data() : versionedEncode(s.configuration)
+        let configData = encodeConfigurationPayload(configuration: s.configuration, unilateral: s.unilateral)
         let cardioData = s.cardioMetrics.map { versionedEncode($0) } ?? Data()
         let sd = SDLoggedSetV2(
             setId: s.id,
@@ -89,5 +90,37 @@ final class SDLoggedSetV2 {
             SDDropSegmentV2.from(seg, orderIndex: idx)
         }
         return sd
+    }
+
+    /// Per-set L/R lives in the existing configuration JSON blob so Schema V6 stays put.
+    /// Legacy rows remain a bare `[String: String]` map.
+    private struct LoggedSetConfigurationSidecar: Codable {
+        var configuration: [String: String]
+        var unilateral: UnilateralSetEntry?
+    }
+
+    static func decodeConfigurationPayload(_ data: Data) -> (
+        configuration: [String: String],
+        unilateral: UnilateralSetEntry?
+    ) {
+        if data.isEmpty { return ([:], nil) }
+        if let sidecar = versionedDecode(LoggedSetConfigurationSidecar.self, from: data),
+           sidecar.unilateral != nil {
+            return (sidecar.configuration, sidecar.unilateral)
+        }
+        let config = versionedDecode([String: String].self, from: data) ?? [:]
+        return (config, nil)
+    }
+
+    private static func encodeConfigurationPayload(
+        configuration: [String: String],
+        unilateral: UnilateralSetEntry?
+    ) -> Data {
+        if let unilateral {
+            return versionedEncode(
+                LoggedSetConfigurationSidecar(configuration: configuration, unilateral: unilateral)
+            )
+        }
+        return configuration.isEmpty ? Data() : versionedEncode(configuration)
     }
 }

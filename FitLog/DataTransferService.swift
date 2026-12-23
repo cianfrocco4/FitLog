@@ -297,7 +297,7 @@ enum DataTransferService {
 
     private static func csvData(from snapshot: BackupSnapshot) throws -> Data {
         var lines: [String] = []
-        lines.append("type,id,date,workout,exercise,weight,reps,restTime,isWarmup,dropVolume,sessionVolume,sessionDurationSeconds")
+        lines.append("type,id,date,workout,exercise,weight,reps,restTime,isWarmup,dropVolume,sessionVolume,sessionDurationSeconds,isUnilateral,leftWeight,leftReps,rightWeight,rightReps")
 
         for session in snapshot.sessions {
             let end = session.endTime ?? session.startTime
@@ -315,13 +315,18 @@ enum DataTransferService {
                         isoDate(end),
                         csvEscape(session.workout.name),
                         csvEscape(exerciseName),
-                        csvNumber(set.weight),
-                        "\(set.reps)",
+                        csvNumber(set.unilateral?.representativeWeight ?? set.weight),
+                        "\(max(set.reps, set.unilateral?.representativeReps ?? 0))",
                         "\(set.restTime)",
                         set.isWarmup ? "1" : "0",
                         csvNumber(set.dropSegments.reduce(0.0) { $0 + ($1.weight * Double($1.reps)) }),
                         csvNumber(sessionVolume),
-                        "\(max(0, duration))"
+                        "\(max(0, duration))",
+                        (log.isUnilateral || set.unilateral != nil) ? "1" : "0",
+                        set.unilateral.map { csvNumber($0.leftWeight) } ?? "",
+                        set.unilateral.map { "\($0.leftReps)" } ?? "",
+                        set.unilateral.map { csvNumber($0.rightWeight) } ?? "",
+                        set.unilateral.map { "\($0.rightReps)" } ?? ""
                     ].joined(separator: ",")
                     lines.append(row)
                 }
@@ -350,6 +355,11 @@ enum DataTransferService {
 
         let idxRest = header.firstIndex(of: "resttime")
         let idxWarm = header.firstIndex(of: "iswarmup")
+        let idxUnilateral = header.firstIndex(of: "isunilateral")
+        let idxLeftWeight = header.firstIndex(of: "leftweight")
+        let idxLeftReps = header.firstIndex(of: "leftreps")
+        let idxRightWeight = header.firstIndex(of: "rightweight")
+        let idxRightReps = header.firstIndex(of: "rightreps")
 
         var exercisesByName: [String: Exercise] = [:]
         var workoutsByName: [String: Workout] = [:]
@@ -373,19 +383,60 @@ enum DataTransferService {
                 guard idx < cols.count else { return nil }
                 return Int(cols[idx].trimmingCharacters(in: .whitespacesAndNewlines))
             } == 1
+            let unilateralFlag = idxUnilateral.flatMap { idx -> Int? in
+                guard idx < cols.count else { return nil }
+                return Int(cols[idx].trimmingCharacters(in: .whitespacesAndNewlines))
+            } == 1
+            let leftWeight = idxLeftWeight.flatMap { idx -> Double? in
+                guard idx < cols.count else { return nil }
+                let text = cols[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : Double(text)
+            }
+            let leftReps = idxLeftReps.flatMap { idx -> Int? in
+                guard idx < cols.count else { return nil }
+                let text = cols[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : Int(text)
+            }
+            let rightWeight = idxRightWeight.flatMap { idx -> Double? in
+                guard idx < cols.count else { return nil }
+                let text = cols[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : Double(text)
+            }
+            let rightReps = idxRightReps.flatMap { idx -> Int? in
+                guard idx < cols.count else { return nil }
+                let text = cols[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : Int(text)
+            }
+            let unilateralEntry: UnilateralSetEntry? = {
+                guard unilateralFlag || leftReps != nil || rightReps != nil else { return nil }
+                return UnilateralSetEntry(
+                    leftWeight: leftWeight ?? weight,
+                    leftReps: leftReps ?? reps,
+                    rightWeight: rightWeight ?? weight,
+                    rightReps: rightReps ?? reps
+                )
+            }()
 
-            guard !workoutName.isEmpty, !exerciseName.isEmpty, reps > 0 else { continue }
+            let hasUnilateralWork = (unilateralEntry?.leftReps ?? 0) > 0 || (unilateralEntry?.rightReps ?? 0) > 0
+            guard !workoutName.isEmpty, !exerciseName.isEmpty, reps > 0 || hasUnilateralWork else { continue }
             let setDate = parseDate(dateText) ?? Date()
 
             let exercise: Exercise = {
-                if let existing = exercisesByName[exerciseName.lowercased()] { return existing }
+                if var existing = exercisesByName[exerciseName.lowercased()] {
+                    if unilateralEntry != nil, !existing.isUnilateral {
+                        existing.isUnilateral = true
+                        exercisesByName[exerciseName.lowercased()] = existing
+                    }
+                    return existing
+                }
                 let ex = Exercise(
                     id: UUID(),
                     name: exerciseName,
                     description: "",
                     targetedMuscles: [.other],
                     isCustom: true,
-                    configurationOptions: []
+                    configurationOptions: [],
+                    isUnilateral: unilateralEntry != nil
                 )
                 exercisesByName[exerciseName.lowercased()] = ex
                 return ex
@@ -422,21 +473,32 @@ enum DataTransferService {
                     recommendedReps: "8-12"
                 )
                 session.workout.exercises.append(we)
-                session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: []))
+                session.exerciseLogs.append(
+                    ExerciseLog(
+                        id: UUID(),
+                        workoutExercise: we,
+                        loggedSets: [],
+                        isUnilateral: unilateralEntry != nil
+                    )
+                )
                 rowId = we.id
             }
 
             if let idx = session.exerciseLogs.firstIndex(where: { $0.workoutExercise.id == rowId }) {
+                if unilateralEntry != nil {
+                    session.exerciseLogs[idx].isUnilateral = true
+                }
                 session.exerciseLogs[idx].loggedSets.append(
                     LoggedSet(
                         id: UUID(),
-                        weight: weight,
-                        reps: reps,
+                        weight: unilateralEntry?.representativeWeight ?? weight,
+                        reps: max(reps, unilateralEntry?.representativeReps ?? 0),
                         restTime: rest,
                         timestamp: setDate,
                         isWarmup: warm,
                         configuration: [:],
-                        dropSegments: []
+                        dropSegments: [],
+                        unilateral: unilateralEntry
                     )
                 )
             }

@@ -24,12 +24,14 @@ struct DataManagerCouplingGuardrailTests {
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let root = testsDir.deletingLastPathComponent()
         let appDir = root.appending(path: "FitLog")
-        guard FileManager.default.fileExists(atPath: appDir.path) else {
-            // Sources are present on the CI simulator checkout via #filePath. Skip only if they are missing.
+        let fixtureURL = testsDir.appending(path: "Fixtures/datamanager-coupling-baseline.json")
+        guard FileManager.default.fileExists(atPath: appDir.path),
+              FileManager.default.fileExists(atPath: fixtureURL.path) else {
+            // Sources and fixtures are present on the CI simulator checkout via #filePath.
+            // Skip only if that checkout is missing, which can happen on Xcode Cloud.
             return
         }
 
-        let fixtureURL = testsDir.appending(path: "Fixtures/datamanager-coupling-baseline.json")
         let baseline = try JSONDecoder().decode(CouplingBaseline.self, from: Data(contentsOf: fixtureURL))
         let measured = try CouplingScanner.scan(appDir: appDir)
 
