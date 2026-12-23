@@ -419,30 +419,45 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
             return
         }
         FitLogUITestSupport.tapTab("Home", in: app)
-        let logSets = app.buttons["Log Sets"].firstMatch
-        if logSets.waitForExistence(timeout: 4) {
-            tapElement(logSets)
-        }
-        let openWorkout = app.buttons["Open workout"].firstMatch
-        if !waitForActiveWorkoutLogger(in: app, timeout: 2),
-           openWorkout.waitForExistence(timeout: 3) {
-            tapElement(openWorkout)
+        scrollHomeToTop(in: app)
+        revealHomeResumeControls(in: app)
+        _ = tapIfOnScreen(app.buttons["Log Sets"].firstMatch, in: app)
+        if !waitForActiveWorkoutLogger(in: app, timeout: 2) {
+            _ = tapIfOnScreen(app.buttons["Open workout"].firstMatch, in: app)
         }
         let resume = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] %@", "Workout in progress")
         ).firstMatch
-        if !waitForActiveWorkoutLogger(in: app, timeout: 2),
-           resume.waitForExistence(timeout: 4) {
-            tapElement(resume)
+        if !waitForActiveWorkoutLogger(in: app, timeout: 2) {
+            _ = tapIfOnScreen(resume, in: app)
         }
-        if app.buttons["Log Sets"].firstMatch.waitForExistence(timeout: 3) {
-            tapElement(app.buttons["Log Sets"].firstMatch)
+        if !waitForActiveWorkoutLogger(in: app, timeout: 2) {
+            revealHomeResumeControls(in: app)
+            _ = tapIfOnScreen(app.buttons["Log Sets"].firstMatch, in: app)
         }
         XCTAssertTrue(
             waitForActiveWorkoutLogger(in: app, timeout: 12),
             "Beat 3 should resume the in-progress Push A logger"
         )
         focusExercise(named: "Barbell Bench Press", in: app)
+    }
+
+    /// Beat 2 can leave Home scrolled to the recovery card. Bring Log Sets /
+    /// Open workout back on screen before tapping them.
+    @MainActor
+    private func revealHomeResumeControls(in app: XCUIApplication) {
+        for _ in 0..<4 {
+            let logSets = app.buttons["Log Sets"].firstMatch
+            if logSets.exists, FitLogUITestSupport.hasOnScreenFrame(logSets, in: app) {
+                return
+            }
+            let openWorkout = app.buttons["Open workout"].firstMatch
+            if openWorkout.exists, FitLogUITestSupport.hasOnScreenFrame(openWorkout, in: app) {
+                return
+            }
+            app.swipeDown()
+            settle(0.2)
+        }
     }
 
     @MainActor
@@ -587,19 +602,15 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
                 || app.navigationBars["Current Workout"].exists
         }
         let logSets = app.buttons["Log Sets"].firstMatch
-        if logSets.waitForExistence(timeout: 2) {
-            tapElement(logSets)
+        if logSets.waitForExistence(timeout: 2), tapIfOnScreen(logSets, in: app) {
             return finishWorkoutExists(in: app, timeout: 8)
                 || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
         let resume = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] %@", "Workout in progress")
         ).firstMatch
-        if resume.waitForExistence(timeout: 1) {
-            tapElement(resume)
-            if app.buttons["Log Sets"].firstMatch.waitForExistence(timeout: 2) {
-                tapElement(app.buttons["Log Sets"].firstMatch)
-            }
+        if resume.waitForExistence(timeout: 1), tapIfOnScreen(resume, in: app) {
+            _ = tapIfOnScreen(app.buttons["Log Sets"].firstMatch, in: app)
             return finishWorkoutExists(in: app, timeout: 8)
                 || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
         }
@@ -754,11 +765,7 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
             settle(0.4)
         }
         guard skip.exists else { return }
-        if FitLogUITestSupport.isSafelyHittable(skip, in: app) {
-            tapElement(skip)
-        } else if FitLogUITestSupport.hasOnScreenFrame(skip, in: app) {
-            skip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
+        if !tapIfOnScreen(skip, in: app) {
             return
         }
         settle(0.3)
@@ -976,13 +983,27 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     @MainActor
     private func tapElement(_ element: XCUIElement) {
         let app = XCUIApplication()
+        if tapIfOnScreen(element, in: app) {
+            return
+        }
+        XCTFail("Refusing to tap an off-screen control")
+    }
+
+    /// Optional resume / chrome taps must not abort the test when the control
+    /// exists off-screen. Callers can fall through to another on-screen path.
+    @MainActor
+    @discardableResult
+    private func tapIfOnScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
         if FitLogUITestSupport.isSafelyHittable(element, in: app) {
             element.tap()
-        } else if FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
-            XCTFail("Refusing to tap an off-screen control")
+            return true
         }
+        if FitLogUITestSupport.hasOnScreenFrame(element, in: app) {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return true
+        }
+        return false
     }
 
     @MainActor
