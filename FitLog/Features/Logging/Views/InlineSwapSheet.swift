@@ -57,6 +57,7 @@ struct InlineSwapSheet: View {
             scored = filteredExercises.map { ex in
                 (ex, ExerciseSwapSimilarity.score(candidate: ex, baseline: baseline, slotMuscleMatch: false))
             }
+            .sorted { $0.1 > $1.1 }
         } else {
             scored = filteredExercises.map { ($0, 0) }
         }
@@ -70,9 +71,12 @@ struct InlineSwapSheet: View {
     }
 
     /// Pinned above the ranked list when search is empty, so it is not listed twice.
+    /// Order follows `LimitationSwapRanker` so sided limitations can prefer unilateral work.
     private var exercisesForRanking: [Exercise] {
-        let recommendedIDs = Set(limitationPartition.recommended.map(\.exercise.id))
-        let recommended = filteredExercises.filter { recommendedIDs.contains($0.id) }
+        let allowed = Set(filteredExercises.map(\.id))
+        let recommended = limitationPartition.recommended
+            .map(\.exercise)
+            .filter { allowed.contains($0.id) }
         guard !searchActive,
               limitationPartition.shouldPinPriorSubstitution,
               let priorId = priorSubstitution?.exerciseId else {
@@ -104,15 +108,33 @@ struct InlineSwapSheet: View {
             let sorted = exercisesForRanking.sorted { ($0.name) < ($1.name) }
             return sorted.isEmpty ? [] : [("All exercises", sorted)]
         }
-        let scored = exercisesForRanking.map { ex in
-            (ex, ExerciseSwapSimilarity.score(candidate: ex, baseline: baseline, slotMuscleMatch: false))
-        }
+        let scoreByID = Dictionary(
+            uniqueKeysWithValues: limitationPartition.recommended.map { ($0.exercise.id, $0.score) }
+        )
         let tiers = ["Strong matches", "Good matches", "Partial matches", "Weaker matches"]
         var sections: [(String, [Exercise])] = []
         for tier in tiers {
-            let items = scored
-                .filter { ExerciseSwapSimilarity.tierLabel(score: $0.1) == tier }
-                .sorted { $0.1 > $1.1 }
+            let items = exercisesForRanking
+                .compactMap { exercise -> (Exercise, Int)? in
+                    let score = scoreByID[exercise.id]
+                        ?? ExerciseSwapSimilarity.score(candidate: exercise, baseline: baseline, slotMuscleMatch: false)
+                    guard ExerciseSwapSimilarity.tierLabel(score: score) == tier else { return nil }
+                    return (exercise, score)
+                }
+                .sorted { lhs, rhs in
+                    if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                    let leftRank = LimitationSwapRanker.sidePreferenceRank(
+                        exercise: lhs.0,
+                        displayName: displayNames[lhs.0.id] ?? lhs.0.name,
+                        limitations: trainingLimitationsModel.active
+                    )
+                    let rightRank = LimitationSwapRanker.sidePreferenceRank(
+                        exercise: rhs.0,
+                        displayName: displayNames[rhs.0.id] ?? rhs.0.name,
+                        limitations: trainingLimitationsModel.active
+                    )
+                    return leftRank > rightRank
+                }
                 .map(\.0)
             if !items.isEmpty {
                 sections.append((tier, items))

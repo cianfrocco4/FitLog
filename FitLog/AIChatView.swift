@@ -399,17 +399,23 @@ struct AIChatView: View {
         guard case .swapExercise(let payload) = card.payload,
               let exercise = dataVM.globalExercises.first(where: { $0.id == payload.toExerciseId })
         else { return nil }
+        let displayName = dataVM.resolvedDisplayName(for: exercise)
+        let matched = LimitationExerciseMatcher.matchingLimitations(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: trainingLimitationsModel.active
+        )
         switch LimitationExerciseMatcher.match(
             exercise: exercise,
-            displayName: dataVM.resolvedDisplayName(for: exercise),
+            displayName: displayName,
             limitations: trainingLimitationsModel.active
         ) {
         case .none:
             return nil
         case .avoid(let regions):
-            return .avoid(regions: regions)
+            return .avoid(regions: regions, matching: matched)
         case .modifyCapLoad(let regions):
-            return .modify(regions: regions)
+            return .modify(regions: regions, matching: matched)
         }
     }
 

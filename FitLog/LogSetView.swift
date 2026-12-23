@@ -30,6 +30,7 @@ struct LogSetView: View {
     /// re-render this sheet every second (which could re-run `onAppear` and wipe weight while typing).
     let sessionVM: CurrentWorkoutSessionViewModel
     @Environment(DataManager.self) var dataVM
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(\.dismiss) var dismiss
 
@@ -224,6 +225,12 @@ struct LogSetView: View {
         }
         Stepper("Left reps: \(leftReps)", value: $leftReps, in: 0...50, step: 1)
             .accessibilityLabel("Left reps")
+        if let warning = limitationSideWarning(for: .left) {
+            Text(warning)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.coral)
+                .accessibilityLabel(warning)
+        }
         LabeledContent("Right weight") {
             HStack(spacing: 10) {
                 TextField("0", value: $rightWeight, format: .number.precision(.fractionLength(0...2)))
@@ -237,6 +244,48 @@ struct LogSetView: View {
         }
         Stepper("Right reps: \(rightReps)", value: $rightReps, in: 0...50, step: 1)
             .accessibilityLabel("Right reps")
+        if let warning = limitationSideWarning(for: .right) {
+            Text(warning)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.coral)
+                .accessibilityLabel(warning)
+        }
+    }
+
+    private func limitationSideWarning(for side: ExerciseSide) -> String? {
+        guard isUnilateralLog,
+              let session = sessionVM.currentSession,
+              exerciseIndex < session.exerciseLogs.count
+        else { return nil }
+        let log = session.exerciseLogs[exerciseIndex]
+        let exercise: Exercise? = {
+            if let snapshot = log.workoutExercise.snapshot {
+                return dataVM.resolveExercise(for: snapshot)
+            }
+            if let exerciseId = log.workoutExercise.exerciseId {
+                return dataVM.globalExercises.first { $0.id == exerciseId }
+            }
+            return nil
+        }()
+        guard let exercise else { return nil }
+        let displayName = dataVM.displayName(for: log.workoutExercise)
+        let match = LimitationExerciseMatcher.match(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: trainingLimitationsModel.active,
+            loggedSide: side,
+            isUnilateral: true
+        )
+        guard match != .none else { return nil }
+        let matched = LimitationExerciseMatcher.matchingLimitations(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: trainingLimitationsModel.active,
+            loggedSide: side,
+            isUnilateral: true
+        )
+        let titles = LimitationCopy.joinedFlaggedTitles(from: matched)
+        return "\(side.displayName): \(LimitationCopy.matchesSavedLimitation) (\(titles))"
     }
 
     private func dropRepsBinding(at index: Int) -> Binding<Int> {

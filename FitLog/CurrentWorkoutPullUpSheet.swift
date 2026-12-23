@@ -1219,6 +1219,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     prefillUnilateral: selection.prefillUnilateral
                 )
                 .environment(dataVM)
+                .environment(trainingLimitationsModel)
                 .environmentObject(userPreferences)
             }
             .sheet(item: $resolveSlotSelection, onDismiss: {
@@ -2550,7 +2551,9 @@ struct CurrentWorkoutPullUpSheet: View {
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draftStore.rightRepsByLogId[logId] = 0
                     }
-                }
+                },
+                leftWarning: limitationSideWarning(for: log, side: .left),
+                rightWarning: limitationSideWarning(for: log, side: .right)
             )
         }
         .onAppear {
@@ -2894,13 +2897,34 @@ struct CurrentWorkoutPullUpSheet: View {
         return nil
     }
 
-    private func limitationMatch(for log: ExerciseLog) -> LimitationMatch {
+    private func limitationMatch(
+        for log: ExerciseLog,
+        loggedSide: ExerciseSide? = nil
+    ) -> LimitationMatch {
         let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
         return LimitationActiveLookup.match(
             exercise: exercise,
             displayName: dataVM.displayName(for: log.workoutExercise),
-            limitations: trainingLimitationsModel.active
+            limitations: trainingLimitationsModel.active,
+            loggedSide: loggedSide,
+            isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
         )
+    }
+
+    private func limitationSideWarning(for log: ExerciseLog, side: ExerciseSide) -> String? {
+        guard UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) else { return nil }
+        let match = limitationMatch(for: log, loggedSide: side)
+        guard LimitationActiveLookup.isConstrained(match) else { return nil }
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
+        let matched = LimitationExerciseMatcher.matchingLimitations(
+            exercise: exercise,
+            displayName: dataVM.displayName(for: log.workoutExercise),
+            limitations: trainingLimitationsModel.active,
+            loggedSide: side,
+            isUnilateral: true
+        )
+        let titles = LimitationCopy.joinedFlaggedTitles(from: matched)
+        return "\(side.displayName): \(LimitationCopy.matchesSavedLimitation) (\(titles))"
     }
 
     private func limitationOutcome(for log: ExerciseLog, recommendation: AdaptiveOverloadRecommendation) -> LimitationOverloadAdjuster.Outcome {
@@ -2920,6 +2944,18 @@ struct CurrentWorkoutPullUpSheet: View {
                 currentSession: currentVM.currentSession
             ).first(where: { !$0.workingSets.isEmpty })
         }
+        let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log)
+        let matched: [TrainingLimitation]
+        if let exercise {
+            matched = LimitationExerciseMatcher.matchingLimitations(
+                exercise: exercise,
+                displayName: dataVM.displayName(for: log.workoutExercise),
+                limitations: trainingLimitationsModel.active,
+                isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
+            )
+        } else {
+            matched = []
+        }
         return LimitationOverloadAdjuster.apply(
             recommendation: recommendation,
             match: match,
@@ -2927,8 +2963,9 @@ struct CurrentWorkoutPullUpSheet: View {
             lastReps: snapshot?.lastReps ?? recommendation.targetReps,
             lastSets: snapshot?.workingSets.count,
             displayUnit: userPreferences.weightDisplayUnit,
-            exercise: libraryExercise(for: log) ?? fallbackOverloadExercise(for: log),
-            incrementConfiguration: currentLoadIncrementConfiguration()
+            exercise: exercise,
+            incrementConfiguration: currentLoadIncrementConfiguration(),
+            matchedLimitations: matched
         )
     }
 

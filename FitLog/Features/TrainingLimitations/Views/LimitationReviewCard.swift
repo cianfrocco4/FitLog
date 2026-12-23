@@ -14,7 +14,7 @@ struct LimitationReviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LimitationCopy.checkInPrompt(region: limitation.region))
+            Text(LimitationCopy.checkInPrompt(region: limitation.region, side: limitation.side))
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -29,13 +29,13 @@ struct LimitationReviewCard: View {
             HStack(spacing: 8) {
                 Button("Pause", action: onPause)
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Pause \(limitation.region.displayTitle) limitation")
+                    .accessibilityLabel("Pause \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                     .accessibilityHint("Stops matching this limitation until you resume it")
                     .accessibilityAddTraits(.isButton)
 
                 Button("Mark resolved", action: onResolve)
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("Mark \(limitation.region.displayTitle) limitation resolved")
+                    .accessibilityLabel("Mark \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation resolved")
                     .accessibilityHint("Moves this limitation to Resolved")
                     .accessibilityAddTraits(.isButton)
 

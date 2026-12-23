@@ -44,17 +44,25 @@ enum LimitationSwapRanker {
                 displayName: displayName(candidate.exercise),
                 limitations: limitations
             )
+            let matched = LimitationExerciseMatcher.matchingLimitations(
+                exercise: candidate.exercise,
+                displayName: displayName(candidate.exercise),
+                limitations: limitations
+            )
             switch match {
             case .none:
                 recommended.append(candidate)
             case .modifyCapLoad(let regions):
                 recommended.append(candidate)
-                badges[candidate.exercise.id] = .modify(regions: regions)
+                badges[candidate.exercise.id] = .modify(regions: regions, matching: matched)
             case .avoid(let regions):
                 flaggedAvoid.append(candidate)
-                badges[candidate.exercise.id] = .avoid(regions: regions)
+                badges[candidate.exercise.id] = .avoid(regions: regions, matching: matched)
             }
         }
+
+        recommended = rankedForSidedLimitations(recommended, limitations: limitations, displayName: displayName)
+        flaggedAvoid = rankedForSidedLimitations(flaggedAvoid, limitations: limitations, displayName: displayName)
 
         let priorAvoidMatched: Bool = {
             guard let priorSubstitutionID else { return false }
@@ -84,5 +92,51 @@ enum LimitationSwapRanker {
             shouldPinPriorSubstitution: shouldPin,
             isEmptyRecommended: recommended.isEmpty && !flaggedAvoid.isEmpty
         )
+    }
+
+    /// Similarity score stays primary so swap tier sections remain strongest →
+    /// weakest. When scores tie, unilateral alternatives that load a sided
+    /// limitation rank above bilateral work that still loads that limb.
+    static func rankedForSidedLimitations(
+        _ candidates: [(exercise: Exercise, score: Int)],
+        limitations: [TrainingLimitation],
+        displayName: (Exercise) -> String? = { _ in nil }
+    ) -> [(exercise: Exercise, score: Int)] {
+        let sided = limitations.filter { $0.status == .active && $0.side != .both }
+        return candidates.enumerated().sorted { lhs, rhs in
+            if lhs.element.score != rhs.element.score { return lhs.element.score > rhs.element.score }
+            guard !sided.isEmpty else { return lhs.offset < rhs.offset }
+            let leftRank = sidePreferenceRank(
+                exercise: lhs.element.exercise,
+                displayName: displayName(lhs.element.exercise),
+                limitations: sided
+            )
+            let rightRank = sidePreferenceRank(
+                exercise: rhs.element.exercise,
+                displayName: displayName(rhs.element.exercise),
+                limitations: sided
+            )
+            if leftRank != rightRank { return leftRank > rightRank }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    /// Higher is preferred, and only among exercises that match a left- or
+    /// right-only limitation. Unrelated unilateral work is not boosted.
+    static func sidePreferenceRank(
+        exercise: Exercise,
+        displayName: String? = nil,
+        limitations: [TrainingLimitation]
+    ) -> Int {
+        let sided = limitations.filter { $0.status == .active && $0.side != .both }
+        let match = LimitationExerciseMatcher.match(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: sided
+        )
+        guard case .none = match else {
+            return exercise.isUnilateral ? 2 : 0
+        }
+        return 1
     }
 }

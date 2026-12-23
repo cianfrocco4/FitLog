@@ -13,7 +13,7 @@ enum LimitationSummaryFormatter {
         let active = limitations.filter { $0.status == .active }
         guard !active.isEmpty else { return "" }
         return active.map { limitation in
-            var line = "\(limitation.region.displayTitle): \(modePhrase(limitation.mode))"
+            var line = "\(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)): \(modePhrase(limitation.mode))"
             if let note = LimitationNoteSanitizer.clean(limitation.note) {
                 line += " note: '\(note)'"
             }
@@ -26,7 +26,7 @@ enum LimitationSummaryFormatter {
         let active = limitations.filter { $0.status == .active }
         guard !active.isEmpty else { return "" }
         let parts = active.map { limitation in
-            "\(limitation.region.displayTitle) (\(pillMode(limitation.mode)))"
+            "\(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) (\(pillMode(limitation.mode)))"
         }
         return "Limitations: \(parts.joined(separator: ", "))"
     }

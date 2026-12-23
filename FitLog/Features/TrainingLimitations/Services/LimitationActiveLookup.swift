@@ -17,13 +17,17 @@ enum LimitationActiveLookup {
     static func match(
         exercise: Exercise?,
         displayName: String?,
-        limitations: [TrainingLimitation]
+        limitations: [TrainingLimitation],
+        loggedSide: ExerciseSide? = nil,
+        isUnilateral: Bool? = nil
     ) -> LimitationMatch {
         guard let exercise else { return .none }
         return LimitationExerciseMatcher.match(
             exercise: exercise,
             displayName: displayName,
-            limitations: limitations
+            limitations: limitations,
+            loggedSide: loggedSide,
+            isUnilateral: isUnilateral
         )
     }
 

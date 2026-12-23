@@ -46,7 +46,7 @@ enum LimitationPromptBlock {
 
     private static func line(for limitation: TrainingLimitation) -> String {
         var parts = [
-            limitation.region.displayTitle,
+            LimitationCopy.promptTitle(region: limitation.region, side: limitation.side),
             modePhrase(limitation.mode)
         ]
         if !limitation.movementPatterns.isEmpty {

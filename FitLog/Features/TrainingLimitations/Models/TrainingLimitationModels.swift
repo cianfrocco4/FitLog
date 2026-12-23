@@ -44,6 +44,40 @@ enum LimitationBodyRegion: String, Codable, CaseIterable, Sendable, Identifiable
     }
 }
 
+/// Affected side for a saved limitation. Distinct from `ExerciseSide` (left / right
+/// logging) because a limitation can also apply to both sides. Missing or unknown
+/// JSON values decode as `.both` so legacy stores and backups keep prior behavior.
+enum LimitationSide: String, Codable, CaseIterable, Sendable, Identifiable {
+    case left
+    case right
+    case both
+
+    var id: String { rawValue }
+
+    var displayTitle: String {
+        switch self {
+        case .left: return "Left"
+        case .right: return "Right"
+        case .both: return "Both"
+        }
+    }
+
+    /// Whether this limitation applies to a unilateral logged side.
+    func affects(_ side: ExerciseSide) -> Bool {
+        switch self {
+        case .both: return true
+        case .left: return side == .left
+        case .right: return side == .right
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        self = LimitationSide(rawValue: raw) ?? .both
+    }
+}
+
 enum LimitationMode: String, Codable, CaseIterable, Sendable {
     case avoid
     case modifyCapLoad
@@ -116,6 +150,8 @@ struct TrainingLimitation: Codable, Equatable, Sendable, Identifiable {
 
     var id: UUID
     var region: LimitationBodyRegion
+    /// Defaults to `.both` so existing limitations keep flagging every matching side.
+    var side: LimitationSide
     var movementPatterns: [MovementPattern]
     var mode: LimitationMode
     var excludedExerciseIDs: [UUID]
@@ -134,6 +170,7 @@ struct TrainingLimitation: Codable, Equatable, Sendable, Identifiable {
     init(
         id: UUID = UUID(),
         region: LimitationBodyRegion,
+        side: LimitationSide = .both,
         movementPatterns: [MovementPattern] = [],
         mode: LimitationMode,
         excludedExerciseIDs: [UUID] = [],
@@ -149,6 +186,7 @@ struct TrainingLimitation: Codable, Equatable, Sendable, Identifiable {
     ) {
         self.id = id
         self.region = region
+        self.side = side
         self.movementPatterns = Self.normalizedPatterns(movementPatterns)
         self.mode = mode
         self.excludedExerciseIDs = Self.normalizedIDs(excludedExerciseIDs, cap: Self.maxExplicitExercises)
@@ -167,6 +205,7 @@ struct TrainingLimitation: Codable, Equatable, Sendable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         region = try container.decode(LimitationBodyRegion.self, forKey: .region)
+        side = (try? container.decodeIfPresent(LimitationSide.self, forKey: .side)) ?? .both
         let decodedPatterns = (try? container.decode([MovementPattern].self, forKey: .movementPatterns)) ?? []
         movementPatterns = Self.normalizedPatterns(decodedPatterns)
         mode = try container.decode(LimitationMode.self, forKey: .mode)
@@ -239,7 +278,7 @@ struct TrainingLimitation: Codable, Equatable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, region, movementPatterns, mode
+        case id, region, side, movementPatterns, mode
         case excludedExerciseIDs, excludedExerciseNames, allowedExerciseIDs
         case note, status, createdAt, updatedAt, reviewDate, reviewSnoozedUntil, resolvedAt
     }
@@ -343,7 +382,65 @@ enum LimitationCopy {
     static let firstSaveNoticeShownKey = "fitlog.trainingLimitations.firstSaveNoticeShown.v1"
 
     static func checkInPrompt(region: LimitationBodyRegion) -> String {
-        "Check-in: you asked to revisit your \(region.displayTitle) limitation. Keep it, pause it, or mark it resolved?"
+        checkInPrompt(region: region, side: .both)
+    }
+
+    static func checkInPrompt(region: LimitationBodyRegion, side: LimitationSide) -> String {
+        "Check-in: you asked to revisit your \(displayTitle(region: region, side: side)) limitation. Keep it, pause it, or mark it resolved?"
+    }
+
+    /// UI title. `.both` stays the bare region so existing rows stay uncluttered.
+    static func displayTitle(region: LimitationBodyRegion, side: LimitationSide) -> String {
+        switch side {
+        case .both:
+            return region.displayTitle
+        case .left, .right:
+            return "\(side.displayTitle) \(region.displayTitle)"
+        }
+    }
+
+    /// Compact coach-prompt label, e.g. `"Left shoulder"` / `"Right knee"`.
+    static func promptTitle(region: LimitationBodyRegion, side: LimitationSide) -> String {
+        switch side {
+        case .both:
+            return region.displayTitle
+        case .left, .right:
+            return "\(side.displayTitle) \(region.displayTitle.lowercased())"
+        }
+    }
+
+    /// Pairs each matched limitation's region with its own side so a left-only
+    /// knee plus a both-side shoulder never becomes "Left Knee, Shoulder".
+    static func joinedFlaggedTitles(from limitations: [TrainingLimitation]) -> String {
+        var seen = Set<String>()
+        var titles: [String] = []
+        for limitation in limitations {
+            let title = displayTitle(region: limitation.region, side: limitation.side)
+            if seen.insert(title).inserted {
+                titles.append(title)
+            }
+        }
+        return titles.joined(separator: ", ")
+    }
+
+    static func joinedFlaggedTitles(
+        regions: [LimitationBodyRegion],
+        sides: [LimitationSide]
+    ) -> String {
+        if regions.count == sides.count, !regions.isEmpty {
+            return joinedFlaggedTitles(
+                from: zip(regions, sides).map { region, side in
+                    TrainingLimitation(region: region, side: side, mode: .modifyCapLoad)
+                }
+            )
+        }
+        if sides.contains(.both) || Set(sides.filter { $0 != .both }).count != 1 {
+            return joinedRegionTitles(regions)
+        }
+        if let side = sides.first(where: { $0 != .both }), regions.count == 1, let region = regions.first {
+            return displayTitle(region: region, side: side)
+        }
+        return joinedRegionTitles(regions)
     }
 
     static func flagsLibraryCount(_ count: Int) -> String {
@@ -361,8 +458,14 @@ struct LimitationBadgeModel: Equatable, Sendable {
     var label: String
     var accessibilityLabel: String
 
-    static func avoid(regions: [LimitationBodyRegion]) -> LimitationBadgeModel {
-        let titles = LimitationCopy.joinedRegionTitles(regions)
+    static func avoid(
+        regions: [LimitationBodyRegion],
+        sides: [LimitationSide] = [],
+        matching limitations: [TrainingLimitation] = []
+    ) -> LimitationBadgeModel {
+        let titles = limitations.isEmpty
+            ? LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+            : LimitationCopy.joinedFlaggedTitles(from: limitations)
         let regionWord = regions.count == 1 ? "limitation" : "limitations"
         return LimitationBadgeModel(
             mode: .avoid,
@@ -372,8 +475,14 @@ struct LimitationBadgeModel: Equatable, Sendable {
         )
     }
 
-    static func modify(regions: [LimitationBodyRegion]) -> LimitationBadgeModel {
-        let titles = LimitationCopy.joinedRegionTitles(regions)
+    static func modify(
+        regions: [LimitationBodyRegion],
+        sides: [LimitationSide] = [],
+        matching limitations: [TrainingLimitation] = []
+    ) -> LimitationBadgeModel {
+        let titles = limitations.isEmpty
+            ? LimitationCopy.joinedFlaggedTitles(regions: regions, sides: sides)
+            : LimitationCopy.joinedFlaggedTitles(from: limitations)
         let regionWord = regions.count == 1 ? "limitation" : "limitations"
         return LimitationBadgeModel(
             mode: .modifyCapLoad,
