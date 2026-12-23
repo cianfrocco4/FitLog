@@ -53,7 +53,7 @@ struct HomeView: View {
     @State private var cachedWeeklyRecap: DataManager.WeeklyRecapSummary?
     @State private var workoutSearchText = ""
     @State private var isWorkoutLibrarySearchExpanded = false
-    @State private var showHealthPermissionGuidance = false
+    @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var showNewExercise = false
     @State private var startWorkoutFeedbackSerial = 0
     @State private var homeFirstPaintSkeleton = true
@@ -514,8 +514,13 @@ struct HomeView: View {
                 userPreferences: userPreferences,
                 activeWorkoutStart: currentVM.isInProgress ? currentVM.currentSession?.startTime : nil
             )
-            if outcome == .presentPermissionGuidance {
-                showHealthPermissionGuidance = true
+            switch outcome {
+            case .connected:
+                break
+            case .presentPermissionGuidance:
+                healthGuidanceKind = .permissions
+            case .presentUnavailableGuidance:
+                healthGuidanceKind = .unavailable
             }
         }
     }
@@ -1045,9 +1050,9 @@ struct HomeView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
-            .sheet(isPresented: $showHealthPermissionGuidance) {
-                HomeAppleHealthPermissionSheet {
-                    showHealthPermissionGuidance = false
+            .sheet(item: $healthGuidanceKind) { kind in
+                HomeAppleHealthPermissionSheet(kind: kind) {
+                    healthGuidanceKind = nil
                 }
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
@@ -1590,7 +1595,8 @@ struct HomeView: View {
             adjustment: adjustment,
             overlay: readinessOverlayStore.overlay(for: dayKey),
             plannedExercises: workout.exercises,
-            showsConnectHealth: adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none,
+            showsConnectHealth: readinessVM.connectState == .connect
+                && (adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none),
             onConnectHealth: connectAppleHealthFromHome,
             onUseAdjusted: { readinessOverlayStore.accept(adjustment, dayKey: dayKey) },
             onUsePlanned: { readinessOverlayStore.revert(dayKey: dayKey) }
@@ -2282,9 +2288,20 @@ private struct TodayWorkoutCard: View {
             }
             .buttonStyle(.bordered)
             .accessibilityLabel("More workout actions")
-            .accessibilityHint("Preview exercises, swap today's workout, or adjust today's plan")
+            .accessibilityHint(overflowAccessibilityHint)
             .accessibilityIdentifier(FitLogA11yID.homeTodayOverflow)
         }
+    }
+
+    private var overflowAccessibilityHint: String {
+        var actions = [detailLabel]
+        if let skipTitle, onSkipToNext != nil, !isThisPlanActive, !isCompleted {
+            actions.append(skipTitle)
+        }
+        if onAdjustPlan != nil, !isThisPlanActive, !isCompleted {
+            actions.append("Adjust today's plan")
+        }
+        return actions.joined(separator: ", ")
     }
 
     private var compactDetailLink: some View {

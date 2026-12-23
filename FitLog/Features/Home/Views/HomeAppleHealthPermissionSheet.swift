@@ -11,40 +11,43 @@ import UIKit
 #endif
 
 struct HomeAppleHealthPermissionSheet: View {
+    var kind: HomeAppleHealthGuidanceKind = .permissions
     var onDismiss: () -> Void
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                Label(HomeAppleHealthConnectPolicy.guidanceTitle, systemImage: "heart.text.square.fill")
+                Label(title, systemImage: "heart.text.square.fill")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(FitlogPalette.primaryText)
                     .accessibilityAddTraits(.isHeader)
 
-                Text(HomeAppleHealthConnectPolicy.guidanceMessage)
+                Text(message)
                     .font(.body)
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Button {
-                    openSettings()
-                } label: {
-                    Text(HomeAppleHealthConnectPolicy.openSettingsTitle)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint("Opens iOS Settings so you can enable Carbide in Health")
+                if kind == .permissions {
+                    Button {
+                        openSettings()
+                    } label: {
+                        Text(HomeAppleHealthConnectPolicy.openSettingsTitle)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityHint("Opens iOS Settings so you can enable Carbide in Health")
 
-                Button {
-                    openHealthApp()
-                } label: {
-                    Text(HomeAppleHealthConnectPolicy.openHealthTitle)
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
+                    Button {
+                        openHealthApp()
+                    } label: {
+                        Text(HomeAppleHealthConnectPolicy.openHealthTitle)
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Opens the Apple Health app")
                 }
-                .buttonStyle(.bordered)
-                .accessibilityHint("Opens the Apple Health app")
 
                 Spacer(minLength: 0)
             }
@@ -60,6 +63,24 @@ struct HomeAppleHealthPermissionSheet: View {
         }
         .presentationDetents([.medium, .large])
         .accessibilityIdentifier("home.readiness.healthPermissionGuidance")
+    }
+
+    private var title: String {
+        switch kind {
+        case .permissions:
+            return HomeAppleHealthConnectPolicy.guidanceTitle
+        case .unavailable:
+            return HomeAppleHealthConnectPolicy.unavailableTitle
+        }
+    }
+
+    private var message: String {
+        switch kind {
+        case .permissions:
+            return HomeAppleHealthConnectPolicy.guidanceMessage
+        case .unavailable:
+            return HomeAppleHealthConnectPolicy.unavailableMessage
+        }
     }
 
     private func openSettings() {

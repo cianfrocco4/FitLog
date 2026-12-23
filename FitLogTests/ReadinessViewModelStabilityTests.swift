@@ -242,7 +242,7 @@ struct ReadinessViewModelStabilityTests {
         )
 
         #expect(env.reader.requestAuthorizationCallCount == 0)
-        #expect(outcome == .presentPermissionGuidance)
+        #expect(outcome == .presentUnavailableGuidance)
     }
 
     @Test @MainActor func connectAppleHealth_firstRequestWithoutSamples_doesNotShowDenialGuidance() async throws {

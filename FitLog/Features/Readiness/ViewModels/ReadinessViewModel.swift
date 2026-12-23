@@ -144,8 +144,10 @@ final class ReadinessViewModel {
             requestStatus: requestStatus
         )
         switch action {
-        case .presentPermissionGuidance:
+        case .presentUnavailableGuidance:
             errorMessage = HealthMetricsReaderError.unavailable.localizedDescription
+            return .presentUnavailableGuidance
+        case .presentPermissionGuidance:
             return .presentPermissionGuidance
         case .requestAuthorization, .refreshThenGuideIfNeeded:
             break

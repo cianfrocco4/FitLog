@@ -107,9 +107,9 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         healthConnectState: ReadinessHealthConnectState
     ) -> Bool {
         switch healthConnectState {
-        case .connect, .noData:
+        case .connect:
             return score?.hasHealthRecoveryMetrics != true
-        case .hidden:
+        case .noData, .hidden:
             return false
         }
     }
@@ -119,8 +119,9 @@ struct HomeReadinessStripPresentation: Equatable, Sendable {
         healthConnectState: ReadinessHealthConnectState
     ) -> Bool {
         if score.hasHealthRecoveryMetrics { return true }
-        // HealthKit unavailable: still show a training-load score rather than a dead Connect prompt.
-        return healthConnectState == .hidden
+        // HealthKit unavailable, or connected with no samples yet: show the
+        // training-load score instead of asking the user to connect again.
+        return healthConnectState == .hidden || healthConnectState == .noData
     }
 }
 

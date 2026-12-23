@@ -22,7 +22,7 @@ struct ReadinessDetailView: View {
 
     @State private var showPaywall = false
     @State private var trendDays = 30
-    @State private var showHealthPermissionGuidance = false
+    @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
 
     var body: some View {
         List {
@@ -44,8 +44,13 @@ struct ReadinessDetailView: View {
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
-                                if outcome == .presentPermissionGuidance {
-                                    showHealthPermissionGuidance = true
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
                                 }
                             }
                         } label: {
@@ -134,8 +139,13 @@ struct ReadinessDetailView: View {
                                     dayKey: dayKey,
                                     userPreferences: userPreferences
                                 )
-                                if outcome == .presentPermissionGuidance {
-                                    showHealthPermissionGuidance = true
+                                switch outcome {
+                                case .connected:
+                                    break
+                                case .presentPermissionGuidance:
+                                    healthGuidanceKind = .permissions
+                                case .presentUnavailableGuidance:
+                                    healthGuidanceKind = .unavailable
                                 }
                             }
                         },
@@ -228,9 +238,9 @@ struct ReadinessDetailView: View {
             PaywallView(triggerFeature: .readinessTrends, analyticsSource: PaywallSource.readinessDetail.rawValue)
                 .environment(entitlementStore)
         }
-        .sheet(isPresented: $showHealthPermissionGuidance) {
-            HomeAppleHealthPermissionSheet {
-                showHealthPermissionGuidance = false
+        .sheet(item: $healthGuidanceKind) { kind in
+            HomeAppleHealthPermissionSheet(kind: kind) {
+                healthGuidanceKind = nil
             }
         }
         .sheet(isPresented: $showTrainingLimitations) {
@@ -269,7 +279,8 @@ extension ReadinessDetailView {
 
     fileprivate var showsConnectOnPlan: Bool {
         let basis = todayPlanAdjustment.dataBasis
-        return basis == .trainingLoadOnly || basis == .none
+        return viewModel.connectState == .connect
+            && (basis == .trainingLoadOnly || basis == .none)
     }
 }
 

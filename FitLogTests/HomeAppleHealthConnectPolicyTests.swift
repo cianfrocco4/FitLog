@@ -16,12 +16,12 @@ import Testing
         )
     }
 
-    @Test func unavailableOrRestrictedHealthKit_presentsGuidanceInsteadOfASilentNoOp() {
+    @Test func unavailableHealthKit_explainsThatHealthDataCannotBeRead() {
         #expect(
             HomeAppleHealthConnectPolicy.actionOnTap(
                 isHealthDataAvailable: false,
                 requestStatus: .unavailable
-            ) == .presentPermissionGuidance
+            ) == .presentUnavailableGuidance
         )
         #expect(
             HomeAppleHealthConnectPolicy.actionOnTap(
@@ -72,7 +72,10 @@ import Testing
         #expect(HomeAppleHealthConnectPolicy.guidanceMessage.contains("Sharing"))
         #expect(HomeAppleHealthConnectPolicy.guidanceMessage.contains("Carbide"))
         #expect(HomeAppleHealthConnectPolicy.guidanceMessage.contains("Settings"))
+        #expect(!HomeAppleHealthConnectPolicy.guidanceMessage.contains("dismissed or denied"))
         #expect(!HomeAppleHealthConnectPolicy.guidanceMessage.contains("Workout Log AI"))
+        #expect(HomeAppleHealthConnectPolicy.unavailableMessage.contains("can’t read Apple Health"))
+        #expect(!HomeAppleHealthConnectPolicy.unavailableMessage.contains("Sharing"))
         #expect(HomeAppleHealthConnectPolicy.openSettingsTitle == "Open Settings")
         #expect(HomeAppleHealthConnectPolicy.dismissTitle == "Dismiss")
     }
