@@ -163,9 +163,18 @@ final class ReadinessViewModel {
                 calendar: calendar,
                 activeWorkoutStart: activeWorkoutStart
             )
-            let hasMetrics = todayScore?.hasHealthRecoveryMetrics == true
-                || latestInputs.hasAnyHealthKitMetric
-            return HomeAppleHealthConnectPolicy.outcomeAfterAuthorizationRequest(hasHealthMetrics: hasMetrics)
+            let fetchedInputs = await healthInputsAfterConnect(
+                dataVM: dataVM,
+                now: now,
+                calendar: calendar,
+                activeWorkoutStart: activeWorkoutStart
+            )
+            let hasMetrics = fetchedInputs.hasAnyHealthKitMetric
+                || todayScore?.hasHealthRecoveryMetrics == true
+            return HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: action == .requestAuthorization,
+                hasHealthMetrics: hasMetrics
+            )
         } catch {
             errorMessage = error.localizedDescription
             connectState = userPreferences.healthKitAuthorizationAttempted ? .noData : .connect
@@ -198,6 +207,34 @@ final class ReadinessViewModel {
     ) -> ReadinessHealthConnectState {
         guard isHealthDataAvailable, !hasMetrics else { return .hidden }
         return authorizationAttempted ? .noData : .connect
+    }
+
+    /// Reads Health after a connect tap without relying on morning-lock `latestInputs`,
+    /// which can still be the pre-connect training-load snapshot.
+    private func healthInputsAfterConnect(
+        dataVM: DataManager,
+        now: Date,
+        calendar: Calendar,
+        activeWorkoutStart: Date?
+    ) async -> ReadinessInputs {
+        let morningOf = calendar.startOfDay(for: now)
+        let trainingLoad = dataVM.trainingLoadMetrics(forMorningOf: morningOf, calendar: calendar)
+        let firstWorkoutStart = dataVM.firstWorkoutStart(
+            on: morningOf,
+            calendar: calendar,
+            now: now,
+            activeSessionStart: activeWorkoutStart
+        )
+        do {
+            return try await reader.fetchInputs(
+                trainingLoad: trainingLoad,
+                morningOf: morningOf,
+                firstWorkoutStart: firstWorkoutStart,
+                calendar: calendar
+            )
+        } catch {
+            return latestInputs
+        }
     }
 
     private func fetchInputsRespectingConsent(

@@ -51,9 +51,17 @@ enum HomeAppleHealthConnectPolicy {
         }
     }
 
-    /// After `requestAuthorization` returns, HealthKit still will not say whether
-    /// read access was granted. Recovery metrics mean the connection worked.
-    static func outcomeAfterAuthorizationRequest(hasHealthMetrics: Bool) -> HomeAppleHealthConnectOutcome {
-        hasHealthMetrics ? .connected : .presentPermissionGuidance
+    /// After a connect attempt, HealthKit still will not say whether read access
+    /// was granted. Recovery metrics (including baselines) mean the read worked.
+    /// A first system sheet with no samples is treated as connected-with-no-data,
+    /// matching readiness. Guidance is reserved for a later tap, when iOS will
+    /// not present the sheet again.
+    static func outcomeAfterConnectAttempt(
+        didPresentSystemSheet: Bool,
+        hasHealthMetrics: Bool
+    ) -> HomeAppleHealthConnectOutcome {
+        if hasHealthMetrics { return .connected }
+        if didPresentSystemSheet { return .connected }
+        return .presentPermissionGuidance
     }
 }

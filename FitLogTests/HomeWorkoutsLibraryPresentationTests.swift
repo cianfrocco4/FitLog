@@ -56,4 +56,8 @@ import Testing
         #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 4))
         #expect(!HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0))
     }
+
+    @Test func emptyLibrary_hidesSearchControlSoExpandedSearchCannotStick() {
+        #expect(HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: 0) == false)
+    }
 }

@@ -39,12 +39,31 @@ import Testing
             ) == .refreshThenGuideIfNeeded
         )
         #expect(
-            HomeAppleHealthConnectPolicy.outcomeAfterAuthorizationRequest(hasHealthMetrics: false)
-                == .presentPermissionGuidance
+            HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: false,
+                hasHealthMetrics: false
+            ) == .presentPermissionGuidance
         )
         #expect(
-            HomeAppleHealthConnectPolicy.outcomeAfterAuthorizationRequest(hasHealthMetrics: true)
-                == .connected
+            HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: false,
+                hasHealthMetrics: true
+            ) == .connected
+        )
+    }
+
+    @Test func firstSystemSheetWithoutSamples_isConnectedNoDataRatherThanDenial() {
+        #expect(
+            HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: true,
+                hasHealthMetrics: false
+            ) == .connected
+        )
+        #expect(
+            HomeAppleHealthConnectPolicy.outcomeAfterConnectAttempt(
+                didPresentSystemSheet: true,
+                hasHealthMetrics: true
+            ) == .connected
         )
     }
 

@@ -241,6 +241,61 @@ struct ReadinessViewModelStabilityTests {
         #expect(outcome == .presentPermissionGuidance)
     }
 
+    @Test @MainActor func connectAppleHealth_firstRequestWithoutSamples_doesNotShowDenialGuidance() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = .empty
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(env.reader.requestAuthorizationCallCount == 1)
+        #expect(outcome == .connected)
+    }
+
+    @Test @MainActor func connectAppleHealth_baselineOnlyReads_countAsConnected() async throws {
+        let env = try makeEnvironment(authorized: false)
+        env.reader.requestStatus = .shouldRequest
+        env.reader.inputs = ReadinessInputs(
+            hrvSDNNMs: nil,
+            hrvBaselineMs: 70,
+            restingHeartRateBpm: nil,
+            restingHeartRateBaselineBpm: 55,
+            sleepHours: nil,
+            restorativeSleepFraction: nil,
+            recentHardSets: 0,
+            typicalHardSets72h: 18
+        )
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        let outcome = await env.viewModel.connectAppleHealth(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+
+        #expect(outcome == .connected)
+        #expect(env.reader.inputs.hasAnyHealthKitMetric)
+    }
+
     @Test @MainActor func connectAppleHealth_alreadyRequestedWithoutMetrics_asksForGuidance() async throws {
         let env = try makeEnvironment(authorized: true)
         env.reader.requestStatus = .alreadyRequested

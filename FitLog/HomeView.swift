@@ -308,7 +308,8 @@ struct HomeView: View {
                     .accessibilityIdentifier(FitLogA11yID.homeWorkoutSearch)
                 }
             }
-            if isWorkoutLibrarySearchExpanded {
+            if isWorkoutLibrarySearchExpanded,
+               HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
                 TextField(HomeWorkoutsLibraryPresentation.searchPrompt, text: $workoutSearchText)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
@@ -962,6 +963,12 @@ struct HomeView: View {
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                 Task { await refreshReadinessForCurrentDay() }
             }
+            .onChange(of: dataVM.userWorkouts.count) { _, count in
+                if count == 0 {
+                    isWorkoutLibrarySearchExpanded = false
+                    workoutSearchText = ""
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     CarbideWordmark()
@@ -1493,7 +1500,7 @@ struct HomeView: View {
                         title: workout.name,
                         subtitle: hero.metadataLine,
                         showsEmbeddedTitle: false,
-                        primaryStartTitle: hero.primaryActionTitle ?? HomeTodayHeroPresentation.startTitle(for: workout.name),
+                        primaryStartTitle: HomeTodayHeroPresentation.startTitle(for: workout.name),
                         isCompleted: completedToday,
                         isThisPlanActive: thisPlanActive,
                         isAnotherWorkoutActive: currentVM.isInProgress && !thisPlanActive,
@@ -2068,7 +2075,7 @@ private struct TodayWorkoutCard: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 primaryOverflowRow(
-                    primaryTitle: primaryStartTitle,
+                    primaryTitle: HomeTodayHeroPresentation.startTitle(for: title),
                     primarySystemImage: "play.fill",
                     primaryTint: Color.accentColor,
                     primaryHint: "Saves the active workout to history, then starts this plan",

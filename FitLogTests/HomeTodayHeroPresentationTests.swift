@@ -103,4 +103,19 @@ import Testing
         #expect(HomeTodayHeroPresentation.startTitle(for: "  ") == "Start workout")
         #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
     }
+
+    @Test func completedPlan_keepsContinueSessionForIdleResume() {
+        let completed = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .workout(name: "Lower A", isCompleted: true, isActive: false),
+            workoutDetail: "6 exercises",
+            durationSummary: nil,
+            readinessLine: nil,
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        #expect(completed.primaryActionTitle == "Continue session")
+        #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
+    }
 }
