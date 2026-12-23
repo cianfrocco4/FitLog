@@ -349,6 +349,42 @@ struct ReadinessViewModelStabilityTests {
         #expect(outcome == .presentPermissionGuidance)
     }
 
+    @Test @MainActor func morningLock_baselineOnlyReads_clearNoDataConnectState() async throws {
+        let env = try makeEnvironment(authorized: true)
+        env.reader.inputs = .empty
+        let morning = date(2026, 6, 28, 7, 30)
+        let dayKey = TrainingProgramState.dayKey(for: morning, calendar: calendar)
+
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: morning,
+            calendar: calendar
+        )
+        #expect(env.viewModel.connectState == .noData)
+
+        env.reader.inputs = ReadinessInputs(
+            hrvSDNNMs: nil,
+            hrvBaselineMs: 70,
+            restingHeartRateBpm: nil,
+            restingHeartRateBaselineBpm: 55,
+            sleepHours: nil,
+            restorativeSleepFraction: nil,
+            recentHardSets: 0,
+            typicalHardSets72h: 18
+        )
+        await env.viewModel.refresh(
+            dataVM: env.dataVM,
+            dayKey: dayKey,
+            userPreferences: env.preferences,
+            now: date(2026, 6, 28, 12, 0),
+            calendar: calendar
+        )
+
+        #expect(env.viewModel.connectState == .hidden)
+    }
+
     @Test @MainActor func lockKeepsLatestInputsConsistent_onColdLaunch() async throws {
         let env = try makeEnvironment(authorized: true)
         env.reader.inputs = healthInputs(hrv: 82, rhr: 51, sleep: 7.8)

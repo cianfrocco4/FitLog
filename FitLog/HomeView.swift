@@ -1122,6 +1122,7 @@ struct HomeView: View {
                     readinessInputs: readinessVM.latestInputs,
                     completedSessionCount: dataVM.completedSessions.count,
                     plannedWorkout: scheduledWorkoutForToday,
+                    healthConnectState: readinessVM.connectState,
                     onConnectAppleHealth: connectAppleHealthFromHome,
                     onRequestSwap: { item in
                         pendingLimitationSwap = item

@@ -87,7 +87,8 @@ final class ReadinessViewModel {
                 errorMessage = nil
                 connectState = Self.resolveConnectState(
                     isHealthDataAvailable: isHealthDataAvailable,
-                    hasMetrics: stored.components.contains { $0.isAvailable && $0.kind != .trainingLoad },
+                    hasMetrics: stored.components.contains { $0.isAvailable && $0.kind != .trainingLoad }
+                        || inputs.hasAnyHealthKitMetric,
                     authorizationAttempted: userPreferences.healthKitAuthorizationAttempted
                 )
                 if latestInputsDayKey == dayKey {

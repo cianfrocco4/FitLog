@@ -18,6 +18,7 @@ struct DailyAdjustSheet: View {
     var readinessInputs: ReadinessInputs = .empty
     var completedSessionCount: Int = 0
     let plannedWorkout: Workout?
+    var healthConnectState: ReadinessHealthConnectState = .connect
     var onConnectAppleHealth: () -> Void = {}
     var onRequestSwap: ((FlaggedPlannedExercise) -> Void)? = nil
 
@@ -49,7 +50,12 @@ struct DailyAdjustSheet: View {
     }
 
     private var showsConnectHealth: Bool {
-        adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none
+        (healthConnectState == .connect || healthConnectState == .noData)
+            && (adjustment.dataBasis == .trainingLoadOnly || adjustment.dataBasis == .none)
+    }
+
+    private var connectHealthTitle: String {
+        healthConnectState == .noData ? "Check Apple Health access" : "Connect Apple Health"
     }
 
     var body: some View {
@@ -71,6 +77,7 @@ struct DailyAdjustSheet: View {
                         plannedExercises: plannedExercises,
                         overlayActive: overlayStore.isActive(dayKey: dayKey),
                         showsConnectHealth: showsConnectHealth,
+                        connectHealthTitle: connectHealthTitle,
                         onConnectHealth: onConnectAppleHealth,
                         onUseAdjustedTargets: {
                             overlayStore.accept(adjustment, dayKey: dayKey)
