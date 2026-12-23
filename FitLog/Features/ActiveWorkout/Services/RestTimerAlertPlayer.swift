@@ -103,6 +103,7 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
             // category in place instead of restoring a stale snapshot.
             previousSessionConfiguration = nil
             sessionActivatedForChime = false
+            FormGuideAudioSession.reapplyAmbientAfterRestChime()
             return
         }
         do {
@@ -111,6 +112,15 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
                 options: .notifyOthersOnDeactivation
             )
         } catch {
+            if FormGuideAudioSession.mutedPlaybackIsActive {
+                // A muted form-guide player can keep the session active, so
+                // deactivation may fail. Switch to ambient mixing instead of
+                // leaving music ducked after the chime.
+                FormGuideAudioSession.reapplyAmbientAfterRestChime()
+                previousSessionConfiguration = nil
+                sessionActivatedForChime = false
+                return
+            }
             // Keep the activation flag and saved snapshot so a later cleanup
             // can retry unducking background music.
             return
@@ -118,6 +128,7 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
         restorePreviousSessionConfiguration()
         previousSessionConfiguration = nil
         sessionActivatedForChime = false
+        FormGuideAudioSession.reapplyAmbientAfterRestChime()
     }
 
     private func restorePreviousSessionConfiguration() {

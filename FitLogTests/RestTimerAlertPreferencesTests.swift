@@ -258,6 +258,32 @@ struct RestTimerAlertPreferencesTests {
                 )
             )
         )
+        #expect(
+            FormGuideAudioSessionPolicy.shouldReapplyAfterRestChime(
+                isMutedPlaybackActive: true,
+                current: RestTimerAudioSessionSnapshot(
+                    category: .soloAmbient,
+                    mode: .default,
+                    categoryOptions: []
+                )
+            )
+        )
+        #expect(
+            FormGuideAudioSessionPolicy.shouldReapplyAfterRestChime(
+                isMutedPlaybackActive: true,
+                current: RestTimerAudioSessionRestorePolicy.chimeSnapshot
+            )
+        )
+        #expect(
+            !FormGuideAudioSessionPolicy.shouldReapplyAfterRestChime(
+                isMutedPlaybackActive: false,
+                current: RestTimerAudioSessionSnapshot(
+                    category: .soloAmbient,
+                    mode: .default,
+                    categoryOptions: []
+                )
+            )
+        )
     }
 
     private func makeSuite() -> (UserDefaults, String) {

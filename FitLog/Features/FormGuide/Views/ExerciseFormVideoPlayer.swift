@@ -309,6 +309,7 @@ private struct ExerciseFormVideoPlayerRepresentable: UIViewRepresentable {
             player = nil
             configuredVideoID = nil
             configuredRetryGeneration = nil
+            FormGuideAudioSession.mutedPlaybackDidStop()
         }
 
         private func observePlayback(
