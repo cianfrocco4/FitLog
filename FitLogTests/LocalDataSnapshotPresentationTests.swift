@@ -81,7 +81,10 @@ struct LocalDataSnapshotPresentationTests {
         let message = LocalDataSnapshotPresentation.eraseAllConfirmMessage
         #expect(LocalDataSnapshotPresentation.eraseAllConfirmTitle == "Erase all app data?")
         #expect(message.localizedCaseInsensitiveContains("local recovery snapshot"))
-        #expect(message.localizedCaseInsensitiveContains("Local Data & Recovery"))
+        #expect(message.localizedCaseInsensitiveContains("Data & Integrations"))
+        #expect(message.localizedCaseInsensitiveContains("Local Snapshots & Recovery"))
+        #expect(!message.localizedCaseInsensitiveContains("Local Data & Recovery"))
+        #expect(LocalDataSnapshotPresentation.eraseAllFooter.localizedCaseInsensitiveContains("Local Snapshots & Recovery"))
         #expect(message.localizedCaseInsensitiveContains("Delete Account"))
         #expect(message.localizedCaseInsensitiveContains("permanently"))
         #expect(!message.localizedCaseInsensitiveContains("This permanently removes workouts"))
