@@ -717,7 +717,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(characterCount(parsed.fields.keywords), 99);
     assert.equal(
       parsed.fields.promotionalText,
-      "Dark-mode refresh, equipment-aware progression, recovery guardrails, and missed-day reschedule. Free logging and CSV export."
+      "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging."
     );
     assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);

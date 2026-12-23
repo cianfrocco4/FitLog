@@ -60,17 +60,17 @@ Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `t
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **124 characters.** For the 1.3 version.
+Updates anytime without a new binary. **133 characters.** For the 1.4 version.
 
 ```
-Dark-mode refresh, equipment-aware progression, recovery guardrails, and missed-day reschedule. Free logging and CSV export.
+New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.3** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.4** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -188,7 +188,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.3**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.4**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -270,7 +270,7 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 
 ## App Review notes (paste into ASC)
 
-Paste into App Review Information → Notes for the **1.3** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+Paste into App Review Information → Notes for the **1.4** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
 
 ```
 Carbide — Review Notes (1.3)
