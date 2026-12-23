@@ -36,18 +36,6 @@
         "identifier" : "9226B5B32F4DEC20006B04FE",
         "name" : "FitLogTests"
       }
-    },
-    {
-      "parallelizable" : false,
-      "skippedTests" : [
-        "FitLogSimulatedUserUITests",
-        "FitLogUITests\/testLaunchPerformance()"
-      ],
-      "target" : {
-        "containerPath" : "container:FitLog.xcodeproj",
-        "identifier" : "9226B5BD2F4DEC20006B04FE",
-        "name" : "FitLogUITests"
-      }
     }
   ],
   "version" : 1

@@ -47,7 +47,7 @@ export const IOS_PATH_MATCHERS = [
 ];
 
 const WORKFLOW_DESCRIPTION =
-  "Runs FitLogPR unit tests and the UI smoke subset on pull requests targeting main.";
+  "Runs FitLogPR unit tests on pull requests targeting main.";
 
 /** Default true so a local run without DRY_RUN cannot mutate App Store Connect. */
 export function parseDryRun(value, { defaultValue = true } = {}) {
@@ -342,6 +342,28 @@ export function selectIphoneSimulatorDestination(testDestinations) {
   };
 }
 
+export function workflowHasArchiveAction(workflow) {
+  const actions = workflow?.attributes?.actions;
+  if (!Array.isArray(actions)) return false;
+  return actions.some((action) => action?.actionType === "ARCHIVE");
+}
+
+export function assertSafeToPatchWorkflow(workflow) {
+  if (!workflow?.id) return;
+  const name = workflow?.attributes?.name || workflow.id;
+  const actions = workflow?.attributes?.actions;
+  if (!Array.isArray(actions)) {
+    throw new Error(
+      `Refusing to PATCH workflow ${JSON.stringify(name)} because its actions could not be inspected.`
+    );
+  }
+  if (workflowHasArchiveAction(workflow)) {
+    throw new Error(
+      `Refusing to PATCH workflow ${JSON.stringify(name)} because it contains an ARCHIVE action. The PR setup script must not overwrite a release or TestFlight workflow.`
+    );
+  }
+}
+
 export function planWorkflowMutation({
   existingWorkflow,
   workflowName = DEFAULT_WORKFLOW_NAME,
@@ -352,6 +374,7 @@ export function planWorkflowMutation({
   testDestination,
 }) {
   if (existingWorkflow?.id) {
+    assertSafeToPatchWorkflow(existingWorkflow);
     return {
       method: "PATCH",
       path: `/v1/ciWorkflows/${encodeURIComponent(existingWorkflow.id)}`,
@@ -390,25 +413,26 @@ export function validateFitLogPrTestPlan(plan, fullPlan) {
   const unit = targetByName(plan, "FitLogTests");
   const ui = targetByName(plan, "FitLogUITests");
   if (!unit) errors.push("FitLogPR.xctestplan must include FitLogTests");
-  if (!ui) errors.push("FitLogPR.xctestplan must include FitLogUITests");
-  const skipped = ui?.skippedTests || [];
-  if (!skipped.some((name) => String(name).includes("FitLogSimulatedUserUITests"))) {
-    errors.push("FitLogPR.xctestplan must skip FitLogSimulatedUserUITests");
-  }
-  if (!skipped.some((name) => String(name).includes("testLaunchPerformance"))) {
-    errors.push("FitLogPR.xctestplan must skip testLaunchPerformance");
+  if (ui) errors.push("FitLogPR.xctestplan must run FitLogTests only and must not include FitLogUITests");
+  const extraTargets = (plan.testTargets || [])
+    .map((entry) => entry?.target?.name)
+    .filter((name) => name && name !== "FitLogTests");
+  if (extraTargets.length > 0 && !ui) {
+    errors.push(
+      `FitLogPR.xctestplan must run FitLogTests only (found ${extraTargets.join(", ")})`
+    );
   }
   if (fullPlan) {
-    for (const name of ["FitLogTests", "FitLogUITests"]) {
-      const expected = targetByName(fullPlan, name)?.target;
-      const actual = targetByName(plan, name)?.target;
-      if (expected && actual) {
-        if (actual.identifier !== expected.identifier) {
-          errors.push(`${name} identifier ${actual.identifier} does not match ${expected.identifier}`);
-        }
-        if (actual.containerPath !== expected.containerPath) {
-          errors.push(`${name} containerPath does not match FitLog.xctestplan`);
-        }
+    const expected = targetByName(fullPlan, "FitLogTests")?.target;
+    const actual = unit?.target;
+    if (expected && actual) {
+      if (actual.identifier !== expected.identifier) {
+        errors.push(
+          `FitLogTests identifier ${actual.identifier} does not match ${expected.identifier}`
+        );
+      }
+      if (actual.containerPath !== expected.containerPath) {
+        errors.push("FitLogTests containerPath does not match FitLog.xctestplan");
       }
     }
   }
@@ -559,11 +583,21 @@ export async function runSetup({
     `Using simulator ${testDestination.deviceTypeName} (${testDestination.runtimeName})`
   );
 
-  const existingWorkflow = findWorkflowByName(workflowsPage.data, workflowName);
+  let existingWorkflow = findWorkflowByName(workflowsPage.data, workflowName);
+  if (existingWorkflow?.id && !Array.isArray(existingWorkflow?.attributes?.actions)) {
+    const detailed = await request(
+      token,
+      `/v1/ciWorkflows/${encodeURIComponent(existingWorkflow.id)}`
+    );
+    if (detailed?.data) existingWorkflow = detailed.data;
+  }
   if (existingWorkflow?.attributes?.isLockedForEditing) {
     throw new Error(
       `Workflow ${JSON.stringify(workflowName)} is locked for editing in App Store Connect.`
     );
+  }
+  if (existingWorkflow?.id) {
+    assertSafeToPatchWorkflow(existingWorkflow);
   }
 
   const plan = planWorkflowMutation({

@@ -2,7 +2,7 @@
 
 Yes. You can run bots that **tap through the iPhone UI** like a person, screenshot what they see, and file issues or small fixes. FitLog already has the pieces; they just need to be aimed at the **simulator on a Mac**, not at Cursor Cloud Linux.
 
-Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they cannot “use the app” the way a gym-goer would. **My Machines (`fitlog-mac`)** can. GitHub-hosted **`macos-15`** runners can too: **iOS CI** runs `FitLogTests` and a UI smoke subset in one `macos-15` job on every PR and push to `main`.
+Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they cannot “use the app” the way a gym-goer would. **My Machines (`fitlog-mac`)** can. GitHub-hosted **`macos-15`** runners can too: **iOS CI** runs `FitLogTests` and a UI smoke subset in one `macos-15` job on iOS-related PRs targeting `main`, and on manual dispatch.
 
 ## What to use for what
 
@@ -10,7 +10,7 @@ Cloud Agent VMs are Linux. They cannot boot Xcode or the iOS Simulator, so they 
 |------|------|------------------------|
 | Recurring “walk the app, find friction” | **Cursor Automation** → **fitlog-mac** | Agent launches the Simulator, taps flows, records findings |
 | Repeatable core journeys | **XCUITest** (`FitLogUITests`) | Scripted taps: launch, tabs, create workout, Coach gate |
-| PR / push UI smoke | GitHub **iOS CI** job `build-and-test` (`macos-15`) | Same core journeys, plus onboarding, delete-account, and launch screenshot. Runs after `FitLogTests` on that same runner |
+| PR UI smoke | GitHub **iOS CI** job `build-and-test` (`macos-15`) | Same core journeys, plus onboarding, delete-account, and launch screenshot. Runs after `FitLogTests` on that same runner |
 | **N distinct users** | **Personas + seeder + `FitLogSimulatedUserUITests`** | Each run is a different gym-goer (data + workflow), not N clones. Stays on `fitlog-mac` |
 | **Likes / dislikes / bugs / UX notes** | **Living-user reviews** + GitHub inbox issue | Each persona reports from their store; tabs are screenshotted |
 | Compile + logic regressions | **FitLogTests** on GitHub **iOS CI** (`build-and-test`) | Runs first in the single `macos-15` job, before the UI smoke subset |
@@ -44,7 +44,7 @@ xcodebuild test \
 
 Prefer XcodeBuildMCP `session_show_defaults` then `test_sim` when that MCP is available.
 
-GitHub **iOS CI** runs the smoke subset on every PR and push to `main`, after `FitLogTests`, in the same job (workflow [`.github/workflows/ios-ci.yml`](../.github/workflows/ios-ci.yml), job `build-and-test`, runner `macos-15`). The workflow calls `xcodebuild build-for-testing` once, then `test-without-building` for each suite. The smoke invocation is:
+GitHub **iOS CI** runs the smoke subset on iOS-related PRs targeting `main` (and on manual dispatch), after `FitLogTests`, in the same job (workflow [`.github/workflows/ios-ci.yml`](../.github/workflows/ios-ci.yml), job `build-and-test`, runner `macos-15`). The workflow calls `xcodebuild build-for-testing` once, then `test-without-building` for each suite. The smoke invocation is:
 
 ```bash
 xcodebuild test-without-building \

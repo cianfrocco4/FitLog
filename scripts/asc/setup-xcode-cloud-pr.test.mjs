@@ -200,7 +200,13 @@ describe("payload construction / POST vs PATCH idempotency", () => {
 
   it("builds a PATCH /v1/ciWorkflows/{id} payload when PR Tests already exists", () => {
     const plan = planWorkflowMutation({
-      existingWorkflow: { id: "wf-pr", attributes: { name: "PR Tests" } },
+      existingWorkflow: {
+        id: "wf-pr",
+        attributes: {
+          name: "PR Tests",
+          actions: [{ name: "Test - iOS", actionType: "TEST" }],
+        },
+      },
       workflowName: "PR Tests",
       productId: "prod-1",
       repositoryId: "repo-1",
@@ -449,7 +455,10 @@ describe("dry_run makes zero mutating POST/PATCH requests", () => {
             {
               type: "ciWorkflows",
               id: "wf-pr",
-              attributes: { name: "PR Tests" },
+              attributes: {
+                name: "PR Tests",
+                actions: [{ name: "Test - iOS", actionType: "TEST" }],
+              },
               relationships: {
                 xcodeVersion: { data: { type: "ciXcodeVersions", id: "Xcode26A:stable" } },
                 macOsVersion: { data: { type: "ciMacOsVersions", id: "25A:stable" } },
@@ -549,27 +558,222 @@ describe("dry_run makes zero mutating POST/PATCH requests", () => {
   });
 });
 
+function archiveWorkflowFixture() {
+  return {
+    type: "ciWorkflows",
+    id: "wf-tf",
+    attributes: {
+      name: "PR Tests",
+      actions: [
+        {
+          name: "Archive - iOS",
+          actionType: "ARCHIVE",
+          platform: "IOS",
+          scheme: "FitLog",
+        },
+      ],
+    },
+    relationships: {
+      xcodeVersion: { data: { type: "ciXcodeVersions", id: "Xcode26A:stable" } },
+      macOsVersion: { data: { type: "ciMacOsVersions", id: "25A:stable" } },
+    },
+  };
+}
+
+function testOnlyWorkflowFixture() {
+  return {
+    type: "ciWorkflows",
+    id: "wf-pr",
+    attributes: {
+      name: "PR Tests",
+      actions: [
+        {
+          name: "Test - iOS",
+          actionType: "TEST",
+          platform: "IOS",
+          scheme: "FitLog",
+        },
+      ],
+    },
+    relationships: {
+      xcodeVersion: { data: { type: "ciXcodeVersions", id: "Xcode26A:stable" } },
+      macOsVersion: { data: { type: "ciMacOsVersions", id: "25A:stable" } },
+    },
+  };
+}
+
+function toolchainWorkflowFixture() {
+  return {
+    type: "ciWorkflows",
+    id: "wf-tf-source",
+    attributes: { name: "TestFlight", lastModifiedDate: "2026-06-01T00:00:00.000Z" },
+    relationships: {
+      xcodeVersion: { data: { type: "ciXcodeVersions", id: "Xcode26A:stable" } },
+      macOsVersion: { data: { type: "ciMacOsVersions", id: "25A:stable" } },
+    },
+  };
+}
+
+function makeWorkflowRequest({ existingWorkflow, allowMutations = false, calls }) {
+  return async (_token, urlOrPath, options = {}) => {
+    const method = options.method || "GET";
+    calls.push({ method, path: urlOrPath, body: options.body });
+    if (!allowMutations && method !== "GET") {
+      throw new Error(`mutating ${method} ${urlOrPath} is not allowed`);
+    }
+    if (urlOrPath.startsWith("/v1/apps/")) {
+      return {
+        data: {
+          type: "ciProducts",
+          id: "prod-1",
+          relationships: {
+            primaryRepositories: { data: [{ type: "scmRepositories", id: "repo-1" }] },
+          },
+        },
+      };
+    }
+    if (urlOrPath.startsWith("/v1/ciProducts/prod-1/workflows")) {
+      return {
+        data: [toolchainWorkflowFixture(), existingWorkflow].filter(Boolean),
+        included: [
+          {
+            type: "ciXcodeVersions",
+            id: "Xcode26A:stable",
+            attributes: { testDestinations: SAMPLE_XCODE_DESTINATIONS },
+          },
+        ],
+      };
+    }
+    if (urlOrPath === "/v1/ciXcodeVersions/Xcode26A:stable") {
+      return {
+        data: {
+          attributes: { testDestinations: SAMPLE_XCODE_DESTINATIONS },
+        },
+      };
+    }
+    if (method === "PATCH" && existingWorkflow && urlOrPath === `/v1/ciWorkflows/${existingWorkflow.id}`) {
+      return { data: { type: "ciWorkflows", id: existingWorkflow.id } };
+    }
+    throw new Error(`unexpected ${method} ${urlOrPath}`);
+  };
+}
+
+describe("ARCHIVE workflow safety guard", () => {
+  it("refuses to PATCH a workflow that contains an ARCHIVE action and makes zero mutating requests", async () => {
+    const calls = [];
+    await assert.rejects(
+      () =>
+        runSetup({
+          token: "secret-token",
+          appId: "app-1",
+          dryRun: false,
+          workflowName: "PR Tests",
+          request: makeWorkflowRequest({
+            existingWorkflow: archiveWorkflowFixture(),
+            allowMutations: false,
+            calls,
+          }),
+          log: () => {},
+        }),
+      /ARCHIVE/
+    );
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every((call) => call.method === "GET"));
+    assert.equal(
+      calls.some((call) => call.method === "POST" || call.method === "PATCH"),
+      false
+    );
+  });
+
+  it("refuses to plan a dry-run PATCH against an ARCHIVE workflow", async () => {
+    const calls = [];
+    await assert.rejects(
+      () =>
+        runSetup({
+          token: "secret-token",
+          appId: "app-1",
+          dryRun: true,
+          workflowName: "PR Tests",
+          request: makeWorkflowRequest({
+            existingWorkflow: archiveWorkflowFixture(),
+            allowMutations: false,
+            calls,
+          }),
+          log: () => {},
+        }),
+      /ARCHIVE/
+    );
+    assert.ok(calls.every((call) => call.method === "GET"));
+  });
+
+  it("PATCHes a TEST-only workflow such as PR Tests", async () => {
+    const calls = [];
+    const existingWorkflow = testOnlyWorkflowFixture();
+    const result = await runSetup({
+      token: "secret-token",
+      appId: "app-1",
+      dryRun: false,
+      workflowName: "PR Tests",
+      request: makeWorkflowRequest({
+        existingWorkflow,
+        allowMutations: true,
+        calls,
+      }),
+      log: () => {},
+    });
+    assert.equal(result.mutated, true);
+    assert.equal(result.workflowId, "wf-pr");
+    assert.equal(result.plan.method, "PATCH");
+    assert.equal(calls.filter((call) => call.method === "PATCH").length, 1);
+    assert.equal(calls.filter((call) => call.method === "POST").length, 0);
+    const patch = calls.find((call) => call.method === "PATCH");
+    assert.equal(patch.path, "/v1/ciWorkflows/wf-pr");
+    assert.equal(patch.body.data.attributes.actions[0].actionType, "TEST");
+    assert.equal(
+      patch.body.data.attributes.actions.some((action) => action.actionType === "ARCHIVE"),
+      false
+    );
+  });
+});
+
 describe("FitLogPR.xctestplan and FitLog.xcscheme", () => {
-  it("includes FitLogTests and FitLogUITests and skips persona loops and launch performance", () => {
+  it("runs FitLogTests only and matches the FitLog.xctestplan unit-test identifier", () => {
     const plan = JSON.parse(readFileSync(join(REPO_ROOT, "FitLogPR.xctestplan"), "utf8"));
     const fullPlan = JSON.parse(readFileSync(join(REPO_ROOT, "FitLog.xctestplan"), "utf8"));
     const result = validateFitLogPrTestPlan(plan, fullPlan);
     assert.equal(result.ok, true, result.errors.join("; "));
 
     const names = plan.testTargets.map((entry) => entry.target.name);
-    assert.deepEqual(names, ["FitLogTests", "FitLogUITests"]);
-    const ui = plan.testTargets.find((entry) => entry.target.name === "FitLogUITests");
-    const skipped = ui.skippedTests || [];
-    assert.ok(skipped.some((name) => name.includes("FitLogSimulatedUserUITests")));
-    assert.ok(skipped.some((name) => name.includes("testLaunchPerformance")));
-    assert.equal(
-      ui.target.identifier,
-      fullPlan.testTargets.find((entry) => entry.target.name === "FitLogUITests").target.identifier
-    );
+    assert.deepEqual(names, ["FitLogTests"]);
     assert.equal(
       plan.testTargets.find((entry) => entry.target.name === "FitLogTests").target.identifier,
       fullPlan.testTargets.find((entry) => entry.target.name === "FitLogTests").target.identifier
     );
+    assert.equal(
+      plan.testTargets.find((entry) => entry.target.name === "FitLogTests").target.containerPath,
+      fullPlan.testTargets.find((entry) => entry.target.name === "FitLogTests").target.containerPath
+    );
+    assert.ok(
+      fullPlan.testTargets.some((entry) => entry.target.name === "FitLogUITests"),
+      "FitLog.xctestplan must still include FitLogUITests for pre-release runs"
+    );
+  });
+
+  it("rejects a FitLogPR plan that still includes FitLogUITests", () => {
+    const fullPlan = JSON.parse(readFileSync(join(REPO_ROOT, "FitLog.xctestplan"), "utf8"));
+    const plan = {
+      testTargets: [
+        {
+          target: fullPlan.testTargets.find((entry) => entry.target.name === "FitLogTests").target,
+        },
+        {
+          target: fullPlan.testTargets.find((entry) => entry.target.name === "FitLogUITests").target,
+        },
+      ],
+    };
+    const result = validateFitLogPrTestPlan(plan, fullPlan);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((error) => error.includes("FitLogUITests")));
   });
 
   it("keeps FitLog.xctestplan as the scheme default and also references FitLogPR.xctestplan", () => {
