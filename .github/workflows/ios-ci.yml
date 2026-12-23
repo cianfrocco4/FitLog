@@ -8,18 +8,28 @@ name: iOS CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    paths:
+      - FitLog/**
+      - FitLogTests/**
+      - FitLogUITests/**
+      - FitLogWidgets/**
+      - FitLogLiveActivityExtension/**
+      - Shared/**
+      - FitLog.xcodeproj/**
+      - FitLog.xctestplan
+      - FitLogPR.xctestplan
+      - Config/**
+      - Configuration.storekit
+      - scripts/pick-iphone-simulator.py
+      - .github/workflows/ios-ci.yml
   workflow_dispatch:
 
-# Per ref, not repo-wide. A newer commit on the same PR, or a newer push to
-# main, cancels the older run so a superseded commit releases its macos-15
-# runner instead of sitting in GitHub's assignment queue. A repo-wide group
-# would let a main push block every open PR (and the reverse) even when
-# another runner is free. The latest push to main still runs this job.
-# timeout-minutes starts when a runner picks the job up. A previous green
-# parallel run spent ~15 minutes on FitLogTests and ~19 minutes on UI smoke,
-# mostly a second compile. One build-for-testing plus both suites fits in 45.
+# Per ref, not repo-wide. A newer commit on the same PR cancels the older run
+# so a superseded commit releases its macos-15 runner instead of sitting in
+# GitHub's assignment queue. timeout-minutes starts when a runner picks the
+# job up. A previous green parallel run spent ~15 minutes on FitLogTests and
+# ~19 minutes on UI smoke, mostly a second compile. One build-for-testing
+# plus both suites fits in 45.
 concurrency:
   group: ios-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -46,9 +56,6 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      - name: Install xcbeautify
-        run: brew install xcbeautify
-
       - name: Show toolchain
         run: |
           set -euo pipefail
@@ -58,6 +65,14 @@ jobs:
           xcrun simctl list devices available | head -60 || true
           echo "--- runtimes ---"
           xcrun simctl list runtimes | head -40 || true
+
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/DerivedData/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
 
       - name: Resolve Swift packages
         env:

@@ -90,7 +90,7 @@ Mac sleep / lid close still pauses work — use a plugged-in Mac that stays awak
 
 Workflow: [`.github/workflows/ios-ci.yml`](../.github/workflows/ios-ci.yml)
 
-- Triggers: PRs to `main`, pushes to `main`, manual dispatch
+- Triggers: iOS-related PRs to `main`, and manual dispatch
 - Runner: `macos-15` + latest stable Xcode
 - Actions: one `macos-15` job (`build-and-test`) resolves packages, boots one simulator, `build-for-testing` once, then `FitLogTests` and the `FitLogUITests` smoke (launch, onboarding, delete account, tabs, create Push A, Coach, History, Plan). Persona loops and `testLaunchPerformance` stay off that job.
 
