@@ -5106,19 +5106,18 @@ struct CurrentWorkoutPullUpSheet: View {
             current: currentType,
             previous: fill.setType
         )
-        let currentIsUnilateral = currentVM.currentSession?.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral != nil
-        if let entry = previous.unilateral {
+        let logIsUnilateral = currentVM.currentSession.map { session in
+            exerciseIndex < session.exerciseLogs.count
+                && UnilateralLogging.isUnilateral(
+                    log: session.exerciseLogs[exerciseIndex],
+                    exercises: dataVM.globalExercises
+                )
+        } ?? false
+        if logIsUnilateral {
             currentVM.updateUnilateralSet(
                 exerciseIndex: exerciseIndex,
                 setIndex: setIndex,
-                entry: entry,
-                setType: resolvedType
-            )
-        } else if currentIsUnilateral {
-            currentVM.updateUnilateralSet(
-                exerciseIndex: exerciseIndex,
-                setIndex: setIndex,
-                entry: UnilateralSetEntry.mirroring(previous),
+                entry: previous.unilateral ?? UnilateralSetEntry.mirroring(previous),
                 setType: resolvedType
             )
         } else {

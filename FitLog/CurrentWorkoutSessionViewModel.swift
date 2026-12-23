@@ -1138,7 +1138,6 @@ final class CurrentWorkoutSessionViewModel {
             to: &session.exerciseLogs[exerciseIndex].loggedSets[setIndex],
             entry: entry
         )
-        session.exerciseLogs[exerciseIndex].isUnilateral = true
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {
@@ -1161,6 +1160,9 @@ final class CurrentWorkoutSessionViewModel {
         else { return }
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].weight = weight
         session.exerciseLogs[exerciseIndex].loggedSets[setIndex].reps = reps
+        if !session.exerciseLogs[exerciseIndex].isUnilateral {
+            session.exerciseLogs[exerciseIndex].loggedSets[setIndex].unilateral = nil
+        }
         if !session.exerciseLogs[exerciseIndex].loggedSets[setIndex].dropSegments.isEmpty {
             session.exerciseLogs[exerciseIndex].loggedSets[setIndex].setType = .dropSet
         } else if let setType {
