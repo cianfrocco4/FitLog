@@ -33,4 +33,17 @@ enum WorkoutCompletionAnnouncement {
         }
         return parts.joined(separator: ". ")
     }
+
+    static func message(
+        summary: WorkoutCompletionSummary,
+        hero: SessionWinHeroPresentation,
+        displayUnit: WeightDisplayUnit
+    ) -> String {
+        var parts = [message(summary: summary, displayUnit: displayUnit)]
+        parts.append(hero.deltaCaption(unit: displayUnit))
+        if let nextUp = hero.nextUp {
+            parts.append("Next up \(nextUp.workoutName), \(nextUp.dayLabel)")
+        }
+        return parts.joined(separator: ". ")
+    }
 }

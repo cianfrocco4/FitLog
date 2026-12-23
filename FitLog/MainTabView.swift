@@ -152,10 +152,16 @@ struct MainTabView: View {
         }
         .sheet(item: Binding(
             get: { currentVM.pendingWorkoutCompletionSummary },
-            set: { currentVM.pendingWorkoutCompletionSummary = $0 }
+            set: { newValue in
+                currentVM.pendingWorkoutCompletionSummary = newValue
+                if newValue == nil {
+                    currentVM.pendingSessionWinHero = nil
+                }
+            }
         )) { summary in
             WorkoutCompletionSummaryView(
                 summary: summary,
+                hero: currentVM.pendingSessionWinHero,
                 onDone: {
                     dismissWorkoutCompletion(summary: summary, kind: .done)
                 },
@@ -364,6 +370,7 @@ struct MainTabView: View {
 
     private func dismissWorkoutCompletion(summary: WorkoutCompletionSummary, kind: WorkoutCompletionDismissKind) {
         currentVM.pendingWorkoutCompletionSummary = nil
+        currentVM.pendingSessionWinHero = nil
         if kind == .viewInHistory {
             rootTab = .history
             NotificationCenter.default.post(
