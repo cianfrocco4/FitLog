@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the current Carbide listing, and `1.4` is the upcoming Carbide release.**
 
-The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, URLs, App Review notes, and `1.3` What’s New for the upcoming **1.3** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.4` What’s New for the upcoming **1.4** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -60,17 +60,17 @@ Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `t
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **124 characters.** For the 1.3 version.
+Updates anytime without a new binary. **133 characters.** For the 1.4 version.
 
 ```
-Dark-mode refresh, equipment-aware progression, recovery guardrails, and missed-day reschedule. Free logging and CSV export.
+New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.3** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.4** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -188,7 +188,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.3**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.4**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -211,7 +211,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, and the `1.3` block when the marketing version is `1.3`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, and the `1.4` block when the marketing version is `1.4`.
 
 ```
 Carbide 1.1
@@ -248,9 +248,29 @@ Logging, today's readiness, full history, and CSV export stay free. Optional Pre
 
 ---
 
+## What’s new (release notes) – 1.4
+
+Staged draft for marketing version **1.4** only. `scripts/asc-release` selects this block when the marketing version is `1.4`.
+
+```
+Carbide 1.4
+
+New ways to train around limitations, bring your history with you, and protect your data.
+
+• Persistent Injury & Limitation Profile with safer exercise swaps and training guardrails
+• Import workout history from more popular workout app CSVs, with preview and 1-tap undo
+• Consistency Lock pauses your streak and holds progression during travel or recovery
+• Local JSON snapshots and recovery tools to restore your data
+• Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+---
+
 ## App Review notes (paste into ASC)
 
-Paste into App Review Information → Notes for the **1.3** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+Paste into App Review Information → Notes for the **1.4** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
 
 ```
 Carbide — Review Notes (1.3)
