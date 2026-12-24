@@ -93,6 +93,72 @@ struct HomeVisibleScheduleResolverTests {
         #expect(resolved == .unscheduled)
     }
 
+    @Test func weekOverride_doesNotRewriteUnfrozenPastDay() {
+        let workoutID = UUID()
+        var program = program(workoutID: workoutID, anchor: "2026-12-14")
+        let monday = day(2026, 12, 21)
+        let weekKey = TrainingProgramState.isoWeekKey(for: monday, calendar: calendar)
+        program.weekOverrides[weekKey] = ScheduleWeekOverride(
+            weekdayOverrides: [
+                "2": ScheduleDayOverride(intent: .rest)
+            ]
+        )
+
+        let resolved = HomeVisibleScheduleResolver.resolve(
+            date: monday,
+            now: day(2026, 12, 23),
+            calendar: calendar,
+            program: program,
+            dynamicProgram: nil
+        )
+
+        #expect(resolved == .workout(.workout(workoutID)))
+    }
+
+    @Test func laterBlockShift_doesNotTurnPastUnscheduledDayIntoPlanned() {
+        let templateID = UUID()
+        let workoutID = UUID()
+        let block = ProgramBlock(
+            name: "Block 1",
+            focus: BlockFocus(kind: .general),
+            durationWeeks: 1,
+            weeklyTemplates: [
+                BlockWeeklyTemplate(id: templateID, dayName: "Full Body", focus: "", slots: [])
+            ],
+            progressionStrategy: .linear
+        )
+        let program = DynamicProgram(
+            name: "Shift Test",
+            blocks: [block],
+            defaultSessionsPerWeek: 5,
+            preferredWeekdays: [2, 3, 4, 5, 6]
+        )
+        var state = DynamicProgramState(
+            program: program,
+            anchorDate: day(2026, 12, 14),
+            materializedTemplateWorkoutIds: [templateID: workoutID]
+        )
+        let mondayAfterOriginalEnd = day(2026, 12, 21)
+        let withoutShift = HomeVisibleScheduleResolver.resolve(
+            date: mondayAfterOriginalEnd,
+            now: day(2026, 12, 23),
+            calendar: calendar,
+            program: TrainingProgramState.empty(anchorDayKey: "2026-12-14"),
+            dynamicProgram: state
+        )
+        state.blockShiftDays[block.id] = 7
+        let withLaterShift = HomeVisibleScheduleResolver.resolve(
+            date: mondayAfterOriginalEnd,
+            now: day(2026, 12, 23),
+            calendar: calendar,
+            program: TrainingProgramState.empty(anchorDayKey: "2026-12-14"),
+            dynamicProgram: state
+        )
+
+        #expect(withoutShift == .unscheduled)
+        #expect(withLaterShift == .unscheduled)
+    }
+
     @Test func unfrozenMissedDays_reachConsistencyLockPromptThreshold() {
         let workoutID = UUID()
         let program = program(workoutID: workoutID, anchor: "2026-12-14")

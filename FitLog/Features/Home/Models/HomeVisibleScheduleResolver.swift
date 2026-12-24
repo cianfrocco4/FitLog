@@ -42,7 +42,7 @@ enum HomeVisibleScheduleResolver {
         ) else {
             return .unscheduled
         }
-        return liveDay(
+        return pastFallbackDay(
             date: dateStart,
             calendar: calendar,
             program: program,
@@ -60,6 +60,38 @@ enum HomeVisibleScheduleResolver {
         if let overridden = engine.resolveOverriddenDay(date: date, program: program) {
             return overridden
         }
+        return resolvedBaseDay(
+            date: date,
+            calendar: calendar,
+            program: program,
+            dynamicProgram: dynamicProgram
+        )
+    }
+
+    /// Unfrozen past days ignore later week edits and block-shift extensions so
+    /// Home does not rewrite what was planned when the day passed.
+    static func pastFallbackDay(
+        date: Date,
+        calendar: Calendar = .current,
+        program: TrainingProgramState,
+        dynamicProgram: DynamicProgramState?
+    ) -> ResolvedScheduleDay {
+        var historicalDynamic = dynamicProgram
+        historicalDynamic?.blockShiftDays = [:]
+        return resolvedBaseDay(
+            date: date,
+            calendar: calendar,
+            program: program,
+            dynamicProgram: historicalDynamic
+        )
+    }
+
+    private static func resolvedBaseDay(
+        date: Date,
+        calendar: Calendar,
+        program: TrainingProgramState,
+        dynamicProgram: DynamicProgramState?
+    ) -> ResolvedScheduleDay {
         if let dynamicProgram {
             let periodization = PeriodizationEngine(calendar: calendar)
             switch periodization.resolvedTemplateDay(on: date, state: dynamicProgram) {
@@ -74,7 +106,7 @@ enum HomeVisibleScheduleResolver {
                 return .unscheduled
             }
         }
-        return engine.defaultPlan(for: date, program: program)
+        return TrainingScheduleEngine(calendar: calendar).defaultPlan(for: date, program: program)
     }
 
     static func isOnOrAfterScheduleAnchor(
