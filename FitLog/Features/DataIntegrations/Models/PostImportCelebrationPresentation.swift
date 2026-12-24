@@ -163,11 +163,12 @@ struct PostImportCelebrationPresentation: Equatable, Sendable {
             if lhs.startTime != rhs.startTime { return lhs.startTime < rhs.startTime }
             return lhs.id.uuidString < rhs.id.uuidString
         }
-        var history = priorSessions.filter(\.isCompleted)
+        var history = priorSessions.filter(isImportHistorySession).map(historyReadySession)
         var callouts: [PostImportPRCallout] = []
         var indexByKey: [String: Int] = [:]
 
-        for session in ordered {
+        for rawSession in ordered {
+            let session = historyReadySession(rawSession)
             let sessionCallouts = uncappedPRCallouts(
                 in: session,
                 completedSessions: history + [session]
@@ -203,7 +204,7 @@ struct PostImportCelebrationPresentation: Equatable, Sendable {
     ) -> [SessionWinPRCallout] {
         var callouts: [SessionWinPRCallout] = []
         var seen = Set<String>()
-        let history = completedSessions.filter { $0.id != session.id && $0.isCompleted }
+        let history = completedSessions.filter { $0.id != session.id && isImportHistorySession($0) }
 
         for log in session.exerciseLogs {
             guard !log.workoutExercise.isSlotPlaceholder, let exerciseId = log.workoutExercise.exerciseId else {
@@ -287,6 +288,22 @@ struct PostImportCelebrationPresentation: Equatable, Sendable {
     static func formatLoad(_ storedPounds: Double, unit: WeightDisplayUnit) -> String {
         let display = WeightStoreConversion.displayValue(storedPounds: storedPounds, unit: unit)
         return "\(WeightStoreConversion.formatDisplay(display)) \(unit.shortLabel)"
+    }
+
+    /// Imported competitor sessions can land without `endTime` (Boostcamp, some Fitbod/JEFIT rows).
+    /// They still belong in PR history once they contain logged sets.
+    static func isImportHistorySession(_ session: WorkoutSession) -> Bool {
+        if session.isCompleted { return true }
+        return session.exerciseLogs.contains { !$0.loggedSets.isEmpty }
+    }
+
+    /// PR detectors skip sessions without `endTime`. Stamp imported history so later
+    /// weaker sessions cannot overwrite a stronger record from the same file.
+    static func historyReadySession(_ session: WorkoutSession) -> WorkoutSession {
+        guard session.endTime == nil, isImportHistorySession(session) else { return session }
+        var stamped = session
+        stamped.endTime = session.startTime
+        return stamped
     }
 
     private static func exerciseCountLabel(_ count: Int) -> String {

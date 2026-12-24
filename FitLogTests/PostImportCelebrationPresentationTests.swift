@@ -313,6 +313,46 @@ struct PostImportCelebrationPresentationTests {
         #expect(Set(presentation.prCallouts.map(\.exerciseName)).count == 5)
     }
 
+    @Test func laterWeakerSessionDoesNotOverwritePRWhenImportedSessionsLackEndTime() {
+        let stronger = session(
+            name: "Push",
+            start: 1_700_000_000,
+            completed: false,
+            logs: [
+                log(exerciseId: benchId, name: "Barbell Bench Press", sets: [
+                    workingSet(weight: 185, reps: 5, at: 1_700_000_100)
+                ])
+            ]
+        )
+        let weaker = session(
+            name: "Push",
+            start: 1_700_200_000,
+            completed: false,
+            logs: [
+                log(exerciseId: benchId, name: "Barbell Bench Press", sets: [
+                    workingSet(weight: 135, reps: 5, at: 1_700_200_100)
+                ])
+            ]
+        )
+        let presentation = PostImportCelebrationPresentation.make(
+            summary: ThirdPartyCSVImportSummary(
+                source: .boostcamp,
+                sessions: [stronger, weaker],
+                linked: 1,
+                custom: 0,
+                skippedRows: 0,
+                unmatchedExerciseNames: [],
+                dateRange: stronger.startTime...weaker.startTime
+            ),
+            priorSessions: [],
+            displayUnit: .pounds
+        )
+
+        let weightPR = presentation.prCallouts.first { $0.kind == .maxWeight }
+        #expect(weightPR?.loadDisplay == "185 lb")
+        #expect(presentation.prCallouts.filter { $0.kind == .maxWeight }.count == 1)
+    }
+
     private func workingSet(weight: Double, reps: Int, at timestamp: TimeInterval) -> LoggedSet {
         LoggedSet(
             id: UUID(),
@@ -335,12 +375,17 @@ struct PostImportCelebrationPresentationTests {
         )
     }
 
-    private func session(name: String, start: TimeInterval, logs: [ExerciseLog]) -> WorkoutSession {
+    private func session(
+        name: String,
+        start: TimeInterval,
+        completed: Bool = true,
+        logs: [ExerciseLog]
+    ) -> WorkoutSession {
         WorkoutSession(
             id: UUID(),
             workout: Workout(id: UUID(), name: name, exercises: logs.map(\.workoutExercise)),
             startTime: Date(timeIntervalSince1970: start),
-            endTime: Date(timeIntervalSince1970: start + 1_800),
+            endTime: completed ? Date(timeIntervalSince1970: start + 1_800) : nil,
             exerciseLogs: logs
         )
     }
