@@ -17,7 +17,7 @@
 </head>
 <body>
   <h1>Privacy Policy for Carbide</h1>
-  <p class="updated"><strong>Last updated:</strong> December 20, 2026</p>
+  <p class="updated"><strong>Last updated:</strong> December 24, 2026</p>
   <p>Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device. No account is required to log. Sign-in is optional. Workouts are stored on your iPhone.</p>
   <p><strong>Not medical advice:</strong> Readiness scores and AI coaching are general fitness tools only, not medical advice.</p>
 
@@ -32,6 +32,10 @@
   <p>If you enable Health sync or grant read access for readiness, the app may read sleep analysis, heart rate variability (HRV), resting heart rate, workouts, body mass, heart rate, distance, and energy data through Apple Health according to your permission choices. Readiness scores are computed on-device from this data. Raw Apple Health records stay on your device. When you use optional cloud-fallback AI features, a readiness score and summary text (which can reference HRV or sleep signals) may be sent as described below.</p>
   <h3>Subscriptions (optional)</h3>
   <p>Premium subscriptions are processed by Apple and managed through RevenueCat. We receive subscription status and a RevenueCat App User ID to unlock Premium features. The App User ID is anonymous by default (<code>$RCAnonymousID</code>) or, when you are signed in, your opaque Sign in with Apple user identifier. Payment details are handled by Apple, not stored in the app.</p>
+  <h3>Device ID (App Attest)</h3>
+  <p>When you use optional AI features on a device that supports Apple App Attest, the app creates a per-install App Attest key and stores its identifier on your device. The app sends that identifier to our AI proxy so the proxy can confirm the request comes from a genuine Carbide install. The proxy HMAC-hashes the identifier with a server-side salt and uses the hashed value as a pseudonymous Device ID.</p>
+  <p>We use this hashed per-install identifier for session authentication, rate limiting / fair use, and abuse prevention. The App Store privacy label for this data is Device ID, Not Linked to You, App Functionality.</p>
+  <p>This identifier is not linked to your identity. It is not your name, email address, Apple ID, Sign in with Apple user identifier, or RevenueCat App User ID. We do not use it to identify you.</p>
   <h3>AI and form guide features (optional)</h3>
   <p>When you use AI coaching, program generation, or exercise form guides, the app may send exercise names, muscle groups, workout structure, coach chat messages, program notes, and related text to:</p>
   <ul>
@@ -39,18 +43,27 @@
     <li>OpenAI (for AI coaching and program suggestions)</li>
     <li>MuscleWiki (for form guide content and videos)</li>
   </ul>
-  <p>No email or name is sent with these requests. AI chat requests include an <code>X-FitLog-RC-User</code> header with your RevenueCat App User ID: your Sign in with Apple user identifier when signed in, or an anonymous <code>$RCAnonymousID</code> if not signed in. Our proxy HMAC-hashes that identifier for per-subscriber fair-use quotas. Form guide requests send mapped exercise names without a user header. If you use cloud-fallback readiness features, a readiness score and summary may also be sent. Progress photos, name, email, and Apple Health raw records stay on-device, while AI Coach, cloud-fallback readiness summaries, and workout context are transmitted to our proxy and OpenAI to generate responses. If AI features are unavailable, the app continues to work locally.</p>
+  <p>No email or name is sent with these requests. AI chat requests include an <code>X-FitLog-RC-User</code> header with your RevenueCat App User ID: your Sign in with Apple user identifier when signed in, or an anonymous <code>$RCAnonymousID</code> if not signed in. Our proxy HMAC-hashes that identifier for per-subscriber fair-use quotas. Attested AI chat requests may also include a session token derived from the hashed Device ID described above. Form guide requests send mapped exercise names without a user header. If you use cloud-fallback readiness features, a readiness score and summary may also be sent. Progress photos, name, email, and Apple Health raw records stay on-device, while AI Coach, cloud-fallback readiness summaries, and workout context are transmitted to our proxy and OpenAI to generate responses. If AI features are unavailable, the app continues to work locally.</p>
 
   <h2>2. Where Your Data Is Stored</h2>
   <ul>
-    <li><strong>On your device:</strong> workouts, history, programs, sign-in state, name, email, body metrics, progress photos, and Apple Health raw records used by the app</li>
+    <li><strong>On your device:</strong> workouts, history, programs, sign-in state, name, email, body metrics, progress photos, Apple Health raw records used by the app, and the App Attest key identifier</li>
     <li><strong>Apple Health:</strong> only when you enable sync</li>
     <li><strong>RevenueCat:</strong> subscription status and App User ID</li>
+    <li><strong>AI proxy:</strong> hashed per-install App Attest Device ID used for session authentication, rate limiting / fair use, and abuse prevention. This identifier is not linked to your identity</li>
     <li><strong>Third-party AI providers:</strong> exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries processed transiently when you use optional AI features, subject to those providers' policies</li>
   </ul>
 
   <h2>3. How We Use Your Data</h2>
-  <p>We use your data to run the app (logging workouts, rest timers, plans, history, readiness) using data stored on your device, optionally sync with Apple Health when you enable it, optionally provide AI tips and program suggestions by sending the exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries described above, and manage Premium access using RevenueCat subscription status and App User ID. We do not sell your data. The app does not show third-party ads.</p>
+  <ul>
+    <li>To run the app (logging workouts, rest timers, plans, history) using data stored on your device</li>
+    <li>To optionally sync with Apple Health when you enable it</li>
+    <li>To optionally provide AI tips and program suggestions by sending the exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries described above</li>
+    <li>To authenticate AI proxy sessions and apply fair-use limits using a hashed per-install App Attest Device ID that is not linked to your identity</li>
+    <li>To manage Premium access using RevenueCat subscription status and App User ID</li>
+  </ul>
+  <p>We do not sell your data. The app does not show third-party ads.</p>
+  <p><strong>Tracking:</strong> Carbide does not track you. We do not use your data for cross-app or cross-site tracking, and the app does not include third-party advertising SDKs. App Store privacy: Tracking = No.</p>
 
   <h2>4. Notifications</h2>
   <p>If you allow notifications, we use them to remind you when a rest period ends or when a workout has been inactive. Notification preferences are managed by iOS.</p>
@@ -63,8 +76,9 @@
     <li>Export a backup from Data &amp; Integrations</li>
     <li>Delete the app to remove local data from your device</li>
     <li>Manage or cancel subscriptions in iOS Settings / App Store</li>
-    <li>Disable Health access and avoid optional AI features to keep related data off third-party services</li>
+    <li>Disable Health sync and avoid optional AI features to keep related data off third-party services</li>
   </ul>
+  <p>If you are in the European Economic Area or other regions with specific privacy laws, you may have additional rights. Contact us (below) to exercise them.</p>
 
   <h2>6. Children</h2>
   <p>The app is not directed at children under 13. We do not knowingly collect personal information from children under 13.</p>
@@ -76,6 +90,6 @@
   <p>If you have questions about this privacy policy or your data, contact:</p>
   <p><strong>Anthony Cianfrocco</strong><br>Email: <a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></p>
   <p>For Apple's Sign in with Apple privacy information, see <a href="https://www.apple.com/legal/privacy/">Apple Privacy</a>.</p>
-  <p>Terms of Use: <a href="terms-of-use.html">Carbide uses Apple’s Standard EULA</a>.</p>
+  <p>Terms of Use: Carbide uses <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Apple’s Standard Licensed Application EULA</a>. See also <a href="terms-of-use.html">Terms of Use</a>.</p>
 </body>
 </html>

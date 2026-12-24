@@ -1,6 +1,6 @@
 # Privacy Policy for Carbide
 
-**Last updated:** December 20, 2026
+**Last updated:** December 24, 2026
 
 Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device. No account is required to log. Sign-in is optional. Workouts are stored on your iPhone.
 
@@ -30,6 +30,14 @@ If you enable Health sync or grant read access for readiness, the app may read s
 
 Premium subscriptions are processed by Apple and managed through RevenueCat. We receive subscription status and a RevenueCat App User ID to unlock Premium features. The App User ID is anonymous by default (`$RCAnonymousID`) or, when you are signed in, your opaque Sign in with Apple user identifier. Payment details are handled by Apple, not stored in the app.
 
+### Device ID (App Attest)
+
+When you use optional AI features on a device that supports Apple App Attest, the app creates a per-install App Attest key and stores its identifier on your device. The app sends that identifier to our AI proxy so the proxy can confirm the request comes from a genuine Carbide install. The proxy HMAC-hashes the identifier with a server-side salt and uses the hashed value as a pseudonymous **Device ID**.
+
+We use this hashed per-install identifier for session authentication, rate limiting / fair use, and abuse prevention. The App Store privacy label for this data is **Device ID**, **Not Linked to You**, **App Functionality**.
+
+This identifier is **not linked to your identity**. It is not your name, email address, Apple ID, Sign in with Apple user identifier, or RevenueCat App User ID. We do not use it to identify you.
+
 ### AI and form guide features (optional)
 
 When you use AI coaching, program generation, or exercise form guides, the app may send exercise names, muscle groups, workout structure, coach chat messages, program notes, and related text to:
@@ -38,15 +46,16 @@ When you use AI coaching, program generation, or exercise form guides, the app m
 - OpenAI (for AI coaching and program suggestions)
 - MuscleWiki (for form guide content and videos)
 
-No email or name is sent with these requests. AI chat requests include an `X-FitLog-RC-User` header with your RevenueCat App User ID: your Sign in with Apple user identifier when signed in, or an anonymous `$RCAnonymousID` if not signed in. Our proxy HMAC-hashes that identifier for per-subscriber fair-use quotas. Form guide requests send mapped exercise names without a user header. If you use cloud-fallback readiness features, a readiness score and summary may also be sent. Progress photos, name, email, and Apple Health raw records stay on-device, while AI Coach, cloud-fallback readiness summaries, and workout context are transmitted to our proxy and OpenAI to generate responses. If AI features are unavailable, the app continues to work locally.
+No email or name is sent with these requests. AI chat requests include an `X-FitLog-RC-User` header with your RevenueCat App User ID: your Sign in with Apple user identifier when signed in, or an anonymous `$RCAnonymousID` if not signed in. Our proxy HMAC-hashes that identifier for per-subscriber fair-use quotas. Attested AI chat requests may also include a session token derived from the hashed Device ID described above. Form guide requests send mapped exercise names without a user header. If you use cloud-fallback readiness features, a readiness score and summary may also be sent. Progress photos, name, email, and Apple Health raw records stay on-device, while AI Coach, cloud-fallback readiness summaries, and workout context are transmitted to our proxy and OpenAI to generate responses. If AI features are unavailable, the app continues to work locally.
 
 ---
 
 ## 2. Where Your Data Is Stored
 
-- **On your device:** workouts, history, programs, sign-in state, name, email, body metrics, progress photos, and Apple Health raw records used by the app
+- **On your device:** workouts, history, programs, sign-in state, name, email, body metrics, progress photos, Apple Health raw records used by the app, and the App Attest key identifier
 - **Apple Health:** only when you enable sync
 - **RevenueCat:** subscription status and App User ID
+- **AI proxy:** hashed per-install App Attest Device ID used for session authentication, rate limiting / fair use, and abuse prevention. This identifier is not linked to your identity
 - **Third-party AI providers:** exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries processed transiently when you use optional AI features, subject to those providers' policies
 
 ---
@@ -56,9 +65,12 @@ No email or name is sent with these requests. AI chat requests include an `X-Fit
 - To **run the app** (logging workouts, rest timers, plans, history) using data stored on your device
 - To **optionally sync** with Apple Health when you enable it
 - To **optionally provide AI tips and program suggestions** by sending the exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries described above
+- To **authenticate AI proxy sessions and apply fair-use limits** using a hashed per-install App Attest Device ID that is not linked to your identity
 - To **manage Premium access** using RevenueCat subscription status and App User ID
 
 We do **not** sell your data. The app does **not** show third-party ads.
+
+**Tracking:** Carbide does **not** track you. We do **not** use your data for cross-app or cross-site tracking, and the app does **not** include third-party advertising SDKs. App Store privacy: Tracking = No.
 
 ---
 
@@ -75,6 +87,7 @@ If you allow notifications, we use them to remind you when a rest period ends or
 - If you use the app without signing in, erase all app data from **More → Account** (same local data types as above).
 - Export a backup from **Data & Integrations**
 - Delete the app to remove local data from your device
+- Manage or cancel subscriptions in iOS Settings / App Store
 - Disable Health sync and avoid optional AI features to keep related data off third-party services
 
 If you are in the European Economic Area or other regions with specific privacy laws, you may have additional rights. Contact us (below) to exercise them.
