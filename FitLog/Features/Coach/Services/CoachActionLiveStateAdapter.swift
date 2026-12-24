@@ -310,20 +310,32 @@ enum CoachActionLiveStateAdapter {
                 applyWeeklyPrescription(after, to: &session.workout.exercises[workoutIndex])
             }
             if before.exerciseId != after.exerciseId {
+                // Drop the previous lift's templates. Do not rebuild them at 0 lb;
+                // the logger can use the replacement exercise's own history.
                 log.prefilledSets = []
                 log.prefilledSetCursor = 0
                 session.activeExerciseIds = session.activeExerciseIds.map {
                     $0 == before.exerciseId ? after.exerciseId : $0
                 }
                 session.completedExerciseIds.removeAll { $0 == before.exerciseId }
-                if after.targetReps != nil || after.targetWeightLb != nil || after.targetRPE != nil {
-                    applyPrefill(after, to: &log)
-                }
-            } else if priorSets != after.sets || priorReps != after.reps || after.targetReps != nil || after.targetWeightLb != nil {
-                applyPrefill(after, to: &log)
+            } else if priorSets != after.sets || priorReps != after.reps {
+                refreshWeeklyPrefill(after, log: &log)
             }
             session.exerciseLogs[logIndex] = log
         }
+    }
+
+    /// Rebuilds prefills only when this log already has a load to keep.
+    /// Plan rows often carry a parsed rep target and no weight, and `applyPrefill`
+    /// would otherwise write 0 lb templates over the exercise's history.
+    private static func refreshWeeklyPrefill(_ row: CoachActionPrescription, log: inout ExerciseLog) {
+        let existingWeight = log.loggedSets.last?.weight ?? log.prefilledSets.first?.weight
+        guard let existingWeight else { return }
+        var seeded = row
+        if seeded.targetWeightLb == nil {
+            seeded.targetWeightLb = existingWeight
+        }
+        applyPrefill(seeded, to: &log)
     }
 
     private static func applyWeeklyPrescription(_ row: CoachActionPrescription, to exercise: inout WorkoutExercise) {

@@ -427,6 +427,8 @@ struct CoachWeeklyCheckInStoreTests {
         #expect(updated.exerciseLogs.count == 2)
         #expect(updated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
         #expect(updated.exerciseLogs[1].workoutExercise.recommendedSets == 2)
+        #expect(updated.exerciseLogs[0].prefilledSets.allSatisfy { $0.weight > 0 })
+        #expect(updated.exerciseLogs[1].prefilledSets.allSatisfy { $0.weight > 0 })
     }
 
     @Test func weeklyWriteBack_leavesDynamicTemplateAndOtherSessionAlone() throws {
