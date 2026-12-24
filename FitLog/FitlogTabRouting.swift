@@ -106,6 +106,8 @@ enum FitlogCoachDeepLink: Equatable {
     case idle
     /// Opens the program builder wizard; prefill is merged into “Additional notes” on the generation request.
     case openDynamicProgramBuilder(prefill: String?)
+    /// Switches to Coach and prefills the composer. The lifter can edit or send.
+    case askCoach(prompt: String)
 }
 
 private struct FitlogRootTabSelectionKey: EnvironmentKey {

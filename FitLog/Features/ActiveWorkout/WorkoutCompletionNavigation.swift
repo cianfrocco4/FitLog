@@ -10,6 +10,7 @@ import Foundation
 enum WorkoutCompletionDismissKind: Equatable {
     case done
     case viewInHistory
+    case askCoach
 }
 
 enum WorkoutCompletionNavigation {
@@ -19,7 +20,7 @@ enum WorkoutCompletionNavigation {
         switch dismiss {
         case .done:
             return true
-        case .viewInHistory:
+        case .viewInHistory, .askCoach:
             return false
         }
     }

@@ -168,6 +168,15 @@ struct MainTabView: View {
                 onViewInHistory: {
                     dismissWorkoutCompletion(summary: summary, kind: .viewInHistory)
                 },
+                onAskCoach: {
+                    let payload = CoachAskCoachPayloadBuilder.workoutCompletion(
+                        workoutName: summary.workoutName,
+                        personalRecordCount: summary.personalRecordCount
+                    )
+                    dismissWorkoutCompletion(summary: summary, kind: .askCoach)
+                    coachDeepLink = .askCoach(prompt: payload.prompt)
+                    rootTab = .coach
+                },
                 onConsiderReview: {
                     considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: true)
                 }
@@ -382,6 +391,9 @@ struct MainTabView: View {
             )
             // Done would have opened the paywall; History does not, so the completion
             // moment can still request a review.
+            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: false)
+        }
+        if kind == .askCoach {
             considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: false)
         }
         if WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: kind) {

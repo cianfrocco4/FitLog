@@ -16,6 +16,12 @@ enum FitLogA11yID {
     static let coachLocalTip = "fitlog.coach.localTip"
     static let coachLocalTipCaption = "fitlog.coach.localTip.caption"
     static let coachPremiumUpgrade = "fitlog.coach.premiumUpgrade"
+    static let coachPromptChips = "fitlog.coach.promptChips"
+    static func coachPromptChip(_ id: String) -> String { "fitlog.coach.promptChip.\(id)" }
+    static let coachAskCoach = "fitlog.coach.askCoach"
+    static let completionAskCoach = "fitlog.completion.askCoach"
+    static let exerciseAskCoach = "fitlog.history.exercise.askCoach"
+    static let homeAskCoach = "fitlog.home.askCoach"
     static func startLibrary(_ name: String) -> String { "fitlog.startLibrary.\(name)" }
     static let completionImageShare = "fitlog.completion.imageShare"
     static let completionSessionWinHero = "fitlog.completion.sessionWinHero"

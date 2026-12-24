@@ -37,6 +37,10 @@ struct WorkoutCompletionNavigationTests {
         #expect(!WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .viewInHistory))
     }
 
+    @Test func askCoachDismissSkipsPostWorkoutPaywall() {
+        #expect(!WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .askCoach))
+    }
+
     @Test func viewInHistoryHintNamesWorkout() {
         let hint = WorkoutCompletionNavigation.viewInHistoryAccessibilityHint(workoutName: "Pull Day")
         #expect(hint == "Opens Pull Day in History")

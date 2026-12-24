@@ -2,7 +2,7 @@
 //  CoachLocalTipCard.swift
 //  FitLog
 //
-//  Free Coach tab tip. Stays visible when the Premium upgrade card is snoozed.
+//  Free Coach tab tip. Single hairline section; stays visible when the Premium upgrade card is snoozed.
 //
 
 import SwiftUI
@@ -11,33 +11,37 @@ struct CoachLocalTipCard: View {
     let tip: CoachLocalTip
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("AI COACH")
-                .font(.caption.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(FitlogPalette.accent)
-            Label(tip.title, systemImage: tip.systemImage)
-                .font(.headline)
-                .foregroundStyle(FitlogPalette.primaryText)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(tip.message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(CoachLocalTip.guidanceCaption)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .accessibilityIdentifier(FitLogA11yID.coachLocalTipCaption)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
-        .overlay(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 0) {
             Rectangle()
-                .fill(FitlogPalette.ice)
-                .frame(width: 3)
-                .padding(.vertical, 10)
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("TODAY'S TIP")
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.1)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                Label(tip.title, systemImage: tip.systemImage)
+                    .font(.headline)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(tip.message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text(CoachLocalTip.guidanceCaption)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityIdentifier(FitLogA11yID.coachLocalTipCaption)
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachLocalTip)
@@ -54,6 +58,7 @@ struct CoachLocalTipCard: View {
         )
     )
     .padding()
+    .carbideScreen()
 }
 
 #Preview("Local tip dark") {
@@ -66,5 +71,6 @@ struct CoachLocalTipCard: View {
         )
     )
     .padding()
+    .carbideScreen()
     .preferredColorScheme(.dark)
 }

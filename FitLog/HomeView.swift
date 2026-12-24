@@ -23,6 +23,7 @@ struct HomeView: View {
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
     @Environment(\.openPullUpToExerciseLogIndex) private var openPullUpToExerciseLogIndex
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var readinessVM = ReadinessViewModel()
@@ -1502,7 +1503,13 @@ struct HomeView: View {
 
             switch plan {
             case .rest, .unscheduled:
-                EmptyView()
+                homeAskCoachOverflowButton(
+                    todayWorkoutName: nil,
+                    isRestDay: {
+                        if case .rest = plan { return true }
+                        return false
+                    }()
+                )
             case .workout(let ref):
                 let id = ref.libraryWorkoutId
                 if let workout = scheduledWorkout {
@@ -1523,6 +1530,7 @@ struct HomeView: View {
                         skipTitle: hero.overflow?.swapTitle,
                         onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
                         onAdjustPlan: { showDailyAdjust = true },
+                        onAskCoach: { openAskCoachFromHome(todayWorkoutName: workout.name, isRestDay: false) },
                         onShowReadinessWhy: presentReadinessWhySheet,
                         readinessBanner: readinessBanner,
                         flaggedPlannedExercises: homeFlaggedPlannedExercises,
@@ -1558,7 +1566,7 @@ struct HomeView: View {
                         }
                     }
                 } else {
-                    EmptyView()
+                    homeAskCoachOverflowButton(todayWorkoutName: nil, isRestDay: false)
                 }
             }
 
@@ -1617,6 +1625,54 @@ struct HomeView: View {
             )
             .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
             .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private func openAskCoachFromHome(todayWorkoutName: String?, isRestDay: Bool) {
+        let payload = CoachAskCoachPayloadBuilder.homeOverflow(
+            todayWorkoutName: todayWorkoutName,
+            isRestDay: isRestDay
+        )
+        CoachAskCoachRouting.open(
+            payload: payload,
+            tabSelection: rootTabSelection,
+            coachDeepLink: coachDeepLink
+        )
+    }
+
+    private func openAskCoachFromCatchUp(missedWorkoutName: String) {
+        let isRestDay: Bool = {
+            if case .rest = cachedTodayPlan { return true }
+            return false
+        }()
+        let payload = CoachAskCoachPayloadBuilder.homeCatchUp(
+            missedWorkoutName: missedWorkoutName,
+            isRestDay: isRestDay
+        )
+        CoachAskCoachRouting.open(
+            payload: payload,
+            tabSelection: rootTabSelection,
+            coachDeepLink: coachDeepLink
+        )
+    }
+
+    private func homeAskCoachOverflowButton(todayWorkoutName: String?, isRestDay: Bool) -> some View {
+        HStack {
+            Spacer(minLength: 0)
+            Menu {
+                Button("Ask Coach", systemImage: "bubble.left.and.bubble.right") {
+                    openAskCoachFromHome(todayWorkoutName: todayWorkoutName, isRestDay: isRestDay)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("More workout actions")
+            .accessibilityHint("Ask Coach")
+            .accessibilityIdentifier(FitLogA11yID.homeAskCoach)
         }
     }
 
@@ -1702,11 +1758,12 @@ struct HomeView: View {
             openActiveWorkout: { openCurrentWorkoutSheet?() },
             onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(workout.id) },
             detailLabel: "Preview exercises",
+            onAskCoach: { openAskCoachFromCatchUp(missedWorkoutName: workout.name) },
             showsCatchUpBadge: true
         )
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Catch up on missed workout \(workout.name) from \(missedDateLabel)")
-        .accessibilityHint("Starts the planned workout you missed so your program order stays on track.")
+        .accessibilityHint("Starts the planned workout you missed, or opens more actions including Ask Coach.")
     }
 
     @ViewBuilder
@@ -2090,6 +2147,7 @@ private struct TodayWorkoutCard: View {
     var skipTitle: String? = nil
     var onSkipToNext: (() -> Void)? = nil
     var onAdjustPlan: (() -> Void)? = nil
+    var onAskCoach: (() -> Void)? = nil
     var onShowReadinessWhy: (() -> Void)? = nil
     var readinessBanner: TodayReadinessBanner? = nil
     var showsCatchUpBadge: Bool = false
@@ -2324,10 +2382,13 @@ private struct TodayWorkoutCard: View {
                 if let onAdjustPlan, !isThisPlanActive, !isCompleted {
                     Button("Adjust today's plan", systemImage: "slider.horizontal.3", action: onAdjustPlan)
                 }
+                if let onAskCoach {
+                    Button("Ask Coach", systemImage: "bubble.left.and.bubble.right", action: onAskCoach)
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.bordered)
@@ -2344,6 +2405,9 @@ private struct TodayWorkoutCard: View {
         }
         if onAdjustPlan != nil, !isThisPlanActive, !isCompleted {
             actions.append("Adjust today's plan")
+        }
+        if onAskCoach != nil {
+            actions.append("Ask Coach")
         }
         return actions.joined(separator: ", ")
     }

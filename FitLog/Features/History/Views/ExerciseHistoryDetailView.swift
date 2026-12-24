@@ -9,6 +9,8 @@ struct ExerciseHistoryDetailView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject var userPreferences: UserPreferences
+    @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     let exerciseId: UUID
     let rangeSessions: [WorkoutSession]
     let allSessionsSorted: [WorkoutSession]
@@ -213,6 +215,21 @@ struct ExerciseHistoryDetailView: View {
         .background(FitlogPalette.canvas)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Ask Coach") {
+                    let payload = CoachAskCoachPayloadBuilder.exerciseDetail(exerciseName: navigationTitle)
+                    CoachAskCoachRouting.open(
+                        payload: payload,
+                        tabSelection: rootTabSelection,
+                        coachDeepLink: coachDeepLink
+                    )
+                }
+                .accessibilityLabel("Ask Coach")
+                .accessibilityHint("Opens Coach with a prompt about this exercise")
+                .accessibilityIdentifier(FitLogA11yID.exerciseAskCoach)
+            }
+        }
         .sheet(isPresented: $showPaywall) {
             PaywallView(
                 triggerFeature: .unlimitedHistory,
