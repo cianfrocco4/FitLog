@@ -150,6 +150,51 @@ struct LimitationAffectedExercisePreviewTests {
         #expect(otherWithoutExercises.emptyMessage == LimitationCopy.previewOtherNeedsExercises)
     }
 
+    @Test func previewUsesDisplayNameForMatchingAndLabels() {
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Mystery Lift",
+            description: "",
+            targetedMuscles: [.chest]
+        )
+        let canonical = LimitationAffectedExercisePreview.make(
+            library: [exercise],
+            region: .knee,
+            side: .both,
+            mode: .avoid
+        )
+        #expect(canonical.isEmpty)
+
+        let preview = LimitationAffectedExercisePreview.make(
+            library: [exercise],
+            region: .knee,
+            side: .both,
+            mode: .avoid,
+            displayName: { _ in "Back Squat" }
+        )
+        #expect(preview.flaggedCount == 1)
+        #expect(preview.items.first?.name == "Back Squat")
+    }
+
+    @Test func otherLimitationPreviewUsesSavedExplicitExercises() {
+        let curl = catalogExercise("Barbell Bicep Curl")
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let preview = LimitationAffectedExercisePreview.make(
+            library: [curl, squat],
+            limitations: [
+                TrainingLimitation(
+                    region: .other,
+                    mode: .avoid,
+                    excludedExerciseIDs: [curl.id],
+                    excludedExerciseNames: [curl.name]
+                )
+            ]
+        )
+        #expect(preview.flaggedCount == 1)
+        #expect(preview.items.first?.name == "Barbell Bicep Curl")
+        #expect(!preview.isEmpty)
+    }
+
     @Test func previewCopyStaysNonMedical() {
         #expect(LimitationCopy.preferencesFooter.localizedCaseInsensitiveContains("not medical advice"))
         #expect(!LimitationCopy.previewSectionTitle.localizedCaseInsensitiveContains("diagnos"))

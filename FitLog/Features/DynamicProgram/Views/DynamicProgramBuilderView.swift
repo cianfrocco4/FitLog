@@ -230,7 +230,10 @@ struct DynamicProgramBuilderView: View {
         }
         .sheet(isPresented: $showInjuryLimitations) {
             NavigationStack {
-                TrainingLimitationsView(exerciseLibrary: dataManager.globalExercises)
+                TrainingLimitationsView(
+                    exerciseLibrary: dataManager.globalExercises,
+                    displayName: { dataManager.resolvedDisplayName(for: $0) }
+                )
             }
             .environment(trainingLimitationsModel)
         }

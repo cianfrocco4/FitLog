@@ -129,13 +129,17 @@ struct AIChatView: View {
             .sheet(isPresented: $showContextSheet) {
                 CoachContextSheet(
                     summary: viewModel.contextSummary,
-                    exerciseLibrary: dataVM.globalExercises
+                    exerciseLibrary: dataVM.globalExercises,
+                    displayName: { dataVM.resolvedDisplayName(for: $0) }
                 )
                     .environment(trainingLimitationsModel)
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                    TrainingLimitationsView(
+                        exerciseLibrary: dataVM.globalExercises,
+                        displayName: { dataVM.resolvedDisplayName(for: $0) }
+                    )
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)

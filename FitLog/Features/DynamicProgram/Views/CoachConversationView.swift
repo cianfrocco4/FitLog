@@ -64,7 +64,10 @@ struct CoachConversationView: View {
         .sensoryFeedback(.success, trigger: coachVM.builderViewModel.generationSuccessCount)
         .sheet(isPresented: $showInjuryLimitations) {
             NavigationStack {
-                TrainingLimitationsView(exerciseLibrary: dataManager.globalExercises)
+                TrainingLimitationsView(
+                    exerciseLibrary: dataManager.globalExercises,
+                    displayName: { dataManager.resolvedDisplayName(for: $0) }
+                )
             }
             .environment(trainingLimitationsModel)
         }

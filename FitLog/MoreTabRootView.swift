@@ -40,7 +40,10 @@ struct MoreTabRootView: View {
                 }
                 Section(MoreTabSection.training.title) {
                     NavigationLink {
-                        TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                        TrainingLimitationsView(
+                            exerciseLibrary: dataVM.globalExercises,
+                            displayName: { dataVM.resolvedDisplayName(for: $0) }
+                        )
                     } label: {
                         MoreHairlineRow(
                             title: MoreTabPresentation.injuriesAndLimitations,
@@ -176,6 +179,7 @@ struct MoreTabRootView: View {
                     activeLimitations: trainingLimitationsModel.active,
                     activeLock: consistencyLockModel.activeLock,
                     exerciseLibrary: dataVM.globalExercises,
+                    displayName: { dataVM.resolvedDisplayName(for: $0) },
                     onDismiss: { showAthleteStatus = false }
                 )
                 .environment(trainingLimitationsModel)

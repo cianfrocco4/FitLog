@@ -272,7 +272,10 @@ struct ReadinessDetailView: View {
         }
         .sheet(isPresented: $showTrainingLimitations) {
             NavigationStack {
-                TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                TrainingLimitationsView(
+                    exerciseLibrary: dataVM.globalExercises,
+                    displayName: { dataVM.resolvedDisplayName(for: $0) }
+                )
             }
             .environment(trainingLimitationsModel)
             .environment(dataVM)

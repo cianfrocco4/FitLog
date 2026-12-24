@@ -1172,6 +1172,7 @@ struct HomeView: View {
                     activeLimitations: trainingLimitationsModel.active,
                     activeLock: consistencyLockModel.activeLock,
                     exerciseLibrary: dataVM.globalExercises,
+                    displayName: { dataVM.resolvedDisplayName(for: $0) },
                     onDismiss: { showAthleteStatus = false }
                 )
                 .environment(trainingLimitationsModel)
@@ -1179,7 +1180,10 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                    TrainingLimitationsView(
+                        exerciseLibrary: dataVM.globalExercises,
+                        displayName: { dataVM.resolvedDisplayName(for: $0) }
+                    )
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)

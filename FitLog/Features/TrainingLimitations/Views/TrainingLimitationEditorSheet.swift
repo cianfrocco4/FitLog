@@ -12,6 +12,7 @@ struct TrainingLimitationEditorSheet: View {
     let existing: TrainingLimitation?
     let nonResolvedCount: Int
     var prefilledNote: String? = nil
+    var displayName: (Exercise) -> String = { $0.name }
     var onSave: (TrainingLimitation) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -64,7 +65,8 @@ struct TrainingLimitationEditorSheet: View {
     private var livePreview: LimitationAffectedExercisePreview {
         LimitationAffectedExercisePreview.make(
             library: exerciseLibrary,
-            limitations: [previewLimitation]
+            limitations: [previewLimitation],
+            displayName: displayName
         )
     }
 
@@ -297,7 +299,7 @@ struct TrainingLimitationEditorSheet: View {
                 .font(.headline)
                 .foregroundStyle(FitlogPalette.primaryText)
                 .padding(.vertical, 8)
-                .accessibilityLabel(livePreview.accessibilitySummary)
+                .accessibilityLabel(LimitationCopy.flagsLibraryCount(flaggedCount))
 
             if livePreview.isEmpty {
                 Text(livePreview.emptyMessage)
@@ -454,12 +456,12 @@ struct TrainingLimitationEditorSheet: View {
 
     private func names(for ids: [UUID]) -> [String] {
         ids.compactMap { id in
-            exerciseLibrary.first(where: { $0.id == id })?.name
+            exerciseLibrary.first(where: { $0.id == id }).map(displayName)
         }
     }
 
     private func exerciseName(for id: UUID) -> String {
-        exerciseLibrary.first(where: { $0.id == id })?.name ?? "Exercise"
+        exerciseLibrary.first(where: { $0.id == id }).map(displayName) ?? "Exercise"
     }
 
     private func dontFlagBinding(for id: UUID) -> Binding<Bool> {

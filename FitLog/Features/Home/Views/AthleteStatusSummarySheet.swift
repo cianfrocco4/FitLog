@@ -13,6 +13,7 @@ struct AthleteStatusSummarySheet: View {
     let activeLimitations: [TrainingLimitation]
     let activeLock: ConsistencyLockWindow?
     let exerciseLibrary: [Exercise]
+    var displayName: (Exercise) -> String = { $0.name }
     var onDismiss: () -> Void
 
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
@@ -94,7 +95,7 @@ struct AthleteStatusSummarySheet: View {
             }
 
             NavigationLink {
-                TrainingLimitationsView(exerciseLibrary: exerciseLibrary)
+                TrainingLimitationsView(exerciseLibrary: exerciseLibrary, displayName: displayName)
                     .environment(trainingLimitationsModel)
             } label: {
                 Text(LimitationCopy.manageLimitations)

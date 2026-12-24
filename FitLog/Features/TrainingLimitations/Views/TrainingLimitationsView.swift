@@ -10,6 +10,7 @@ import SwiftUI
 
 struct TrainingLimitationsView: View {
     let exerciseLibrary: [Exercise]
+    var displayName: (Exercise) -> String = { $0.name }
 
     @Environment(TrainingLimitationsModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,12 +20,26 @@ struct TrainingLimitationsView: View {
     @State private var previewSide: LimitationSide = .both
     @State private var previewMode: LimitationMode = .modifyCapLoad
 
+    private var matchingSavedPreviewLimitation: TrainingLimitation? {
+        model.active.first {
+            $0.region == previewRegion && $0.side == previewSide && $0.mode == previewMode
+        }
+    }
+
     private var livePreview: LimitationAffectedExercisePreview {
-        LimitationAffectedExercisePreview.make(
+        if let saved = matchingSavedPreviewLimitation {
+            return LimitationAffectedExercisePreview.make(
+                library: exerciseLibrary,
+                limitations: [saved],
+                displayName: displayName
+            )
+        }
+        return LimitationAffectedExercisePreview.make(
             library: exerciseLibrary,
             region: previewRegion,
             side: previewSide,
-            mode: previewMode
+            mode: previewMode,
+            displayName: displayName
         )
     }
 
@@ -80,6 +95,7 @@ struct TrainingLimitationsView: View {
                 existing: item.limitation,
                 nonResolvedCount: model.nonResolvedCount,
                 prefilledNote: item.prefilledNote,
+                displayName: displayName,
                 onSave: { model.upsert($0) }
             )
             .presentationDetents([.medium, .large])
