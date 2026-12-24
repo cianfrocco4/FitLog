@@ -2,30 +2,16 @@
 //  HomeDashboardLayoutPolicy.swift
 //  FitLog
 //
-//  Home pass 2: Today's Workout stays first; at most one promo banner.
+//  Home calm-down: four zones — today hero, reserved weekly rhythm, workouts, one banner.
 //
 
 import Foundation
 
-enum HomePromoBanner: String, Equatable, Sendable, CaseIterable {
-    case programAssignment
-    case cardioGetStarted
-    case premiumTeaser
-}
-
-enum HomeDashboardSection: String, Equatable, Sendable, CaseIterable {
-    case activeSession
-    case firstRunHero
-    case todayWorkout
-    case consistencyLock
-    case limitationCheckIn
-    case readiness
-    case program
-    case workoutsLibrary
-    case progress
-    case weekInReview
-    case quickStart
-    case promoBanner
+enum HomeCalmZone: String, Equatable, Sendable, CaseIterable {
+    case todayHero
+    case weeklyRhythm
+    case yourWorkouts
+    case contextualBanner
 }
 
 enum HomeWorkoutSearchPlacement: String, Equatable, Sendable {
@@ -34,11 +20,14 @@ enum HomeWorkoutSearchPlacement: String, Equatable, Sendable {
 }
 
 enum HomeDashboardLayoutPolicy {
-    static let maxVisiblePromoBanners = 1
+    static let maxCalmZones = 4
+    static let maxVisibleContextualBanners = HomeContextualBannerArbitration.maxVisibleBanners
     /// Search belongs with the workout library it filters, not above Today's Workout.
     static let workoutSearchPlacement: HomeWorkoutSearchPlacement = .workoutsLibrarySection
     /// Home uses the today hero Start CTA and library row start actions.
     static let showsFloatingStartWorkoutCTA = false
+    /// Weekly Rhythm strip ships in W2-5. Keep the zone reserved and visually empty until then.
+    static let weeklyRhythmStripEnabled = false
 
     /// Active-session resume is the only chrome allowed above Today's Workout.
     static func showsActiveSessionAboveHero(isWorkoutInProgress: Bool) -> Bool {
@@ -53,88 +42,39 @@ enum HomeDashboardLayoutPolicy {
         return !isWorkoutInProgress || showsActiveSessionAboveHero(isWorkoutInProgress: true)
     }
 
-    /// Picks the single promotional banner Home may show by default.
-    /// Program setup wins, then first-cardio onboarding, then the Premium teaser.
-    static func visiblePromoBanner(
-        isFirstRunHome: Bool,
-        showsProgramAssignment: Bool,
-        showsCardioGetStarted: Bool,
-        showsPremiumTeaser: Bool
-    ) -> HomePromoBanner? {
-        guard !isFirstRunHome else { return nil }
-        if showsProgramAssignment { return .programAssignment }
-        if showsCardioGetStarted { return .cardioGetStarted }
-        if showsPremiumTeaser { return .premiumTeaser }
-        return nil
+    static func showsWeeklyRhythmSlot(isFirstRunHome: Bool) -> Bool {
+        !isFirstRunHome
     }
 
-    static func visiblePromoBannerCount(
+    static func rendersWeeklyRhythmStrip(isFirstRunHome: Bool) -> Bool {
+        showsWeeklyRhythmSlot(isFirstRunHome: isFirstRunHome) && weeklyRhythmStripEnabled
+    }
+
+    /// Returning Home is capped to four calm zones. First-run keeps the empty-state hero.
+    static func orderedCalmZones(
         isFirstRunHome: Bool,
-        showsProgramAssignment: Bool,
-        showsCardioGetStarted: Bool,
-        showsPremiumTeaser: Bool
+        hasContextualBanner: Bool
+    ) -> [HomeCalmZone] {
+        if isFirstRunHome { return [] }
+        var zones: [HomeCalmZone] = [.todayHero]
+        if showsWeeklyRhythmSlot(isFirstRunHome: isFirstRunHome) {
+            zones.append(.weeklyRhythm)
+        }
+        zones.append(.yourWorkouts)
+        if hasContextualBanner {
+            zones.append(.contextualBanner)
+        }
+        return zones
+    }
+
+    static func calmZoneCount(
+        isFirstRunHome: Bool,
+        hasContextualBanner: Bool
     ) -> Int {
-        visiblePromoBanner(
+        orderedCalmZones(
             isFirstRunHome: isFirstRunHome,
-            showsProgramAssignment: showsProgramAssignment,
-            showsCardioGetStarted: showsCardioGetStarted,
-            showsPremiumTeaser: showsPremiumTeaser
-        ) == nil ? 0 : 1
-    }
-
-    static func showsCompactRowInsteadOfBanner(
-        banner: HomePromoBanner,
-        visibleBanner: HomePromoBanner?
-    ) -> Bool {
-        visibleBanner != banner
-    }
-
-    /// Default Home section order for a returning user. First-run replaces the
-    /// today hero with the empty-state hero and hides secondary dashboard rows.
-    static func orderedSections(
-        isFirstRunHome: Bool,
-        isWorkoutInProgress: Bool,
-        hasConsistencyLock: Bool,
-        hasLimitationCheckIn: Bool,
-        showsProgramRow: Bool,
-        showsProgressRow: Bool,
-        showsWeekInReview: Bool,
-        showsQuickStart: Bool,
-        visiblePromoBanner: HomePromoBanner?
-    ) -> [HomeDashboardSection] {
-        var sections: [HomeDashboardSection] = []
-        if isWorkoutInProgress {
-            sections.append(.activeSession)
-        }
-        if isFirstRunHome {
-            sections.append(.firstRunHero)
-            return sections
-        }
-        sections.append(.todayWorkout)
-        if hasConsistencyLock {
-            sections.append(.consistencyLock)
-        }
-        if hasLimitationCheckIn {
-            sections.append(.limitationCheckIn)
-        }
-        sections.append(.readiness)
-        if showsProgramRow {
-            sections.append(.program)
-        }
-        sections.append(.workoutsLibrary)
-        if showsProgressRow {
-            sections.append(.progress)
-        }
-        if showsWeekInReview {
-            sections.append(.weekInReview)
-        }
-        if showsQuickStart {
-            sections.append(.quickStart)
-        }
-        if visiblePromoBanner != nil {
-            sections.append(.promoBanner)
-        }
-        return sections
+            hasContextualBanner: hasContextualBanner
+        ).count
     }
 
     static func progressRowTitle(strengthScore: Int, weeklyPRCount: Int, dayStreak: Int) -> String {

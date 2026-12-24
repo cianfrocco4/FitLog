@@ -7,132 +7,80 @@ import Testing
 @testable import FitLog
 
 @Suite struct HomeDashboardLayoutPolicyTests {
-    @Test func returningHome_putsTodayWorkoutFirstWhenIdle() {
-        let sections = HomeDashboardLayoutPolicy.orderedSections(
+    @Test func returningHome_capsToFourCalmZonesWithHeroFirst() {
+        let zones = HomeDashboardLayoutPolicy.orderedCalmZones(
             isFirstRunHome: false,
-            isWorkoutInProgress: false,
-            hasConsistencyLock: true,
-            hasLimitationCheckIn: true,
-            showsProgramRow: true,
-            showsProgressRow: true,
-            showsWeekInReview: true,
-            showsQuickStart: true,
-            visiblePromoBanner: .premiumTeaser
+            hasContextualBanner: true
         )
 
-        #expect(sections.first == .todayWorkout)
-        #expect(!sections.contains(.activeSession))
-        #expect(!sections.contains(.firstRunHero))
+        #expect(HomeDashboardLayoutPolicy.maxCalmZones == 4)
+        #expect(zones == [.todayHero, .weeklyRhythm, .yourWorkouts, .contextualBanner])
+        #expect(zones.count <= HomeDashboardLayoutPolicy.maxCalmZones)
+        #expect(zones.first == .todayHero)
         #expect(HomeDashboardLayoutPolicy.todayHeroIsFirstProminentElement(
             isFirstRunHome: false,
             isWorkoutInProgress: false
         ))
     }
 
-    @Test func activeSession_isTheOnlyChromeAllowedAboveTodayHero() {
-        let sections = HomeDashboardLayoutPolicy.orderedSections(
+    @Test func returningHome_omitsBannerZoneWhenNothingWins() {
+        let zones = HomeDashboardLayoutPolicy.orderedCalmZones(
             isFirstRunHome: false,
-            isWorkoutInProgress: true,
-            hasConsistencyLock: true,
-            hasLimitationCheckIn: true,
-            showsProgramRow: true,
-            showsProgressRow: true,
-            showsWeekInReview: true,
-            showsQuickStart: true,
-            visiblePromoBanner: .cardioGetStarted
+            hasContextualBanner: false
         )
 
-        #expect(sections.first == .activeSession)
-        #expect(sections.dropFirst().first == .todayWorkout)
+        #expect(zones == [.todayHero, .weeklyRhythm, .yourWorkouts])
+        #expect(!zones.contains(.contextualBanner))
+        #expect(HomeDashboardLayoutPolicy.calmZoneCount(
+            isFirstRunHome: false,
+            hasContextualBanner: false
+        ) == 3)
+    }
+
+    @Test func weeklyRhythmSlot_isReservedWithoutRenderingTheStrip() {
+        #expect(HomeDashboardLayoutPolicy.showsWeeklyRhythmSlot(isFirstRunHome: false))
+        #expect(HomeDashboardLayoutPolicy.weeklyRhythmStripEnabled == false)
+        #expect(HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: false) == false)
+        #expect(HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: true) == false)
+    }
+
+    @Test func activeSession_isTheOnlyChromeAllowedAboveTodayHero() {
         #expect(HomeDashboardLayoutPolicy.showsActiveSessionAboveHero(isWorkoutInProgress: true))
-        #expect(sections.firstIndex(of: .promoBanner)! > sections.firstIndex(of: .todayWorkout)!)
+        #expect(HomeDashboardLayoutPolicy.showsActiveSessionAboveHero(isWorkoutInProgress: false) == false)
+        #expect(HomeDashboardLayoutPolicy.todayHeroIsFirstProminentElement(
+            isFirstRunHome: false,
+            isWorkoutInProgress: true
+        ))
     }
 
-    @Test func firstRunHome_usesEmptyHeroAndHidesPromoBanners() {
-        let sections = HomeDashboardLayoutPolicy.orderedSections(
-            isFirstRunHome: true,
-            isWorkoutInProgress: false,
-            hasConsistencyLock: false,
-            hasLimitationCheckIn: false,
-            showsProgramRow: false,
-            showsProgressRow: false,
-            showsWeekInReview: false,
-            showsQuickStart: false,
-            visiblePromoBanner: HomeDashboardLayoutPolicy.visiblePromoBanner(
+    @Test func firstRunHome_hidesCalmZonesAndReservedSlots() {
+        #expect(
+            HomeDashboardLayoutPolicy.orderedCalmZones(
                 isFirstRunHome: true,
-                showsProgramAssignment: true,
-                showsCardioGetStarted: true,
-                showsPremiumTeaser: true
-            )
+                hasContextualBanner: true
+            ).isEmpty
         )
-
-        #expect(sections == [.firstRunHero])
+        #expect(HomeDashboardLayoutPolicy.showsWeeklyRhythmSlot(isFirstRunHome: true) == false)
         #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBannerCount(
+            HomeContextualBannerArbitration.visibleBanner(
                 isFirstRunHome: true,
-                showsProgramAssignment: true,
-                showsCardioGetStarted: true,
-                showsPremiumTeaser: true
-            ) == 0
-        )
-    }
-
-    @Test func promoBannerCap_isAtMostOneAndPrefersProgramSetup() {
-        #expect(HomeDashboardLayoutPolicy.maxVisiblePromoBanners == 1)
-        #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBanner(
-                isFirstRunHome: false,
-                showsProgramAssignment: true,
-                showsCardioGetStarted: true,
-                showsPremiumTeaser: true
-            ) == .programAssignment
+                candidates: HomeContextualBannerCandidates(
+                    missedDayReschedule: true,
+                    consistencyLock: true,
+                    healthConnect: true,
+                    premiumTeaser: true
+                )
+            ) == .consistencyLock
         )
         #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBannerCount(
-                isFirstRunHome: false,
-                showsProgramAssignment: true,
-                showsCardioGetStarted: true,
-                showsPremiumTeaser: true
-            ) == 1
-        )
-        #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBanner(
-                isFirstRunHome: false,
-                showsProgramAssignment: false,
-                showsCardioGetStarted: true,
-                showsPremiumTeaser: true
-            ) == .cardioGetStarted
-        )
-        #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBanner(
-                isFirstRunHome: false,
-                showsProgramAssignment: false,
-                showsCardioGetStarted: false,
-                showsPremiumTeaser: true
-            ) == .premiumTeaser
-        )
-        #expect(
-            HomeDashboardLayoutPolicy.visiblePromoBanner(
-                isFirstRunHome: false,
-                showsProgramAssignment: false,
-                showsCardioGetStarted: false,
-                showsPremiumTeaser: false
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: true,
+                candidates: HomeContextualBannerCandidates(
+                    missedDayReschedule: true,
+                    healthConnect: true,
+                    premiumTeaser: true
+                )
             ) == nil
-        )
-    }
-
-    @Test func hiddenPromos_remainReachableAsCompactRows() {
-        #expect(
-            HomeDashboardLayoutPolicy.showsCompactRowInsteadOfBanner(
-                banner: .cardioGetStarted,
-                visibleBanner: .programAssignment
-            )
-        )
-        #expect(
-            HomeDashboardLayoutPolicy.showsCompactRowInsteadOfBanner(
-                banner: .premiumTeaser,
-                visibleBanner: .premiumTeaser
-            ) == false
         )
     }
 

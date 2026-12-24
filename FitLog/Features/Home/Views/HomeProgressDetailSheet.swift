@@ -2,7 +2,7 @@
 //  HomeProgressDetailSheet.swift
 //  FitLog
 //
-//  Secondary Home progress details, opened from the compact Progress row.
+//  Secondary Home progress details, opened from the Home utility menu.
 //
 
 import Charts
@@ -10,6 +10,11 @@ import SwiftUI
 
 struct HomeProgressDetailSheet: View {
     let summary: HomeProgressSummary
+    var weekInReviewSessions: Int = 0
+    var weekInReviewSubtitle: String = ""
+    var weekInReviewDetail: String? = nil
+    var weekInReviewMetGoal: Bool = false
+    var readinessTrendSummaries: [String] = []
     var onSeeStats: (() -> Void)?
     var onDismiss: () -> Void
 
@@ -63,6 +68,16 @@ struct HomeProgressDetailSheet: View {
                         Label("Next: \(next.label)", systemImage: "flag.checkered")
                             .font(.subheadline)
                             .foregroundStyle(FitlogPalette.secondaryText)
+                    }
+
+                    if HomeWeekInReviewPolicy.shouldShow(sessionsThisWeek: weekInReviewSessions) {
+                        WeeklyInsightCard(
+                            readinessTrendSummaries: readinessTrendSummaries,
+                            sessionsThisWeek: weekInReviewSessions,
+                            recapSubtitle: weekInReviewSubtitle,
+                            recapDetail: weekInReviewDetail,
+                            metWeeklyGoal: weekInReviewMetGoal
+                        )
                     }
 
                     if let onSeeStats {

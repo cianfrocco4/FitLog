@@ -34,6 +34,8 @@ import Testing
         #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
         #expect(presentation.title == "Lower A")
         #expect(presentation.metadataLine == "6 exercises · ~48 min · Ready to push")
+        #expect(presentation.workoutMetadataLine == "6 exercises · ~48 min")
+        #expect(presentation.readinessLine == "Ready to push")
         #expect(presentation.primaryActionTitle == "Start Lower A")
         #expect(presentation.overflow?.previewTitle == "Preview exercises")
         #expect(presentation.overflow?.swapTitle == "Swap to Upper B")
@@ -60,6 +62,8 @@ import Testing
         #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
         #expect(presentation.title == "Rest day")
         #expect(presentation.metadataLine == "Recovery is part of the program. · Recover")
+        #expect(presentation.workoutMetadataLine == "Recovery is part of the program.")
+        #expect(presentation.readinessLine == "Recover")
         #expect(presentation.primaryActionTitle == nil)
         #expect(presentation.overflow == nil)
         #expect(presentation.title != "Today")
@@ -79,6 +83,8 @@ import Testing
         #expect(unscheduled.title == "Nothing scheduled")
         #expect(unscheduled.metadataLine.contains("Your workouts"))
         #expect(!unscheduled.metadataLine.contains("Start workout"))
+        #expect(unscheduled.readinessLine == nil)
+        #expect(unscheduled.workoutMetadataLine.contains("Your workouts"))
 
         let completed = HomeTodayHeroPresentation.make(
             date: december23,
@@ -96,6 +102,24 @@ import Testing
         #expect(completed.overflow?.swapTitle == nil)
         #expect(completed.overflow?.adjustTitle == nil)
         #expect(completed.overflow?.previewTitle == "Preview exercises")
+        #expect(completed.workoutMetadataLine.contains("Done today"))
+        #expect(completed.readinessLine == "Ready")
+    }
+
+    @Test func missingWorkout_keepsPlanGuidanceOffTheReadinessControl() {
+        let missing = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .missingWorkout,
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Ready to push",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        #expect(missing.workoutMetadataLine.contains("Update the split in Plan"))
+        #expect(missing.readinessLine == nil)
+        #expect(missing.metadataLine == missing.workoutMetadataLine)
     }
 
     @Test func genericStartTitle_fallsBackWhenWorkoutNameIsMissing() {
