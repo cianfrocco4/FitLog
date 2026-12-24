@@ -330,11 +330,12 @@ enum CoachActionLiveStateAdapter {
     /// would otherwise write 0 lb templates over the exercise's history.
     private static func refreshWeeklyPrefill(_ row: CoachActionPrescription, log: inout ExerciseLog) {
         let lastWorking = log.loggedSets.last(where: \.countsTowardRecommendedSets)
-        // Logging a warm-up advances the cursor, so the working template may already
-        // sit behind `prefilledSetForUpcomingLog()`. Keep the last working template.
+        // Logging a warm-up advances the cursor, so the next working template may
+        // already sit behind it. If every template was passed and no working set
+        // is logged yet, the next set should keep the first working template.
         let upcoming = log.prefilledSets.dropFirst(min(log.prefilledSetCursor, log.prefilledSets.count))
             .first(where: \.countsTowardRecommendedSets)
-            ?? log.prefilledSets.last(where: \.countsTowardRecommendedSets)
+            ?? log.prefilledSets.first(where: \.countsTowardRecommendedSets)
         let weight = row.targetWeightLb ?? lastWorking?.weight ?? upcoming?.weight
         let reps = row.targetReps ?? lastWorking?.reps ?? upcoming?.reps
         guard let weight, let reps, reps > 0 else { return }

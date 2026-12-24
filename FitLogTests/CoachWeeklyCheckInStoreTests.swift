@@ -389,9 +389,11 @@ struct CoachWeeklyCheckInStoreTests {
         ]
         for index in session.exerciseLogs.indices {
             session.exerciseLogs[index].prefilledSets = [
-                LoggedSet(id: UUID(), weight: 185, reps: 10, restTime: 90, timestamp: Date(), setType: .working)
+                LoggedSet(id: UUID(), weight: 185, reps: 10, restTime: 90, timestamp: Date(), setType: .working),
+                LoggedSet(id: UUID(), weight: 205, reps: 6, restTime: 90, timestamp: Date(), setType: .working)
             ]
         }
+        session.exerciseLogs[0].advancePrefillCursorAfterLogging()
         session.exerciseLogs[0].advancePrefillCursorAfterLogging()
         fixture.currentVM.replaceCurrentSessionForCoachAction(session)
 
