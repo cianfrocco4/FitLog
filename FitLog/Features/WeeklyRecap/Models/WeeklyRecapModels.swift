@@ -50,7 +50,7 @@ struct WeeklyRecap: Equatable, Sendable {
     }
 }
 
-struct WeeklyRecapInput: Equatable, Sendable {
+struct WeeklyRecapInput: Sendable {
     var now: Date
     var calendar: Calendar
     var weekContaining: Date

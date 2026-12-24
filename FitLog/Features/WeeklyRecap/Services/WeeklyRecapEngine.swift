@@ -24,9 +24,9 @@ enum WeeklyRecapEngine {
         let weekSessions = sessions(completed, in: weekStart..<weekEnd)
         let priorSessions = sessions(completed, in: priorStart..<weekStart)
 
-        let volume = volume(weekSessions)
-        let priorVolume = volume(priorSessions)
-        let delta = volumeDelta(current: volume, prior: priorVolume)
+        let weekVolume = Self.volume(weekSessions)
+        let priorVolume = Self.volume(priorSessions)
+        let delta = volumeDelta(current: weekVolume, prior: priorVolume)
         let planned = citedPlannedCount(
             plannedSessions: input.plannedSessions,
             plannedHistoryComplete: input.plannedHistoryComplete
@@ -44,7 +44,7 @@ enum WeeklyRecapEngine {
         let copy = makeCopy(
             sessionsCompleted: weekSessions.count,
             sessionsPlanned: planned,
-            volume: volume,
+            volume: weekVolume,
             priorVolume: priorVolume,
             delta: delta,
             prCount: pr.count,
@@ -63,7 +63,7 @@ enum WeeklyRecapEngine {
             weekEndExclusive: weekEnd,
             sessionsCompleted: weekSessions.count,
             sessionsPlanned: planned,
-            volumeLbRep: volume,
+            volumeLbRep: weekVolume,
             volumePriorWeekLbRep: priorVolume,
             volumeDeltaFraction: delta,
             prCount: pr.count,
