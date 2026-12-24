@@ -47,7 +47,7 @@ enum InteractionHapticPolicy {
         didPersistChange
     }
 
-    static func shouldConfirmTemplateReorder(movedItemCount: Int) -> Bool {
-        movedItemCount > 0
+    static func shouldConfirmTemplateReorder(didReorder: Bool) -> Bool {
+        didReorder
     }
 }

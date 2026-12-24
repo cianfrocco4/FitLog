@@ -505,21 +505,35 @@ struct WorkoutLibraryServiceTests {
         )!
         workout = harness.service.workout(id: id, in: harness.workouts)!
 
-        harness.service.moveExercise(
-            in: workout,
-            from: IndexSet(integer: 0),
-            to: 0,
-            userWorkouts: &harness.workouts,
-            globalExercises: harness.globalExercises
+        #expect(
+            !harness.service.moveExercise(
+                in: workout,
+                from: IndexSet(integer: 0),
+                to: 0,
+                userWorkouts: &harness.workouts,
+                globalExercises: harness.globalExercises
+            )
+        )
+        #expect(harness.service.workout(id: id, in: harness.workouts)?.exercises.map(\.id) == [first.id, second.id, third.id])
+        #expect(
+            !harness.service.moveExercise(
+                in: workout,
+                from: IndexSet(integer: 0),
+                to: 1,
+                userWorkouts: &harness.workouts,
+                globalExercises: harness.globalExercises
+            )
         )
         #expect(harness.service.workout(id: id, in: harness.workouts)?.exercises.map(\.id) == [first.id, second.id, third.id])
 
-        harness.service.moveExercise(
-            in: workout,
-            from: IndexSet(integer: 0),
-            to: 3,
-            userWorkouts: &harness.workouts,
-            globalExercises: harness.globalExercises
+        #expect(
+            harness.service.moveExercise(
+                in: workout,
+                from: IndexSet(integer: 0),
+                to: 3,
+                userWorkouts: &harness.workouts,
+                globalExercises: harness.globalExercises
+            )
         )
         #expect(harness.service.workout(id: id, in: harness.workouts)?.exercises.map(\.id) == [second.id, third.id, first.id])
         #expect(harness.store.loadWorkouts().first { $0.id == id }?.exercises.map(\.id) == [second.id, third.id, first.id])

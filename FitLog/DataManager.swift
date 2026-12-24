@@ -1538,9 +1538,10 @@ final class DataManager {
         userWorkouts = workouts
     }
 
-    func moveExercise(in workout: Workout, from source: IndexSet, to destination: Int) {
+    @discardableResult
+    func moveExercise(in workout: Workout, from source: IndexSet, to destination: Int) -> Bool {
         var workouts = userWorkouts
-        workoutLibraryService.moveExercise(
+        let didMove = workoutLibraryService.moveExercise(
             in: workout,
             from: source,
             to: destination,
@@ -1548,6 +1549,7 @@ final class DataManager {
             globalExercises: globalExercises
         )
         userWorkouts = workouts
+        return didMove
     }
 
     @discardableResult

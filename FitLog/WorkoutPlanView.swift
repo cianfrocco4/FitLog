@@ -468,8 +468,8 @@ struct WorkoutPlanView: View {
                         let safeFrom = IndexSet(from.filter { $0 >= 0 && $0 < count })
                         guard !safeFrom.isEmpty else { return }
                         let safeTo = min(max(0, to), count)
-                        dataVM.moveExercise(in: workout, from: safeFrom, to: safeTo)
-                        if InteractionHapticPolicy.shouldConfirmTemplateReorder(movedItemCount: safeFrom.count) {
+                        let didReorder = dataVM.moveExercise(in: workout, from: safeFrom, to: safeTo)
+                        if InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: didReorder) {
                             templateReorderTick += 1
                         }
                         if let updatedWorkout = dataVM.userWorkouts.first(where: { $0.id == workout.id }) {

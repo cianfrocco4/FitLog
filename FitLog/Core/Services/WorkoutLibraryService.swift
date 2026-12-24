@@ -329,30 +329,32 @@ final class WorkoutLibraryService {
         )
     }
 
+    @discardableResult
     func moveExercise(
         in workout: Workout,
         from source: IndexSet,
         to destination: Int,
         userWorkouts: inout [Workout],
         globalExercises: [Exercise]
-    ) {
-        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return }
+    ) -> Bool {
+        guard let wIndex = userWorkouts.firstIndex(where: { $0.id == workout.id }) else { return false }
         let count = userWorkouts[wIndex].exercises.count
-        guard count > 0 else { return }
+        guard count > 0 else { return false }
 
         let safeSource = IndexSet(source.filter { $0 >= 0 && $0 < count })
-        guard !safeSource.isEmpty else { return }
+        guard !safeSource.isEmpty else { return false }
         // SwiftUI `onMove` destinations can be unstable at boundaries (especially top insert).
         // Normalize to a legal insertion target and avoid no-op move traps.
         let safeDestination = min(max(0, destination), count)
         if safeSource.count == 1,
            let from = safeSource.first,
            (from == safeDestination || from + 1 == safeDestination) {
-            return
+            return false
         }
 
         userWorkouts[wIndex].exercises.move(fromOffsets: safeSource, toOffset: safeDestination)
         saveWorkouts(&userWorkouts, globalExercises: globalExercises)
+        return true
     }
 
     @discardableResult

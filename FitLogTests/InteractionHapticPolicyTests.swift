@@ -32,7 +32,7 @@ struct InteractionHapticPolicyTests {
     @Test func templateSaveAndReorder_requireARealChange() {
         #expect(InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: true))
         #expect(!InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: false))
-        #expect(InteractionHapticPolicy.shouldConfirmTemplateReorder(movedItemCount: 1))
-        #expect(!InteractionHapticPolicy.shouldConfirmTemplateReorder(movedItemCount: 0))
+        #expect(InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: true))
+        #expect(!InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: false))
     }
 }
