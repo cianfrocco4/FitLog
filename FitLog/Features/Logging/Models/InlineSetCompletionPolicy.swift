@@ -116,8 +116,14 @@ enum InlineSetCompletionPolicy {
     ) -> InlineSetCompletionDraft {
         var next = draft
         let display = WeightStoreConversion.displayValue(storedPounds: previous.storedPounds, unit: unit)
-        // Keep the badge / chip selection. Prev supplies load and reps only.
-        next.setType = draft.setType
+        // Explicit badge choices stay put. Default Working may inherit Prev,
+        // including timed holds, so a 90-second hold is not logged as 50 reps.
+        next.setType = draft.setType == .working
+            ? PreviousSetColumnLookup.resolvedFillSetType(
+                current: draft.setType,
+                previous: previous.setType
+            )
+            : draft.setType
 
         if draft.isUnilateral {
             if let entry = previous.unilateral, entry.hasAnyWork {
@@ -125,19 +131,19 @@ enum InlineSetCompletionPolicy {
                     0,
                     WeightStoreConversion.displayValue(storedPounds: entry.leftWeight, unit: unit)
                 )
-                next.leftReps = InlineSetStepperMath.adjustedReps(entry.leftReps, delta: 0, setType: draft.setType)
+                next.leftReps = InlineSetStepperMath.adjustedReps(entry.leftReps, delta: 0, setType: next.setType)
                 next.rightDisplayWeight = max(
                     0,
                     WeightStoreConversion.displayValue(storedPounds: entry.rightWeight, unit: unit)
                 )
-                next.rightReps = InlineSetStepperMath.adjustedReps(entry.rightReps, delta: 0, setType: draft.setType)
+                next.rightReps = InlineSetStepperMath.adjustedReps(entry.rightReps, delta: 0, setType: next.setType)
                 next.reps = max(next.leftReps, next.rightReps)
                 next.displayWeight = max(next.leftDisplayWeight, next.rightDisplayWeight)
             } else {
                 let load = max(0, display)
                 next.leftDisplayWeight = load
                 next.rightDisplayWeight = load
-                next.leftReps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: draft.setType)
+                next.leftReps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: next.setType)
                 next.rightReps = next.leftReps
                 next.displayWeight = load
                 next.reps = next.leftReps
@@ -145,7 +151,7 @@ enum InlineSetCompletionPolicy {
             return next
         }
 
-        next.reps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: draft.setType)
+        next.reps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: next.setType)
         if draft.bodyweightMode || display < 0 {
             next.displayWeight = display
             next.bodyweightMode = true

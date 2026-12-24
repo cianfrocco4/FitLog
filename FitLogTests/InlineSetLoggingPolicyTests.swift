@@ -94,6 +94,24 @@ struct InlineSetLoggingPolicyTests {
         #expect(resolution?.draft.reps == 8)
     }
 
+    @Test func completion_defaultWorkingInheritsPreviousTimedHold() {
+        let draft = emptyDraft()
+        let previous = InlineSetPrevFallback(
+            storedPounds: 0,
+            reps: 90,
+            setType: .timed,
+            unilateral: nil
+        )
+        let resolution = InlineSetCompletionPolicy.resolve(
+            draft: draft,
+            previous: previous,
+            unit: .pounds
+        )
+        #expect(resolution?.source == .previous)
+        #expect(resolution?.draft.setType == .timed)
+        #expect(resolution?.draft.reps == 90)
+    }
+
     @Test func completion_zeroLoadPreviousDoesNotForceBodyweightMode() {
         let draft = emptyDraft()
         let previous = InlineSetPrevFallback(
