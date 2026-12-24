@@ -392,6 +392,7 @@ struct CoachWeeklyCheckInStoreTests {
                 LoggedSet(id: UUID(), weight: 185, reps: 10, restTime: 90, timestamp: Date(), setType: .working)
             ]
         }
+        session.exerciseLogs[0].advancePrefillCursorAfterLogging()
         fixture.currentVM.replaceCurrentSessionForCoachAction(session)
 
         let calendar = Calendar.current
