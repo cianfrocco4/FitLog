@@ -317,6 +317,118 @@ struct CoachWeeklyCheckInStoreTests {
         #expect(fixture.dataVM.workout(id: fixture.workoutId)?.exercises.first?.recommendedReps == "8-12")
     }
 
+    @Test func weeklyWriteBack_clearsPrefillsWhenAnUnloggedLiftIsSwapped() throws {
+        let fixture = try makeSharedWorkoutFixture()
+        let replacement = try #require(fixture.dataVM.globalExercises.dropFirst().first)
+        var session = try #require(fixture.currentVM.currentSession)
+        session.exerciseLogs[0].prefilledSets = [
+            LoggedSet(id: UUID(), weight: 185, reps: 8, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        session.exerciseLogs[0].prefilledSetCursor = 0
+        fixture.currentVM.replaceCurrentSessionForCoachAction(session)
+
+        let calendar = Calendar.current
+        let today = Date()
+        let todayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: fixture.dataVM,
+            currentVM: fixture.currentVM,
+            now: today,
+            calendar: calendar
+        )
+        let card = ValidatedCoachActionCard(
+            id: UUID(),
+            schemaVersion: 1,
+            title: "Swap bench",
+            detail: "Limitation-aware swap.",
+            payload: .swapExercise(
+                SwapExercisePayload(
+                    targetScope: .programDay,
+                    fromExerciseId: fixture.exerciseId,
+                    toExerciseId: replacement.id,
+                    preservePrescription: true,
+                    programDayKey: todayKey
+                )
+            ),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false
+        )
+        let next = try #require(CoachWeeklyCheckInApplyEngine.apply(card, to: live, targetDayKey: todayKey))
+        #expect(
+            CoachActionLiveStateAdapter.writeBack(
+                next,
+                dataVM: fixture.dataVM,
+                currentVM: fixture.currentVM,
+                now: today,
+                calendar: calendar,
+                weeklyDayKey: todayKey
+            )
+        )
+
+        let updated = try #require(fixture.currentVM.currentSession)
+        #expect(updated.exerciseLogs[0].workoutExercise.exerciseId == replacement.id)
+        #expect(updated.exerciseLogs[0].loggedSets.isEmpty)
+        #expect(updated.exerciseLogs[0].prefilledSets.isEmpty)
+        #expect(updated.exerciseLogs[0].prefilledSetCursor == 0)
+    }
+
+    @Test func weeklyWriteBack_updatesEachRepeatedLiftOnTheLiveSession() throws {
+        let fixture = try makeSharedWorkoutFixture()
+        let exercise = try #require(fixture.dataVM.globalExercises.first)
+        var workout = try #require(fixture.dataVM.workout(id: fixture.workoutId))
+        workout.exercises.append(
+            WorkoutExercise(id: UUID(), exercise: exercise, recommendedSets: 3, recommendedReps: "8-12")
+        )
+        fixture.dataVM.updateWorkout(workout)
+        workout = try #require(fixture.dataVM.workout(id: fixture.workoutId))
+        fixture.currentVM.startWorkout(workout, sessionPlanOrigin: .workout(fixture.workoutId))
+
+        let calendar = Calendar.current
+        let today = Date()
+        let todayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let dayIndex = calendar.component(.weekday, from: today) - 1
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: fixture.dataVM,
+            currentVM: fixture.currentVM,
+            now: today,
+            calendar: calendar
+        )
+        let card = ValidatedCoachActionCard(
+            id: UUID(),
+            schemaVersion: 1,
+            title: "Ease volume",
+            detail: "Trim one set.",
+            payload: .editMesocycleDay(
+                EditMesocycleDayPayload(
+                    dayKey: todayKey,
+                    dayIndex: dayIndex,
+                    operation: .adjustVolume,
+                    setDelta: -1
+                )
+            ),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false
+        )
+        let next = try #require(CoachWeeklyCheckInApplyEngine.apply(card, to: live, targetDayKey: todayKey))
+        #expect(
+            CoachActionLiveStateAdapter.writeBack(
+                next,
+                dataVM: fixture.dataVM,
+                currentVM: fixture.currentVM,
+                now: today,
+                calendar: calendar,
+                weeklyDayKey: todayKey
+            )
+        )
+
+        let updated = try #require(fixture.currentVM.currentSession)
+        #expect(updated.exerciseLogs.count == 2)
+        #expect(updated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
+        #expect(updated.exerciseLogs[1].workoutExercise.recommendedSets == 2)
+    }
+
     @Test func weeklyWriteBack_leavesDynamicTemplateAndOtherSessionAlone() throws {
         let calendar = Calendar.current
         let today = Date()

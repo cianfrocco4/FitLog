@@ -288,13 +288,16 @@ enum CoachActionLiveStateAdapter {
         next: [CoachActionPrescription],
         session: inout WorkoutSession
     ) {
+        var claimedLogIndexes = Set<Int>()
         for (index, after) in next.enumerated() {
             guard previous.indices.contains(index) else { continue }
             let before = previous[index]
             guard before != after else { continue }
-            guard let logIndex = session.exerciseLogs.firstIndex(where: {
-                $0.workoutExercise.exerciseId == before.exerciseId
+            guard let logIndex = session.exerciseLogs.indices.first(where: { candidate in
+                !claimedLogIndexes.contains(candidate)
+                    && session.exerciseLogs[candidate].workoutExercise.exerciseId == before.exerciseId
             }) else { continue }
+            claimedLogIndexes.insert(logIndex)
 
             var log = session.exerciseLogs[logIndex]
             if before.exerciseId != after.exerciseId, !log.loggedSets.isEmpty {
@@ -307,10 +310,15 @@ enum CoachActionLiveStateAdapter {
                 applyWeeklyPrescription(after, to: &session.workout.exercises[workoutIndex])
             }
             if before.exerciseId != after.exerciseId {
+                log.prefilledSets = []
+                log.prefilledSetCursor = 0
                 session.activeExerciseIds = session.activeExerciseIds.map {
                     $0 == before.exerciseId ? after.exerciseId : $0
                 }
                 session.completedExerciseIds.removeAll { $0 == before.exerciseId }
+                if after.targetReps != nil || after.targetWeightLb != nil || after.targetRPE != nil {
+                    applyPrefill(after, to: &log)
+                }
             } else if priorSets != after.sets || priorReps != after.reps || after.targetReps != nil || after.targetWeightLb != nil {
                 applyPrefill(after, to: &log)
             }
