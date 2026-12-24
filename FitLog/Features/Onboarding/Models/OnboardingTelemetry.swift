@@ -14,6 +14,8 @@ enum OnboardingTelemetryStep: String, CaseIterable, Sendable, Equatable {
     case explore
     case csvImport = "csv_import"
     case weeklyRhythm = "weekly_rhythm"
+    case naggingAches = "nagging_aches"
+    case day1Preview = "day1_preview"
 }
 
 /// One onboarding presentation. Start fires once; duration is measured from that start.
