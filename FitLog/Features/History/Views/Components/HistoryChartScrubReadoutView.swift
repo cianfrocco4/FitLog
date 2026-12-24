@@ -13,32 +13,39 @@ struct HistoryChartScrubReadoutView: View {
     /// Exercise charts keep a third line reserved so L/R copy does not shift the plot.
     var reservesDetailLine: Bool = false
 
+    /// Long enough to wrap to two caption lines, matching the longest L/R volume copy.
+    private static let detailSizer = "L 0000.0 kg·rep · R 0000.0 kg·rep"
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(readout.valueText)
                 .font(.title2.weight(.semibold).monospacedDigit())
                 .foregroundStyle(FitlogPalette.primaryText)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.7)
-                .fixedSize(horizontal: false, vertical: true)
             Text(readout.captionText)
                 .font(.caption)
                 .foregroundStyle(FitlogPalette.secondaryText)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
             if reservesDetailLine || readout.detailText != nil {
-                Text(readout.detailText ?? " ")
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(FitlogPalette.secondaryText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .opacity(readout.detailText == nil ? 0 : 1)
-                    .accessibilityHidden(readout.detailText == nil)
+                ZStack(alignment: .topLeading) {
+                    Text(Self.detailSizer)
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .lineLimit(2, reservesSpace: true)
+                        .minimumScaleFactor(0.8)
+                        .hidden()
+                    Text(readout.detailText ?? " ")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .lineLimit(2, reservesSpace: true)
+                        .minimumScaleFactor(0.8)
+                        .opacity(readout.detailText == nil ? 0 : 1)
+                        .accessibilityHidden(readout.detailText == nil)
+                }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: reservesDetailLine ? 68 : 52, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(readout.accessibilityAnnouncement)
         .accessibilityIdentifier(accessibilityIdentifier)
