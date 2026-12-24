@@ -15,9 +15,13 @@ import Testing
         #expect(search.isExpanded)
         #expect(search.pendingAutoFocus)
         #expect(search.query.isEmpty)
-        #expect(search.consumePendingAutoFocus())
+
+        let firstFocusRequest = search.consumePendingAutoFocus()
+        #expect(firstFocusRequest)
         #expect(search.pendingAutoFocus == false)
-        #expect(search.consumePendingAutoFocus() == false)
+
+        let secondFocusRequest = search.consumePendingAutoFocus()
+        #expect(secondFocusRequest == false)
     }
 
     @Test func tappingClose_collapsesClearsQueryAndDropsPendingFocus() {
@@ -31,16 +35,20 @@ import Testing
         #expect(search.isExpanded == false)
         #expect(search.query.isEmpty)
         #expect(search.pendingAutoFocus == false)
-        #expect(search.consumePendingAutoFocus() == false)
+
+        let focusAfterClose = search.consumePendingAutoFocus()
+        #expect(focusAfterClose == false)
     }
 
     @Test func remountAfterManualKeyboardDismiss_doesNotReRequestFocus() {
         var search = HomeWorkoutSearchPresentation.collapsed
         search.tapSearchControl()
-        #expect(search.consumePendingAutoFocus())
+        let firstFocusRequest = search.consumePendingAutoFocus()
+        #expect(firstFocusRequest)
 
         #expect(search.isExpanded)
-        #expect(search.consumePendingAutoFocus() == false)
+        let remountFocusRequest = search.consumePendingAutoFocus()
+        #expect(remountFocusRequest == false)
     }
 
     @Test func emptyLibrary_collapsesSearchAndClearsQuery() {
