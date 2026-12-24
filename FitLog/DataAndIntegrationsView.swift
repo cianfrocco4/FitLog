@@ -2,7 +2,7 @@
 //  DataAndIntegrationsView.swift
 //  FitLog
 //
-//  Settings for Apple Health sync and data export/import.
+//  Hairline Data & Integrations: switching, export, local snapshots, HealthKit, account.
 //
 
 import SwiftUI
@@ -10,7 +10,9 @@ import UniformTypeIdentifiers
 
 struct DataAndIntegrationsView: View {
     @Environment(DataManager.self) private var dataVM
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var userPreferences: UserPreferences
+    @EnvironmentObject private var authVM: AuthViewModel
     @Environment(EntitlementStore.self) private var entitlementStore
 
     @State private var showArchiveImporter = false
@@ -31,159 +33,28 @@ struct DataAndIntegrationsView: View {
     @State private var showUndoImportConfirm = false
     @State private var snapshotSummaries: [LocalDataSnapshotMetadata] = []
     @State private var undoableImportSnapshot: LocalDataSnapshotMetadata?
+    @State private var priorSessionsForImport: [WorkoutSession] = []
+    @State private var importSuccessTick = 0
+    @State private var backupSuccessTick = 0
 
     var body: some View {
-        @Bindable var dm = dataVM
-        return Form {
-            Section("Units") {
-                Picker("Weight display", selection: $userPreferences.weightDisplayUnit) {
-                    ForEach(WeightDisplayUnit.allCases) { u in
-                        Text(u == .pounds ? "Pounds (lb)" : "Kilograms (kg)").tag(u)
-                    }
-                }
-                Text("Workout weights are stored consistently; this only changes labels and step size.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                switchSection
+                exportSection
+                backupsSection
+                integrationsSection
+                unitsSection
+                accountSection
             }
-
-            Section("Health") {
-                Text("Readiness uses sleep, HRV, and resting heart rate from Apple Health. Workout sync writes completed sessions to Health.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Sync completed workouts to Apple Health", isOn: $dm.healthSyncEnabled)
-                    .onChange(of: dataVM.healthSyncEnabled) { _, enabled in
-                        dataVM.setHealthSyncEnabled(enabled)
-                    }
-                if let msg = dataVM.healthSyncStatusMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("When enabled, completed workouts are written to Apple Health.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section("Export") {
-                WorkoutCSVExportSettingsRow()
-                    .environment(dataVM)
-                    .environmentObject(userPreferences)
-
-                if entitlementStore.hasAccess(to: .dataExport) {
-                    if let archiveExportURL {
-                        ShareLink(item: archiveExportURL) {
-                            Label("Share full archive (.fitlog)", systemImage: "square.and.arrow.up")
-                        }
-                    } else {
-                        Button {
-                            do {
-                                archiveExportURL = try dataVM.dataTransferService.writeArchiveExportFile()
-                            } catch {
-                                presentUserVisibleError("Could not build archive export: \(error.localizedDescription)")
-                            }
-                        } label: {
-                            Label("Prepare full archive (.fitlog)", systemImage: "square.and.arrow.up")
-                        }
-                    }
-
-                    if let csvExportURL {
-                        ShareLink(item: csvExportURL) {
-                            Label("Share sessions CSV", systemImage: "tablecells")
-                        }
-                    } else {
-                        Button {
-                            do {
-                                csvExportURL = try dataVM.dataTransferService.writeCSVExportFile()
-                            } catch {
-                                presentUserVisibleError("Could not build CSV export: \(error.localizedDescription)")
-                            }
-                        } label: {
-                            Label("Prepare sessions CSV", systemImage: "tablecells")
-                        }
-                    }
-                } else {
-                    Button {
-                        showPaywall = true
-                    } label: {
-                        Label("Unlock export with Premium", systemImage: "lock.fill")
-                    }
-                }
-            }
-
-            Section("Import") {
-                Button {
-                    showArchiveImporter = true
-                } label: {
-                    Label("Import data file", systemImage: "square.and.arrow.down")
-                }
-                .accessibilityLabel("Import data file")
-                .accessibilityHint("Opens a file picker. Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV files merge history. \(AppBrand.name) files replace data on this device.")
-                .accessibilityAddTraits(.isButton)
-                Text(DataImportPresentation.importSectionCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section(LocalDataSnapshotPresentation.sectionTitle) {
-                Button {
-                    showRecoverySheet = true
-                } label: {
-                    LabeledContent(LocalDataSnapshotPresentation.recoveryRowTitle) {
-                        Text(
-                            LocalDataSnapshotPresentation.recoveryRowValue(
-                                count: snapshotSummaries.count,
-                                latest: snapshotSummaries.first?.createdAt
-                            )
-                        )
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityLabel(LocalDataSnapshotPresentation.recoveryRowTitle)
-                .accessibilityValue(
-                    LocalDataSnapshotPresentation.recoveryRowValue(
-                        count: snapshotSummaries.count,
-                        latest: snapshotSummaries.first?.createdAt
-                    )
-                )
-                .accessibilityHint(LocalDataSnapshotPresentation.recoveryRowHint)
-                .accessibilityAddTraits(.isButton)
-
-                if undoableImportSnapshot != nil {
-                    Button {
-                        showUndoImportConfirm = true
-                    } label: {
-                        Label(LocalDataSnapshotPresentation.undoLastImportTitle, systemImage: "arrow.uturn.backward")
-                    }
-                    .accessibilityLabel(LocalDataSnapshotPresentation.undoLastImportTitle)
-                    .accessibilityHint(LocalDataSnapshotPresentation.undoLastImportHint)
-                    .accessibilityAddTraits(.isButton)
-                }
-
-                Button {
-                    createManualSnapshot()
-                } label: {
-                    Label(LocalDataSnapshotPresentation.createSnapshotTitle, systemImage: "externaldrive.badge.plus")
-                }
-                .accessibilityLabel(LocalDataSnapshotPresentation.createSnapshotTitle)
-                .accessibilityHint(LocalDataSnapshotPresentation.createSnapshotHint)
-                .accessibilityAddTraits(.isButton)
-
-                Text(LocalDataSnapshotPresentation.sectionCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if let note = OfflineFirstConfidencePresentation.copy(for: .dataAndIntegrations) {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(note)
-                        .accessibilityHint("Explains that core logging stays on this iPhone, while Premium checks and optional Coach features can use the network")
-                }
-            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
+        .background(FitlogPalette.canvas)
         .navigationTitle("Data & Integrations")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.success, trigger: importSuccessTick)
+        .sensoryFeedback(.success, trigger: backupSuccessTick)
         .onAppear(perform: refreshSnapshots)
         .sheet(isPresented: $showPaywall) {
             PaywallView(triggerFeature: .dataExport, analyticsSource: PaywallSource.dataExport.rawValue)
@@ -255,6 +126,8 @@ struct DataAndIntegrationsView: View {
         .sheet(item: $presentedSummary) { presented in
             ThirdPartyCSVImportSummarySheet(
                 summary: presented.summary,
+                priorSessions: presented.priorSessions,
+                displayUnit: userPreferences.weightDisplayUnit,
                 undoSnapshot: undoableImportSnapshot,
                 onUndoLastImport: {
                     undoLastImport()
@@ -292,6 +165,291 @@ struct DataAndIntegrationsView: View {
         } message: {
             Text(alertMessage ?? "")
         }
+    }
+
+    private var switchSection: some View {
+        DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.switchSectionTitle) {
+            DataIntegrationsHairlineRow {
+                DataIntegrationsHairlineButton(
+                    title: DataAndIntegrationsPresentation.switchTitle,
+                    detail: DataAndIntegrationsPresentation.switchDetail,
+                    systemImage: "square.and.arrow.down"
+                ) {
+                    showArchiveImporter = true
+                }
+                .accessibilityIdentifier(FitLogA11yID.dataSwitchToCarbide)
+                .accessibilityLabel(DataAndIntegrationsPresentation.switchTitle)
+                .accessibilityHint(DataAndIntegrationsPresentation.switchHint)
+                .accessibilityAddTraits(.isButton)
+            }
+
+            DataIntegrationsHairlineRow {
+                DataIntegrationsHairlineButton(
+                    title: DataAndIntegrationsPresentation.importBackupTitle,
+                    detail: DataAndIntegrationsPresentation.importBackupDetail,
+                    systemImage: "externaldrive"
+                ) {
+                    showArchiveImporter = true
+                }
+                .accessibilityLabel(DataAndIntegrationsPresentation.importBackupTitle)
+                .accessibilityHint(DataAndIntegrationsPresentation.importBackupHint)
+                .accessibilityAddTraits(.isButton)
+            }
+
+            Text(DataImportPresentation.importSectionCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var exportSection: some View {
+        DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.exportSectionTitle) {
+            DataIntegrationsHairlineRow {
+                WorkoutCSVExportSettingsRow()
+                    .environment(dataVM)
+                    .environmentObject(userPreferences)
+            }
+
+            if entitlementStore.hasAccess(to: .dataExport) {
+                if let archiveExportURL {
+                    DataIntegrationsHairlineRow {
+                        ShareLink(item: archiveExportURL) {
+                            exportLabel("Share full archive (.fitlog)", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityLabel("Share full archive (.fitlog)")
+                    }
+                } else {
+                    DataIntegrationsHairlineRow {
+                        Button {
+                            do {
+                                archiveExportURL = try dataVM.dataTransferService.writeArchiveExportFile()
+                            } catch {
+                                presentUserVisibleError("Could not build archive export: \(error.localizedDescription)")
+                            }
+                        } label: {
+                            exportLabel("Prepare full archive (.fitlog)", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Prepare full archive (.fitlog)")
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
+
+                if let csvExportURL {
+                    DataIntegrationsHairlineRow {
+                        ShareLink(item: csvExportURL) {
+                            exportLabel("Share sessions CSV", systemImage: "tablecells")
+                        }
+                        .accessibilityLabel("Share sessions CSV")
+                    }
+                } else {
+                    DataIntegrationsHairlineRow {
+                        Button {
+                            do {
+                                csvExportURL = try dataVM.dataTransferService.writeCSVExportFile()
+                            } catch {
+                                presentUserVisibleError("Could not build CSV export: \(error.localizedDescription)")
+                            }
+                        } label: {
+                            exportLabel("Prepare sessions CSV", systemImage: "tablecells")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Prepare sessions CSV")
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
+            } else {
+                DataIntegrationsHairlineRow {
+                    Button {
+                        showPaywall = true
+                    } label: {
+                        exportLabel("Unlock export with Premium", systemImage: "lock.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Unlock export with Premium")
+                    .accessibilityHint("Opens Premium for the full archive and sessions CSV")
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+    }
+
+    private var backupsSection: some View {
+        let freshness = LocalBackupFreshnessPresentation.label(latest: snapshotSummaries.first?.createdAt)
+        return DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.backupsSectionTitle) {
+            Text(freshness)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(FitlogPalette.primaryText)
+                .padding(.vertical, 8)
+                .accessibilityIdentifier(FitLogA11yID.dataBackupFreshness)
+                .accessibilityLabel(freshness)
+                .accessibilityAddTraits(.isHeader)
+
+            DataIntegrationsHairlineRow {
+                Button {
+                    showRecoverySheet = true
+                } label: {
+                    HStack {
+                        Text(LocalDataSnapshotPresentation.recoveryRowTitle)
+                            .font(.body)
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Spacer(minLength: 8)
+                        Text(
+                            LocalDataSnapshotPresentation.recoveryRowValue(
+                                count: snapshotSummaries.count,
+                                latest: snapshotSummaries.first?.createdAt
+                            )
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocalDataSnapshotPresentation.recoveryRowTitle)
+                .accessibilityValue(
+                    LocalDataSnapshotPresentation.recoveryRowValue(
+                        count: snapshotSummaries.count,
+                        latest: snapshotSummaries.first?.createdAt
+                    )
+                )
+                .accessibilityHint(LocalDataSnapshotPresentation.recoveryRowHint)
+                .accessibilityAddTraits(.isButton)
+            }
+
+            if undoableImportSnapshot != nil {
+                DataIntegrationsHairlineRow {
+                    Button {
+                        showUndoImportConfirm = true
+                    } label: {
+                        exportLabel(LocalDataSnapshotPresentation.undoLastImportTitle, systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(LocalDataSnapshotPresentation.undoLastImportTitle)
+                    .accessibilityHint(LocalDataSnapshotPresentation.undoLastImportHint)
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+
+            DataIntegrationsHairlineRow {
+                Button {
+                    createManualSnapshot()
+                } label: {
+                    exportLabel(LocalDataSnapshotPresentation.createSnapshotTitle, systemImage: "externaldrive.badge.plus")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(LocalDataSnapshotPresentation.createSnapshotTitle)
+                .accessibilityHint(LocalDataSnapshotPresentation.createSnapshotHint)
+                .accessibilityAddTraits(.isButton)
+            }
+
+            Text(LocalDataSnapshotPresentation.sectionCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let note = OfflineFirstConfidencePresentation.copy(for: .dataAndIntegrations) {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .padding(.top, 6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(note)
+                    .accessibilityHint("Explains that core logging stays on this iPhone, while Premium checks and optional Coach features can use the network")
+            }
+        }
+    }
+
+    private var integrationsSection: some View {
+        DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.integrationsSectionTitle) {
+            Text(DataAndIntegrationsPresentation.healthReadCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.vertical, 8)
+                .fixedSize(horizontal: false, vertical: true)
+
+            DataIntegrationsHairlineRow {
+                Toggle(
+                    "Sync completed workouts to Apple Health",
+                    isOn: Binding(
+                        get: { dataVM.healthSyncEnabled },
+                        set: { dataVM.healthSyncEnabled = $0 }
+                    )
+                )
+                .tint(FitlogPalette.accent)
+                .onChange(of: dataVM.healthSyncEnabled) { _, enabled in
+                    dataVM.setHealthSyncEnabled(enabled)
+                }
+                .accessibilityLabel("Sync completed workouts to Apple Health")
+                .accessibilityHint("Optional. Writes completed sessions to Apple Health when enabled.")
+            }
+
+            Text(dataVM.healthSyncStatusMessage ?? DataAndIntegrationsPresentation.healthWriteCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var unitsSection: some View {
+        DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.unitsSectionTitle) {
+            DataIntegrationsHairlineRow {
+                Picker("Weight display", selection: $userPreferences.weightDisplayUnit) {
+                    ForEach(WeightDisplayUnit.allCases) { u in
+                        Text(u == .pounds ? "Pounds (lb)" : "Kilograms (kg)").tag(u)
+                    }
+                }
+                .accessibilityLabel("Weight display")
+            }
+            Text(DataAndIntegrationsPresentation.unitsCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var accountSection: some View {
+        DataIntegrationsHairlineSection(title: DataAndIntegrationsPresentation.accountSectionTitle) {
+            DataIntegrationsHairlineRow {
+                NavigationLink {
+                    AccountSettingsView()
+                        .environment(dataVM)
+                        .environment(currentVM)
+                        .environmentObject(authVM)
+                        .environment(entitlementStore)
+                } label: {
+                    MoreHairlineRow(
+                        title: DataAndIntegrationsPresentation.accountRowTitle,
+                        systemImage: "person.crop.circle",
+                        showsChevron: false
+                    )
+                }
+                .accessibilityLabel(DataAndIntegrationsPresentation.accountRowTitle)
+                .accessibilityHint(DataAndIntegrationsPresentation.accountRowHint)
+            }
+
+            Text(DataAndIntegrationsPresentation.resetCaption)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func exportLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.body)
+            .foregroundStyle(FitlogPalette.primaryText)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 
     private func handlePickedFile(_ url: URL) {
@@ -335,6 +493,7 @@ struct DataAndIntegrationsView: View {
     private func applyPendingImport(deferPresentation: Bool = false) {
         guard let pendingImport else { return }
         self.pendingImport = nil
+        priorSessionsForImport = dataVM.completedSessions
         do {
             let unit: WeightDisplayUnit
             switch pendingImport.sourceOverride {
@@ -352,12 +511,17 @@ struct DataAndIntegrationsView: View {
             refreshSnapshots()
             switch result {
             case .fullRestore:
+                celebrateImportSuccess()
                 presentImportMessage(DataImportPresentation.restoreCompleteMessage, deferred: deferPresentation)
             case .thirdParty(let summary):
                 if deferPresentation {
                     pendingSummaryAfterPreview = summary
                 } else {
-                    presentedSummary = PresentedImportSummary(summary: summary)
+                    celebrateImportSuccess()
+                    presentedSummary = PresentedImportSummary(
+                        summary: summary,
+                        priorSessions: priorSessionsForImport
+                    )
                 }
             }
         } catch {
@@ -382,7 +546,11 @@ struct DataAndIntegrationsView: View {
     private func presentDeferredImportResult() {
         if let summary = pendingSummaryAfterPreview {
             pendingSummaryAfterPreview = nil
-            presentedSummary = PresentedImportSummary(summary: summary)
+            celebrateImportSuccess()
+            presentedSummary = PresentedImportSummary(
+                summary: summary,
+                priorSessions: priorSessionsForImport
+            )
         }
         if let message = pendingAlertAfterPreview {
             pendingAlertAfterPreview = nil
@@ -400,6 +568,7 @@ struct DataAndIntegrationsView: View {
         do {
             _ = try dataVM.dataTransferService.localSnapshots.createManualSnapshot()
             refreshSnapshots()
+            backupSuccessTick += 1
         } catch {
             presentUserVisibleError("Could not create a snapshot: \(error.localizedDescription)")
         }
@@ -413,6 +582,10 @@ struct DataAndIntegrationsView: View {
         } catch {
             presentUserVisibleError("Could not undo the last import: \(error.localizedDescription)")
         }
+    }
+
+    private func celebrateImportSuccess() {
+        importSuccessTick += 1
     }
 
     private func rebuildPreview(sourceOverride: CSVWorkoutLogSource?, unit: WeightDisplayUnit) {
@@ -462,6 +635,7 @@ private struct PendingFileImport {
 private struct PresentedImportSummary: Identifiable {
     let id = UUID()
     let summary: ThirdPartyCSVImportSummary
+    let priorSessions: [WorkoutSession]
 }
 
 private struct PresentedImportPreview: Identifiable {

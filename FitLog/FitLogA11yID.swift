@@ -34,6 +34,11 @@ enum FitLogA11yID {
     static func startLibrary(_ name: String) -> String { "fitlog.startLibrary.\(name)" }
     static let completionImageShare = "fitlog.completion.imageShare"
     static let completionSessionWinHero = "fitlog.completion.sessionWinHero"
+    static let dataSwitchToCarbide = "fitlog.data.switchToCarbide"
+    static let dataBackupFreshness = "fitlog.data.backupFreshness"
+    static let importCelebrationSheet = "fitlog.data.importCelebration"
+    static let importCelebrationHero = "fitlog.data.importCelebration.hero"
+    static let importCelebrationUndo = "fitlog.data.importCelebration.undo"
     static let completionShareWin = "fitlog.completion.shareWin"
     static let prDismiss = "fitlog.pr.dismiss"
     static let sharePreview = "fitlog.share.preview"

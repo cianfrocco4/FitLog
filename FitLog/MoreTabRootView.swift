@@ -148,7 +148,11 @@ struct MoreTabRootView: View {
                 Section(MoreTabSection.data.title) {
                     NavigationLink {
                         DataAndIntegrationsView()
+                            .environment(dataVM)
+                            .environment(currentVM)
                             .environmentObject(userPreferences)
+                            .environmentObject(authVM)
+                            .environment(entitlementStore)
                     } label: {
                         MoreHairlineRow(
                             title: MoreTabPresentation.dataAndIntegrations,

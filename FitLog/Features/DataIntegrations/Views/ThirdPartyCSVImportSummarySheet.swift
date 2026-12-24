@@ -2,53 +2,88 @@
 //  ThirdPartyCSVImportSummarySheet.swift
 //  FitLog
 //
-//  Concise Hevy / Strong merge results after a non-destructive CSV import.
+//  Session-Win-style celebration after a successful competitor CSV import.
+//  Pre-import Undo stays available on this sheet.
 //
 
 import SwiftUI
 
 struct ThirdPartyCSVImportSummarySheet: View {
     let summary: ThirdPartyCSVImportSummary
+    var priorSessions: [WorkoutSession] = []
+    var displayUnit: WeightDisplayUnit = .pounds
     var undoSnapshot: LocalDataSnapshotMetadata? = nil
     var onUndoLastImport: (() -> Void)? = nil
     var onDismiss: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showUndoConfirm = false
     @State private var undoErrorMessage: String?
+    @State private var burstTick = 0
+    @State private var successTick = 0
 
-    private var presentation: ThirdPartyCSVImportSummaryPresentation {
-        ThirdPartyCSVImportSummaryPresentation(summary: summary)
+    private var presentation: PostImportCelebrationPresentation {
+        PostImportCelebrationPresentation.make(
+            summary: summary,
+            priorSessions: priorSessions,
+            displayUnit: displayUnit
+        )
     }
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                statsCard
-                if presentation.showsSkippedRows {
-                    skippedCard
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    heroBlock
+                    hairlineStats
+                    mergeCaption
+                    if presentation.showsSkippedRows {
+                        skippedRow
+                    }
+                    if presentation.hasPersonalRecords {
+                        prSection
+                    }
+                    if let dateRangeText = presentation.dateRangeText {
+                        detailRow(title: "Date range", value: dateRangeText)
+                    }
+                    detailRow(title: "Linked exercises", value: presentation.linkedLabel)
+                    detailRow(title: "Custom exercises", value: presentation.customLabel)
                 }
-                Spacer(minLength: 0)
-                if undoSnapshot != nil, onUndoLastImport != nil {
-                    undoButton
-                }
-                doneButton
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(FitlogPalette.canvas)
             .navigationTitle(presentation.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { close() }
-                        .accessibilityHint("Closes the import summary")
+                        .accessibilityHint("Closes the import celebration")
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 10) {
+                    if undoSnapshot != nil, onUndoLastImport != nil {
+                        undoButton
+                    }
+                    doneButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(FitlogPalette.canvas)
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sensoryFeedback(.success, trigger: successTick)
+        .onAppear {
+            if presentation.hasPersonalRecords {
+                successTick += 1
+            }
+            guard !reduceMotion else { return }
+            burstTick += 1
+        }
         .confirmationDialog(
             LocalDataSnapshotPresentation.undoConfirmTitle(),
             isPresented: $showUndoConfirm,
@@ -73,53 +108,59 @@ struct ThirdPartyCSVImportSummarySheet: View {
         } message: {
             Text(undoErrorMessage ?? "")
         }
+        .accessibilityIdentifier(FitLogA11yID.importCelebrationSheet)
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(presentation.sourceName)
+    private var heroBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(presentation.eyebrow)
                 .font(.caption.weight(.semibold))
+                .tracking(1.2)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            Text(presentation.sourceName)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(FitlogPalette.accent)
-                .accessibilityAddTraits(.isHeader)
-            Text("Workout history was merged into \(AppBrand.name). Existing workouts, programs, and settings were left in place.")
+            Text(presentation.heroValue)
+                .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                .foregroundStyle(FitlogPalette.primaryText)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            Text(presentation.heroCaption)
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
         }
-    }
-
-    private var statsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            summaryRow(
-                title: "Sessions",
-                value: presentation.sessionCountLabel,
-                systemImage: "figure.strengthtraining.traditional"
-            )
-            summaryRow(
-                title: "Linked exercises",
-                value: presentation.linkedLabel,
-                systemImage: "link"
-            )
-            summaryRow(
-                title: "Custom exercises",
-                value: presentation.customLabel,
-                systemImage: "plus.circle"
-            )
-            if let dateRangeText = presentation.dateRangeText {
-                summaryRow(
-                    title: "Date range",
-                    value: dateRangeText,
-                    systemImage: "calendar"
-                )
-            }
-        }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .carbideCardChrome()
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier(FitLogA11yID.importCelebrationHero)
+        .accessibilityLabel(heroAccessibilityLabel)
+        .accessibilityAddTraits(.isHeader)
     }
 
-    private var skippedCard: some View {
+    private var hairlineStats: some View {
+        HStack(spacing: 0) {
+            statColumn(title: "Sessions", value: "\(presentation.sessionCount)")
+            hairline
+            statColumn(title: "Sets", value: "\(presentation.setCount)")
+            hairline
+            statColumn(title: "PRs", value: presentation.prCountLabel)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(presentation.sessionCountLabel), \(presentation.exerciseCountLabel), \(presentation.setCountLabel), \(presentation.prCallouts.count) personal records"
+        )
+    }
+
+    private var mergeCaption: some View {
+        Text(presentation.mergeCaption)
+            .font(.subheadline)
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var skippedRow: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(FitlogPalette.caution)
@@ -134,23 +175,57 @@ struct ThirdPartyCSVImportSummarySheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FitlogPalette.caution.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(FitlogPalette.caution.opacity(0.35), lineWidth: 1)
-        )
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Skipped rows, \(presentation.skippedRowsLabel) could not be imported")
     }
 
-    private func summaryRow(title: String, value: String, systemImage: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: systemImage)
-                .foregroundStyle(FitlogPalette.accent)
-                .frame(width: 20)
+    private var prSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("PERSONAL RECORDS")
+                .font(.caption.weight(.semibold))
+                .tracking(1.1)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(Array(presentation.prCallouts.enumerated()), id: \.element.id) { index, callout in
+                prBadge(callout, index: index)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func prBadge(_ callout: PostImportPRCallout, index: Int) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trophy.fill")
+                .foregroundStyle(FitlogPalette.caution)
+                .symbolRenderingMode(.hierarchical)
                 .accessibilityHidden(true)
+            Text(callout.displayLine)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
+        .scaleEffect(prScale)
+        .opacity(prOpacity)
+        .animation(prAnimation(index: index), value: burstTick)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(callout.accessibilityLabel)
+    }
+
+    private func detailRow(title: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
@@ -160,8 +235,32 @@ struct ThirdPartyCSVImportSummarySheet: View {
                 .foregroundStyle(FitlogPalette.primaryText)
                 .multilineTextAlignment(.trailing)
         }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(value)")
+    }
+
+    private func statColumn(title: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(FitlogPalette.primaryText)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(FitlogPalette.cardBorder)
+            .frame(width: 1, height: 36)
     }
 
     private var undoButton: some View {
@@ -180,9 +279,11 @@ struct ThirdPartyCSVImportSummarySheet: View {
                 )
         }
         .buttonStyle(.plain)
+        .frame(minHeight: 44)
         .accessibilityLabel(LocalDataSnapshotPresentation.undoLastImportTitle)
         .accessibilityHint(LocalDataSnapshotPresentation.undoLastImportHint)
         .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(FitLogA11yID.importCelebrationUndo)
     }
 
     private var doneButton: some View {
@@ -195,9 +296,41 @@ struct ThirdPartyCSVImportSummarySheet: View {
                 .background(FitlogPalette.ice, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+        .frame(minHeight: 44)
         .accessibilityLabel("Done")
-        .accessibilityHint("Closes the import summary")
+        .accessibilityHint("Closes the import celebration")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var heroAccessibilityLabel: String {
+        var parts = [
+            "Import complete",
+            presentation.sourceName,
+            presentation.sessionCountLabel,
+            presentation.exerciseCountLabel,
+            presentation.setCountLabel
+        ]
+        if presentation.prCallouts.isEmpty {
+            parts.append("No personal records")
+        } else {
+            parts.append("\(presentation.prCallouts.count) personal records")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private var prScale: CGFloat {
+        if reduceMotion { return 1 }
+        return burstTick > 0 ? 1 : 0.86
+    }
+
+    private var prOpacity: Double {
+        if reduceMotion { return 1 }
+        return burstTick > 0 ? 1 : 0
+    }
+
+    private func prAnimation(index: Int) -> Animation? {
+        if reduceMotion { return nil }
+        return .spring(response: 0.42, dampingFraction: 0.72).delay(Double(index) * 0.06)
     }
 
     private func close() {
@@ -206,7 +339,7 @@ struct ThirdPartyCSVImportSummarySheet: View {
     }
 }
 
-#Preview("Hevy summary") {
+#Preview("Hevy celebration") {
     ThirdPartyCSVImportSummarySheet(
         summary: ThirdPartyCSVImportSummary(
             source: .hevy,
@@ -220,7 +353,7 @@ struct ThirdPartyCSVImportSummarySheet: View {
     )
 }
 
-#Preview("Strong summary with skipped rows") {
+#Preview("Strong celebration with skipped rows") {
     ThirdPartyCSVImportSummarySheet(
         summary: ThirdPartyCSVImportSummary(
             source: .strong,
@@ -235,7 +368,7 @@ struct ThirdPartyCSVImportSummarySheet: View {
     .preferredColorScheme(.light)
 }
 
-#Preview("Hevy summary dark") {
+#Preview("Hevy celebration dark") {
     ThirdPartyCSVImportSummarySheet(
         summary: ThirdPartyCSVImportSummary(
             source: .hevy,
