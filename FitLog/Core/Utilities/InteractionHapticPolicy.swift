@@ -15,6 +15,7 @@ enum InteractionHapticMoment: String, Equatable, Sendable, CaseIterable {
     case templateSaved
     case templateReordered
     case setLogged
+    case planWorkoutRescheduled
 }
 
 enum InteractionHapticStyle: String, Equatable, Sendable {
@@ -33,7 +34,7 @@ enum InteractionHapticPolicy {
         switch moment {
         case .onboardingSelection, .templateReordered:
             return .selection
-        case .onboardingStepCompleted, .templateSaved, .setLogged:
+        case .onboardingStepCompleted, .templateSaved, .setLogged, .planWorkoutRescheduled:
             return .success
         }
     }
@@ -49,5 +50,9 @@ enum InteractionHapticPolicy {
 
     static func shouldConfirmTemplateReorder(didReorder: Bool) -> Bool {
         didReorder
+    }
+
+    static func shouldConfirmPlanReschedule(didMove: Bool) -> Bool {
+        didMove
     }
 }

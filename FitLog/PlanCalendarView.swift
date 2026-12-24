@@ -27,7 +27,9 @@ struct PlanCalendarView: View {
     @EnvironmentObject var aiService: AIService
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var planSegmentState = PlanTabSegmentState.initial
     @State private var visibleMonth: Date = Date()
     @State private var weekStripWeekOffset: Int = 0
     @State private var daySheetDate: Date?
@@ -44,6 +46,9 @@ struct PlanCalendarView: View {
     @State private var showMissedDayRescheduleSheet = false
     @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
+    @State private var dragRescheduleUndo: PlanDragRescheduleUndo?
+    @State private var dragRescheduleFeedbackSerial = 0
+    @State private var editingTemplateWorkoutId: UUID?
 
     private var calendar: Calendar { .current }
 
@@ -62,10 +67,12 @@ struct PlanCalendarView: View {
     }
 
     private func rebuildResolvedDayCache() {
-        let days = daysInMonthGrid(for: visibleMonth)
+        var dates: [Date] = weekStripDays + currentCalendarWeekDays
+        for day in daysInMonthGrid(for: visibleMonth) {
+            if let d = day { dates.append(d) }
+        }
         var cache: [String: ResolvedScheduleDay] = [:]
-        for day in days {
-            guard let d = day else { continue }
+        for d in dates {
             let key = TrainingProgramState.dayKey(for: d, calendar: calendar)
             cache[key] = dataVM.resolvedScheduleDay(for: d, calendar: calendar)
         }
@@ -87,47 +94,13 @@ struct PlanCalendarView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    if showsEmptyProgramHero {
-                        PlanEmptyProgramHeroView(
-                            onBuildProgram: { presentSplitBuilder() },
-                            onNewWorkout: { presentNewWorkoutFromPlan() }
-                        )
-                        .padding(.horizontal)
-                        .padding(.bottom, 12)
+                    PlanSegmentPickerView(segment: planSegmentBinding)
+                    if planSegmentState.showsSchedule {
+                        scheduleSegmentContent
+                    } else {
+                        programsSegmentContent
                     }
-                    monthHeader
-                    if let blockTransitionToast {
-                        Text(blockTransitionToast)
-                            .font(.caption)
-                            .foregroundStyle(.primary)
-                            .padding(10)
-                            .frame(maxWidth: .infinity)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.15)))
-                            .padding(.horizontal)
-                            .accessibilityLabel(blockTransitionToast)
-                    }
-                    dynamicProgramStatusBanner
-                    weekStrip
-                    planMissedDayRescheduleChrome
-                    weekdayHeader
-                    calendarGridContent
-                    legend
                 }
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 45)
-                        .onEnded { value in
-                            let dx = value.translation.width
-                            let dy = value.translation.height
-                            guard abs(dx) > 52, abs(dx) > abs(dy) * 1.2 else { return }
-                            FitlogHaptics.lightImpact()
-                            if dx < 0 {
-                                advanceVisibleMonth(by: 1)
-                            } else {
-                                advanceVisibleMonth(by: -1)
-                            }
-                        }
-                )
             }
             .refreshable {
                 await MainActor.run {
@@ -138,6 +111,7 @@ struct PlanCalendarView: View {
             }
             .workoutBottomScrollClearance()
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenProgramBuilder)) { _ in
+                planSegmentState.select(.programsAndRoutines)
                 showProgramBuilder = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogDynamicProgramBlockChanged)) { note in
@@ -165,7 +139,9 @@ struct PlanCalendarView: View {
                 rebuildResolvedDayCache()
             }
             .onChange(of: visibleMonth) { _, _ in
-                weekStripWeekOffset = 0
+                rebuildResolvedDayCache()
+            }
+            .onChange(of: weekStripWeekOffset) { _, _ in
                 rebuildResolvedDayCache()
             }
             .navigationTitle("Plan")
@@ -197,7 +173,7 @@ struct PlanCalendarView: View {
                     } label: {
                         Label("Today", systemImage: "sun.max.fill")
                     }
-                    .accessibilityHint("Shows the month containing today")
+                    .accessibilityHint("Shows this week and the month containing today")
                 }
             }
             .sheet(item: Binding(
@@ -279,12 +255,359 @@ struct PlanCalendarView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
+            .sensoryFeedback(.success, trigger: dragRescheduleFeedbackSerial)
             .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
+            .sheet(item: Binding(
+                get: { editingTemplateWorkoutId.map { TemplateWorkoutSheetItem(id: $0) } },
+                set: { editingTemplateWorkoutId = $0?.id }
+            )) { item in
+                NavigationStack {
+                    templateWorkoutEditor(for: item.id)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { editingTemplateWorkoutId = nil }
+                            }
+                        }
+                }
+            }
         }
     }
 
     private var showsEmptyProgramHero: Bool {
         dataVM.dynamicProgramState == nil && dataVM.trainingProgram.cycleEntries.isEmpty
+    }
+
+    private var planSegmentBinding: Binding<PlanTabSegment> {
+        Binding(
+            get: { planSegmentState.segment },
+            set: { planSegmentState.select($0) }
+        )
+    }
+
+    @ViewBuilder
+    private var scheduleSegmentContent: some View {
+        if showsEmptyProgramHero {
+            PlanEmptyProgramHeroView(
+                onBuildProgram: { presentSplitBuilder() },
+                onNewWorkout: { presentNewWorkoutFromPlan() }
+            )
+            .padding(.horizontal)
+            .padding(.bottom, 12)
+        }
+        if let blockTransitionToast {
+            Text(blockTransitionToast)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .padding(10)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.15)))
+                .padding(.horizontal)
+                .accessibilityLabel(blockTransitionToast)
+        }
+        dynamicProgramStatusBanner
+        planMissedDayRescheduleChrome
+        planDragRescheduleChrome
+        PlanScheduleWeekView(
+            days: weekDayPresentations,
+            weekOffset: weekStripWeekOffset,
+            onPreviousWeek: { shiftVisibleWeek(by: -1) },
+            onNextWeek: { shiftVisibleWeek(by: 1) },
+            onThisWeek: { jumpToTodayMonth() },
+            onSelectDay: { daySheetDate = $0 },
+            onMove: { source, target in
+                applyPlanDragReschedule(sourceDayKey: source, targetDayKey: target)
+            },
+            onEditWeek: { weekEditAnchor = $0 }
+        )
+        PlanMonthDrawerView(
+            isExpanded: planSegmentState.isMonthDrawerExpanded,
+            monthTitle: visibleMonth.formatted(.dateTime.month(.wide).year()),
+            weekdaySymbols: orderedShortWeekdays,
+            cells: monthDrawerCells,
+            onToggle: {
+                if reduceMotion {
+                    planSegmentState.toggleMonthDrawer()
+                } else {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        planSegmentState.toggleMonthDrawer()
+                    }
+                }
+            },
+            onPreviousMonth: { advanceVisibleMonth(by: -1) },
+            onNextMonth: { advanceVisibleMonth(by: 1) },
+            onSelectDay: { daySheetDate = $0 },
+            onMove: { source, target in
+                applyPlanDragReschedule(sourceDayKey: source, targetDayKey: target)
+            },
+            onEditWeek: { weekEditAnchor = $0 },
+            droppableDays: monthDroppableDays
+        )
+        if planSegmentState.isMonthDrawerExpanded {
+            legend
+        } else {
+            scheduleTipsButton
+        }
+    }
+
+    private var programsSegmentContent: some View {
+        PlanProgramsRoutinesView(
+            presentation: programsRoutinesPresentation,
+            onSelectRow: handleProgramsRow,
+            onBuildProgram: { presentSplitBuilder() }
+        )
+    }
+
+    @ViewBuilder
+    private var planDragRescheduleChrome: some View {
+        let undoVisible = planDragRescheduleUndoIsVisible
+        let banner = PlanDragRescheduleEngine.undoBanner(undo: undoVisible ? dragRescheduleUndo : nil)
+        if banner.isVisible {
+            PlanDragRescheduleUndoBanner(presentation: banner, onUndo: undoPlanDragReschedule)
+                .padding(.horizontal)
+        }
+    }
+
+    private var planDragRescheduleUndoIsVisible: Bool {
+        guard let undo = dragRescheduleUndo else { return false }
+        return PlanDragRescheduleEngine.undoIsStillValid(
+            undo: undo,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        )
+    }
+
+    private var weekDayPresentations: [PlanScheduleDayPresentation] {
+        weekStripDays.map { scheduleDayPresentation(for: $0) }
+    }
+
+    private var monthDrawerCells: [PlanMonthDrawerCell] {
+        daysInMonthGrid(for: visibleMonth).enumerated().map { index, date in
+            if let date {
+                return PlanMonthDrawerCell(
+                    id: TrainingProgramState.dayKey(for: date, calendar: calendar),
+                    day: scheduleDayPresentation(for: date)
+                )
+            }
+            return PlanMonthDrawerCell(id: "empty-\(index)", day: nil)
+        }
+    }
+
+    private var monthDroppableDays: [PlanScheduleDayPresentation] {
+        monthDrawerCells.compactMap(\.day).filter(\.canDrop)
+    }
+
+    private var programsRoutinesPresentation: PlanProgramsRoutinesPresentation {
+        let cycleNames: [(id: UUID, name: String)] = dataVM.trainingProgram.cycleEntries.map { ref in
+            (ref.libraryWorkoutId, dataVM.planLabel(for: ref))
+        }
+        let presets = dataVM.loadSplitPresets().map { preset in
+            (id: preset.presetId, name: preset.name, dayCount: preset.days.count)
+        }
+        let templates = dataVM.userWorkouts.map { workout in
+            (id: workout.id, name: workout.name, exerciseCount: workout.exercises.count)
+        }
+        let weekResolved = currentCalendarWeekDays.map { cachedResolve(date: $0) }
+        let workoutsById = Dictionary(dataVM.userWorkouts.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let exercisesById = Dictionary(dataVM.globalExercises.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let hasProgram = dataVM.dynamicProgramState != nil || !dataVM.trainingProgram.cycleEntries.isEmpty
+        let weeklySets = PlanWeeklySetsAggregator.presentation(
+            weekResolvedDays: weekResolved,
+            workoutsById: workoutsById,
+            exercisesById: exercisesById,
+            hasActiveProgram: hasProgram
+        )
+        var blockSummary: String?
+        if let dyn = dataVM.dynamicProgramState {
+            let pe = PeriodizationEngine(calendar: calendar)
+            if dyn.program.blocks.count > 1,
+               let placement = pe.blockPlacement(on: calendar.startOfDay(for: Date()), state: dyn) {
+                blockSummary = "Block \(placement.index + 1) of \(dyn.program.blocks.count) · Week \(placement.weekInBlock + 1)"
+            } else {
+                blockSummary = "\(dyn.program.blocks.count) blocks"
+            }
+        }
+        return PlanProgramsRoutinesPresentation.make(
+            dynamicProgramName: dataVM.dynamicProgramState?.program.name,
+            dynamicBlockSummary: blockSummary,
+            cycleWorkoutNames: cycleNames,
+            splitPresets: presets,
+            templates: templates,
+            weeklySets: weeklySets
+        )
+    }
+
+    private func scheduleDayPresentation(for date: Date) -> PlanScheduleDayPresentation {
+        let resolved = cachedResolve(date: date)
+        let status = dayStatus(date: date, resolved: resolved)
+        let mappedStatus: PlanScheduleDayStatus = {
+            switch status {
+            case .logged: return .logged
+            case .missedWorkout: return .missedWorkout
+            case .rest: return .rest
+            case .unscheduled: return .unscheduled
+            case .plannedWorkout: return .plannedWorkout
+            }
+        }()
+        let isPast = calendar.startOfDay(for: date) < calendar.startOfDay(for: Date())
+        let canDrag = !isPast && {
+            if case .workout = resolved { return true }
+            return false
+        }()
+        let title = dayPlanSubtitle(date: date, resolved: resolved)
+        return PlanScheduleDayPresentation(
+            date: date,
+            dayKey: TrainingProgramState.dayKey(for: date, calendar: calendar),
+            weekdayLabel: shortWeekdayName(for: date),
+            dayNumber: "\(calendar.component(.day, from: date))",
+            title: title,
+            status: mappedStatus,
+            statusLabel: PlanSchedulePresentation.statusLabel(mappedStatus),
+            isToday: calendar.isDateInToday(date),
+            isPast: isPast,
+            canDrag: canDrag,
+            canDrop: !isPast,
+            accessibilityLabel: PlanSchedulePresentation.accessibilityLabel(
+                date: date,
+                isToday: calendar.isDateInToday(date),
+                title: title,
+                status: mappedStatus
+            ),
+            accessibilityHint: canDrag
+                ? PlanSchedulePresentation.dragHint
+                : (isPast ? PlanSchedulePresentation.cannotMovePast : "Opens this day's plan")
+        )
+    }
+
+    private func shiftVisibleWeek(by delta: Int) {
+        guard let next = calendar.date(byAdding: .weekOfYear, value: delta, to: weekStripReferenceDate) else {
+            return
+        }
+        focusVisibleWeek(containing: next)
+    }
+
+    private func focusVisibleWeek(containing date: Date) {
+        let month = PlanScheduleFocus.visibleMonthAfterFocusingWeek(weekDate: date, calendar: calendar)
+        visibleMonth = month
+        weekStripWeekOffset = PlanScheduleFocus.weekOffset(
+            focusing: date,
+            visibleMonth: month,
+            today: Date(),
+            calendar: calendar
+        )
+    }
+
+    private var currentCalendarWeekDays: [Date] {
+        PlanScheduleFocus.daysInWeek(containing: Date(), calendar: calendar)
+    }
+
+    private var scheduleTipsButton: some View {
+        HStack {
+            Spacer()
+            Button {
+                showCalendarTips = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PlanCalendarPresentation.calendarTipAccessibilityLabel)
+            .accessibilityHint(PlanCalendarPresentation.calendarTipAccessibilityHint)
+        }
+        .padding(.horizontal)
+    }
+
+    private func applyPlanDragReschedule(sourceDayKey: String, targetDayKey: String) {
+        guard let sourceDate = TrainingProgramState.date(fromDayKey: sourceDayKey, calendar: calendar),
+              let targetDate = TrainingProgramState.date(fromDayKey: targetDayKey, calendar: calendar) else {
+            return
+        }
+        let today = calendar.startOfDay(for: Date())
+        guard calendar.startOfDay(for: sourceDate) >= today,
+              calendar.startOfDay(for: targetDate) >= today else {
+            return
+        }
+        let sourceResolved = dataVM.resolvedScheduleDay(for: sourceDate, calendar: calendar)
+        let targetResolved = dataVM.resolvedScheduleDay(for: targetDate, calendar: calendar)
+        let sourceLabel: String = {
+            if case .workout(let ref) = sourceResolved { return dataVM.planLabel(for: ref) }
+            return "Workout"
+        }()
+        let targetLabel: String = {
+            if case .workout(let ref) = targetResolved { return dataVM.planLabel(for: ref) }
+            return "Workout"
+        }()
+        let result = PlanDragRescheduleEngine.apply(
+            sourceDayKey: sourceDayKey,
+            targetDayKey: targetDayKey,
+            sourceResolved: sourceResolved,
+            targetResolved: targetResolved,
+            currentOverrides: dataVM.trainingProgram.dayOverrides,
+            sourceLabel: sourceLabel,
+            targetLabel: targetLabel
+        )
+        guard result.didChange, InteractionHapticPolicy.shouldConfirmPlanReschedule(didMove: true) else {
+            return
+        }
+        dataVM.replaceTrainingDayOverrides(result.overrides)
+        dragRescheduleUndo = result.undo
+        dragRescheduleFeedbackSerial += 1
+        rebuildResolvedDayCache()
+        dataVM.publishWidgetSnapshot()
+    }
+
+    private func undoPlanDragReschedule() {
+        guard let undo = dragRescheduleUndo else { return }
+        guard PlanDragRescheduleEngine.undoIsStillValid(
+            undo: undo,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        ) else {
+            dragRescheduleUndo = nil
+            return
+        }
+        let restored = PlanDragRescheduleEngine.undoing(
+            undo: undo,
+            currentOverrides: dataVM.trainingProgram.dayOverrides
+        )
+        dataVM.replaceTrainingDayOverrides(restored)
+        dragRescheduleUndo = nil
+        dragRescheduleFeedbackSerial += 1
+        rebuildResolvedDayCache()
+        dataVM.publishWidgetSnapshot()
+    }
+
+    private func handleProgramsRow(_ row: PlanProgramsRowPresentation) {
+        switch row.kind {
+        case .activeProgram:
+            showActiveProgramDetail = true
+        case .weeklyLineup:
+            if let workoutId = row.workoutId {
+                editingTemplateWorkoutId = workoutId
+            } else {
+                showProgramBuilder = true
+            }
+        case .split:
+            presentSplitBuilder()
+        case .template:
+            if let workoutId = row.workoutId {
+                editingTemplateWorkoutId = workoutId
+            }
+        case .buildProgram:
+            presentSplitBuilder()
+        }
+    }
+
+    @ViewBuilder
+    private func templateWorkoutEditor(for workoutId: UUID) -> some View {
+        @Bindable var dm = dataVM
+        if let binding = $dm.userWorkouts[workoutId] {
+            WorkoutPlanView(workout: binding, currentVM: currentVM)
+                .environment(dataVM)
+                .environmentObject(aiService)
+        } else {
+            Text("This workout was removed from your library.")
+                .foregroundStyle(.secondary)
+        }
     }
 
     private func presentSplitBuilder() {
@@ -400,25 +723,27 @@ struct PlanCalendarView: View {
         let today = Date()
         visibleMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
         weekStripWeekOffset = 0
+        planSegmentState.select(.schedule)
     }
 
     private func advanceVisibleMonth(by months: Int) {
         visibleMonth = calendar.date(byAdding: .month, value: months, to: visibleMonth) ?? visibleMonth
+        weekStripWeekOffset = 0
     }
 
     // MARK: - Week strip (focused week)
 
     private var weekStripAnchorDate: Date {
-        let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: visibleMonth)) ?? visibleMonth
-        let today = Date()
-        if calendar.isDate(today, equalTo: visibleMonth, toGranularity: .month) {
-            return today
-        }
-        return firstOfMonth
+        PlanScheduleFocus.weekAnchor(visibleMonth: visibleMonth, today: Date(), calendar: calendar)
     }
 
     private var weekStripReferenceDate: Date {
-        calendar.date(byAdding: .weekOfYear, value: weekStripWeekOffset, to: weekStripAnchorDate) ?? weekStripAnchorDate
+        PlanScheduleFocus.weekReferenceDate(
+            offset: weekStripWeekOffset,
+            visibleMonth: visibleMonth,
+            today: Date(),
+            calendar: calendar
+        )
     }
 
     private var weekStripDays: [Date] {
@@ -433,98 +758,16 @@ struct PlanCalendarView: View {
         return out
     }
 
-    private var weekStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("This week")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                HStack(spacing: 4) {
-                    Button {
-                        weekStripWeekOffset -= 1
-                    } label: {
-                        Image(systemName: "chevron.left")
-                    }
-                    .accessibilityLabel("Previous week")
-
-                    Button {
-                        FitlogHaptics.mediumImpact()
-                        weekStripWeekOffset = 0
-                        let today = Date()
-                        visibleMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
-                    } label: {
-                        Text("This week")
-                            .font(.caption.weight(.semibold))
-                    }
-
-                    Button {
-                        weekStripWeekOffset += 1
-                    } label: {
-                        Image(systemName: "chevron.right")
-                    }
-                    .accessibilityLabel("Next week")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(weekStripDays, id: \.self) { day in
-                        weekStripDayCell(day: day)
-                    }
-                }
-                .padding(.horizontal)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private func weekStripDayCell(day: Date) -> some View {
-        let resolved = cachedResolve(date: day)
-        let isToday = calendar.isDateInToday(day)
-        let inMonth = calendar.isDate(day, equalTo: visibleMonth, toGranularity: .month)
-        let status = dayStatus(date: day, resolved: resolved)
-        let subtitle = dayPlanSubtitle(date: day, resolved: resolved)
-
-        return Button {
-            FitlogHaptics.lightImpact()
-            if !inMonth {
-                visibleMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: day)) ?? visibleMonth
-            }
-            daySheetDate = day
-        } label: {
-            VStack(spacing: 4) {
-                Text(shortWeekdaySymbol(for: day))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("\(calendar.component(.day, from: day))")
-                    .font(.subheadline.weight(isToday ? .bold : .regular))
-                statusDot(for: status)
-            }
-            .frame(minWidth: 40)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isToday ? Color.accentColor.opacity(0.18) : Color(.secondarySystemGroupedBackground))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isToday ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: isToday ? 1.5 : 0)
-            )
-            .opacity(inMonth ? 1 : 0.45)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(subtitle). \(accessibilityStatusLabel(status)).")
-    }
-
     private func shortWeekdaySymbol(for date: Date) -> String {
         let idx = calendar.component(.weekday, from: date) - 1
         guard idx >= 0, idx < calendar.shortWeekdaySymbols.count else { return "" }
         return String(calendar.shortWeekdaySymbols[idx].prefix(1))
+    }
+
+    private func shortWeekdayName(for date: Date) -> String {
+        let idx = calendar.component(.weekday, from: date) - 1
+        guard idx >= 0, idx < calendar.shortWeekdaySymbols.count else { return shortWeekdaySymbol(for: date) }
+        return calendar.shortWeekdaySymbols[idx]
     }
 
     private enum PlanDayStatus {
@@ -550,42 +793,6 @@ struct PlanCalendarView: View {
                 return .missedWorkout
             }
             return .plannedWorkout
-        }
-    }
-
-    @ViewBuilder
-    private func statusDot(for status: PlanDayStatus) -> some View {
-        switch status {
-        case .logged:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.caption2)
-                .foregroundStyle(FitlogPalette.success)
-        case .missedWorkout:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.caption2)
-                .foregroundStyle(FitlogPalette.caution)
-        case .rest:
-            Image(systemName: "moon.zzz.fill")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        case .unscheduled:
-            Image(systemName: "circle.dashed")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-        case .plannedWorkout:
-            Image(systemName: "dumbbell.fill")
-                .font(.caption2)
-                .foregroundStyle(Color.accentColor)
-        }
-    }
-
-    private func accessibilityStatusLabel(_ status: PlanDayStatus) -> String {
-        switch status {
-        case .logged: return "Logged workout"
-        case .missedWorkout: return "Missed planned workout"
-        case .rest: return "Rest"
-        case .unscheduled: return "Unscheduled"
-        case .plannedWorkout: return "Workout planned"
         }
     }
 
@@ -650,181 +857,6 @@ struct PlanCalendarView: View {
         return parts.joined(separator: ", ")
     }
 
-    private func previousGridDate(from index: Int, daysInGrid: [Date?]) -> Date? {
-        guard index > 0 else { return nil }
-        for j in stride(from: index - 1, through: 0, by: -1) {
-            if let d = daysInGrid[j] { return d }
-        }
-        return nil
-    }
-
-    /// Subtle tint for calendar cells inside a dynamic-program block (multi-block programs).
-    private func dynamicCalendarBlockAccent(for date: Date) -> Color? {
-        guard let dyn = dataVM.dynamicProgramState, dyn.program.blocks.count > 1 else { return nil }
-        let pe = PeriodizationEngine(calendar: calendar)
-        guard let placement = pe.blockPlacement(on: date, state: dyn) else { return nil }
-        let palette: [Color] = [.orange, .mint, .indigo, .pink, .teal]
-        return palette[abs(placement.block.id.hashValue) % palette.count]
-    }
-
-    /// Accent + label when a new program block starts relative to the previous visible grid cell (multi-block programs only).
-    private func dynamicBlockBoundary(at date: Date, gridIndex: Int, daysInGrid: [Date?]) -> (accent: Color, blockName: String)? {
-        guard let dyn = dataVM.dynamicProgramState, dyn.program.blocks.count > 1 else { return nil }
-        let pe = PeriodizationEngine(calendar: calendar)
-        guard let current = pe.blockPlacement(on: date, state: dyn) else { return nil }
-        guard let prevDate = previousGridDate(from: gridIndex, daysInGrid: daysInGrid) else { return nil }
-        guard let previous = pe.blockPlacement(on: prevDate, state: dyn) else { return nil }
-        guard previous.block.id != current.block.id else { return nil }
-        let palette: [Color] = [.orange, .mint, .indigo, .pink, .teal]
-        let accent = palette[abs(current.block.id.hashValue) % palette.count]
-        return (accent, current.block.name)
-    }
-
-    private var monthHeader: some View {
-        HStack {
-            Button {
-                visibleMonth = calendar.date(byAdding: .month, value: -1, to: visibleMonth) ?? visibleMonth
-            } label: {
-                Image(systemName: "chevron.left")
-            }
-            Spacer()
-            Text(visibleMonth, format: .dateTime.month(.wide).year())
-                .font(.title3.weight(.semibold))
-            Spacer()
-            Button {
-                visibleMonth = calendar.date(byAdding: .month, value: 1, to: visibleMonth) ?? visibleMonth
-            } label: {
-                Image(systemName: "chevron.right")
-            }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-    }
-
-    private var weekdayHeader: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7)) {
-            ForEach(orderedShortWeekdays, id: \.self) { sym in
-                Text(sym)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private var calendarGridContent: some View {
-        let days = daysInMonthGrid(for: visibleMonth)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-            ForEach(Array(days.enumerated()), id: \.offset) { offset, cell in
-                if let date = cell {
-                    dayCell(date: date, gridIndex: offset, daysInGrid: days)
-                } else {
-                    Color.clear
-                        .aspectRatio(1, contentMode: .fit)
-                }
-            }
-        }
-        .padding(8)
-    }
-
-    private func dayCell(date: Date, gridIndex: Int, daysInGrid: [Date?]) -> some View {
-        let resolved = cachedResolve(date: date)
-        let isToday = calendar.isDateInToday(date)
-        let isPastDay = calendar.startOfDay(for: date) < calendar.startOfDay(for: Date())
-        let subtitle = dayPlanSubtitle(date: date, resolved: resolved)
-        let status = dayStatus(date: date, resolved: resolved)
-        let blockBoundary = dynamicBlockBoundary(at: date, gridIndex: gridIndex, daysInGrid: daysInGrid)
-        let blockAccent = dynamicCalendarBlockAccent(for: date)
-
-        return VStack(alignment: .leading, spacing: 4) {
-            if let boundary = blockBoundary {
-                Text(boundary.blockName)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(boundary.accent)
-                    .lineLimit(1)
-                    .accessibilityLabel("Block \(boundary.blockName) starts")
-            }
-            HStack(alignment: .firstTextBaseline) {
-                ZStack {
-                    if isToday {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 30, height: 30)
-                    }
-                    Text("\(calendar.component(.day, from: date))")
-                        .font(.subheadline.weight(isToday ? .bold : .regular))
-                        .foregroundStyle(isToday ? Color.white : Color.primary)
-                }
-                .accessibilityHidden(true)
-                Spacer(minLength: 0)
-                statusDot(for: status)
-            }
-
-            if isToday {
-                Text("Today")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-            }
-
-            Text(subtitle)
-                .font(.caption2)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-        .padding(6)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.secondarySystemGroupedBackground))
-                if let blockAccent {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(blockAccent.opacity(0.07))
-                }
-                if isToday {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.accentColor.opacity(0.08))
-                }
-            }
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isToday ? Color.accentColor.opacity(0.45) : Color.clear, lineWidth: isToday ? 1.5 : 0)
-        )
-        .overlay(alignment: .leading) {
-            if let boundary = blockBoundary {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(boundary.accent)
-                    .frame(width: 3)
-                    .padding(.vertical, 4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityDayLabel(date: date, isToday: isToday, subtitle: subtitle, status: status))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            FitlogHaptics.lightImpact()
-            daySheetDate = date
-        }
-        .contextMenu {
-            Button("Edit this week") {
-                weekEditAnchor = date
-            }
-            if !isPastDay, case .workout(let ref) = resolved {
-                let id = ref.libraryWorkoutId
-                if let w = dataVM.workout(id: id) {
-                    Button("Start workout") {
-                        let session = w.hasFlexibleSlots ? dataVM.sessionInstance(from: w) : w
-                        currentVM.startWorkoutResolvingConflict(session, sessionPlanOrigin: .workout(id)) {
-                            pendingWorkoutReplace = $0
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     private func dayPlanSubtitle(date: Date, resolved: ResolvedScheduleDay) -> String {
         if let s = dataVM.primaryCompletedSession(on: date, calendar: calendar) {
@@ -887,11 +919,6 @@ struct PlanCalendarView: View {
         }
     }
 
-    private func accessibilityDayLabel(date: Date, isToday: Bool, subtitle: String, status: PlanDayStatus) -> String {
-        let when = date.formatted(date: .abbreviated, time: .omitted)
-        let prefix = isToday ? "Today, " : ""
-        return "\(prefix)\(when). \(subtitle). \(accessibilityStatusLabel(status))."
-    }
 
     private func daysInMonthGrid(for month: Date) -> [Date?] {
         guard let monthInterval = calendar.dateInterval(of: .month, for: month) else { return [] }
@@ -926,6 +953,10 @@ private struct DaySheetItem: Identifiable {
 private struct WeekSheetItem: Identifiable {
     let anchor: Date
     var id: String { TrainingProgramState.isoWeekKey(for: anchor) }
+}
+
+private struct TemplateWorkoutSheetItem: Identifiable {
+    let id: UUID
 }
 
 // MARK: - Day plan sheet

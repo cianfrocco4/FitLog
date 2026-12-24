@@ -15,6 +15,7 @@ struct InteractionHapticPolicyTests {
         #expect(InteractionHapticPolicy.style(for: .onboardingStepCompleted) == .success)
         #expect(InteractionHapticPolicy.style(for: .templateSaved) == .success)
         #expect(InteractionHapticPolicy.style(for: .setLogged) == .success)
+        #expect(InteractionHapticPolicy.style(for: .planWorkoutRescheduled) == .success)
     }
 
     @Test func restTimerHapticsOnly_doesNotMuteInteractionHaptics() {
@@ -34,5 +35,7 @@ struct InteractionHapticPolicyTests {
         #expect(!InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: false))
         #expect(InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: true))
         #expect(!InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: false))
+        #expect(InteractionHapticPolicy.shouldConfirmPlanReschedule(didMove: true))
+        #expect(!InteractionHapticPolicy.shouldConfirmPlanReschedule(didMove: false))
     }
 }
