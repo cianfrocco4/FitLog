@@ -36,18 +36,20 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         let thisWeekSessions = sessions(completed, inWeekContaining: now, calendar: calendar)
 
         let hasScheduledPlan = !trainingProgram.cycleEntries.isEmpty || hasDynamicProgram
-        var plannedLastWeek = plannedSessionCount(
-            program: trainingProgram,
+        let plannedHistoryComplete = lastWeekPlanIsComplete(
+            planDays: planDays,
             weekContaining: lastWeekDate,
-            now: now,
-            calendar: calendar,
-            planDays: planDays
+            calendar: calendar
         )
-        if plannedLastWeek == 0,
-           hasScheduledPlan,
-           !lastWeekHasRecordedAssignment(planDays: planDays, weekContaining: lastWeekDate, calendar: calendar) {
-            plannedLastWeek = max(0, trainingProgram.sessionsPerWeek)
-        }
+        let plannedLastWeek = plannedHistoryComplete
+            ? plannedSessionCount(
+                program: trainingProgram,
+                weekContaining: lastWeekDate,
+                now: now,
+                calendar: calendar,
+                planDays: planDays
+            )
+            : 0
         let lastSessionDate = completed.compactMap { $0.endTime ?? $0.startTime }.max()
         let recentCutoff = calendar.date(byAdding: .day, value: -14, to: calendar.startOfDay(for: now)) ?? now
         let hasRecentTrainingActivity = !lastWeekSessions.isEmpty
@@ -77,6 +79,7 @@ enum CoachWeeklyCheckInSnapshotBuilder {
             reviewedWeekKey: reviewedWeekKey,
             completedSessionsLastWeek: lastWeekSessions.count,
             plannedSessionsLastWeek: plannedLastWeek,
+            plannedSessionsLastWeekIsComplete: plannedHistoryComplete,
             completedSessionsPriorWeek: priorWeekSessions.count,
             lifetimeCompletedSessions: completed.count,
             prCountLastWeek: pr.count,
@@ -157,15 +160,15 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         return count
     }
 
-    static func lastWeekHasRecordedAssignment(
+    static func lastWeekPlanIsComplete(
         planDays: [CoachWeeklyCheckInPlanDay],
         weekContaining date: Date,
         calendar: Calendar
     ) -> Bool {
+        if planDays.isEmpty { return true }
         guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return false }
-        return planDays.contains { day in
-            day.date >= interval.start && day.date < interval.end && day.hasRecordedAssignment
-        }
+        let lastWeekDays = planDays.filter { $0.date >= interval.start && $0.date < interval.end }
+        return lastWeekDays.count >= 7 && lastWeekDays.allSatisfy(\.hasRecordedAssignment)
     }
 
     // MARK: - Metrics

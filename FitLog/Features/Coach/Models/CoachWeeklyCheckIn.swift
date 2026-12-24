@@ -57,6 +57,8 @@ struct CoachWeeklyCheckInInput: Equatable, Sendable {
     var reviewedWeekKey: String
     var completedSessionsLastWeek: Int
     var plannedSessionsLastWeek: Int
+    /// False when last week's Plan history is missing freezes or overrides.
+    var plannedSessionsLastWeekIsComplete: Bool
     var completedSessionsPriorWeek: Int
     var lifetimeCompletedSessions: Int
     var prCountLastWeek: Int
@@ -91,6 +93,7 @@ struct CoachWeeklyCheckInInput: Equatable, Sendable {
             reviewedWeekKey: "",
             completedSessionsLastWeek: 0,
             plannedSessionsLastWeek: 0,
+            plannedSessionsLastWeekIsComplete: false,
             completedSessionsPriorWeek: 0,
             lifetimeCompletedSessions: 0,
             prCountLastWeek: 0,

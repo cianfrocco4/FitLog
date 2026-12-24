@@ -73,7 +73,7 @@ enum CoachWeeklyCheckInEngine {
         if input.consistencyLockActive {
             return "Consistency Lock is active, so last week's planned sessions stay paused."
         }
-        if input.plannedSessionsLastWeek > 0 {
+        if input.plannedSessionsLastWeekIsComplete, input.plannedSessionsLastWeek > 0 {
             return "Adherence: \(input.completedSessionsLastWeek) of \(input.plannedSessionsLastWeek) planned sessions."
         }
         if input.completedSessionsLastWeek == 1 {
@@ -330,7 +330,7 @@ enum CoachWeeklyCheckInEngine {
 
     static func isAdherenceDropped(_ input: CoachWeeklyCheckInInput) -> Bool {
         if input.consistencyLockActive { return false }
-        if input.plannedSessionsLastWeek > 0 {
+        if input.plannedSessionsLastWeekIsComplete, input.plannedSessionsLastWeek > 0 {
             return input.completedSessionsLastWeek < input.plannedSessionsLastWeek
         }
         if input.completedSessionsPriorWeek > 0 {

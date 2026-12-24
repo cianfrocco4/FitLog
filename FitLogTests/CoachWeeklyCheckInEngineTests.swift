@@ -409,8 +409,12 @@ struct CoachWeeklyCheckInEngineTests {
         let workout = Workout(id: UUID(), name: "Push A", exercises: [workoutExercise])
         let planDays = [
             CoachWeeklyCheckInPlanDay(date: date(2026, 12, 14, 0), dayKey: "2026-12-14", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 15, 0), dayKey: "2026-12-15", libraryWorkoutId: nil),
             CoachWeeklyCheckInPlanDay(date: date(2026, 12, 16, 0), dayKey: "2026-12-16", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 17, 0), dayKey: "2026-12-17", libraryWorkoutId: nil),
             CoachWeeklyCheckInPlanDay(date: date(2026, 12, 18, 0), dayKey: "2026-12-18", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 19, 0), dayKey: "2026-12-19", libraryWorkoutId: nil),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 20, 0), dayKey: "2026-12-20", libraryWorkoutId: nil),
             CoachWeeklyCheckInPlanDay(date: date(2026, 12, 25, 0), dayKey: "2026-12-25", libraryWorkoutId: workout.id),
             CoachWeeklyCheckInPlanDay(date: date(2026, 12, 28, 0), dayKey: "2026-12-28", libraryWorkoutId: workout.id)
         ]
@@ -525,18 +529,18 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(input.progressionCandidate?.dayKey == "2026-12-25")
     }
 
-    @Test func snapshotBuilder_usesWeeklyGoalWhenLastWeekHasNoRecordedPlanDays() {
-        var program = TrainingProgramState.empty(anchorDayKey: "2026-12-01")
+    @Test func snapshotBuilder_doesNotInventPlannedSessionsWhenLastWeekIsUnrecorded() {
+        var program = TrainingProgramState.empty(anchorDayKey: "2026-12-22")
         program.sessionsPerWeek = 4
         program.cycleEntries = [.workout(UUID())]
-        let planDays = [
+        let planDays = (14...20).map { day in
             CoachWeeklyCheckInPlanDay(
-                date: date(2026, 12, 16, 0),
-                dayKey: "2026-12-16",
+                date: date(2026, 12, day, 0),
+                dayKey: String(format: "2026-12-%02d", day),
                 libraryWorkoutId: nil,
                 hasRecordedAssignment: false
             )
-        ]
+        }
         let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
             completedSessions: [],
             trainingProgram: program,
@@ -553,7 +557,42 @@ struct CoachWeeklyCheckInEngineTests {
             now: now,
             calendar: calendar
         )
-        #expect(input.plannedSessionsLastWeek == 4)
+        #expect(input.plannedSessionsLastWeek == 0)
+        #expect(input.plannedSessionsLastWeekIsComplete == false)
+        #expect(CoachWeeklyCheckInEngine.makeSummary(input).adherenceLine.contains("planned") == false)
+    }
+
+    @Test func snapshotBuilder_partialFreezeDoesNotTreatRecordedDaysAsTheFullPlan() {
+        let workoutId = UUID()
+        var planDays = (14...20).map { day in
+            CoachWeeklyCheckInPlanDay(
+                date: date(2026, 12, day, 0),
+                dayKey: String(format: "2026-12-%02d", day),
+                libraryWorkoutId: day == 16 ? workoutId : nil,
+                hasRecordedAssignment: day == 16
+            )
+        }
+        var program = TrainingProgramState.empty(anchorDayKey: "2026-12-01")
+        program.cycleEntries = [.workout(workoutId)]
+        program.sessionsPerWeek = 3
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: [],
+            trainingProgram: program,
+            workouts: [],
+            exercises: [],
+            readinessLastWeek: [],
+            readinessPriorWeekAverage: nil,
+            limitations: [],
+            consistencyLock: nil,
+            weightUnit: .pounds,
+            hasDynamicProgram: false,
+            hasActiveSession: false,
+            planDays: planDays,
+            now: now,
+            calendar: calendar
+        )
+        #expect(input.plannedSessionsLastWeekIsComplete == false)
+        #expect(input.plannedSessionsLastWeek == 0)
     }
 
     // MARK: - Helpers
@@ -603,6 +642,7 @@ struct CoachWeeklyCheckInEngineTests {
             reviewedWeekKey: "2026-W51",
             completedSessionsLastWeek: completedSessionsLastWeek,
             plannedSessionsLastWeek: plannedSessionsLastWeek,
+            plannedSessionsLastWeekIsComplete: true,
             completedSessionsPriorWeek: completedSessionsPriorWeek,
             lifetimeCompletedSessions: lifetimeCompletedSessions,
             prCountLastWeek: prCountLastWeek,
