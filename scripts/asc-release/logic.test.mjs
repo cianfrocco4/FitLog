@@ -20,6 +20,7 @@ import {
   parseAppStoreMetadata,
   parseWhatsNew,
   listConfiguredLocales,
+  resolveLocaleWhatsNew,
   resolveMetadataLocales,
   validateMetadataLocales,
   planMetadataSync,
@@ -906,6 +907,39 @@ describe("localized App Store metadata", () => {
     assert.throws(
       () => validateMetadataLocales(markdown, { locale: "fr-FR", marketingVersion: "1.4" }),
       /fr-FR.*Refusing to fall back to en-US/
+    );
+  });
+
+  it("applies a custom What's New only to the primary locale and skips it on first release", () => {
+    assert.equal(
+      resolveLocaleWhatsNew({
+        parsedWhatsNew: "English notes",
+        overrideText: "Custom notes",
+        locale: "en-US",
+        primaryLocale: "en-US",
+        includeWhatsNew: true,
+      }),
+      "Custom notes"
+    );
+    assert.equal(
+      resolveLocaleWhatsNew({
+        parsedWhatsNew: "Notas en español",
+        overrideText: "Custom notes",
+        locale: "es-MX",
+        primaryLocale: "en-US",
+        includeWhatsNew: true,
+      }),
+      "Notas en español"
+    );
+    assert.equal(
+      resolveLocaleWhatsNew({
+        parsedWhatsNew: "English notes",
+        overrideText: "Custom notes",
+        locale: "en-US",
+        primaryLocale: "en-US",
+        includeWhatsNew: false,
+      }),
+      null
     );
   });
 

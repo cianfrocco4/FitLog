@@ -1310,6 +1310,30 @@ function localeSectionSlice(markdown, locale) {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
+/**
+ * What's New for one locale during sync/submit.
+ * A custom override applies only to the primary locale so locale=all
+ * does not copy one language's notes onto every storefront.
+ * First App Store versions have no What's New field.
+ */
+export function resolveLocaleWhatsNew({
+  parsedWhatsNew = null,
+  overrideText = "",
+  locale,
+  primaryLocale,
+  includeWhatsNew = true,
+} = {}) {
+  if (!includeWhatsNew) return null;
+  const override = String(overrideText ?? "").trim();
+  if (
+    override
+    && String(locale ?? "").toLowerCase() === String(primaryLocale ?? "").toLowerCase()
+  ) {
+    return override;
+  }
+  return parsedWhatsNew ?? null;
+}
+
 export function validateMetadataLimits(fields = {}) {
   const errors = [];
   for (const [field, limit] of Object.entries(METADATA_LIMITS)) {

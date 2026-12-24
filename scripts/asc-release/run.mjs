@@ -36,6 +36,7 @@ import {
   normalizeReviewSubmission,
   normalizeVersions,
   parseAppStoreMetadata,
+  resolveLocaleWhatsNew,
   resolveMetadataLocales,
   validateMetadataLocales,
   planMetadataSync,
@@ -371,7 +372,10 @@ async function upsertWhatsNew(token, versionId, locale, text) {
   return { action: "created", id };
 }
 
-function desiredMetadata(options, marketingVersion, locale = options.locale) {
+function desiredMetadata(options, marketingVersion, locale = options.locale, {
+  includeWhatsNew = true,
+  primaryLocale = options.locale,
+} = {}) {
   const metadata = readMetadata(options.metadataPath);
   if (!metadata.markdown) {
     return { ok: false, errors: [metadata.error || "Metadata file is missing."], fields: null };
@@ -380,9 +384,13 @@ function desiredMetadata(options, marketingVersion, locale = options.locale) {
     const parsed = parseAppStoreMetadata(metadata.markdown, { marketingVersion, locale });
     if (!parsed.ok) return parsed;
     const fields = { ...parsed.fields };
-    if (options.whatsNew && (!options.locales || options.locales.length === 1)) {
-      fields.whatsNew = options.whatsNew;
-    }
+    fields.whatsNew = resolveLocaleWhatsNew({
+      parsedWhatsNew: fields.whatsNew,
+      overrideText: options.whatsNew,
+      locale,
+      primaryLocale,
+      includeWhatsNew,
+    });
     return { ok: true, errors: [], fields };
   } catch (err) {
     return { ok: false, errors: [err?.message || String(err)], fields: null };
@@ -785,15 +793,18 @@ async function executeSubmit(token, appId, plan, options = {}) {
   if (canEdit && options.syncMetadata) {
     const locales = options.locales?.length ? options.locales : [plan.locale];
     const metadataResults = [];
+    const includeWhatsNew = Boolean(plan.whatsNew.text);
     for (const locale of locales) {
-      const desired = desiredMetadata(options, plan.marketingVersion, locale);
+      const desired = desiredMetadata(options, plan.marketingVersion, locale, {
+        includeWhatsNew,
+        primaryLocale: plan.locale,
+      });
       if (!desired.ok) throw new Error(desired.errors.join(" "));
-      if (locale === plan.locale && plan.whatsNew.text) desired.fields.whatsNew = plan.whatsNew.text;
       const prepared = await prepareMetadataPlan(token, appId, {
         versionId,
         locale,
         desired: desired.fields,
-        includeWhatsNew: Boolean(desired.fields.whatsNew),
+        includeWhatsNew,
       });
       if (!prepared.ok) throw new Error(prepared.errors.join(" "));
       if (!prepared.context.appInfo?.id) {
@@ -881,13 +892,21 @@ async function executeSubmit(token, appId, plan, options = {}) {
   };
 }
 
-async function previewSync(token, appId, options, { marketingVersion, versionId, includeWhatsNew }) {
+async function previewSync(token, appId, options, {
+  marketingVersion,
+  versionId,
+  includeWhatsNew,
+  primaryLocale = options.locale,
+}) {
   const preview = { metadata: null, screenshots: null, errors: [] };
   if (options.syncMetadata) {
     const locales = options.locales?.length ? options.locales : [options.locale];
     const plans = [];
     for (const locale of locales) {
-      const desired = desiredMetadata(options, marketingVersion, locale);
+      const desired = desiredMetadata(options, marketingVersion, locale, {
+        includeWhatsNew,
+        primaryLocale,
+      });
       if (!desired.ok) {
         preview.errors.push(...desired.errors);
         continue;
@@ -954,6 +973,7 @@ async function commandSubmit(token, appId, options) {
       marketingVersion: result.plan.marketingVersion,
       versionId: result.plan.version.id,
       includeWhatsNew: Boolean(result.plan.whatsNew.text),
+      primaryLocale: result.plan.locale,
     });
     if (preview.errors.length > 0) {
       failResult({ ok: false, errors: preview.errors, warnings: result.warnings });
@@ -1027,7 +1047,10 @@ async function commandSync(token, appId, options) {
   const locales = options.locales?.length ? options.locales : [options.locale];
   const metadataResults = [];
   for (const locale of locales) {
-    const desired = desiredMetadata(options, selected.version.versionString, locale);
+    const desired = desiredMetadata(options, selected.version.versionString, locale, {
+      includeWhatsNew: true,
+      primaryLocale: options.locale,
+    });
     if (!desired.ok) {
       failResult({ ok: false, errors: desired.errors, warnings: [] });
       return;
