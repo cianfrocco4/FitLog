@@ -2,23 +2,36 @@
 //  WorkoutSetTypeCycle.swift
 //  FitLog
 //
-//  Fast 1-tap cycle: Working → Warm-up (W) → Drop-Set (D) → Failure (F).
+//  Fast 1-tap cycle: Working → Warm-up (W) → Drop-Set (D) → Failure (F)
+//  → AMRAP → Timed, wrapping back to Working.
 //
 
 import Foundation
 
 enum WorkoutSetTypeCycle {
-    static let orderedTypes: [ExerciseSetType] = [.working, .warmup, .dropSet, .failure]
+    /// Strength logger cycle. Cardio interval types stay off this list.
+    static let orderedTypes: [ExerciseSetType] = [
+        .working, .warmup, .dropSet, .failure, .amrap, .timed
+    ]
+
+    static func cycleTypes(dropSetEnabled: Bool) -> [ExerciseSetType] {
+        dropSetEnabled ? orderedTypes : orderedTypes.filter { $0 != .dropSet }
+    }
 
     static func next(
         after current: ExerciseSetType,
         dropSetEnabled: Bool
     ) -> ExerciseSetType {
-        let types = dropSetEnabled ? orderedTypes : orderedTypes.filter { $0 != .dropSet }
+        let types = cycleTypes(dropSetEnabled: dropSetEnabled)
         guard let index = types.firstIndex(of: current) else {
             return types.first ?? .working
         }
         return types[(index + 1) % types.count]
+    }
+
+    /// Always-visible badge copy for the inline set row, including Working.
+    static func rowBadge(for type: ExerciseSetType) -> String {
+        compactBadge(for: type) ?? "Work"
     }
 
     static func compactBadge(for type: ExerciseSetType) -> String? {

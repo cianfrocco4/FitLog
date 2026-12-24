@@ -63,6 +63,29 @@ enum FitLogA11yID {
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }
+    static let inlineCompleteSet = "fitlog.workout.inline.complete"
+    static let inlineTargetCue = "fitlog.workout.inline.targetCue"
+    static let inlineWeightMinusLarge = "fitlog.workout.inline.weight.minusLarge"
+    static let inlineWeightMinusSmall = "fitlog.workout.inline.weight.minusSmall"
+    static let inlineWeightPlusSmall = "fitlog.workout.inline.weight.plusSmall"
+    static let inlineWeightPlusLarge = "fitlog.workout.inline.weight.plusLarge"
+    static let inlineRepsMinus = "fitlog.workout.inline.reps.minus"
+    static let inlineRepsPlus = "fitlog.workout.inline.reps.plus"
+    static func inlineSetTypeBadge(setNumber: Int) -> String {
+        "fitlog.workout.inline.setType.\(setNumber)"
+    }
+    static func inlineUnilateralWeightMinus(side: String) -> String {
+        "fitlog.workout.inline.\(side).weight.minus"
+    }
+    static func inlineUnilateralWeightPlus(side: String) -> String {
+        "fitlog.workout.inline.\(side).weight.plus"
+    }
+    static func inlineUnilateralRepsMinus(side: String) -> String {
+        "fitlog.workout.inline.\(side).reps.minus"
+    }
+    static func inlineUnilateralRepsPlus(side: String) -> String {
+        "fitlog.workout.inline.\(side).reps.plus"
+    }
     static func equipmentChip(_ chip: ExerciseEquipmentChip) -> String {
         chip.accessibilityIdentifier
     }
