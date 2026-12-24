@@ -101,10 +101,14 @@ private struct PlanScheduleDayRow: View {
                         .foregroundStyle(FitlogPalette.primaryText)
                         .lineLimit(2)
                     Text(day.statusLabel)
-                        .font(.caption)
-                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .font(.caption.weight(day.status == .logged ? .semibold : .regular))
+                        .foregroundStyle(PlanScheduleStatusChrome.color(day.status))
                 }
                 Spacer(minLength: 8)
+                Image(systemName: PlanSchedulePresentation.statusSystemImage(day.status))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PlanScheduleStatusChrome.color(day.status))
+                    .accessibilityHidden(true)
                 if day.canDrag {
                     Image(systemName: "line.3.horizontal")
                         .font(.caption.weight(.semibold))
@@ -118,14 +122,27 @@ private struct PlanScheduleDayRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(day.isPast ? 0.72 : 1)
+        .opacity(PlanSchedulePresentation.rowOpacity(isPast: day.isPast, status: day.status))
         .modifier(PlanDayDragDropModifier(day: day, onDropFrom: onDropFrom))
         .contextMenu { menu }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(day.accessibilityLabel)
         .accessibilityHint(day.accessibilityHint)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(weekRowTraits)
+        .accessibilityIdentifier(weekRowIdentifier)
         .modifier(PlanDayMoveActionsModifier(day: day, otherDays: otherDays, onMoveTo: onMoveTo))
+    }
+
+    private var weekRowTraits: AccessibilityTraits {
+        var traits: AccessibilityTraits = .isButton
+        if day.status == .logged {
+            traits.insert(.isSelected)
+        }
+        return traits
+    }
+
+    private var weekRowIdentifier: String {
+        day.isToday && day.status == .logged ? FitLogA11yID.planTodayLogged : ""
     }
 
     @ViewBuilder
@@ -205,3 +222,99 @@ private struct PlanDayMoveActionsModifier: ViewModifier {
         }
     }
 }
+
+enum PlanScheduleStatusChrome {
+    static func color(_ status: PlanScheduleDayStatus) -> Color {
+        switch PlanSchedulePresentation.statusEmphasis(status) {
+        case .success: return FitlogPalette.success
+        case .caution: return FitlogPalette.caution
+        case .accent: return FitlogPalette.accent
+        case .secondary: return FitlogPalette.secondaryText
+        }
+    }
+}
+
+#if DEBUG
+#Preview("Week list logged today") {
+    PlanScheduleWeekView(
+        days: previewScheduleDays,
+        weekOffset: 0,
+        onPreviousWeek: {},
+        onNextWeek: {},
+        onThisWeek: {},
+        onSelectDay: { _ in },
+        onMove: { _, _ in },
+        onEditWeek: { _ in }
+    )
+    .padding(.vertical)
+    .background(FitlogPalette.canvas)
+}
+
+#Preview("Week list logged today dark") {
+    PlanScheduleWeekView(
+        days: previewScheduleDays,
+        weekOffset: 0,
+        onPreviousWeek: {},
+        onNextWeek: {},
+        onThisWeek: {},
+        onSelectDay: { _ in },
+        onMove: { _, _ in },
+        onEditWeek: { _ in }
+    )
+    .padding(.vertical)
+    .background(FitlogPalette.canvas)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Week list large type") {
+    PlanScheduleWeekView(
+        days: previewScheduleDays,
+        weekOffset: 0,
+        onPreviousWeek: {},
+        onNextWeek: {},
+        onThisWeek: {},
+        onSelectDay: { _ in },
+        onMove: { _, _ in },
+        onEditWeek: { _ in }
+    )
+    .padding(.vertical)
+    .background(FitlogPalette.canvas)
+    .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+private var previewScheduleDays: [PlanScheduleDayPresentation] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    calendar.firstWeekday = 2
+    let monday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21)) ?? Date()
+    let statuses: [PlanScheduleDayStatus] = [
+        .logged, .logged, .rest, .logged, .plannedWorkout, .rest, .unscheduled
+    ]
+    let titles = ["Push A", "Pull A", "Rest", "Legs A", "Push B", "Rest", "—"]
+    return (0..<7).compactMap { offset in
+        guard let date = calendar.date(byAdding: .day, value: offset, to: monday) else { return nil }
+        let status = statuses[offset]
+        let isToday = offset == 3
+        return PlanScheduleDayPresentation(
+            date: date,
+            dayKey: "2026-12-\(21 + offset)",
+            weekdayLabel: date.formatted(.dateTime.weekday(.abbreviated)),
+            dayNumber: "\(calendar.component(.day, from: date))",
+            title: titles[offset],
+            status: status,
+            statusLabel: PlanSchedulePresentation.statusLabel(status, isToday: isToday),
+            isToday: isToday,
+            isPast: offset < 3,
+            canDrag: status == .plannedWorkout,
+            canDrop: offset >= 3,
+            accessibilityLabel: PlanSchedulePresentation.accessibilityLabel(
+                date: date,
+                isToday: isToday,
+                title: titles[offset],
+                status: status
+            ),
+            accessibilityHint: PlanSchedulePresentation.dragHint
+        )
+    }
+}
+#endif

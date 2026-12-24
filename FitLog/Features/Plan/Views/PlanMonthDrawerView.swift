@@ -51,6 +51,16 @@ struct PlanMonthDrawerView: View {
         .padding(.bottom, 8)
     }
 
+    private func monthCellStroke(_ day: PlanScheduleDayPresentation) -> Color {
+        if day.status == .logged {
+            return FitlogPalette.success.opacity(0.55)
+        }
+        if day.isToday {
+            return FitlogPalette.accent.opacity(0.45)
+        }
+        return .clear
+    }
+
     private var monthHeader: some View {
         HStack {
             Button(action: onPreviousMonth) {
@@ -102,9 +112,18 @@ struct PlanMonthDrawerView: View {
             onSelectDay(day.date)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(day.dayNumber)
-                    .font(.subheadline.weight(day.isToday ? .bold : .regular))
-                    .foregroundStyle(day.isToday ? FitlogPalette.accent : FitlogPalette.primaryText)
+                HStack(alignment: .center, spacing: 2) {
+                    Text(day.dayNumber)
+                        .font(.subheadline.weight(day.isToday ? .bold : .regular))
+                        .foregroundStyle(day.isToday ? FitlogPalette.accent : FitlogPalette.primaryText)
+                    Spacer(minLength: 0)
+                    if day.status == .logged || day.status == .missedWorkout {
+                        Image(systemName: PlanSchedulePresentation.statusSystemImage(day.status))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(PlanScheduleStatusChrome.color(day.status))
+                            .accessibilityHidden(true)
+                    }
+                }
                 Text(day.title)
                     .font(.caption2)
                     .lineLimit(2)
@@ -115,7 +134,7 @@ struct PlanMonthDrawerView: View {
             .padding(6)
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(day.isToday ? FitlogPalette.accent.opacity(0.45) : Color.clear, lineWidth: day.isToday ? 1.5 : 0)
+                    .strokeBorder(monthCellStroke(day), lineWidth: day.isToday || day.status == .logged ? 1.5 : 0)
             )
         }
         .buttonStyle(.plain)
@@ -139,6 +158,7 @@ struct PlanMonthDrawerView: View {
         }
         .accessibilityLabel(day.accessibilityLabel)
         .accessibilityHint(day.accessibilityHint)
+        .accessibilityAddTraits(day.status == .logged ? .isSelected : [])
         .modifier(PlanMonthMoveActionsModifier(
             day: day,
             otherDays: droppableDays.filter { $0.dayKey != day.dayKey && $0.canDrop },

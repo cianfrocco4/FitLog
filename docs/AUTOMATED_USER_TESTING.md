@@ -272,6 +272,9 @@ Stable IDs (also spoken labels where noted):
 | `fitlog.share.readiness` | Show Readiness opt-in |
 | `fitlog.share.close` | Closes the preview without the system share sheet |
 | `fitlog.review.prompt` | UI-test stand-in for the in-app review prompt |
+| `fitlog.plan.weekList` | Plan Schedule week-first list |
+| `fitlog.plan.todayLogged` | Today’s week-list row after the planned workout is logged |
+| `fitlog.plan.day.logged` | Day sheet “Logged today” / Completed row |
 
 Prefer these IDs in new UI tests. Keep `.accessibilityLabel` / `.accessibilityHint` for VoiceOver.
 

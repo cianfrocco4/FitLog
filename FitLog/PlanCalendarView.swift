@@ -478,7 +478,10 @@ struct PlanCalendarView: View {
             dayNumber: "\(calendar.component(.day, from: date))",
             title: title,
             status: mappedStatus,
-            statusLabel: PlanSchedulePresentation.statusLabel(mappedStatus),
+            statusLabel: PlanSchedulePresentation.statusLabel(
+                mappedStatus,
+                isToday: calendar.isDateInToday(date)
+            ),
             isToday: calendar.isDateInToday(date),
             isPast: isPast,
             canDrag: canDrag,
@@ -916,13 +919,13 @@ struct PlanCalendarView: View {
     @ViewBuilder
     private func legendLabels(axis: Axis) -> some View {
         let labels = Group {
-            Label("Logged", systemImage: "checkmark.circle.fill")
+            Label("Logged", systemImage: PlanSchedulePresentation.statusSystemImage(.logged))
                 .foregroundStyle(FitlogPalette.success)
-            Label("Missed", systemImage: "exclamationmark.circle.fill")
+            Label("Missed", systemImage: PlanSchedulePresentation.statusSystemImage(.missedWorkout))
                 .foregroundStyle(FitlogPalette.caution)
-            Label("Rest", systemImage: "moon.zzz.fill")
+            Label("Rest", systemImage: PlanSchedulePresentation.statusSystemImage(.rest))
                 .foregroundStyle(.secondary)
-            Label("Planned", systemImage: "dumbbell.fill")
+            Label("Planned", systemImage: PlanSchedulePresentation.statusSystemImage(.plannedWorkout))
                 .foregroundStyle(Color.accentColor)
         }
         .font(.caption2)
@@ -1038,6 +1041,14 @@ struct DayPlanSheet: View {
         )
     }
 
+    private var completedSession: WorkoutSession? {
+        dataVM.primaryCompletedSession(on: date, calendar: calendar)
+    }
+
+    private var alreadyLogged: Bool { completedSession != nil }
+
+    private var isToday: Bool { calendar.isDateInToday(date) }
+
     var body: some View {
         @Bindable var dm = dataVM
         return NavigationStack {
@@ -1045,6 +1056,14 @@ struct DayPlanSheet: View {
                 Section {
                     Text(date, style: .date)
                         .font(.headline)
+                }
+
+                if let done = completedSession {
+                    Section(PlanSchedulePresentation.completedSectionTitle(isToday: isToday)) {
+                        Label(done.workout.name, systemImage: PlanSchedulePresentation.statusSystemImage(.logged))
+                            .foregroundStyle(FitlogPalette.success)
+                            .accessibilityIdentifier(FitLogA11yID.planDayLogged)
+                    }
                 }
 
                 Section("Assignment") {
@@ -1106,12 +1125,6 @@ struct DayPlanSheet: View {
                     }
                 }
 
-                if let done = dataVM.primaryCompletedSession(on: date, calendar: calendar) {
-                    Section("Completed") {
-                        Label(done.workout.name, systemImage: "checkmark.circle.fill")
-                    }
-                }
-
                 if case .workout(let ref) = dataVM.resolvedScheduleDay(for: date, calendar: calendar),
                    let planned = dataVM.workout(id: ref.libraryWorkoutId),
                    !planned.exercises.isEmpty {
@@ -1126,7 +1139,7 @@ struct DayPlanSheet: View {
                     Section("Actions") {
                         if case .workout(let ref) = dataVM.resolvedScheduleDay(for: date, calendar: calendar),
                            let w = dataVM.workout(id: ref.libraryWorkoutId) {
-                            Button("Start workout") {
+                            Button(PlanSchedulePresentation.startActionTitle(alreadyLogged: alreadyLogged)) {
                                 let session = w.hasFlexibleSlots ? dataVM.sessionInstance(from: w) : w
                                 switch currentVM.resolveStartingWorkout(session, sessionPlanOrigin: .workout(w.id)) {
                                 case .performStart:
@@ -1138,6 +1151,11 @@ struct DayPlanSheet: View {
                                     pendingWorkoutReplace = p
                                 }
                             }
+                            .accessibilityHint(
+                                alreadyLogged
+                                    ? "Starts another session. This day is already logged."
+                                    : "Starts this day's planned workout"
+                            )
                         }
 
                         Picker("Swap to workout", selection: $swapPlanRef) {
