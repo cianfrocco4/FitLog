@@ -1640,6 +1640,22 @@ struct HomeView: View {
         )
     }
 
+    private func openAskCoachFromCatchUp(missedWorkoutName: String) {
+        let isRestDay: Bool = {
+            if case .rest = cachedTodayPlan { return true }
+            return false
+        }()
+        let payload = CoachAskCoachPayloadBuilder.homeCatchUp(
+            missedWorkoutName: missedWorkoutName,
+            isRestDay: isRestDay
+        )
+        CoachAskCoachRouting.open(
+            payload: payload,
+            tabSelection: rootTabSelection,
+            coachDeepLink: coachDeepLink
+        )
+    }
+
     private func homeAskCoachOverflowButton(todayWorkoutName: String?, isRestDay: Bool) -> some View {
         HStack {
             Spacer(minLength: 0)
@@ -1742,12 +1758,12 @@ struct HomeView: View {
             openActiveWorkout: { openCurrentWorkoutSheet?() },
             onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(workout.id) },
             detailLabel: "Preview exercises",
-            onAskCoach: { openAskCoachFromHome(todayWorkoutName: workout.name, isRestDay: false) },
+            onAskCoach: { openAskCoachFromCatchUp(missedWorkoutName: workout.name) },
             showsCatchUpBadge: true
         )
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Catch up on missed workout \(workout.name) from \(missedDateLabel)")
-        .accessibilityHint("Starts the planned workout you missed so your program order stays on track.")
+        .accessibilityHint("Starts the planned workout you missed, or opens more actions including Ask Coach.")
     }
 
     @ViewBuilder
@@ -2372,7 +2388,7 @@ private struct TodayWorkoutCard: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.bordered)

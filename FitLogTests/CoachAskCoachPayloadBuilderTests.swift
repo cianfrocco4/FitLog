@@ -80,6 +80,46 @@ struct CoachAskCoachPayloadBuilderTests {
         #expect(payload.prompt.localizedCaseInsensitiveContains("what to train today"))
         assertSafeAskCoachPrompt(payload.prompt)
     }
+
+    @Test func homeCatchUp_framesMissedSessionOnRestDay() {
+        let payload = CoachAskCoachPayloadBuilder.homeCatchUp(
+            missedWorkoutName: "Push A",
+            isRestDay: true
+        )
+
+        #expect(payload.source == .homeOverflow)
+        #expect(payload.prompt.contains("Push A"))
+        #expect(payload.prompt.localizedCaseInsensitiveContains("missed"))
+        #expect(payload.prompt.localizedCaseInsensitiveContains("catch-up"))
+        #expect(payload.prompt.localizedCaseInsensitiveContains("rest and recovery"))
+        #expect(!payload.prompt.localizedCaseInsensitiveContains("today's Push A"))
+        #expect(!payload.prompt.localizedCaseInsensitiveContains("approach today's"))
+        assertSafeAskCoachPrompt(payload.prompt)
+    }
+
+    @Test func homeCatchUp_framesMissedSessionOnUnscheduledDay() {
+        let payload = CoachAskCoachPayloadBuilder.homeCatchUp(
+            missedWorkoutName: "Pull A",
+            isRestDay: false
+        )
+
+        #expect(payload.prompt.contains("Pull A"))
+        #expect(payload.prompt.localizedCaseInsensitiveContains("catch-up"))
+        #expect(payload.prompt.localizedCaseInsensitiveContains("unscheduled"))
+        #expect(!payload.prompt.localizedCaseInsensitiveContains("today's Pull A"))
+        assertSafeAskCoachPrompt(payload.prompt)
+    }
+
+    @Test func homeCatchUp_stripsEmailLikeWorkoutNames() {
+        let payload = CoachAskCoachPayloadBuilder.homeCatchUp(
+            missedWorkoutName: "alex@example.com",
+            isRestDay: true
+        )
+
+        #expect(payload.prompt.contains("the missed workout"))
+        #expect(!payload.prompt.contains("@"))
+        assertSafeAskCoachPrompt(payload.prompt)
+    }
 }
 
 private func assertSafeAskCoachPrompt(_ prompt: String) {

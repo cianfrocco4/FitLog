@@ -68,6 +68,23 @@ enum CoachAskCoachPayloadBuilder {
             prompt: CoachPromptCopySanitizer.prompt(prompt)
         )
     }
+
+    /// Catch-up cards appear on rest or unscheduled days, so the missed session is not today's plan.
+    static func homeCatchUp(
+        missedWorkoutName: String,
+        isRestDay: Bool
+    ) -> CoachAskCoachPayload {
+        let name = CoachPromptCopySanitizer.trainingLabel(missedWorkoutName, fallback: "the missed workout")
+        let dayClause = isRestDay
+            ? "keep today as a rest and recovery day"
+            : "leave today unscheduled"
+        return CoachAskCoachPayload(
+            source: .homeOverflow,
+            prompt: CoachPromptCopySanitizer.prompt(
+                "I missed \(name). Should I run that catch-up session, or \(dayClause)? This is general fitness guidance."
+            )
+        )
+    }
 }
 
 enum CoachAskCoachRouting {
