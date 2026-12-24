@@ -285,7 +285,8 @@ enum CoachWeeklyCheckInSnapshotBuilder {
             }
         let partitioned = LimitationSwapRanker.partition(
             candidates: ranked,
-            limitations: limitations
+            limitations: limitations,
+            searchActive: false
         )
         return partitioned.recommended.first?.exercise
     }

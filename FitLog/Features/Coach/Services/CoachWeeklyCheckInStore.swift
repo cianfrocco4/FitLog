@@ -8,7 +8,7 @@
 
 import Foundation
 
-protocol CoachWeeklyCheckInStoring: Sendable {
+protocol CoachWeeklyCheckInStoring {
     func record(for weekKey: String) -> CoachWeeklyCheckInRecord?
     func isSettled(weekKey: String) -> Bool
     func markDismissed(weekKey: String)
