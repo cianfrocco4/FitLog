@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Carbide — Free Local-First Workout Log for iPhone</title>
-  <meta name="description" content="Local-first iPhone workout log. Free set logging, Prev column, Live Activity rest timer, readiness, and CSV export. No account required to log.">
+  <title>Carbide — Free Offline Workout Log &amp; CSV Import for iPhone</title>
+  <meta name="description" content="Offline, local-first iPhone workout log. Free set logging, CSV import with preview and undo, injury and limitation guardrails, and free CSV export.">
   <link rel="canonical" href="https://cianfrocco4.github.io/FitLog/">
   <meta name="apple-itunes-app" content="app-id=6759616774">
   <meta name="color-scheme" content="dark">
@@ -14,7 +14,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Carbide">
   <meta property="og:locale" content="en_US">
-  <meta property="og:title" content="Carbide — Free Local-First Workout Log for iPhone">
+  <meta property="og:title" content="Carbide — Free Offline Workout Log &amp; CSV Import for iPhone">
   <meta property="og:description" content="Log sets free on iPhone with no account required. Prev column, Live Activity rest timer, plate-aware double progression, muscle-recovery guardrails, and free CSV export.">
   <meta property="og:url" content="https://cianfrocco4.github.io/FitLog/">
   <meta property="og:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
@@ -26,7 +26,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@carbideapp">
   <meta name="twitter:creator" content="@carbideapp">
-  <meta name="twitter:title" content="Carbide — Free Local-First Workout Log for iPhone">
+  <meta name="twitter:title" content="Carbide — Free Offline Workout Log &amp; CSV Import for iPhone">
   <meta name="twitter:description" content="Free local-first iPhone lifting log. No account required, Live Activity rest timer, plate-aware progression, fatigue guardrails, and free CSV export.">
   <meta name="twitter:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
   <meta name="twitter:image:alt" content="Carbide dark-mode iPhone workout log showing Barbell Bench Press with Prev column and Home muscle-recovery guardrail.">
@@ -76,6 +76,10 @@
     "Home muscle-recovery guardrails with estimated recovery percentage and one-tap workout swap",
     "Daily readiness score from training load plus optional Apple Health sleep, HRV, and resting heart rate",
     "Full workout history and free CSV export",
+    "Workout history CSV import with preview and 1-tap undo",
+    "Persistent Injuries & limitations profile with safer exercise swaps and training guardrails",
+    "Consistency Lock streak-preserving pause and progression hold",
+    "Local JSON snapshots and recovery tools",
     "Personal record tracking and shareable PR cards",
     "Optional Premium AI Coach with editable plan previews, Guided Coach, program builder, readiness trends, and advanced analytics"
   ]
@@ -115,7 +119,7 @@
       "name": "Is CSV export really free?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Free CSV export is included for everyone—no subscription required. You can export your workout history anytime from Data & Integrations to keep a backup or analyze your training in a spreadsheet."
+        "text": "Yes. Free CSV export is included for everyone—no subscription required. Use Export Workouts (CSV) in History or More to keep a backup or analyze your training in a spreadsheet."
       }
     },
     {
@@ -132,6 +136,30 @@
       "acceptedAnswer": {
         "@type": "Answer",
         "text": "Before you load the bar, Home checks whether today's planned workout hits muscle groups that are still fatigued from recent heavy training. If so, Carbide flags those muscles with an estimated recovery percentage and offers a one-tap swap—such as switching a fatigued Push day to Legs A. It is a heads-up and you always decide. Recovery guardrails and readiness scores are general fitness guidance, not medical advice."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I import workout history from another app?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Carbide imports workout history from CSV exports of other workout apps. Open More → Data & Integrations → Switch to Carbide. You review a preview before anything is merged, and 1-tap undo restores the local snapshot saved before the import. See the workout history import guide."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can Carbide help me train around an injury or limitation?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Save injuries and training limitations in the persistent Injuries & limitations profile. Carbide flags movements that conflict with an active limitation, suggests safer exercise swaps, and shows training guardrails. These notices are advisory, and this is general fitness guidance, not medical advice."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does Consistency Lock do?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Consistency Lock pauses your streak and holds progression during travel or recovery. Paused days freeze the streak count and never add fake workout days, and you can resume training yourself or let a planned end date resume it."
       }
     }
   ]
@@ -960,7 +988,8 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
         <a href="#pricing">Pricing</a>
-        <a href="#faq">FAQ</a>
+        <a href="faq.html">FAQ</a>
+        <a href="switch-from-hevy-strong.html">Import Guide</a>
         <a href="support.html">Support</a>
         <a class="button" href="https://apps.apple.com/app/id6759616774">Download Free<span class="sr-only"> on the App Store</span></a>
       </nav>
@@ -1144,6 +1173,27 @@
         </article>
       </section>
 
+      <section class="band-section" id="bring-your-history" aria-labelledby="bring-title">
+        <div class="section-head">
+          <h2 id="bring-title">Bring your history. Train around limitations. Keep your streak.</h2>
+          <p class="section-intro">Carbide 1.4 adds ways to move your training history in, plan around injuries and limitations, and protect your streak when life gets in the way.</p>
+        </div>
+        <div class="columns">
+          <article class="card">
+            <h3>Import workout history from CSV</h3>
+            <p>Bring workout history from other workout apps with a CSV import. Review the preview before anything is merged, and use 1-tap undo if the result is not what you expected. <a href="switch-from-hevy-strong.html">Read the import guide</a>.</p>
+          </article>
+          <article class="card">
+            <h3>Injuries &amp; limitations profile</h3>
+            <p>Save injuries and training limitations once. Carbide flags movements that conflict with an active limitation, suggests safer exercise swaps, and shows training guardrails. Advisory only, and general fitness guidance, not medical advice.</p>
+          </article>
+          <article class="card">
+            <h3>Consistency Lock &amp; local snapshots</h3>
+            <p>Consistency Lock pauses your streak and holds progression during travel or recovery. Local JSON snapshots and recovery tools let you restore your data on this device.</p>
+          </article>
+        </div>
+      </section>
+
       <section class="pricing" id="pricing" aria-labelledby="pricing-title">
         <div class="section-head">
           <h2 id="pricing-title">Logging stays free. Premium is optional.</h2>
@@ -1250,7 +1300,7 @@
           </details>
           <details name="faq">
             <summary><h3>Is CSV export really free?</h3></summary>
-            <p>Yes. Free CSV export is included for everyone—no subscription required. You can export your workout history anytime from Data &amp; Integrations to keep a backup or analyze your training in a spreadsheet.</p>
+            <p>Yes. Free CSV export is included for everyone—no subscription required. Use Export Workouts (CSV) in History or More to keep a backup or analyze your training in a spreadsheet.</p>
           </details>
           <details name="faq">
             <summary><h3>How does equipment-aware double progression work?</h3></summary>
@@ -1260,7 +1310,20 @@
             <summary><h3>How do muscle-recovery guardrails work on Home?</h3></summary>
             <p>Before you load the bar, Home checks whether today's planned workout hits muscle groups that are still fatigued from recent heavy training. If so, Carbide flags those muscles with an estimated recovery percentage and offers a one-tap swap—such as switching a fatigued Push day to Legs A. It is a heads-up and you always decide. Recovery guardrails and readiness scores are general fitness guidance, not medical advice.</p>
           </details>
+          <details name="faq">
+            <summary><h3>Can I import workout history from another app?</h3></summary>
+            <p>Yes. Carbide imports workout history from CSV exports of other workout apps. Open More → Data &amp; Integrations → Switch to Carbide. You review a preview before anything is merged, and 1-tap undo restores the local snapshot saved before the import. <a href="switch-from-hevy-strong.html">See the workout history import guide</a>.</p>
+          </details>
+          <details name="faq">
+            <summary><h3>Can Carbide help me train around an injury or limitation?</h3></summary>
+            <p>Yes. Save injuries and training limitations in the persistent Injuries &amp; limitations profile. Carbide flags movements that conflict with an active limitation, suggests safer exercise swaps, and shows training guardrails. These notices are advisory, and this is general fitness guidance, not medical advice.</p>
+          </details>
+          <details name="faq">
+            <summary><h3>What does Consistency Lock do?</h3></summary>
+            <p>Consistency Lock pauses your streak and holds progression during travel or recovery. Paused days freeze the streak count and never add fake workout days, and you can resume training yourself or let a planned end date resume it.</p>
+          </details>
         </div>
+        <p class="footnote">More answers: <a href="faq.html">Carbide FAQ</a> · <a href="switch-from-hevy-strong.html">Import workout history guide</a></p>
       </section>
 
       <footer class="closing">
@@ -1311,6 +1374,8 @@
             <p class="kicker-label">Product</p>
             <ul class="footer-links">
               <li><a href="https://apps.apple.com/app/id6759616774">App Store</a></li>
+              <li><a href="switch-from-hevy-strong.html">Import Workout History</a></li>
+              <li><a href="faq.html">FAQ</a></li>
               <li><a href="support.html">Support</a></li>
               <li><a href="privacy-policy.html">Privacy Policy</a></li>
               <li><a href="terms-of-use.html">Terms of Use</a></li>

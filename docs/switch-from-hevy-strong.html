@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import Workout History from Hevy, Strong &amp; More | Carbide</title>
+  <meta name="description" content="Import workout history from Hevy, Strong, Fitbod, JEFIT, or Boostcamp CSVs into Carbide on iPhone, with a preview before merging and 1-tap undo.">
+  <link rel="canonical" href="https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html">
+  <meta name="apple-itunes-app" content="app-id=6759616774">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0B0F14">
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Carbide">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Import Workout History from Hevy, Strong &amp; More | Carbide">
+  <meta property="og:description" content="Import workout history from Hevy, Strong, Fitbod, JEFIT, or Boostcamp CSVs into Carbide on iPhone, with a preview before merging and 1-tap undo.">
+  <meta property="og:url" content="https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html">
+  <meta property="og:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Carbide dark-mode iPhone workout log showing Barbell Bench Press with Prev column and Home muscle-recovery guardrail.">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@carbideapp">
+  <meta name="twitter:creator" content="@carbideapp">
+  <meta name="twitter:title" content="Import Workout History from Hevy, Strong &amp; More | Carbide">
+  <meta name="twitter:description" content="Import workout history from Hevy, Strong, Fitbod, JEFIT, or Boostcamp CSVs into Carbide on iPhone, with a preview before merging and 1-tap undo.">
+  <meta name="twitter:image" content="https://cianfrocco4.github.io/FitLog/assets/og-carbide-v13.png">
+  <meta name="twitter:image:alt" content="Carbide dark-mode iPhone workout log showing Barbell Bench Press with Prev column and Home muscle-recovery guardrail.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 68'%3E%3Crect width='64' height='68' fill='%230B0F14'/%3E%3Cdefs%3E%3ClinearGradient id='s' x1='6' y1='4' x2='58' y2='64' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23F7FBFF'/%3E%3Cstop offset='.48' stop-color='%239AA6B4'/%3E%3Cstop offset='.56' stop-color='%23F3F6FA'/%3E%3Cstop offset='1' stop-color='%2366717E'/%3E%3C/linearGradient%3E%3Cmask id='m'%3E%3Crect width='64' height='68' fill='%23000'/%3E%3Cpolygon fill='%23fff' points='32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19'/%3E%3Cpolygon fill='%23000' points='32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25'/%3E%3Cpolygon fill='%23000' points='57.98,19 57.98,49 47.16,42.75 47.16,25.25'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='64' height='68' fill='url(%23s)' mask='url(%23m)'/%3E%3Cline x1='6.4' y1='32' x2='17.4' y2='45' stroke='%23F8FBFF' stroke-width='1.5' mask='url(%23m)'/%3E%3C/svg%3E">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "How to import workout history into Carbide",
+  "description": "Import workout history from Hevy, Strong, Fitbod, JEFIT, or Boostcamp CSVs into Carbide on iPhone, with a preview before merging and 1-tap undo.",
+  "step": [
+    {
+      "@type": "HowToStep",
+      "position": 1,
+      "name": "Export a CSV from your current app",
+      "text": "In the app you use today, export your workout history as a CSV file and save it to the Files app on your iPhone."
+    },
+    {
+      "@type": "HowToStep",
+      "position": 2,
+      "name": "Open Switch to Carbide",
+      "text": "In Carbide, open More → Data & Integrations and tap Switch to Carbide under Switch to Carbide / Import."
+    },
+    {
+      "@type": "HowToStep",
+      "position": 3,
+      "name": "Pick the CSV file",
+      "text": "Choose the exported CSV. Carbide detects the format from the file. If a file could match more than one format, you pick the source app, and if a JEFIT export does not name a weight unit, you confirm pounds or kilograms."
+    },
+    {
+      "@type": "HowToStep",
+      "position": 4,
+      "name": "Review the preview",
+      "text": "The preview shows the detected source app, the workouts to import, matched exercises, duplicate workouts, and any skipped rows. Nothing is added to your history until you confirm."
+    },
+    {
+      "@type": "HowToStep",
+      "position": 5,
+      "name": "Import, or undo in one tap",
+      "text": "Tap Import to merge the previewed workouts into your history. Existing workouts, programs, and settings stay in place. Carbide saves a local snapshot before the import, so Undo last import restores your data from before it."
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Which workout CSV files can Carbide import?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Carbide imports workout history from Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV exports, and it can restore its own Carbide CSV, JSON, or .fitlog backups. Carbide detects the format from the file and shows a preview before anything is merged."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I import my Hevy or Strong workout history into Carbide on iPhone?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Export your workout history as a CSV from Hevy or Strong and save it to Files. In Carbide, open More → Data & Integrations, tap Switch to Carbide, and pick the CSV. Review the preview, then tap Import to merge the history."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I preview a CSV import before it changes my history?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Before anything is merged, the preview shows the detected source app, the workouts to import, matched exercises, duplicate workouts, and skipped rows. Nothing is added until you tap Import."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I undo a workout CSV import in Carbide?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Carbide saves a local snapshot before a CSV import. After the import, Undo last import restores that snapshot with one tap, available from the import summary and from Local Snapshots & Recovery in Data & Integrations."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does importing a CSV delete the workouts already in Carbide?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No. A CSV import merges the imported workout history into Carbide without deleting existing workouts, programs, or settings. Re-importing the same file will not duplicate history."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I export my Carbide workout history?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Export Workouts (CSV) is free from History and from More, with no subscription required, so you can keep a backup or open your logged workouts in a spreadsheet."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are imported workouts stored on my iPhone?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Carbide is local-first: imported history is stored on your iPhone with SwiftData, and local JSON snapshots are kept on the device for recovery. No account is required to log."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Carbide",
+      "item": "https://cianfrocco4.github.io/FitLog/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Import Workout History",
+      "item": "https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html"
+    }
+  ]
+}
+  </script>
+  <style>
+    :root {
+      --bg: #0B0F14;
+      --card: #151B23;
+      --line: #26303D;
+      --text: #F3F6FA;
+      --muted: #9AA6B6;
+      --ice: #38BDF8;
+      --ice-2: #7DD3FC;
+      --ink: #0B0F14;
+      --emerald: #10B981;
+      --emerald-2: #34D399;
+      --amber: #F59E0B;
+      --amber-2: #FBBF24;
+      --max: 1080px;
+      --gutter: 24px;
+      --focus: 3px solid #38BDF8;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 42% at 50% -12%, rgba(56, 189, 248, 0.10), transparent 58%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cpath d='M28 1 L55 16.5 V47 L28 62.5 L1 47 V16.5 Z M28 62.5 L55 78 V108 M28 62.5 L1 78 V108' fill='none' stroke='%2326303D' stroke-width='1'/%3E%3C/svg%3E");
+      background-size: auto, 56px 98px;
+    }
+
+    a { color: var(--ice-2); text-underline-offset: 0.16em; }
+    main p a, main li a, .footnote a, .legal a { text-decoration: underline; }
+    a:hover { color: #fff; }
+    a:focus-visible,
+    summary:focus-visible,
+    .button:focus-visible {
+      outline: var(--focus);
+      outline-offset: 3px;
+    }
+
+    .skip {
+      position: absolute;
+      left: 12px;
+      top: -48px;
+      background: var(--ice);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 10px;
+      z-index: 6;
+      font-weight: 700;
+    }
+    .skip:focus { top: 12px; color: var(--ink); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .wrap {
+      width: min(var(--max), 100%);
+      margin-inline: auto;
+      padding-inline: var(--gutter);
+      min-width: 0;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: saturate(1.2) blur(14px);
+    }
+
+    .nav-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      min-height: 64px;
+      min-width: 0;
+      max-width: 100%;
+      padding: 8px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand:hover { color: var(--text); }
+
+    .mark { width: 30px; height: 32px; flex: none; display: block; }
+    .mark.tiny { width: 18px; height: 19px; }
+    .mark-lg { width: 42px; height: 44px; }
+
+    .wordmark {
+      color: var(--text);
+      font-weight: 650;
+      font-size: 0.92rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      line-height: 1;
+      margin-right: -0.28em;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 16px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .nav-links a {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+    .nav-links a:hover { text-decoration: underline; }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: var(--ice);
+      color: var(--ink);
+      font-weight: 700;
+      text-decoration: none;
+      line-height: 1.2;
+    }
+    .button:hover { background: var(--ice-2); color: var(--ink); text-decoration: none; }
+    .nav-links .button { padding-inline: 14px; }
+    .nav-links .button:hover { text-decoration: none; }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+      align-items: center;
+      padding: 36px 0 20px;
+      min-width: 0;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--ice-2);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      color: var(--text);
+      font-size: clamp(1.9rem, 4.4vw, 2.7rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      color: var(--text);
+      font-size: 1.05rem;
+      font-weight: 650;
+      line-height: 1.35;
+    }
+
+    .lede, .section-intro { margin: 0; font-size: 1.05rem; max-width: 42rem; }
+    .section-intro, .lede { color: var(--muted); }
+    .lede strong, .section-intro strong { color: var(--text); font-weight: 650; }
+
+    .cta-row { margin: 22px 0 0; }
+    .cta-note, .hint, .micro, .note, .footnote, .legal { color: var(--muted); }
+    .cta-note { margin: 10px 0 0; font-size: 0.92rem; }
+    .hint { margin: 10px 0 0; max-width: 42rem; font-size: 0.92rem; }
+    .hint strong { color: var(--text); }
+
+    .micro {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 0;
+      margin: 16px 0 0;
+      padding: 0;
+      min-width: 0;
+      max-width: 100%;
+      list-style: none;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .micro li { min-width: 0; }
+    .micro li:not(:last-child)::after {
+      content: "·";
+      margin: 0 0.45em;
+      color: var(--line);
+    }
+
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .trust-strip li {
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.86rem;
+      font-weight: 650;
+    }
+
+    figure { margin: 0; }
+
+    .stage {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .phone {
+      width: min(100%, 280px);
+      padding: 10px;
+      border-radius: 36px;
+      background: linear-gradient(165deg, #3A4656 0%, #151B23 28%, #0E141B 70%, #2A3542 100%);
+      border: 1px solid #3D4A5C;
+      box-shadow: inset 0 1px 0 rgba(243, 246, 250, 0.22), var(--shadow), 0 0 70px rgba(16, 185, 129, 0.12);
+    }
+
+    .screen {
+      border-radius: 28px;
+      background: var(--bg);
+      padding: 12px 12px 14px;
+      min-width: 0;
+    }
+
+    .status, .appbar, .session-row, .log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 6px 8px;
+    }
+    .sig {
+      width: 46px;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0 20%, #F3F6FA 20% 32%, transparent 32% 40%, #F3F6FA 40% 62%, transparent 62% 70%, #F3F6FA 70% 100%);
+      opacity: 0.85;
+    }
+
+    .appbar { justify-content: center; position: relative; min-height: 22px; margin-bottom: 8px; }
+    .appbar .mark { position: absolute; right: 2px; top: 0; }
+    .appbar-word {
+      font-size: 0.68rem;
+      font-weight: 650;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      margin-right: -0.28em;
+    }
+
+    .screen-kicker {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .hex {
+      width: min(148px, 62%);
+      aspect-ratio: 1 / 1.12;
+      margin: 8px auto 10px;
+      display: grid;
+      place-items: center;
+    }
+    .hex-ring, .hex-face {
+      grid-area: 1 / 1;
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    }
+    .hex-ring {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(160deg, #6EE7B7 0%, #34D399 38%, #10B981 72%, #065F46 100%);
+      filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.55));
+    }
+    .hex-face {
+      width: 80%;
+      height: 80%;
+      background: radial-gradient(circle at 50% 38%, #13241f, #0B0F14 72%);
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      text-align: center;
+    }
+    .hex-face strong {
+      font-size: 1.85rem;
+      line-height: 1;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+    }
+    .hex-face span {
+      margin-top: 3px;
+      max-width: 86%;
+      color: var(--emerald-2);
+      font-size: 0.56rem;
+      font-weight: 750;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      line-height: 1.15;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .metrics li {
+      min-width: 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 6px 4px 7px;
+      text-align: center;
+    }
+    .metrics span, .coach-card .k, .ex-name, .cols, .log-head, .panel-kicker {
+      color: var(--muted);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .panel-title {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      text-transform: none;
+    }
+    .metrics-gap { margin-top: 12px; }
+    .metrics strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .coach-card {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      border-left: 2px solid var(--ice);
+    }
+    .coach-card p { margin: 0; font-size: 0.78rem; }
+    .coach-card .k { margin-bottom: 2px; }
+
+    .guardrail-card {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      border-left: 2px solid var(--emerald-2);
+    }
+    .guardrail-card p { margin: 0; font-size: 0.74rem; color: var(--muted); }
+    .guardrail-card .k {
+      margin-bottom: 2px;
+      color: var(--emerald-2);
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .guardrail-card strong { color: var(--text); }
+
+    .fake-cta {
+      margin-top: 10px;
+      min-height: 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--ice);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 750;
+    }
+
+    .band-section, .pricing, .faq, .workflow { padding: 22px 0 8px; }
+    .section-head { margin-bottom: 18px; }
+
+    .columns {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card, .panel, details {
+      background: linear-gradient(180deg, rgba(243, 246, 250, 0.035), transparent 32%), var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: inset 0 1px 0 rgba(243, 246, 250, 0.05);
+      min-width: 0;
+    }
+    .card, .panel { padding: 18px 18px 16px; }
+    .card p:last-child, .panel p:last-child { margin-bottom: 0; }
+    .card p, .feature .copy p { color: var(--muted); }
+    .feature .copy .kicker-label { color: var(--ice-2); }
+    .card h3, .feature h3 { color: var(--text); }
+
+    .pill, .callout {
+      margin: 16px 0 8px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: var(--text);
+    }
+    .callout { color: var(--muted); }
+    .callout strong { color: var(--text); }
+
+    .workflow { display: grid; gap: 28px; }
+    .feature {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+    .feature .visual {
+      order: -1;
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .feature ul { margin: 12px 0; padding-left: 1.15em; color: var(--text); }
+    .feature li { margin: 0.25em 0; }
+    .kicker-label {
+      margin: 0 0 6px;
+      color: var(--ice-2);
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .log-head {
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      text-transform: none;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .session-row { margin-bottom: 8px; }
+    .session-row strong { font-size: 1.05rem; letter-spacing: -0.02em; }
+    .timer-pill {
+      flex: none;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      color: var(--ice);
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .ex-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .ex-name { margin: 2px 4px 6px; letter-spacing: 0.04em; }
+    .cols, .set {
+      display: grid;
+      grid-template-columns: 1.4rem minmax(0, 1.15fr) minmax(0, 1fr) 1.8rem 1rem;
+      column-gap: 6px;
+      align-items: center;
+      padding: 4px 6px;
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .cols { padding-bottom: 2px; }
+    .set { border-radius: 8px; }
+    .set .prev { color: var(--muted); }
+    .set.selected {
+      border: 1px solid var(--ice);
+      background: rgba(56, 189, 248, 0.08);
+      padding: 5px;
+    }
+    .ok { color: var(--emerald-2); font-weight: 750; text-align: right; }
+    .rest-bar {
+      margin: 10px 0 4px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .rest-bar strong { color: var(--ice); font-variant-numeric: tabular-nums; }
+
+    .share {
+      width: min(100%, 300px);
+      margin-inline: auto;
+      aspect-ratio: 9 / 14;
+      max-height: 520px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+      padding: 22px 16px 18px;
+      border-radius: 18px;
+      border: 1px solid #8E9BAB;
+      background-color: #0B0F14;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='73' viewBox='0 0 42 73'%3E%3Cpath d='M21 1 L41 12.5 V35 L21 46.5 L1 35 V12.5 Z M21 46.5 L41 58 V80 M21 46.5 L1 58 V80' fill='none' stroke='%2326303D' stroke-width='1.2'/%3E%3C/svg%3E");
+      box-shadow: inset 0 0 0 1px rgba(243, 246, 250, 0.05), var(--shadow);
+    }
+    .pr-pill {
+      display: inline-grid;
+      padding: 1px;
+      background: linear-gradient(180deg, #FBBF24, #F59E0B);
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+    }
+    .pr-pill span {
+      display: block;
+      padding: 5px 16px 4px;
+      background: #0B0F14;
+      color: var(--amber-2);
+      font-size: 0.68rem;
+      font-weight: 750;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%);
+    }
+    .lift {
+      margin: 4px 0 0;
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 650;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .load {
+      margin: 0;
+      font-size: clamp(2rem, 7vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 0.95;
+      background: linear-gradient(180deg, #FFFFFF 10%, #D5DEE8 55%, #8E9BAB 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: #F3F6FA;
+    }
+    @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+      .load { color: transparent; }
+    }
+    .load span { font-size: 0.62em; letter-spacing: -0.03em; }
+    .hairline {
+      width: min(180px, 70%);
+      height: 2px;
+      margin: 4px 0;
+      background: linear-gradient(90deg, transparent, #38BDF8, transparent);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+    .share-meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .share-meta em {
+      font-style: normal;
+      color: var(--emerald-2);
+      font-weight: 750;
+    }
+    .share-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .share-brand span {
+      font-size: 0.84rem;
+      font-weight: 650;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      margin-right: -0.24em;
+    }
+
+    .chat { margin: 0; padding: 0; list-style: none; }
+    .chat li {
+      margin: 0 0 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      color: var(--text);
+    }
+    .chat .coach {
+      background: rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .who {
+      display: block;
+      margin-bottom: 2px;
+      font-size: 0.72rem;
+      font-weight: 750;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .table-scroll {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    thead th { background: #10161d; font-size: 0.92rem; }
+    tbody th { font-weight: 650; width: 46%; }
+    td { width: 27%; }
+    td.yes { color: var(--emerald-2); font-weight: 700; }
+    td.no { color: var(--muted); }
+    tr:last-child th, tr:last-child td { border-bottom: 0; }
+    .price { font-variant-numeric: tabular-nums; }
+    .footnote { margin: 12px 0 0; font-size: 0.9rem; }
+
+    .faq-list { display: grid; gap: 10px; }
+    details { padding: 0; background: var(--card); }
+    summary {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      cursor: pointer;
+      font-weight: 650;
+      color: var(--text);
+      list-style: none;
+    }
+    summary h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: "+";
+      margin-left: auto;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    details[open] summary::after { content: "–"; }
+    details p { margin: 0; padding: 0 16px 16px; color: var(--muted); }
+
+    .closing {
+      margin-top: 28px;
+      padding: 28px 0 40px;
+      border-top: 1px solid var(--line);
+    }
+    .footer-groups {
+      display: grid;
+      gap: 16px 28px;
+      margin: 18px 0 12px;
+    }
+    .footer-groups p.kicker-label { margin-bottom: 4px; }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin: 0;
+      padding: 0;
+      min-width: 0;
+      max-width: 100%;
+      list-style: none;
+    }
+    .footer-links a { min-height: 44px; display: inline-flex; align-items: center; }
+    .legal { margin: 8px 0 0; font-size: 0.9rem; max-width: 46rem; }
+    .footer-brand { margin-bottom: 8px; }
+
+    @media (min-width: 760px) {
+      .hero {
+        grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+        padding: 64px 0 28px;
+        gap: 40px;
+      }
+      .stage { justify-content: flex-end; }
+      .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .feature {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(240px, 0.9fr);
+        gap: 36px;
+        align-items: center;
+      }
+      .feature .visual { order: 0; }
+      .feature:nth-child(even) .visual { order: -1; }
+      .footer-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 480px) {
+      :root { --gutter: 16px; }
+      .cta-row .button { width: 100%; }
+      .wordmark { letter-spacing: 0.16em; margin-right: -0.16em; font-size: 0.82rem; }
+      .hex-face strong { font-size: 1.55rem; }
+      th, td { padding: 10px 8px; font-size: 0.84rem; }
+    }
+  </style>
+
+  <style>
+    /* Page-specific additions for the static guide/FAQ pages (same tokens as index.html). */
+    .page-hero { padding: 44px 0 12px; }
+    .crumbs { margin: 0 0 14px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 0.9rem; }
+    .crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--line); }
+    .doc-section { padding: 26px 0 6px; }
+    .doc-section p, .doc-section li { color: var(--muted); }
+    .doc-section strong { color: var(--text); font-weight: 650; }
+    .steps { margin: 14px 0 0; padding-left: 1.3rem; display: grid; gap: 10px; }
+    .steps li::marker { color: var(--ice-2); font-weight: 700; }
+    .toc { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 18px 0 0; padding: 0; list-style: none; }
+    .toc a { min-height: 44px; display: inline-flex; align-items: center; }
+    .link-cards { margin-top: 16px; }
+    .related { padding: 26px 0 6px; }
+    .disclaimer { margin-top: 14px; font-size: 0.9rem; color: var(--muted); }
+    @media (min-width: 760px) { .link-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  </style>
+
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html">
+        <svg class="mark" viewBox="0 0 64 68" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="steel-h" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#F7FBFF"/>
+              <stop offset="0.34" stop-color="#C9D3DE"/>
+              <stop offset="0.48" stop-color="#8E9BAB"/>
+              <stop offset="0.55" stop-color="#F4F7FB"/>
+              <stop offset="0.8" stop-color="#A9B6C4"/>
+              <stop offset="1" stop-color="#66717E"/>
+            </linearGradient>
+            <linearGradient id="facet-h" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#EEF3F8"/>
+              <stop offset="0.5" stop-color="#556270"/>
+              <stop offset="1" stop-color="#C5D0DC"/>
+            </linearGradient>
+            <filter id="glow-h" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="0" stdDeviation="0.7" flood-color="#38BDF8" flood-opacity="0.8"/>
+            </filter>
+            <mask id="cmask-h">
+              <rect width="64" height="68" fill="#000"/>
+              <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+              <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+              <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+            </mask>
+          </defs>
+          <g filter="url(#glow-h)">
+            <g mask="url(#cmask-h)">
+              <rect width="64" height="68" fill="url(#steel-h)"/>
+              <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
+              <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-h)"/>
+              <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.4"/>
+              <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.25"/>
+            </g>
+          </g>
+        </svg>
+        <span class="wordmark">Carbide</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#features">Features</a>
+        <a href="index.html#pricing">Pricing</a>
+        <a href="switch-from-hevy-strong.html" aria-current="page">Import Guide</a>
+        <a href="faq.html">FAQ</a>
+        <a href="support.html">Support</a>
+        <a class="button" href="https://apps.apple.com/app/id6759616774">Download Free<span class="sr-only"> on the App Store</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap">
+      <section class="page-hero" aria-labelledby="page-title">
+        <nav aria-label="Breadcrumb">
+          <ol class="crumbs">
+            <li><a href="index.html">Carbide</a></li>
+            <li aria-current="page">Import Workout History</li>
+          </ol>
+        </nav>
+        <p class="eyebrow">Workout CSV Importer &amp; Switcher Guide</p>
+        <h1 id="page-title">Import your workout history from Hevy, Strong, Fitbod, JEFIT, or Boostcamp</h1>
+        <p class="lede">Switching workout apps on iPhone? Carbide imports workout history from Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV exports. You see a preview before anything is merged, the import adds to your history without deleting existing workouts, and one tap undoes it if the result is not what you expected.</p>
+        <p class="cta-row"><a class="button" href="https://apps.apple.com/app/id6759616774">Download Carbide free</a></p>
+        <ul class="toc" aria-label="On this page">
+          <li><a href="#compatible">Compatible files</a></li>
+          <li><a href="#how-to">How to import</a></li>
+          <li><a href="#safety">Preview, undo &amp; backups</a></li>
+          <li><a href="#export">Export anytime</a></li>
+          <li><a href="#import-faq">FAQ</a></li>
+        </ul>
+
+      <section class="doc-section" id="compatible" aria-labelledby="compatible-title">
+        <h2 id="compatible-title">Compatible workout history files</h2>
+        <p>Carbide reads the CSV and detects the source format from its contents. If a file could match more than one format, the preview lets you choose the source app.</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th scope="col">Source</th><th scope="col">File</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Hevy</th><td>CSV export</td></tr>
+              <tr><th scope="row">Strong</th><td>CSV export</td></tr>
+              <tr><th scope="row">Fitbod</th><td>CSV export</td></tr>
+              <tr><th scope="row">JEFIT</th><td>CSV export (you confirm lb or kg if the file does not name a unit)</td></tr>
+              <tr><th scope="row">Boostcamp</th><td>CSV export</td></tr>
+              <tr><th scope="row">Carbide backup</th><td>Carbide CSV, JSON, or .fitlog backup (restoring replaces data on this device after a local snapshot is saved)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="doc-section" id="how-to" aria-labelledby="howto-title">
+        <h2 id="howto-title">How to import workout history into Carbide</h2>
+        <ol class="steps">
+          <li><strong>Export a CSV from your current app.</strong> In the app you use today, export your workout history as a CSV file and save it to the Files app on your iPhone.</li>
+          <li><strong>Open Switch to Carbide.</strong> In Carbide, open More → Data &amp; Integrations and tap Switch to Carbide under Switch to Carbide / Import.</li>
+          <li><strong>Pick the CSV file.</strong> Choose the exported CSV. Carbide detects the format from the file. If a file could match more than one format, you pick the source app, and if a JEFIT export does not name a weight unit, you confirm pounds or kilograms.</li>
+          <li><strong>Review the preview.</strong> The preview shows the detected source app, the workouts to import, matched exercises, duplicate workouts, and any skipped rows. Nothing is added to your history until you confirm.</li>
+          <li><strong>Import, or undo in one tap.</strong> Tap Import to merge the previewed workouts into your history. Existing workouts, programs, and settings stay in place. Carbide saves a local snapshot before the import, so Undo last import restores your data from before it.</li>
+        </ol>
+      </section>
+
+      <section class="doc-section" id="safety" aria-labelledby="safety-title">
+        <h2 id="safety-title">Preview first, undo in one tap, snapshots for recovery</h2>
+        <div class="columns link-cards">
+          <article class="card">
+            <h3>Preview before merging</h3>
+            <p>Review the detected source, matched exercises, and skipped duplicates before merging history into Carbide. Nothing changes until you confirm.</p>
+          </article>
+          <article class="card">
+            <h3>1-tap undo</h3>
+            <p>A local snapshot is saved before each CSV import. Undo last import restores the snapshot taken before the last CSV import.</p>
+          </article>
+          <article class="card">
+            <h3>Local JSON snapshots</h3>
+            <p>Carbide keeps a rolling set of JSON snapshots on this device for recovery. It saves one before imports, restores, and other data changes, and restoring always saves the current data first so you can reverse it.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="doc-section" id="export" aria-labelledby="export-title">
+        <h2 id="export-title">Your history stays yours: free CSV export</h2>
+        <p>Export Workouts (CSV) is free from History and from More, with no subscription required. Carbide is local-first, imported history is stored on your iPhone, and no account is required to log.</p>
+        <p>More answers about offline logging, training guardrails, and pricing are in the <a href="faq.html">Carbide FAQ</a>.</p>
+      </section>
+
+      <section class="doc-section faq" id="import-faq" aria-labelledby="import-faq-title">
+        <h2 id="import-faq-title">Import questions</h2>
+        <div class="faq-list">
+          <details open>
+            <summary><h3>Which workout CSV files can Carbide import?</h3></summary>
+            <p>Carbide imports workout history from Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV exports, and it can restore its own Carbide CSV, JSON, or .fitlog backups. Carbide detects the format from the file and shows a preview before anything is merged.</p>
+          </details>
+          <details open>
+            <summary><h3>How do I import my Hevy or Strong workout history into Carbide on iPhone?</h3></summary>
+            <p>Export your workout history as a CSV from Hevy or Strong and save it to Files. In Carbide, open More → Data &amp; Integrations, tap Switch to Carbide, and pick the CSV. Review the preview, then tap Import to merge the history.</p>
+          </details>
+          <details open>
+            <summary><h3>Can I preview a CSV import before it changes my history?</h3></summary>
+            <p>Yes. Before anything is merged, the preview shows the detected source app, the workouts to import, matched exercises, duplicate workouts, and skipped rows. Nothing is added until you tap Import.</p>
+          </details>
+          <details open>
+            <summary><h3>Can I undo a workout CSV import in Carbide?</h3></summary>
+            <p>Yes. Carbide saves a local snapshot before a CSV import. After the import, Undo last import restores that snapshot with one tap, available from the import summary and from Local Snapshots &amp; Recovery in Data &amp; Integrations.</p>
+          </details>
+          <details open>
+            <summary><h3>Does importing a CSV delete the workouts already in Carbide?</h3></summary>
+            <p>No. A CSV import merges the imported workout history into Carbide without deleting existing workouts, programs, or settings. Re-importing the same file will not duplicate history.</p>
+          </details>
+          <details open>
+            <summary><h3>Can I export my Carbide workout history?</h3></summary>
+            <p>Yes. Export Workouts (CSV) is free from History and from More, with no subscription required, so you can keep a backup or open your logged workouts in a spreadsheet.</p>
+          </details>
+          <details open>
+            <summary><h3>Are imported workouts stored on my iPhone?</h3></summary>
+            <p>Yes. Carbide is local-first: imported history is stored on your iPhone with SwiftData, and local JSON snapshots are kept on the device for recovery. No account is required to log.</p>
+          </details>
+        </div>
+      </section>
+      </section>
+      <section class="related" aria-labelledby="related-title">
+        <h2 id="related-title">Get Carbide on iPhone</h2>
+        <p class="section-intro">Core logging is free, works offline, and needs no account to log. Requires iOS 18 or later.</p>
+        <p class="cta-row"><a class="button" href="https://apps.apple.com/app/id6759616774">Download on the App Store</a></p>
+      </section>
+      <p class="disclaimer">Strong, Hevy, Fitbod, JEFIT, and Boostcamp are trademarks of their respective owners. Carbide is not affiliated with or endorsed by them.</p>
+      <footer class="closing">
+        <a class="brand footer-brand" href="index.html">
+          <svg class="mark" viewBox="0 0 64 68" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="steel-f" x1="6" y1="4" x2="58" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#F7FBFF"/>
+                <stop offset="0.34" stop-color="#C9D3DE"/>
+                <stop offset="0.48" stop-color="#8E9BAB"/>
+                <stop offset="0.55" stop-color="#F4F7FB"/>
+                <stop offset="1" stop-color="#66717E"/>
+              </linearGradient>
+              <linearGradient id="facet-f" x1="0" y1="30" x2="22" y2="66" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#EEF3F8"/>
+                <stop offset="0.5" stop-color="#556270"/>
+                <stop offset="1" stop-color="#C5D0DC"/>
+              </linearGradient>
+              <filter id="glow-f" x="-40%" y="-40%" width="180%" height="180%">
+                <feDropShadow dx="0" dy="0" stdDeviation="0.7" flood-color="#38BDF8" flood-opacity="0.8"/>
+              </filter>
+              <mask id="cmask-f">
+                <rect width="64" height="68" fill="#000"/>
+                <polygon fill="#fff" points="32,4 57.98,19 57.98,49 32,64 6.02,49 6.02,19"/>
+                <polygon fill="#000" points="32,16.5 47.16,25.25 47.16,42.75 32,51.5 16.84,42.75 16.84,25.25"/>
+                <polygon fill="#000" points="57.98,19 57.98,49 47.16,42.75 47.16,25.25"/>
+              </mask>
+            </defs>
+            <g filter="url(#glow-f)">
+              <g mask="url(#cmask-f)">
+                <rect width="64" height="68" fill="url(#steel-f)"/>
+                <polygon points="0,0 28,0 18,36 0,24" fill="#fff" opacity="0.28"/>
+                <polygon points="0,33 19,47 22,68 0,68" fill="url(#facet-f)"/>
+                <polyline points="32,10.25 52.57,22.12 52.57,45.88 32,57.75 11.43,45.88 11.43,22.12 32,10.25" fill="none" stroke="#F7FBFF" stroke-width="0.75" opacity="0.4"/>
+                <line x1="6.4" y1="32" x2="17.6" y2="45" stroke="#F8FBFF" stroke-width="1.25"/>
+              </g>
+            </g>
+          </svg>
+          <span class="wordmark">Carbide</span>
+        </a>
+        <h2>Built to take the load.</h2>
+        <p class="section-intro">Local-first iPhone workout logging. Free forever for core tracking—no account required.</p>
+        <p class="cta-row">
+          <a class="button" href="https://apps.apple.com/app/id6759616774">Download on the App Store</a>
+        </p>
+        <div class="footer-groups">
+          <div>
+            <p class="kicker-label">Product</p>
+            <ul class="footer-links">
+              <li><a href="https://apps.apple.com/app/id6759616774">App Store</a></li>
+              <li><a href="switch-from-hevy-strong.html">Import Workout History</a></li>
+              <li><a href="faq.html">FAQ</a></li>
+              <li><a href="support.html">Support</a></li>
+              <li><a href="privacy-policy.html">Privacy Policy</a></li>
+              <li><a href="terms-of-use.html">Terms of Use</a></li>
+            </ul>
+          </div>
+          <div>
+            <p class="kicker-label">Official Channels</p>
+            <ul class="footer-links">
+              <li><a href="https://x.com/carbideapp">X (@carbideapp)</a></li>
+              <li><a href="https://instagram.com/carbidegym">Instagram (@carbidegym)</a></li>
+              <li><a href="https://www.reddit.com/user/carbideapp">Reddit (u/carbideapp)</a></li>
+            </ul>
+          </div>
+          <div>
+            <p class="kicker-label">Contact</p>
+            <ul class="footer-links">
+              <li><a href="mailto:acianfrocco@gmail.com">acianfrocco@gmail.com</a></li>
+            </ul>
+          </div>
+        </div>
+        <p class="legal">Carbide provides general fitness guidance only. Readiness scores, muscle-recovery guardrails, and AI coaching are not medical advice. Consult a qualified professional before starting or changing an exercise program. Terms of Use points to Apple's Standard EULA.</p>
+        <p class="legal">© 2026 Anthony Cianfrocco · Carbide</p>
+      </footer>
+    </div>
+  </main>
+</body>
+</html>
