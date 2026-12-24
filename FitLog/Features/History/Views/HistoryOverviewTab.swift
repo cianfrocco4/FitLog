@@ -331,7 +331,14 @@ struct HistoryOverviewTab: View {
                 "Week of \(HistoryFormatters.formatMediumDate(week)): \(Int(value.rounded())) workouts"
             },
             accessibilitySummary: "Workouts per week trend chart",
-            selectedWeek: $viewModel.selectedWorkoutsWeek
+            selectedWeek: $viewModel.selectedWorkoutsWeek,
+            summaryValueText: HistoryChartScrubFormatting.countText(
+                Double(viewModel.currentKPIs.sessions),
+                noun: "session"
+            ),
+            summaryCaption: viewModel.rangeDescription,
+            valueText: { HistoryChartScrubFormatting.countText($0, noun: "workout") },
+            chartAccessibilityIdentifier: "fitlog.history.hero.workouts"
         )
     }
 
@@ -354,7 +361,11 @@ struct HistoryOverviewTab: View {
                 "Week of \(HistoryFormatters.formatMediumDate(week)): \(HistoryFormatters.formatCompact(value)) \(volumeUnit)"
             },
             accessibilitySummary: "Weekly training volume trend chart",
-            selectedWeek: $viewModel.selectedVolumeWeek
+            selectedWeek: $viewModel.selectedVolumeWeek,
+            summaryValueText: "\(HistoryFormatters.formatCompact(viewModel.currentKPIs.totalVolume)) \(volumeUnit)",
+            summaryCaption: viewModel.rangeDescription,
+            valueText: { "\(HistoryFormatters.formatCompact($0)) \(volumeUnit)" },
+            chartAccessibilityIdentifier: FitLogA11yID.historyHeroChart
         )
     }
 
@@ -377,7 +388,14 @@ struct HistoryOverviewTab: View {
                 "Week of \(HistoryFormatters.formatMediumDate(week)): \(Int(value.rounded())) sets"
             },
             accessibilitySummary: "Weekly sets trend chart",
-            selectedWeek: $viewModel.selectedSetsWeek
+            selectedWeek: $viewModel.selectedSetsWeek,
+            summaryValueText: HistoryChartScrubFormatting.countText(
+                Double(viewModel.currentKPIs.totalSets),
+                noun: "set"
+            ),
+            summaryCaption: viewModel.rangeDescription,
+            valueText: { HistoryChartScrubFormatting.countText($0, noun: "set") },
+            chartAccessibilityIdentifier: "fitlog.history.trends.sets"
         )
     }
 

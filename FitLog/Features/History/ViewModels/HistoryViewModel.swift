@@ -104,6 +104,13 @@ final class HistoryViewModel {
         return summary
     }
 
+    func clearChartSelections() {
+        selectedWorkoutsWeek = nil
+        selectedVolumeWeek = nil
+        selectedSetsWeek = nil
+        selectedCardioWeek = nil
+    }
+
     func recompute(dataVM: DataManager) {
         let revision = HistoryAggregator.contentRevision(for: dataVM.completedSessions)
         let rangeChanged = lastDayRange != dayRange

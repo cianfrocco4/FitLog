@@ -16,6 +16,7 @@ enum InteractionHapticMoment: String, Equatable, Sendable, CaseIterable {
     case templateReordered
     case setLogged
     case planWorkoutRescheduled
+    case chartScrubSelection
 }
 
 enum InteractionHapticStyle: String, Equatable, Sendable {
@@ -32,7 +33,7 @@ enum InteractionHapticPolicy {
 
     static func style(for moment: InteractionHapticMoment) -> InteractionHapticStyle {
         switch moment {
-        case .onboardingSelection, .templateReordered:
+        case .onboardingSelection, .templateReordered, .chartScrubSelection:
             return .selection
         case .onboardingStepCompleted, .templateSaved, .setLogged, .planWorkoutRescheduled:
             return .success
@@ -54,5 +55,12 @@ enum InteractionHapticPolicy {
 
     static func shouldConfirmPlanReschedule(didMove: Bool) -> Bool {
         didMove
+    }
+
+    static func shouldConfirmChartScrubSelection(previousIndex: Int?, newIndex: Int?) -> Bool {
+        HistoryChartScrubSelection.shouldFireSelectionHaptic(
+            previousIndex: previousIndex,
+            newIndex: newIndex
+        )
     }
 }

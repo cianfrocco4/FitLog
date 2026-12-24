@@ -91,7 +91,10 @@ struct HistoryView: View {
                 clampDayRangeForSubscriptionTier()
                 viewModel.recompute(dataVM: dataVM)
             }
-            .onChange(of: viewModel.dayRange) { _, newRange in
+            .onChange(of: viewModel.dayRange) { oldRange, newRange in
+                if oldRange != newRange {
+                    viewModel.clearChartSelections()
+                }
                 viewModel.comparePriorPeriod = HistoryOverviewPresentation.sanitizedComparePriorPeriod(
                     viewModel.comparePriorPeriod,
                     range: newRange
