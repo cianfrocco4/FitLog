@@ -71,6 +71,14 @@ Follow [`.cursor/rules/02-swiftui-ui.mdc`](../.cursor/rules/02-swiftui-ui.mdc):
 
 Simulator and device rules: [`.cursor/rules/06-swiftui-validation.mdc`](../.cursor/rules/06-swiftui-validation.mdc). Default device is **iPhone 17 Pro**.
 
+### Interaction Standards
+
+Standing iOS UX rules for Carbide:
+
+1. Tapping an explicit search icon expands the field, auto-focuses it, and raises the keyboard in **1 tap**. Scrolling results dismisses the keyboard interactively. The **X** control clears the query and dismisses search and the keyboard in 1 tap.
+2. Prefer plain text labels over ambiguous icons (for example **Today**, not a sun icon). Hide navigation or jump buttons when the user is already on the target so a tap always produces a visible change.
+3. Secondary detail disclosures open in native half-sheets (`.medium` / `.large` detents) so hero content and primary CTAs stay put.
+
 ## Visual evidence for UI PRs
 
 UI pull requests need simulator screenshots, either:

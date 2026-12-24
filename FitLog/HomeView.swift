@@ -57,8 +57,8 @@ struct HomeView: View {
     @State private var cachedTodayCompletedRefs: Set<String> = []
     @State private var cachedProgressSummary: HomeProgressSummary?
     @State private var cachedWeeklyRecap: DataManager.WeeklyRecapSummary?
-    @State private var workoutSearchText = ""
-    @State private var isWorkoutLibrarySearchExpanded = false
+    @State private var workoutSearch = HomeWorkoutSearchPresentation.collapsed
+    @FocusState private var isWorkoutSearchFieldFocused: Bool
     @State private var isWorkoutLibraryExpanded = false
     @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var showNewExercise = false
@@ -177,7 +177,7 @@ struct HomeView: View {
     }
 
     private var workoutSearchTrimmed: String {
-        workoutSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        workoutSearch.trimmedQuery
     }
 
     private var filteredWorkouts: [Workout] {
@@ -238,6 +238,25 @@ struct HomeView: View {
         )
     }
 
+    private func toggleWorkoutLibrarySearch() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            workoutSearch.tapSearchControl()
+        }
+        if !workoutSearch.isExpanded {
+            isWorkoutSearchFieldFocused = false
+        }
+    }
+
+    /// `@FocusState` cannot take focus until the conditional `TextField` is in the
+    /// hierarchy. Consume the pending flag once, then yield so the keyboard opens
+    /// on the same tap without re-focusing after a later manual dismiss.
+    private func focusWorkoutSearchFieldIfNeeded() async {
+        guard workoutSearch.consumePendingAutoFocus() else { return }
+        await Task.yield()
+        guard workoutSearch.isExpanded else { return }
+        isWorkoutSearchFieldFocused = true
+    }
+
     private var homeWorkoutsLibraryHeaderCaption: String? {
         HomeWorkoutsLibraryPresentation.headerCaption(
             workoutCount: dataVM.userWorkouts.count,
@@ -284,22 +303,17 @@ struct HomeView: View {
                 Spacer(minLength: 8)
                 if HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            isWorkoutLibrarySearchExpanded.toggle()
-                            if !isWorkoutLibrarySearchExpanded {
-                                workoutSearchText = ""
-                            }
-                        }
+                        toggleWorkoutLibrarySearch()
                     } label: {
-                        Image(systemName: isWorkoutLibrarySearchExpanded ? "xmark.circle.fill" : "magnifyingglass")
+                        Image(systemName: workoutSearch.isExpanded ? "xmark.circle.fill" : "magnifyingglass")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(FitlogPalette.secondaryText)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
-                        isWorkoutLibrarySearchExpanded
+                        workoutSearch.isExpanded
                             ? "Close workout search"
                             : HomeWorkoutsLibraryPresentation.searchAccessibilityLabel
                     )
@@ -307,14 +321,19 @@ struct HomeView: View {
                     .accessibilityIdentifier(FitLogA11yID.homeWorkoutSearch)
                 }
             }
-            if isWorkoutLibrarySearchExpanded,
+            if workoutSearch.isExpanded,
                HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
-                TextField(HomeWorkoutsLibraryPresentation.searchPrompt, text: $workoutSearchText)
+                TextField(HomeWorkoutsLibraryPresentation.searchPrompt, text: $workoutSearch.query)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($isWorkoutSearchFieldFocused)
+                    .submitLabel(.search)
                     .accessibilityLabel(HomeWorkoutsLibraryPresentation.searchAccessibilityLabel)
                     .accessibilityHint(HomeWorkoutsLibraryPresentation.searchAccessibilityHint)
+                    .task {
+                        await focusWorkoutSearchFieldIfNeeded()
+                    }
             }
             if let caption = homeWorkoutsLibraryHeaderCaption {
                 Text(caption)
@@ -919,6 +938,7 @@ struct HomeView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(FitlogPalette.canvas)
             .listSectionSpacing(12)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: homeFirstPaintSkeleton)
@@ -935,8 +955,8 @@ struct HomeView: View {
             }
             .onChange(of: dataVM.userWorkouts.count) { _, count in
                 if count == 0 {
-                    isWorkoutLibrarySearchExpanded = false
-                    workoutSearchText = ""
+                    workoutSearch.collapseBecauseLibraryIsEmpty()
+                    isWorkoutSearchFieldFocused = false
                     isWorkoutLibraryExpanded = false
                 } else if count <= HomeWorkoutsLibraryPresentation.defaultVisibleRowCap {
                     isWorkoutLibraryExpanded = false
