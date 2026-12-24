@@ -383,6 +383,16 @@ struct CoachWeeklyCheckInStoreTests {
         fixture.dataVM.updateWorkout(workout)
         workout = try #require(fixture.dataVM.workout(id: fixture.workoutId))
         fixture.currentVM.startWorkout(workout, sessionPlanOrigin: .workout(fixture.workoutId))
+        var session = try #require(fixture.currentVM.currentSession)
+        session.exerciseLogs[0].loggedSets = [
+            LoggedSet(id: UUID(), weight: 95, reps: 8, restTime: 90, timestamp: Date(), setType: .warmup)
+        ]
+        for index in session.exerciseLogs.indices {
+            session.exerciseLogs[index].prefilledSets = [
+                LoggedSet(id: UUID(), weight: 185, reps: 10, restTime: 90, timestamp: Date(), setType: .working)
+            ]
+        }
+        fixture.currentVM.replaceCurrentSessionForCoachAction(session)
 
         let calendar = Calendar.current
         let today = Date()
@@ -427,8 +437,10 @@ struct CoachWeeklyCheckInStoreTests {
         #expect(updated.exerciseLogs.count == 2)
         #expect(updated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
         #expect(updated.exerciseLogs[1].workoutExercise.recommendedSets == 2)
-        #expect(updated.exerciseLogs[0].prefilledSets.allSatisfy { $0.weight > 0 })
-        #expect(updated.exerciseLogs[1].prefilledSets.allSatisfy { $0.weight > 0 })
+        #expect(updated.exerciseLogs[0].prefilledSets.allSatisfy { $0.weight == 185 && $0.reps == 10 })
+        #expect(updated.exerciseLogs[1].prefilledSets.allSatisfy { $0.weight == 185 && $0.reps == 10 })
+        #expect(!updated.exerciseLogs[0].prefilledSets.isEmpty)
+        #expect(!updated.exerciseLogs[1].prefilledSets.isEmpty)
     }
 
     @Test func weeklyWriteBack_leavesDynamicTemplateAndOtherSessionAlone() throws {

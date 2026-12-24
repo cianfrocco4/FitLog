@@ -329,12 +329,14 @@ enum CoachActionLiveStateAdapter {
     /// Plan rows often carry a parsed rep target and no weight, and `applyPrefill`
     /// would otherwise write 0 lb templates over the exercise's history.
     private static func refreshWeeklyPrefill(_ row: CoachActionPrescription, log: inout ExerciseLog) {
-        let existingWeight = log.loggedSets.last?.weight ?? log.prefilledSets.first?.weight
-        guard let existingWeight else { return }
+        let lastWorking = log.loggedSets.last(where: \.countsTowardRecommendedSets)
+        let upcoming = log.prefilledSetForUpcomingLog()
+        let weight = row.targetWeightLb ?? lastWorking?.weight ?? upcoming?.weight
+        let reps = row.targetReps ?? lastWorking?.reps ?? upcoming?.reps
+        guard let weight, let reps, reps > 0 else { return }
         var seeded = row
-        if seeded.targetWeightLb == nil {
-            seeded.targetWeightLb = existingWeight
-        }
+        seeded.targetWeightLb = weight
+        seeded.targetReps = reps
         applyPrefill(seeded, to: &log)
     }
 
