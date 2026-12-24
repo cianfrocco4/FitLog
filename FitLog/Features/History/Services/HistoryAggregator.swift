@@ -447,6 +447,63 @@ enum HistoryAggregator {
         return found ? best : nil
     }
 
+    /// Per-side estimated 1RM from unilateral working sets. Bilateral logs return `nil`.
+    static func bestWorkingEst1RM(for log: ExerciseLog, side: ExerciseSide) -> Double? {
+        var best = 0.0
+        var found = false
+        for set in log.loggedSets where set.countsTowardLoadPRMetrics {
+            guard let entry = set.unilateral else { continue }
+            let reps = entry.reps(for: side)
+            guard reps > 0 else { continue }
+            let candidate = HistoryFormatters.epleyEst1RM(weight: entry.weight(for: side), reps: reps)
+            if candidate > best {
+                best = candidate
+                found = true
+            }
+        }
+        return found ? best : nil
+    }
+
+    static func bestWorkingTopSetWeight(for log: ExerciseLog) -> Double? {
+        var best = 0.0
+        var found = false
+        for set in log.loggedSets where set.countsTowardLoadPRMetrics {
+            if set.weight > best {
+                best = set.weight
+                found = true
+            }
+        }
+        return found ? best : nil
+    }
+
+    static func bestWorkingTopSetWeight(for log: ExerciseLog, side: ExerciseSide) -> Double? {
+        var best = 0.0
+        var found = false
+        for set in log.loggedSets where set.countsTowardLoadPRMetrics {
+            guard let entry = set.unilateral else { continue }
+            guard entry.reps(for: side) > 0 else { continue }
+            let weight = entry.weight(for: side)
+            if weight > best {
+                best = weight
+                found = true
+            }
+        }
+        return found ? best : nil
+    }
+
+    static func sideVolume(for log: ExerciseLog, side: ExerciseSide) -> Double? {
+        var total = 0.0
+        var found = false
+        for set in log.loggedSets where set.countsTowardVolumeTotals {
+            guard let entry = set.unilateral else { continue }
+            let reps = max(0, entry.reps(for: side))
+            guard reps > 0 else { continue }
+            total += entry.weight(for: side) * Double(reps)
+            found = true
+        }
+        return found ? total : nil
+    }
+
     // MARK: - KPI deltas
 
     static func deltaLine(current: Int, prior: Int, invert: Bool) -> (String, Color) {

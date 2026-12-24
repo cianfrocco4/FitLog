@@ -12,6 +12,7 @@ struct InteractionHapticPolicyTests {
     @Test func styles_stayRestrainedForCoreMoments() {
         #expect(InteractionHapticPolicy.style(for: .onboardingSelection) == .selection)
         #expect(InteractionHapticPolicy.style(for: .templateReordered) == .selection)
+        #expect(InteractionHapticPolicy.style(for: .chartScrubSelection) == .selection)
         #expect(InteractionHapticPolicy.style(for: .onboardingStepCompleted) == .success)
         #expect(InteractionHapticPolicy.style(for: .templateSaved) == .success)
         #expect(InteractionHapticPolicy.style(for: .setLogged) == .success)
@@ -37,5 +38,13 @@ struct InteractionHapticPolicyTests {
         #expect(!InteractionHapticPolicy.shouldConfirmTemplateReorder(didReorder: false))
         #expect(InteractionHapticPolicy.shouldConfirmPlanReschedule(didMove: true))
         #expect(!InteractionHapticPolicy.shouldConfirmPlanReschedule(didMove: false))
+    }
+
+    @Test func chartScrub_firesOnlyWhenSnappedIndexChanges() {
+        #expect(InteractionHapticPolicy.shouldConfirmChartScrubSelection(previousIndex: nil, newIndex: 0))
+        #expect(InteractionHapticPolicy.shouldConfirmChartScrubSelection(previousIndex: 0, newIndex: 1))
+        #expect(!InteractionHapticPolicy.shouldConfirmChartScrubSelection(previousIndex: 1, newIndex: 1))
+        #expect(!InteractionHapticPolicy.shouldConfirmChartScrubSelection(previousIndex: 1, newIndex: nil))
+        #expect(!InteractionHapticPolicy.shouldConfirmChartScrubSelection(previousIndex: nil, newIndex: nil))
     }
 }

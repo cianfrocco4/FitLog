@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import Charts
 
 struct ExerciseHistoryDetailView: View {
     @Environment(DataManager.self) var dataVM
@@ -59,44 +58,34 @@ struct ExerciseHistoryDetailView: View {
         return "Exercise"
     }
 
-    private var progressionSeries: [ExerciseProgressionPoint] {
-        sessionLogs.compactMap { item -> ExerciseProgressionPoint? in
-            guard let est = HistoryAggregator.bestWorkingEst1RM(for: item.log) else { return nil }
-            let date = item.session.endTime ?? item.session.startTime
-            return ExerciseProgressionPoint(id: item.session.id, date: date, estOneRM: est)
+    private var chartLogs: [(sessionId: UUID, date: Date, log: ExerciseLog)] {
+        sessionLogs.map { item in
+            (
+                sessionId: item.session.id,
+                date: item.session.endTime ?? item.session.startTime,
+                log: item.log
+            )
         }
-        .sorted { $0.date < $1.date }
     }
 
-    private var progressionLoadAxisLabel: String { userPreferences.weightDisplayUnit.shortLabel }
+    private var progressionPoints: [HistoryChartScrubPoint] {
+        HistoryExerciseChartPresentation.estimatedOneRMPoints(logs: chartLogs)
+    }
 
-    private func progressionChartY(_ estStoredLb: Double) -> Double {
-        WeightStoreConversion.displayValue(storedPounds: estStoredLb, unit: userPreferences.weightDisplayUnit)
+    private var topSetPoints: [HistoryChartScrubPoint] {
+        HistoryExerciseChartPresentation.topSetPoints(logs: chartLogs)
+    }
+
+    private var volumePoints: [HistoryChartScrubPoint] {
+        HistoryExerciseChartPresentation.volumePoints(logs: chartLogs)
     }
 
     private var progressionInsight: String? {
-        guard let peak = progressionSeries.map(\.estOneRM).max(), peak > 0 else { return nil }
+        guard let peak = HistoryExerciseChartPresentation.peakValue(in: progressionPoints) else { return nil }
         let d = WeightStoreConversion.displayValue(storedPounds: peak, unit: userPreferences.weightDisplayUnit)
         let rounded = d == floor(d) ? "\(Int(d))" : String(format: "%.1f", d)
         let u = userPreferences.weightDisplayUnit.shortLabel
         return "Peak estimated 1RM in this range: \(rounded) \(u) (Epley, working sets only)."
-    }
-
-    private var volumeSeries: [ExerciseVolumePoint] {
-        sessionLogs.map { item in
-            let vol = item.log.loggedSets.reduce(0.0) { $0 + $1.totalVolumeLoad }
-            let d = item.session.endTime ?? item.session.startTime
-            return ExerciseVolumePoint(id: item.session.id, date: d, volumeLbRep: vol)
-        }
-        .sorted { $0.date < $1.date }
-    }
-
-    private var volumeAxisLabel: String {
-        HistoryFormatters.volumeUnitLabel(weightUnit: userPreferences.weightDisplayUnit)
-    }
-
-    private func volumeChartY(_ lbRep: Double) -> Double {
-        WeightStoreConversion.volumeDisplayValue(lbRep: lbRep, unit: userPreferences.weightDisplayUnit)
     }
 
     var body: some View {
@@ -122,56 +111,25 @@ struct ExerciseHistoryDetailView: View {
                 .font(.caption2)
             }
 
-            if !progressionSeries.isEmpty {
+            if !progressionPoints.isEmpty {
                 Section {
-                    if progressionSeries.count >= 2 {
-                        HistoryChartCard(title: "Strength trend (est. 1RM)") {
-                            Chart(progressionSeries) { pt in
-                                AreaMark(
-                                    x: .value("Session", pt.date),
-                                    y: .value(progressionLoadAxisLabel, progressionChartY(pt.estOneRM))
-                                )
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [FitlogPalette.chartSecondary.opacity(0.28), FitlogPalette.chartSecondary.opacity(0.06)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .interpolationMethod(.catmullRom)
-                                LineMark(
-                                    x: .value("Session", pt.date),
-                                    y: .value(progressionLoadAxisLabel, progressionChartY(pt.estOneRM))
-                                )
-                                .foregroundStyle(FitlogPalette.chartSecondary)
-                                .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
-                                .interpolationMethod(.catmullRom)
-                                PointMark(
-                                    x: .value("Session", pt.date),
-                                    y: .value(progressionLoadAxisLabel, progressionChartY(pt.estOneRM))
-                                )
-                                .foregroundStyle(FitlogPalette.chartSecondary)
-                                .symbolSize(36)
-                            }
-                            .chartXAxis {
-                                AxisMarks(values: .stride(by: .day, count: max(1, progressionSeries.count / 3))) { _ in
-                                    AxisGridLine()
-                                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                                }
-                            }
-                            .chartYAxis {
-                                AxisMarks { v in
-                                    AxisGridLine()
-                                    AxisValueLabel {
-                                        if let n = v.as(Double.self) {
-                                            Text(HistoryFormatters.formatCompact(n))
-                                        }
-                                    }
-                                }
-                            }
-                            .frame(height: 200)
-                            .accessibilityLabel("Strength progression chart")
-                        }
+                    if progressionPoints.count >= 2 {
+                        ExerciseHistoryScrubChart(
+                            title: "Strength trend (est. 1RM)",
+                            kind: .estimatedOneRM,
+                            points: progressionPoints,
+                            unit: userPreferences.weightDisplayUnit,
+                            accessibilitySummary: "Strength progression chart"
+                        )
+                    }
+                    if topSetPoints.count >= 2 {
+                        ExerciseHistoryScrubChart(
+                            title: "Top set",
+                            kind: .topSet,
+                            points: topSetPoints,
+                            unit: userPreferences.weightDisplayUnit,
+                            accessibilitySummary: "Top set trend chart"
+                        )
                     }
                     if let progressionInsight {
                         Text(progressionInsight)
@@ -183,35 +141,15 @@ struct ExerciseHistoryDetailView: View {
                 }
             }
 
-            if volumeSeries.count >= 2 {
+            if volumePoints.count >= 2 {
                 Section {
-                    HistoryChartCard(title: "Volume per session") {
-                        Chart(volumeSeries) { pt in
-                            BarMark(
-                                x: .value("Session", pt.date),
-                                y: .value(volumeAxisLabel, volumeChartY(pt.volumeLbRep))
-                            )
-                            .foregroundStyle(FitlogPalette.accent)
-                        }
-                        .chartXAxis {
-                            AxisMarks(values: .stride(by: .day, count: max(1, volumeSeries.count / 3))) { _ in
-                                AxisGridLine()
-                                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                            }
-                        }
-                        .chartYAxis {
-                            AxisMarks { v in
-                                AxisGridLine()
-                                AxisValueLabel {
-                                    if let n = v.as(Double.self) {
-                                        Text(HistoryFormatters.formatCompact(n))
-                                    }
-                                }
-                            }
-                        }
-                        .frame(height: 188)
-                        .accessibilityLabel("Volume per session chart")
-                    }
+                    ExerciseHistoryScrubChart(
+                        title: "Volume per session",
+                        kind: .volume,
+                        points: volumePoints,
+                        unit: userPreferences.weightDisplayUnit,
+                        accessibilitySummary: "Volume per session chart"
+                    )
                 } header: {
                     Text("Volume trend")
                 } footer: {
