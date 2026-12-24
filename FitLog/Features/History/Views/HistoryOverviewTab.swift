@@ -41,6 +41,9 @@ struct HistoryOverviewTab: View {
             if HistoryOverviewPresentation.showsHeroChartSection(hasAdvancedAnalytics: hasAdvancedAnalytics) {
                 heroChartSection
             }
+            HistoryProgressSection()
+                .environment(dataVM)
+                .environmentObject(userPreferences)
             muscleVolumeRecoverySection
             if hasUnlimitedHistory {
                 heatmapSection

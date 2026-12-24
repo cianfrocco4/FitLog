@@ -11,7 +11,6 @@ import Testing
     @Test func sections_useRobinhoodGroupOrderAndTitles() {
         #expect(
             MoreTabPresentation.sectionTitles() == [
-                "Progress",
                 "Training",
                 "Account & Premium",
                 "Data",
@@ -20,12 +19,15 @@ import Testing
         )
     }
 
-    @Test func progressAndAccountRows_useSentenceCase() {
-        #expect(MoreTabPresentation.rowTitles(in: .progress) == [
-            "Personal records",
-            "Body measurements",
-            "Progress photos"
-        ])
+    @Test func progressDestinations_liveOnHistoryRatherThanMore() {
+        #expect(!MoreTabPresentation.sectionTitles().contains("Progress"))
+        #expect(
+            HistoryProgressPresentation.overviewRowTitles == [
+                "Personal records",
+                "Body measurements",
+                "Progress photos"
+            ]
+        )
         #expect(MoreTabPresentation.rowTitles(in: .accountAndPremium) == [
             "Account",
             "Subscription"

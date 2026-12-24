@@ -77,6 +77,8 @@ struct WorkoutPlanView: View {
     @State private var showPlanCardioResolveFailureAlert = false
     @State private var showPlanFinisherQuickAdd = false
     @State private var planFinisherQuickAddLogCountBefore: Int?
+    @State private var templateSaveTick = 0
+    @State private var templateReorderTick = 0
 
     private struct CardioPrescriptionEditItem: Identifiable {
         let id: UUID
@@ -152,10 +154,17 @@ struct WorkoutPlanView: View {
         }
         .navigationTitle(workout.name)
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.success, trigger: templateSaveTick)
+        .sensoryFeedback(.selection, trigger: templateReorderTick)
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
                 if let onDone = creationFlowOnDone {
-                    Button("Done", action: onDone)
+                    Button("Done") {
+                        if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: true) {
+                            templateSaveTick += 1
+                        }
+                        onDone()
+                    }
                 }
                 EditButton()
             }
@@ -225,7 +234,12 @@ struct WorkoutPlanView: View {
             TextField("New name", text: $newWorkoutName)
             Button("Cancel", role: .cancel) { }
             Button("Save") {
+                let trimmed = newWorkoutName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let didRename = !trimmed.isEmpty && trimmed != workout.name
                 dataVM.renameWorkout(workout, newName: newWorkoutName)
+                if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: didRename) {
+                    templateSaveTick += 1
+                }
             }
         }
         .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
@@ -455,6 +469,9 @@ struct WorkoutPlanView: View {
                         guard !safeFrom.isEmpty else { return }
                         let safeTo = min(max(0, to), count)
                         dataVM.moveExercise(in: workout, from: safeFrom, to: safeTo)
+                        if InteractionHapticPolicy.shouldConfirmTemplateReorder(movedItemCount: safeFrom.count) {
+                            templateReorderTick += 1
+                        }
                         if let updatedWorkout = dataVM.userWorkouts.first(where: { $0.id == workout.id }) {
                             currentVM.syncExercises(withUpdatedWorkout: updatedWorkout)
                         }

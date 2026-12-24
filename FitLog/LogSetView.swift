@@ -646,7 +646,10 @@ struct LogSetView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        guard canSaveSet else { return }
+                        guard InteractionHapticPolicy.shouldConfirmSetLogged(
+                            canSave: canSaveSet,
+                            isSaving: isSaving
+                        ) else { return }
                         isSaving = true
                         saveSuccessTick += 1
                         let effectiveRest = (isSupersetContext && !effectiveRestAfterSet) ? 0 : restTime

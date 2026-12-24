@@ -22,6 +22,9 @@ struct OnboardingFlowView: View {
     @State private var page = 0
     @State private var sessionsPerWeek = 3
     @State private var telemetry = OnboardingSessionClock()
+    @State private var stepCompletedTick = 0
+    @State private var selectionTick = 0
+    @State private var skipTick = 0
 
     private enum Page: Int {
         case welcome = 0
@@ -38,6 +41,7 @@ struct OnboardingFlowView: View {
                         AnalyticsService.shared.trackOnboardingStepCompleted(
                             step: OnboardingTelemetryStep.welcome.rawValue
                         )
+                        stepCompletedTick += 1
                         withAnimation { page = Page.startChoice.rawValue }
                     }
                 case .startChoice:
@@ -46,26 +50,33 @@ struct OnboardingFlowView: View {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.planWeek.rawValue
                             )
+                            selectionTick += 1
                             withAnimation { page = Page.weeklyRhythm.rawValue }
                         },
                         onLogWorkout: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.logWorkout.rawValue
                             )
+                            selectionTick += 1
                             finishWithAction(.homeNewWorkout, path: .logWorkout)
                         },
                         onExplore: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.explore.rawValue
                             )
+                            selectionTick += 1
                             finishWithAction(.none, path: .explore)
                         }
                     )
                 case .weeklyRhythm:
-                    OnboardingWeeklyRhythmView(sessionsPerWeek: $sessionsPerWeek) {
+                    OnboardingWeeklyRhythmView(
+                        sessionsPerWeek: $sessionsPerWeek,
+                        onSelectionChanged: { selectionTick += 1 }
+                    ) {
                         AnalyticsService.shared.trackOnboardingStepCompleted(
                             step: OnboardingTelemetryStep.weeklyRhythm.rawValue
                         )
+                        stepCompletedTick += 1
                         finishWithAction(.homeProgramBuilder, path: .planWeek)
                     }
                 }
@@ -77,6 +88,7 @@ struct OnboardingFlowView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Skip") {
+                        skipTick += 1
                         finishWithAction(.none, path: .skip)
                     }
                     .accessibilityIdentifier("onboarding.skip")
@@ -86,6 +98,9 @@ struct OnboardingFlowView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: stepCompletedTick)
+        .sensoryFeedback(.selection, trigger: selectionTick)
+        .sensoryFeedback(.selection, trigger: skipTick)
         .onAppear {
             let current = dataVM.trainingProgram.sessionsPerWeek
             sessionsPerWeek = min(max(1, current), 7)

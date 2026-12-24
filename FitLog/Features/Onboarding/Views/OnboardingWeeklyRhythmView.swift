@@ -9,6 +9,7 @@ import SwiftUI
 
 struct OnboardingWeeklyRhythmView: View {
     @Binding var sessionsPerWeek: Int
+    var onSelectionChanged: (() -> Void)? = nil
     var onContinue: () -> Void
 
     var body: some View {
@@ -30,6 +31,9 @@ struct OnboardingWeeklyRhythmView: View {
                     Text(sessionLabel)
                         .font(.headline)
                         .foregroundStyle(FitlogPalette.primaryText)
+                }
+                .onChange(of: sessionsPerWeek) { _, _ in
+                    onSelectionChanged?()
                 }
                 .padding(.vertical, 8)
                 .accessibilityLabel("Sessions per week")

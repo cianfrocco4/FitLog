@@ -59,6 +59,9 @@ enum FitLogA11yID {
     static let historyTimeframeAll = "fitlog.history.timeframe.all"
     static let historyOverviewPremiumUpsell = "fitlog.history.overview.premiumUpsell"
     static let historyHeroLowData = "fitlog.history.hero.lowData"
+    static let historyProgressPersonalRecords = "fitlog.history.progress.personalRecords"
+    static let historyProgressBodyMeasurements = "fitlog.history.progress.bodyMeasurements"
+    static let historyProgressProgressPhotos = "fitlog.history.progress.progressPhotos"
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }
