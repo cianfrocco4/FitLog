@@ -510,15 +510,33 @@ struct AIChatView: View {
         )
     }
 
-    /// Past days without a freeze still need last week's planned sessions for adherence.
+    /// Reconstruct last week's plan only when Plan has no freeze or override.
+    /// Frozen off days and days before the plan existed stay unscheduled.
     private func resolvedCheckInScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
         let resolved = dataVM.resolvedScheduleDay(for: date, calendar: calendar)
+        let dayStart = calendar.startOfDay(for: date)
         let today = calendar.startOfDay(for: Date())
-        guard calendar.startOfDay(for: date) < today else { return resolved }
-        if case .unscheduled = resolved {
-            return reconstructedPastScheduleDay(for: date, calendar: calendar)
+        guard dayStart < today else { return resolved }
+        let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+        if dataVM.trainingProgram.frozenCalendarDays[key] != nil {
+            return resolved
         }
-        return resolved
+        if dataVM.trainingProgram.resolvedPastDayOverride(dayKey: key) != nil {
+            return resolved
+        }
+        guard case .unscheduled = resolved else { return resolved }
+        guard dayStart >= checkInPlanStart(calendar: calendar) else { return resolved }
+        return reconstructedPastScheduleDay(for: date, calendar: calendar)
+    }
+
+    private func checkInPlanStart(calendar: Calendar) -> Date {
+        if let dynamic = dataVM.dynamicProgramState {
+            return calendar.startOfDay(for: dynamic.anchorDate)
+        }
+        if let anchor = TrainingProgramState.date(fromDayKey: dataVM.trainingProgram.anchorDayKey, calendar: calendar) {
+            return calendar.startOfDay(for: anchor)
+        }
+        return .distantFuture
     }
 
     private func reconstructedPastScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
