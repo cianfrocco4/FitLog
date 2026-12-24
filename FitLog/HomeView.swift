@@ -1849,13 +1849,23 @@ struct HomeView: View {
         )
     }
 
+    private func homeVisibleScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
+        HomeVisibleScheduleResolver.resolve(
+            date: date,
+            now: Date(),
+            calendar: calendar,
+            program: dataVM.trainingProgram,
+            dynamicProgram: dataVM.dynamicProgramState
+        )
+    }
+
     private var homeWeeklyRhythmDays: [HomeWeeklyRhythmDayPresentation] {
         let now = Date()
         let calendar = Calendar.current
         let inputs = HomeWeeklyRhythmPresentation.weekInputs(
             now: now,
             calendar: calendar,
-            schedule: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) },
+            schedule: { homeVisibleScheduleDay(for: $0, calendar: calendar) },
             completedSessionDates: homeCompletedSessionDates,
             pausedDays: homePausedDays
         )
@@ -1868,7 +1878,7 @@ struct HomeView: View {
         let snapshots = ConsistencyLockPromptPolicy.lookbackSnapshots(
             now: now,
             calendar: calendar,
-            schedule: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) },
+            schedule: { homeVisibleScheduleDay(for: $0, calendar: calendar) },
             completedSessionDates: homeCompletedSessionDates,
             pausedDays: homePausedDays
         )
