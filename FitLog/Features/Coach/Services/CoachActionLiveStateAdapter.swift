@@ -240,7 +240,12 @@ enum CoachActionLiveStateAdapter {
                var session = currentVM?.currentSession,
                session.endTime == nil,
                sessionMatchesScheduledWorkout(session, workoutId: scheduledId) {
-                applyPrescriptions(day.exercises, to: &session, dataVM: dataVM)
+                applyWeeklyDayToSession(
+                    previous: prescriptions(from: source, dataVM: dataVM),
+                    next: day.exercises,
+                    session: &session
+                )
+                session.sessionPlanOrigin = .workout(cloneId)
                 currentVM?.replaceCurrentSessionForCoachAction(session)
             }
             return true
@@ -274,6 +279,55 @@ enum CoachActionLiveStateAdapter {
             writeBackMesocycle(state.mesocycleDays, previous: live.mesocycleDays, dataVM: dataVM, now: now, calendar: calendar)
         }
         return true
+    }
+
+    /// Updates only the lifts the weekly proposal changed, matching the live
+    /// session by exercise id. Logged sets stay put, including after a mid-session swap.
+    private static func applyWeeklyDayToSession(
+        previous: [CoachActionPrescription],
+        next: [CoachActionPrescription],
+        session: inout WorkoutSession
+    ) {
+        for (index, after) in next.enumerated() {
+            guard previous.indices.contains(index) else { continue }
+            let before = previous[index]
+            guard before != after else { continue }
+            guard let logIndex = session.exerciseLogs.firstIndex(where: {
+                $0.workoutExercise.exerciseId == before.exerciseId
+            }) else { continue }
+
+            var log = session.exerciseLogs[logIndex]
+            if before.exerciseId != after.exerciseId, !log.loggedSets.isEmpty {
+                continue
+            }
+            let priorSets = log.workoutExercise.recommendedSets
+            let priorReps = log.workoutExercise.recommendedReps
+            applyWeeklyPrescription(after, to: &log.workoutExercise)
+            if let workoutIndex = session.workout.exercises.firstIndex(where: { $0.id == log.workoutExercise.id }) {
+                applyWeeklyPrescription(after, to: &session.workout.exercises[workoutIndex])
+            }
+            if before.exerciseId != after.exerciseId {
+                session.activeExerciseIds = session.activeExerciseIds.map {
+                    $0 == before.exerciseId ? after.exerciseId : $0
+                }
+                session.completedExerciseIds.removeAll { $0 == before.exerciseId }
+            } else if priorSets != after.sets || priorReps != after.reps || after.targetReps != nil || after.targetWeightLb != nil {
+                applyPrefill(after, to: &log)
+            }
+            session.exerciseLogs[logIndex] = log
+        }
+    }
+
+    private static func applyWeeklyPrescription(_ row: CoachActionPrescription, to exercise: inout WorkoutExercise) {
+        if exercise.exerciseId != row.exerciseId {
+            exercise.resolution = .concrete(
+                ExerciseSnapshot(exerciseId: row.exerciseId, nameAtTimeOfLog: row.exerciseName)
+            )
+        }
+        exercise.recommendedSets = max(1, row.sets)
+        if !row.reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            exercise.recommendedReps = row.reps
+        }
     }
 
     private static func sessionMatchesScheduledWorkout(_ session: WorkoutSession, workoutId: UUID) -> Bool {

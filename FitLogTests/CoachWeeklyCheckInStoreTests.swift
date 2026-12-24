@@ -260,6 +260,61 @@ struct CoachWeeklyCheckInStoreTests {
         }
         #expect(laterRef.libraryWorkoutId == fixture.workoutId)
         #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedReps == "13")
+        #expect(fixture.currentVM.currentSession?.sessionPlanOrigin == .workout(todayRef.libraryWorkoutId))
+    }
+
+    @Test func weeklyWriteBack_keepsLoggedSetsWhenTheLiveSessionDiverged() throws {
+        let fixture = try makeSharedWorkoutFixture()
+        let other = try #require(fixture.dataVM.globalExercises.dropFirst().first)
+        var workout = try #require(fixture.dataVM.workout(id: fixture.workoutId))
+        workout.exercises.append(
+            WorkoutExercise(id: UUID(), exercise: other, recommendedSets: 3, recommendedReps: "10")
+        )
+        fixture.dataVM.updateWorkout(workout)
+        workout = try #require(fixture.dataVM.workout(id: fixture.workoutId))
+
+        let currentVM = CurrentWorkoutSessionViewModel(dataManager: fixture.dataVM)
+        currentVM.startWorkout(workout, sessionPlanOrigin: .workout(fixture.workoutId))
+        var session = try #require(currentVM.currentSession)
+        session.exerciseLogs[0].workoutExercise.resolution = .concrete(
+            ExerciseSnapshot(exerciseId: other.id, nameAtTimeOfLog: other.name)
+        )
+        session.exerciseLogs[0].loggedSets = [
+            LoggedSet(id: UUID(), weight: 40, reps: 10, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        session.exerciseLogs[1].loggedSets = [
+            LoggedSet(id: UUID(), weight: 50, reps: 10, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        currentVM.replaceCurrentSessionForCoachAction(session)
+
+        let calendar = Calendar.current
+        let today = Date()
+        let todayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: fixture.dataVM,
+            currentVM: currentVM,
+            now: today,
+            calendar: calendar
+        )
+        let card = progressionCard(exerciseId: fixture.exerciseId, dayKey: todayKey)
+        let next = try #require(CoachWeeklyCheckInApplyEngine.apply(card, to: live, targetDayKey: todayKey))
+        #expect(
+            CoachActionLiveStateAdapter.writeBack(
+                next,
+                dataVM: fixture.dataVM,
+                currentVM: currentVM,
+                now: today,
+                calendar: calendar,
+                weeklyDayKey: todayKey
+            )
+        )
+
+        let updated = try #require(currentVM.currentSession)
+        #expect(updated.exerciseLogs[0].workoutExercise.exerciseId == other.id)
+        #expect(updated.exerciseLogs[0].loggedSets.count == 1)
+        #expect(updated.exerciseLogs[1].loggedSets.count == 1)
+        #expect(updated.exerciseLogs[1].workoutExercise.recommendedReps == "10")
+        #expect(fixture.dataVM.workout(id: fixture.workoutId)?.exercises.first?.recommendedReps == "8-12")
     }
 
     @Test func weeklyWriteBack_leavesDynamicTemplateAndOtherSessionAlone() throws {
