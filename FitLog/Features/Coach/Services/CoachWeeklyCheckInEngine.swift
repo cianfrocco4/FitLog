@@ -330,13 +330,10 @@ enum CoachWeeklyCheckInEngine {
 
     static func isAdherenceDropped(_ input: CoachWeeklyCheckInInput) -> Bool {
         if input.consistencyLockActive { return false }
-        if input.plannedSessionsLastWeekIsComplete, input.plannedSessionsLastWeek > 0 {
-            return input.completedSessionsLastWeek < input.plannedSessionsLastWeek
+        guard input.plannedSessionsLastWeekIsComplete, input.plannedSessionsLastWeek > 0 else {
+            return false
         }
-        if input.completedSessionsPriorWeek > 0 {
-            return input.completedSessionsLastWeek < input.completedSessionsPriorWeek
-        }
-        return false
+        return input.completedSessionsLastWeek < input.plannedSessionsLastWeek
     }
 
     private static func attachWhy(

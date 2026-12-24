@@ -140,6 +140,20 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(checkIn?.proposals.first?.card.diff?.afterSummary.contains("-1 sets") == true)
     }
 
+    @Test func incompletePlanHistory_doesNotTreatFewerSessionsAsDroppedAdherence() {
+        let incomplete = baseInput(
+            completedSessionsLastWeek: 2,
+            plannedSessionsLastWeek: 0,
+            completedSessionsPriorWeek: 4,
+            plannedSessionsLastWeekIsComplete: false,
+            progressionCandidate: progressingBench,
+            hasActiveProgram: true
+        )
+        let checkIn = CoachWeeklyCheckInEngine.checkIn(for: incomplete)
+        #expect(CoachWeeklyCheckInEngine.isAdherenceDropped(incomplete) == false)
+        #expect(checkIn?.proposals.contains(where: { $0.kind == .adherenceDeload }) == false)
+    }
+
     @Test func droppedAdherence_proposesLighterRebuild() {
         let checkIn = CoachWeeklyCheckInEngine.checkIn(
             for: baseInput(
@@ -614,6 +628,7 @@ struct CoachWeeklyCheckInEngineTests {
         completedSessionsLastWeek: Int = 3,
         plannedSessionsLastWeek: Int = 3,
         completedSessionsPriorWeek: Int = 3,
+        plannedSessionsLastWeekIsComplete: Bool = true,
         lifetimeCompletedSessions: Int = 8,
         prCountLastWeek: Int = 0,
         prHighlight: String? = nil,
@@ -642,7 +657,7 @@ struct CoachWeeklyCheckInEngineTests {
             reviewedWeekKey: "2026-W51",
             completedSessionsLastWeek: completedSessionsLastWeek,
             plannedSessionsLastWeek: plannedSessionsLastWeek,
-            plannedSessionsLastWeekIsComplete: true,
+            plannedSessionsLastWeekIsComplete: plannedSessionsLastWeekIsComplete,
             completedSessionsPriorWeek: completedSessionsPriorWeek,
             lifetimeCompletedSessions: lifetimeCompletedSessions,
             prCountLastWeek: prCountLastWeek,
