@@ -173,4 +173,6 @@ struct CoachWeeklyCheckInPlanDay: Equatable, Sendable {
     var date: Date
     var dayKey: String
     var libraryWorkoutId: UUID?
+    /// True when Plan recorded this day via freeze, override, or a live today/future resolution.
+    var hasRecordedAssignment: Bool = true
 }

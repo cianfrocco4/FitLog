@@ -525,6 +525,37 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(input.progressionCandidate?.dayKey == "2026-12-25")
     }
 
+    @Test func snapshotBuilder_usesWeeklyGoalWhenLastWeekHasNoRecordedPlanDays() {
+        var program = TrainingProgramState.empty(anchorDayKey: "2026-12-01")
+        program.sessionsPerWeek = 4
+        program.cycleEntries = [.workout(UUID())]
+        let planDays = [
+            CoachWeeklyCheckInPlanDay(
+                date: date(2026, 12, 16, 0),
+                dayKey: "2026-12-16",
+                libraryWorkoutId: nil,
+                hasRecordedAssignment: false
+            )
+        ]
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: [],
+            trainingProgram: program,
+            workouts: [],
+            exercises: [],
+            readinessLastWeek: [],
+            readinessPriorWeekAverage: nil,
+            limitations: [],
+            consistencyLock: nil,
+            weightUnit: .pounds,
+            hasDynamicProgram: false,
+            hasActiveSession: false,
+            planDays: planDays,
+            now: now,
+            calendar: calendar
+        )
+        #expect(input.plannedSessionsLastWeek == 4)
+    }
+
     // MARK: - Helpers
 
     private var progressingBench: CoachWeeklyCheckInProgressionCandidate {

@@ -497,82 +497,24 @@ struct AIChatView: View {
 
     private func planDay(for date: Date, calendar: Calendar) -> CoachWeeklyCheckInPlanDay {
         let workoutId: UUID?
-        switch resolvedCheckInScheduleDay(for: date, calendar: calendar) {
+        switch dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
         case .workout(let ref):
             workoutId = ref.libraryWorkoutId
         case .rest, .unscheduled:
             workoutId = nil
         }
-        return CoachWeeklyCheckInPlanDay(
-            date: calendar.startOfDay(for: date),
-            dayKey: TrainingProgramState.dayKey(for: date, calendar: calendar),
-            libraryWorkoutId: workoutId
-        )
-    }
-
-    /// Reconstruct last week's plan only when Plan has no freeze or override.
-    /// Frozen off days and days before the plan existed stay unscheduled.
-    private func resolvedCheckInScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
-        let resolved = dataVM.resolvedScheduleDay(for: date, calendar: calendar)
         let dayStart = calendar.startOfDay(for: date)
         let today = calendar.startOfDay(for: Date())
-        guard dayStart < today else { return resolved }
         let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
-        if dataVM.trainingProgram.frozenCalendarDays[key] != nil {
-            return resolved
-        }
-        if dataVM.trainingProgram.resolvedPastDayOverride(dayKey: key) != nil {
-            return resolved
-        }
-        guard case .unscheduled = resolved else { return resolved }
-        guard checkInPlanLikelyExisted(on: dayStart, calendar: calendar) else { return resolved }
-        return reconstructedPastScheduleDay(for: date, calendar: calendar)
-    }
-
-    /// Current anchors can move forward, so last week's plan is inferred from history,
-    /// freezes, program creation, or an anchor that still sits on or before that day.
-    private func checkInPlanLikelyExisted(on dayStart: Date, calendar: Calendar) -> Bool {
-        if let dynamic = dataVM.dynamicProgramState {
-            if dayStart >= calendar.startOfDay(for: dynamic.anchorDate) { return true }
-            if dayStart >= calendar.startOfDay(for: dynamic.program.createdAt) { return true }
-        } else if let anchor = TrainingProgramState.date(
-            fromDayKey: dataVM.trainingProgram.anchorDayKey,
-            calendar: calendar
-        ), dayStart >= calendar.startOfDay(for: anchor) {
-            return true
-        }
-
-        if let oldestSession = dataVM.completedSessions
-            .filter(\.isCompleted)
-            .map({ calendar.startOfDay(for: $0.endTime ?? $0.startTime) })
-            .min(),
-           dayStart >= oldestSession {
-            return true
-        }
-
-        let dayKey = TrainingProgramState.dayKey(for: dayStart, calendar: calendar)
-        return dataVM.trainingProgram.frozenCalendarDays.keys.contains { $0 <= dayKey }
-    }
-
-    private func reconstructedPastScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
-        let engine = TrainingScheduleEngine(calendar: calendar)
-        if let overridden = engine.resolveOverriddenDay(date: date, program: dataVM.trainingProgram) {
-            return overridden
-        }
-        if let dynamic = dataVM.dynamicProgramState {
-            switch PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dynamic) {
-            case .rest:
-                return .rest
-            case .unscheduled:
-                return .unscheduled
-            case .training(let template), .flex(let template):
-                if let workoutId = dynamic.materializedTemplateWorkoutIds[template.id] {
-                    return .workout(.workout(workoutId))
-                }
-                return .unscheduled
-            }
-        }
-        return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
+        let recorded = dayStart >= today
+            || dataVM.trainingProgram.frozenCalendarDays[key] != nil
+            || dataVM.trainingProgram.resolvedPastDayOverride(dayKey: key) != nil
+        return CoachWeeklyCheckInPlanDay(
+            date: dayStart,
+            dayKey: key,
+            libraryWorkoutId: workoutId,
+            hasRecordedAssignment: recorded
+        )
     }
 
     private func applyWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
