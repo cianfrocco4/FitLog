@@ -26,8 +26,8 @@ enum HomeDashboardLayoutPolicy {
     static let workoutSearchPlacement: HomeWorkoutSearchPlacement = .workoutsLibrarySection
     /// Home uses the today hero Start CTA and library row start actions.
     static let showsFloatingStartWorkoutCTA = false
-    /// Weekly Rhythm strip ships in W2-5. Keep the zone reserved and visually empty until then.
-    static let weeklyRhythmStripEnabled = false
+    /// Weekly Rhythm strip ships in W2-5 and renders in the reserved Home zone.
+    static let weeklyRhythmStripEnabled = true
 
     /// Active-session resume is the only chrome allowed above Today's Workout.
     static func showsActiveSessionAboveHero(isWorkoutInProgress: Bool) -> Bool {

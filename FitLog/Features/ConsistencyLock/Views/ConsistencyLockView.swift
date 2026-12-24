@@ -2,6 +2,8 @@
 //  ConsistencyLockView.swift
 //  FitLog
 //
+//  Hairline Consistency Lock settings. Pause windows persist in UserDefaults.
+//
 
 import SwiftUI
 
@@ -15,118 +17,29 @@ struct ConsistencyLockView: View {
     @State private var resumeFeedback = 0
 
     var body: some View {
-        List {
-            if let active = model.activeLock {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ConsistencyLockCopy.homeHeadline(reason: active.reason))
-                            .font(.headline)
-                            .foregroundStyle(FitlogPalette.primaryText)
-                        Text(ConsistencyLockCopy.homeDetail(plannedEndDate: active.plannedEndDate))
-                            .font(.subheadline)
-                            .foregroundStyle(FitlogPalette.secondaryText)
-                        if let note = active.note, !note.isEmpty {
-                            Text(note)
-                                .font(.footnote)
-                                .foregroundStyle(FitlogPalette.secondaryText)
-                        }
-                        Button(ConsistencyLockCopy.resume) {
-                            model.resume()
-                            resumeFeedback += 1
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityLabel(ConsistencyLockCopy.resume)
-                        .accessibilityHint("Ends the current pause so training counts normally again")
-                        .accessibilityAddTraits(.isButton)
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text(ConsistencyLockCopy.activeStatus)
-                }
-            } else {
-                Section {
-                    Picker(ConsistencyLockCopy.reasonLabel, selection: $reason) {
-                        ForEach(ConsistencyLockReason.allCases) { item in
-                            Text(item.displayTitle).tag(item)
-                        }
-                    }
-                    .accessibilityLabel(ConsistencyLockCopy.reasonLabel)
-                    .accessibilityHint("Chooses why training is paused")
-
-                    Toggle("Set a planned end date", isOn: $hasPlannedEnd)
-                        .accessibilityLabel("Set a planned end date")
-                        .accessibilityHint("Automatically resumes after the planned end date")
-
-                    if hasPlannedEnd {
-                        DatePicker(
-                            ConsistencyLockCopy.plannedEndLabel,
-                            selection: $plannedEndDate,
-                            in: Date()...,
-                            displayedComponents: .date
-                        )
-                        .accessibilityLabel(ConsistencyLockCopy.plannedEndLabel)
-                    }
-
-                    TextField(ConsistencyLockCopy.noteLabel, text: $note, axis: .vertical)
-                        .accessibilityLabel(ConsistencyLockCopy.noteLabel)
-                        .accessibilityHint("Optional note for this pause")
-
-                    Button(ConsistencyLockCopy.activate) {
-                        model.start(
-                            reason: reason,
-                            plannedEndDate: hasPlannedEnd ? plannedEndDate : nil,
-                            note: note
-                        )
-                    }
-                    .accessibilityLabel(ConsistencyLockCopy.activate)
-                    .accessibilityHint("Pauses streak decay until you resume or the planned end date")
-                    .accessibilityAddTraits(.isButton)
-                } header: {
-                    Text("Start a pause")
-                } footer: {
-                    Text(ConsistencyLockCopy.inactiveFooter)
-                }
-            }
-
-            Section(ConsistencyLockCopy.historyTitle) {
-                if model.history.isEmpty {
-                    Text(ConsistencyLockCopy.emptyHistory)
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                        .accessibilityLabel(ConsistencyLockCopy.emptyHistory)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let active = model.activeLock {
+                    activeSection(active)
                 } else {
-                    ForEach(model.history) { window in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(window.reason.displayTitle)
-                                .font(.body)
-                                .foregroundStyle(FitlogPalette.primaryText)
-                            Text(ConsistencyLockCopy.historySubtitle(window: window))
-                                .font(.caption)
-                                .foregroundStyle(FitlogPalette.secondaryText)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(window.reason.displayTitle), \(ConsistencyLockCopy.historySubtitle(window: window))")
-                        .swipeActions {
-                            Button(ConsistencyLockCopy.deleteHistory, role: .destructive) {
-                                pendingDelete = window
-                            }
-                            .accessibilityLabel("Delete pause")
-                        }
-                    }
+                    startSection
                 }
-            }
 
-            if let message = model.lastErrorMessage {
-                Section {
+                historySection
+
+                if let message = model.lastErrorMessage {
                     Text(message)
-                        .foregroundStyle(FitlogPalette.coral)
+                        .font(.subheadline)
+                        .foregroundStyle(FitlogPalette.destructive)
                         .accessibilityLabel(message)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
+        .background(FitlogPalette.canvas)
         .navigationTitle(ConsistencyLockCopy.featureTitle)
         .navigationBarTitleDisplayMode(.large)
-        .scrollContentBackground(.hidden)
-        .background(FitlogPalette.canvas)
         .sensoryFeedback(.success, trigger: resumeFeedback)
         .onAppear { model.reload() }
         .confirmationDialog(
@@ -148,6 +61,163 @@ struct ConsistencyLockView: View {
             }
         }
     }
+
+    private func activeSection(_ active: ConsistencyLockWindow) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader(ConsistencyLockCopy.activeStatus)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ConsistencyLockCopy.homeHeadline(reason: active.reason))
+                    .font(.headline)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                Text(ConsistencyLockCopy.homeDetail(plannedEndDate: active.plannedEndDate))
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                if let note = active.note, !note.isEmpty {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                }
+                Button(ConsistencyLockCopy.resume) {
+                    model.resume()
+                    resumeFeedback += 1
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityLabel(ConsistencyLockCopy.resume)
+                .accessibilityHint("Ends the current pause so training counts normally again")
+                .accessibilityAddTraits(.isButton)
+            }
+            .padding(.vertical, 12)
+            hairline
+        }
+    }
+
+    private var startSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Start a pause")
+
+            hairlineRow {
+                Picker(ConsistencyLockCopy.reasonLabel, selection: $reason) {
+                    ForEach(ConsistencyLockReason.allCases) { item in
+                        Text(item.displayTitle).tag(item)
+                    }
+                }
+                .accessibilityLabel(ConsistencyLockCopy.reasonLabel)
+                .accessibilityHint("Chooses why training is paused")
+            }
+
+            hairlineRow {
+                Toggle("Set a planned end date", isOn: $hasPlannedEnd)
+                    .tint(FitlogPalette.accent)
+                    .accessibilityLabel("Set a planned end date")
+                    .accessibilityHint("Automatically resumes after the planned end date")
+            }
+
+            if hasPlannedEnd {
+                hairlineRow {
+                    DatePicker(
+                        ConsistencyLockCopy.plannedEndLabel,
+                        selection: $plannedEndDate,
+                        in: Date()...,
+                        displayedComponents: .date
+                    )
+                    .accessibilityLabel(ConsistencyLockCopy.plannedEndLabel)
+                }
+            }
+
+            hairlineRow {
+                TextField(ConsistencyLockCopy.noteLabel, text: $note, axis: .vertical)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityLabel(ConsistencyLockCopy.noteLabel)
+                    .accessibilityHint("Optional note for this pause")
+            }
+
+            hairlineRow {
+                Button(ConsistencyLockCopy.activate) {
+                    model.start(
+                        reason: reason,
+                        plannedEndDate: hasPlannedEnd ? plannedEndDate : nil,
+                        note: note
+                    )
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityLabel(ConsistencyLockCopy.activate)
+                .accessibilityHint("Pauses streak decay until you resume or the planned end date")
+                .accessibilityAddTraits(.isButton)
+            }
+
+            Text(ConsistencyLockCopy.inactiveFooter)
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader(ConsistencyLockCopy.historyTitle)
+            if model.history.isEmpty {
+                Text(ConsistencyLockCopy.emptyHistory)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .padding(.vertical, 12)
+                    .accessibilityLabel(ConsistencyLockCopy.emptyHistory)
+                hairline
+            } else {
+                ForEach(model.history) { window in
+                    hairlineRow {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(window.reason.displayTitle)
+                                    .font(.body)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                Text(ConsistencyLockCopy.historySubtitle(window: window))
+                                    .font(.caption)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
+                            }
+                            Spacer(minLength: 8)
+                            Button(ConsistencyLockCopy.deleteHistory, role: .destructive) {
+                                pendingDelete = window
+                            }
+                            .font(.caption.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("Delete pause")
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("\(window.reason.displayTitle), \(ConsistencyLockCopy.historySubtitle(window: window))")
+                    }
+                }
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func hairlineRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content()
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            hairline
+        }
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(FitlogPalette.hairline)
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
 }
 
 #if DEBUG
@@ -164,5 +234,13 @@ struct ConsistencyLockView: View {
     }
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
     .preferredColorScheme(.dark)
+}
+
+#Preview("Consistency Lock large type") {
+    NavigationStack {
+        ConsistencyLockView()
+    }
+    .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
+    .environment(\.dynamicTypeSize, .accessibility2)
 }
 #endif

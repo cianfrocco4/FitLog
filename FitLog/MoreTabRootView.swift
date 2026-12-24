@@ -20,6 +20,30 @@ struct MoreTabRootView: View {
     var body: some View {
         NavigationStack {
             List {
+                if moreAthleteStatus.isVisible {
+                    Section {
+                        NavigationLink {
+                            moreAthleteStatusDestination
+                        } label: {
+                            HStack {
+                                Text(moreAthleteStatus.title)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(FitlogPalette.accent)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .overlay {
+                                        Capsule()
+                                            .strokeBorder(FitlogPalette.hairline, lineWidth: 1)
+                                    }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(moreAthleteStatus.accessibilityLabel)
+                        .accessibilityHint(moreAthleteStatus.accessibilityHint)
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
                 Section(MoreTabSection.training.title) {
                     NavigationLink {
                         TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
@@ -152,6 +176,23 @@ struct MoreTabRootView: View {
             .navigationBarTitleDisplayMode(.large)
             .scrollContentBackground(.hidden)
             .background(FitlogPalette.canvas)
+        }
+    }
+
+    private var moreAthleteStatus: AthleteStatusPresentation {
+        AthleteStatusPresentation.make(
+            activeLimitationCount: trainingLimitationsModel.active.count,
+            lockReason: consistencyLockModel.activeLock?.reason
+        )
+    }
+
+    @ViewBuilder
+    private var moreAthleteStatusDestination: some View {
+        switch moreAthleteStatus.destination {
+        case .consistencyLock:
+            ConsistencyLockView()
+        case .trainingLimitations:
+            TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
         }
     }
 }
