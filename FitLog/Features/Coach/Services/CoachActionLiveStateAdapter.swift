@@ -204,13 +204,47 @@ enum CoachActionLiveStateAdapter {
         }
     }
 
+    @discardableResult
     static func writeBack(
         _ state: CoachActionMutableState,
         dataVM: DataManager,
         currentVM: CurrentWorkoutSessionViewModel?,
         now: Date = Date(),
-        calendar: Calendar = .current
-    ) {
+        calendar: Calendar = .current,
+        weeklyDayKey: String? = nil
+    ) -> Bool {
+        if let weeklyDayKey {
+            // Day-scoped: clone the scheduled workout onto this calendar day only.
+            // The shared library workout and weekly template stay unchanged.
+            guard !weeklyDayKey.isEmpty,
+                  let day = state.mesocycleDays.first(where: { $0.dayKey == weeklyDayKey }),
+                  !day.isRestDay
+            else { return false }
+
+            let date = dateForWeekday(day.dayIndex, containing: now, calendar: calendar)
+            let resolvedKey = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            guard resolvedKey == weeklyDayKey,
+                  let scheduledId = liveWorkoutId(for: date, dataVM: dataVM, calendar: calendar),
+                  let source = dataVM.workout(id: scheduledId)
+            else { return false }
+
+            let cloneName = dataVM.uniqueWorkoutName("\(source.name) · \(weeklyDayKey)")
+            let cloneId = dataVM.createWorkout(name: cloneName)
+            var clone = clonedWorkout(source, id: cloneId, name: cloneName)
+            applyPrescriptions(day.exercises, to: &clone, dataVM: dataVM)
+            dataVM.updateWorkout(clone)
+            dataVM.setTrainingDayOverride(dayKey: weeklyDayKey, intent: .workout, planRef: .workout(cloneId))
+
+            let todayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
+            if weeklyDayKey == todayKey,
+               var session = currentVM?.currentSession,
+               session.endTime == nil,
+               sessionMatchesScheduledWorkout(session, workoutId: scheduledId) {
+                applyPrescriptions(day.exercises, to: &session, dataVM: dataVM)
+                currentVM?.replaceCurrentSessionForCoachAction(session)
+            }
+            return true
+        }
         let live = mutableState(dataVM: dataVM, currentVM: currentVM, now: now, calendar: calendar)
 
         if state.activeSession != live.activeSession,
@@ -239,6 +273,43 @@ enum CoachActionLiveStateAdapter {
         if state.mesocycleDays != live.mesocycleDays {
             writeBackMesocycle(state.mesocycleDays, previous: live.mesocycleDays, dataVM: dataVM, now: now, calendar: calendar)
         }
+        return true
+    }
+
+    private static func sessionMatchesScheduledWorkout(_ session: WorkoutSession, workoutId: UUID) -> Bool {
+        if let origin = session.sessionPlanOrigin {
+            return origin.libraryWorkoutId == workoutId
+        }
+        return session.workout.id == workoutId
+    }
+
+    private static func clonedWorkout(_ workout: Workout, id: UUID, name: String) -> Workout {
+        var slotMap: [UUID: UUID] = [:]
+        let exercises = workout.exercises.map { row -> WorkoutExercise in
+            let newId = UUID()
+            if let slot = workout.templateSlotIdByWorkoutExerciseId[row.id] ?? row.templateSlotId {
+                slotMap[newId] = slot
+            }
+            var copy = WorkoutExercise(
+                id: newId,
+                resolution: row.resolution,
+                defaultRestTime: row.defaultRestTime,
+                recommendedSets: row.recommendedSets,
+                recommendedReps: row.recommendedReps,
+                configurationFields: row.configurationFields,
+                recommendedConfigBySet: row.recommendedConfigBySet,
+                cardioPrescription: row.cardioPrescription
+            )
+            copy.originSlotId = row.originSlotId
+            return copy
+        }
+        return Workout(
+            id: id,
+            name: name,
+            exercises: exercises,
+            templateSlotIdByWorkoutExerciseId: slotMap,
+            workoutKind: workout.workoutKind
+        )
     }
 
     // MARK: - Snapshots

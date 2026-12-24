@@ -585,11 +585,13 @@ struct AIChatView: View {
             to: live,
             targetDayKey: proposal.targetDayKey
         ) else { return }
-        CoachActionLiveStateAdapter.writeBack(
+        guard let targetDayKey = proposal.targetDayKey, !targetDayKey.isEmpty else { return }
+        guard CoachActionLiveStateAdapter.writeBack(
             next,
             dataVM: dataVM,
-            currentVM: currentVM
-        )
+            currentVM: currentVM,
+            weeklyDayKey: targetDayKey
+        ) else { return }
         weeklyCheckInStore.markApplied(weekKey: proposalWeekKey)
         weeklyCheckIn = nil
         skippedWeeklyProposalIDs = []

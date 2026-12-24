@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 import Testing
 @testable import FitLog
 
@@ -218,5 +219,217 @@ struct CoachWeeklyCheckInStoreTests {
         )
         #expect(applied.mesocycleDays[0].exercises[0].sets == 2)
         #expect(applied.mesocycleDays[0].exercises[1].sets == 3)
+    }
+
+    @Test func weeklyWriteBack_changesOnlyThePreviewedDay() throws {
+        let fixture = try makeSharedWorkoutFixture()
+        let calendar = Calendar.current
+        let today = Date()
+        let todayKey = TrainingProgramState.dayKey(for: today, calendar: calendar)
+        let nextWeek = try #require(calendar.date(byAdding: .day, value: 7, to: today))
+
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: fixture.dataVM,
+            currentVM: fixture.currentVM,
+            now: today,
+            calendar: calendar
+        )
+        let card = progressionCard(exerciseId: fixture.exerciseId, dayKey: todayKey)
+        let next = try #require(CoachWeeklyCheckInApplyEngine.apply(card, to: live, targetDayKey: todayKey))
+        #expect(
+            CoachActionLiveStateAdapter.writeBack(
+                next,
+                dataVM: fixture.dataVM,
+                currentVM: fixture.currentVM,
+                now: today,
+                calendar: calendar,
+                weeklyDayKey: todayKey
+            )
+        )
+
+        #expect(fixture.dataVM.workout(id: fixture.workoutId)?.exercises.first?.recommendedReps == "8-12")
+        guard case .workout(let todayRef) = fixture.dataVM.resolvedScheduleDay(for: today, calendar: calendar) else {
+            Issue.record("Expected today's plan to stay a workout")
+            return
+        }
+        #expect(todayRef.libraryWorkoutId != fixture.workoutId)
+        #expect(fixture.dataVM.workout(id: todayRef.libraryWorkoutId)?.exercises.first?.recommendedReps == "13")
+        guard case .workout(let laterRef) = fixture.dataVM.resolvedScheduleDay(for: nextWeek, calendar: calendar) else {
+            Issue.record("Expected next week's matching day to keep the shared workout")
+            return
+        }
+        #expect(laterRef.libraryWorkoutId == fixture.workoutId)
+        #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedReps == "13")
+    }
+
+    @Test func weeklyWriteBack_leavesDynamicTemplateAndOtherSessionAlone() throws {
+        let calendar = Calendar.current
+        let today = Date()
+        let weekEnd = try #require(calendar.dateInterval(of: .weekOfYear, for: today)?.end)
+        let laterThisWeek = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: today))
+        let targetDate = (laterThisWeek ?? today) < weekEnd ? (laterThisWeek ?? today) : today
+        let fixture = try makeDynamicSharedFixture(startSession: targetDate != today)
+        let targetKey = TrainingProgramState.dayKey(for: targetDate, calendar: calendar)
+        let sessionReps = fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedReps
+
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: fixture.dataVM,
+            currentVM: fixture.currentVM,
+            now: today,
+            calendar: calendar
+        )
+        let card = progressionCard(exerciseId: fixture.exerciseId, dayKey: targetKey)
+        let next = try #require(CoachWeeklyCheckInApplyEngine.apply(card, to: live, targetDayKey: targetKey))
+        #expect(
+            CoachActionLiveStateAdapter.writeBack(
+                next,
+                dataVM: fixture.dataVM,
+                currentVM: fixture.currentVM,
+                now: today,
+                calendar: calendar,
+                weeklyDayKey: targetKey
+            )
+        )
+
+        #expect(fixture.dataVM.workout(id: fixture.workoutId)?.exercises.first?.recommendedReps == "8-12")
+        #expect(fixture.dataVM.dynamicProgramState?.program.blocks.first?.weeklyTemplates.first?.slots.first?.reps == "8-12")
+        if targetDate != today {
+            #expect(fixture.currentVM.currentSession?.exerciseLogs.first?.workoutExercise.recommendedReps == sessionReps)
+        }
+        guard case .workout(let targetRef) = fixture.dataVM.resolvedScheduleDay(for: targetDate, calendar: calendar) else {
+            Issue.record("Expected the previewed day to resolve to the day-specific workout")
+            return
+        }
+        #expect(targetRef.libraryWorkoutId != fixture.workoutId)
+        #expect(fixture.dataVM.workout(id: targetRef.libraryWorkoutId)?.exercises.first?.recommendedReps == "13")
+    }
+
+    private struct SharedWorkoutFixture {
+        let dataVM: DataManager
+        let currentVM: CurrentWorkoutSessionViewModel
+        let workoutId: UUID
+        let exerciseId: UUID
+    }
+
+    private func progressionCard(exerciseId: UUID, dayKey: String) -> ValidatedCoachActionCard {
+        ValidatedCoachActionCard(
+            id: UUID(),
+            schemaVersion: 1,
+            title: "Nudge target",
+            detail: "Add one rep.",
+            payload: .applySessionAdjustment(
+                ApplySessionAdjustmentPayload(
+                    exerciseId: exerciseId,
+                    targetReps: 13,
+                    reason: "Weekly check-in progression nudge"
+                )
+            ),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false
+        )
+    }
+
+    private func makeSharedWorkoutFixture() throws -> SharedWorkoutFixture {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.eraseAllAppData(createSafetyBackup: false)
+
+        let exercise = try #require(dataVM.globalExercises.first)
+        let workoutId = dataVM.createWorkout(name: "Push A")
+        var workout = try #require(dataVM.workout(id: workoutId))
+        workout.exercises = [
+            WorkoutExercise(id: UUID(), exercise: exercise, recommendedSets: 3, recommendedReps: "8-12")
+        ]
+        dataVM.updateWorkout(workout)
+        workout = try #require(dataVM.workout(id: workoutId))
+
+        var program = TrainingProgramState.empty(
+            anchorDayKey: TrainingProgramState.dayKey(for: Date().addingTimeInterval(-14 * 24 * 60 * 60))
+        )
+        program.cycleEntries = [.workout(workoutId)]
+        program.sessionsPerWeek = 7
+        program.preferredWeekdays = [1, 2, 3, 4, 5, 6, 7]
+        dataVM.trainingProgram = program
+        dataVM.saveTrainingProgram()
+
+        let currentVM = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        currentVM.startWorkout(workout, sessionPlanOrigin: .workout(workoutId))
+        return SharedWorkoutFixture(
+            dataVM: dataVM,
+            currentVM: currentVM,
+            workoutId: workoutId,
+            exerciseId: exercise.id
+        )
+    }
+
+    private func makeDynamicSharedFixture(startSession: Bool) throws -> SharedWorkoutFixture {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let dataVM = DataManager(modelContainer: container)
+        dataVM.eraseAllAppData(createSafetyBackup: false)
+
+        let exercise = try #require(dataVM.globalExercises.first)
+        let workoutId = dataVM.createWorkout(name: "Push A")
+        var workout = try #require(dataVM.workout(id: workoutId))
+        workout.exercises = [
+            WorkoutExercise(id: UUID(), exercise: exercise, recommendedSets: 3, recommendedReps: "8-12")
+        ]
+        dataVM.updateWorkout(workout)
+        workout = try #require(dataVM.workout(id: workoutId))
+
+        let calendar = Calendar.current
+        let weekdays = [1, 2, 3, 4, 5, 6, 7]
+        let templateId = UUID()
+        let template = BlockWeeklyTemplate(
+            id: templateId,
+            dayName: "Push",
+            focus: "Push",
+            slots: [
+                SplitBuilderEditableSlot(
+                    label: "Main",
+                    targetMuscleNames: [MuscleGroup.chest.rawValue],
+                    sets: 3,
+                    reps: "8-12",
+                    suggestedExerciseName: exercise.name,
+                    suggestedExerciseOverrideId: exercise.id
+                )
+            ]
+        )
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? calendar.startOfDay(for: Date())
+        dataVM.setDynamicProgramState(
+            DynamicProgramState(
+                program: DynamicProgram(
+                    name: "Weekly Check-in",
+                    blocks: [
+                        ProgramBlock(
+                            name: "Block",
+                            focus: BlockFocus(kind: .hypertrophy),
+                            durationWeeks: 8,
+                            weeklyTemplates: [template]
+                        )
+                    ],
+                    defaultSessionsPerWeek: 7,
+                    preferredWeekdays: weekdays,
+                    busyDayPolicy: .skip
+                ),
+                anchorDate: weekStart,
+                materializedTemplateWorkoutIds: [templateId: workoutId]
+            )
+        )
+
+        let currentVM = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        if startSession {
+            currentVM.startWorkout(workout, sessionPlanOrigin: .workout(workoutId))
+        }
+        return SharedWorkoutFixture(
+            dataVM: dataVM,
+            currentVM: currentVM,
+            workoutId: workoutId,
+            exerciseId: exercise.id
+        )
     }
 }
