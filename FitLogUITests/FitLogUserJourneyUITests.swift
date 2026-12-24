@@ -241,7 +241,42 @@ final class FitLogUserJourneyUITests: XCTestCase {
                 || app.segmentedControls.firstMatch.waitForExistence(timeout: 4),
             "History should show Overview/Sessions/Explore sections"
         )
+        let personalRecords = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(
+                format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
+                "fitlog.history.progress.personalRecords",
+                "Personal records",
+                "Personal records,"
+            )
+        )
+        XCTAssertTrue(
+            personalRecords.waitForExistence(timeout: 6),
+            "History Overview should list Personal records"
+        )
         FitLogUITestSupport.attachScreenshot(app, name: "History", in: self)
+
+        FitLogUITestSupport.tapTab("More", in: app)
+        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 8))
+        let morePersonalRecords = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Personal records", "Personal records,")
+        ).firstMatch
+        XCTAssertFalse(
+            FitLogUITestSupport.isSafelyHittable(morePersonalRecords, in: app),
+            "More should no longer duplicate Personal records"
+        )
+        let exerciseLibrary = FitLogUITestSupport.reveal(
+            in: app,
+            predicate: NSPredicate(
+                format: "label == %@ OR label BEGINSWITH %@",
+                "Exercise library",
+                "Exercise library,"
+            )
+        )
+        XCTAssertTrue(
+            exerciseLibrary.waitForExistence(timeout: 6),
+            "More should still list Exercise library"
+        )
     }
 
     /// Finish Push A with a progression set, open the Carbide share preview, and confirm

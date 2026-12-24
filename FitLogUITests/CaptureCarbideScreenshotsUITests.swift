@@ -1538,8 +1538,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             return true
         }
 
-        // Account & Premium sits below Progress and Training after More was
-        // grouped, so Subscription is often off-screen on first paint.
+        // Account & Premium sits below Training after More was grouped,
+        // so Subscription is often off-screen on first paint.
         let subscriptionMatch = app.descendants(matching: .any).matching(predicate).firstMatch
         let maxSwipes = 8
         for _ in 0..<maxSwipes {
@@ -1584,8 +1584,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func moreTabScrollContainer(in app: XCUIApplication) -> XCUIElement {
         let moreRow = NSPredicate(
             format: "label == %@ OR label BEGINSWITH %@ OR label == %@ OR label BEGINSWITH %@",
-            "Personal records",
-            "Personal records,",
+            "Injuries & limitations",
+            "Injuries & limitations,",
             "Load increments",
             "Load increments,"
         )

@@ -3,12 +3,12 @@
 //  FitLog
 //
 //  Grouped More-tab sections and sentence-case row titles.
+//  Personal records and body progress live on History Overview.
 //
 
 import Foundation
 
 enum MoreTabSection: String, CaseIterable, Identifiable, Sendable {
-    case progress
     case training
     case accountAndPremium
     case data
@@ -18,7 +18,6 @@ enum MoreTabSection: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .progress: return "Progress"
         case .training: return "Training"
         case .accountAndPremium: return "Account & Premium"
         case .data: return "Data"
@@ -28,9 +27,6 @@ enum MoreTabSection: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum MoreTabPresentation {
-    static let personalRecords = "Personal records"
-    static let bodyMeasurements = "Body measurements"
-    static let progressPhotos = "Progress photos"
     static let injuriesAndLimitations = "Injuries & limitations"
     static let consistencyLock = "Consistency Lock"
     static let exerciseLibrary = "Exercise library"
@@ -50,8 +46,6 @@ enum MoreTabPresentation {
 
     static func rowTitles(in section: MoreTabSection) -> [String] {
         switch section {
-        case .progress:
-            return [personalRecords, bodyMeasurements, progressPhotos]
         case .training:
             return [injuriesAndLimitations, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts]
         case .accountAndPremium:

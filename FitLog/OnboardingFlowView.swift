@@ -27,6 +27,9 @@ struct OnboardingFlowView: View {
     @State private var sessionsPerWeek = 3
     @State private var telemetry = OnboardingSessionClock()
     @State private var csvImportCoordinator = OnboardingCSVImportCoordinator()
+    @State private var stepCompletedTick = 0
+    @State private var selectionTick = 0
+    @State private var skipTick = 0
 
     private enum Page: Int {
         case welcome = 0
@@ -44,6 +47,7 @@ struct OnboardingFlowView: View {
                         AnalyticsService.shared.trackOnboardingStepCompleted(
                             step: OnboardingTelemetryStep.welcome.rawValue
                         )
+                        stepCompletedTick += 1
                         advance(to: .startChoice)
                     }
                 case .startChoice:
@@ -52,32 +56,40 @@ struct OnboardingFlowView: View {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.planWeek.rawValue
                             )
+                            selectionTick += 1
                             advance(to: .weeklyRhythm)
                         },
                         onLogWorkout: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.logWorkout.rawValue
                             )
+                            selectionTick += 1
                             finishWithAction(.homeNewWorkout, path: .logWorkout)
                         },
                         onSwitchingApps: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.csvImport.rawValue
                             )
+                            selectionTick += 1
                             csvImport.beginFileImport()
                         },
                         onExplore: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.explore.rawValue
                             )
+                            selectionTick += 1
                             finishWithAction(.none, path: .explore)
                         }
                     )
                 case .weeklyRhythm:
-                    OnboardingWeeklyRhythmView(sessionsPerWeek: $sessionsPerWeek) {
+                    OnboardingWeeklyRhythmView(
+                        sessionsPerWeek: $sessionsPerWeek,
+                        onSelectionChanged: { selectionTick += 1 }
+                    ) {
                         AnalyticsService.shared.trackOnboardingStepCompleted(
                             step: OnboardingTelemetryStep.weeklyRhythm.rawValue
                         )
+                        stepCompletedTick += 1
                         finishWithAction(.homeProgramBuilder, path: .planWeek)
                     }
                 }
@@ -89,6 +101,7 @@ struct OnboardingFlowView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Skip") {
+                        skipTick += 1
                         finishWithAction(.none, path: .skip)
                     }
                     .accessibilityIdentifier("onboarding.skip")
@@ -98,6 +111,9 @@ struct OnboardingFlowView: View {
                 }
             }
         }
+        .sensoryFeedback(.success, trigger: stepCompletedTick)
+        .sensoryFeedback(.selection, trigger: selectionTick)
+        .sensoryFeedback(.selection, trigger: skipTick)
         .fileImporter(
             isPresented: $csvImport.isFileImporterPresented,
             allowedContentTypes: [.commaSeparatedText, .fitlogCSV]
@@ -148,6 +164,7 @@ struct OnboardingFlowView: View {
                         )
                     }
                     if imported {
+                        stepCompletedTick += 1
                         finishAfterCSVImport()
                     }
                 },

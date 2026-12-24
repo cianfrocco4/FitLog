@@ -9,7 +9,6 @@ import SwiftUI
 
 struct OnboardingWelcomeView: View {
     var onGetStarted: () -> Void
-    @State private var didTapGetStarted = false
 
     var body: some View {
         ScrollView {
@@ -62,7 +61,6 @@ struct OnboardingWelcomeView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
-                didTapGetStarted = true
                 onGetStarted()
             } label: {
                 Text(OnboardingCopy.getStarted)
@@ -75,7 +73,6 @@ struct OnboardingWelcomeView: View {
             .accessibilityLabel(OnboardingCopy.getStarted)
             .accessibilityHint("Continues to choose how you want to start")
             .accessibilityAddTraits(.isButton)
-            .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.6), trigger: didTapGetStarted)
             .padding(.horizontal, 24)
             .padding(.top, 12)
             .padding(.bottom, 16)

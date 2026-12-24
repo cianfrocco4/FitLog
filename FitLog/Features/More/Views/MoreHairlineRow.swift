@@ -49,7 +49,7 @@ struct MoreHairlineRow: View {
 
 #Preview("More row") {
     VStack(spacing: 0) {
-        MoreHairlineRow(title: MoreTabPresentation.personalRecords, systemImage: "trophy.fill")
+        MoreHairlineRow(title: MoreTabPresentation.exerciseLibrary, systemImage: "books.vertical")
         Rectangle()
             .fill(FitlogPalette.cardBorder)
             .frame(height: 1)

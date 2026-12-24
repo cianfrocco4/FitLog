@@ -3,6 +3,7 @@
 //  FitLog
 //
 //  Secondary destinations (exercise library, data settings) to keep the tab bar at five items.
+//  Personal records and body progress live on History Overview.
 //
 
 import SwiftUI
@@ -19,41 +20,6 @@ struct MoreTabRootView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(MoreTabSection.progress.title) {
-                    NavigationLink {
-                        PersonalRecordsView()
-                            .environment(dataVM)
-                            .environmentObject(userPreferences)
-                    } label: {
-                        MoreHairlineRow(
-                            title: MoreTabPresentation.personalRecords,
-                            systemImage: "trophy.fill",
-                            showsChevron: false
-                        )
-                    }
-                    NavigationLink {
-                        BodyMeasurementsView()
-                            .environment(dataVM)
-                            .environmentObject(userPreferences)
-                    } label: {
-                        MoreHairlineRow(
-                            title: MoreTabPresentation.bodyMeasurements,
-                            systemImage: "figure.stand",
-                            showsChevron: false
-                        )
-                    }
-                    NavigationLink {
-                        ProgressPhotosView()
-                            .environment(dataVM)
-                    } label: {
-                        MoreHairlineRow(
-                            title: MoreTabPresentation.progressPhotos,
-                            systemImage: "photo.on.rectangle.angled",
-                            showsChevron: false
-                        )
-                    }
-                }
-
                 Section(MoreTabSection.training.title) {
                     NavigationLink {
                         TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
