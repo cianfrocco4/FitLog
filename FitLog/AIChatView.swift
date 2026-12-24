@@ -43,6 +43,10 @@ struct AIChatView: View {
     }
 
     private var coachChrome: some View {
+        coachLifecycle
+    }
+
+    private var coachSheets: some View {
         coachColumn
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.large)
@@ -94,6 +98,10 @@ struct AIChatView: View {
                 )
                 .environment(entitlementStore)
             }
+    }
+
+    private var coachLifecycle: some View {
+        coachSheets
             .onAppear {
                 viewModel.bindLiveActionContext(
                     currentVM: currentVM,
