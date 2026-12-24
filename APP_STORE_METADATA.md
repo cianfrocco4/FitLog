@@ -309,3 +309,374 @@ PREMIUM / 14-DAY TRIAL PAYWALL
 
 NO DEMO ACCOUNT REQUIRED.
 ```
+
+---
+
+## Localizations
+
+Per-locale listing copy for v1.5+. `en-US` stays in the sections above. `scripts/asc-release` reads these `(<locale>)` headings when `ASC_LOCALE` is not `en-US`, and it refuses to fall back to `en-US` when a locale is missing. Support, marketing, and privacy URLs stay the shared values in **URLs**.
+
+### es-MX
+
+Spanish (Mexico). Also indexed on the US storefront. Visible fields are Spanish. Keywords stay mostly English high-intent lifting terms that do not overlap `en-US` Name, Subtitle, or Keywords, plus Spanish terms that are not already in this locale's Name or Subtitle.
+
+### Name (es-MX)
+
+**24 characters:**
+
+```
+Carbide: Diario de Pesas
+```
+
+### Subtitle (es-MX)
+
+**24 characters.**
+
+```
+Rutinas, fuerza y series
+```
+
+### Keywords (es-MX)
+
+Comma-separated, **no spaces** after commas. **97 characters:**
+
+```
+planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo
+```
+
+## Promotional text (es-MX)
+
+**147 characters.**
+
+```
+Nuevo: perfil de lesiones y limitaciones, importación de entrenamientos en CSV con vista previa y deshacer, Consistency Lock y copias JSON locales.
+```
+
+## Description (es-MX)
+
+```
+Carbide es el registro de entrenamientos para iPhone antes llamado Workout Log AI. Registra cada serie, consulta tu preparación de hoy y añade Premium solo si quieres coaching con IA y análisis más detallados.
+
+GRATIS — SIEMPRE
+• Registra entrenamientos con temporizador de descanso y Live Activity
+• Planifica sesiones desde plantillas o crea las tuyas
+• Puntuación de preparación de hoy según tu carga de entrenamiento, más sueño, HRV y frecuencia cardíaca en reposo si conectas Apple Health
+• Widget de pantalla de inicio con acceso rápido para registrar
+• Ejercicios personalizados e historial completo de entrenamientos
+• Exportación gratuita de entrenamientos en CSV
+• Doble progresión según equipo e incrementos de carga
+• Avisos de recuperación muscular y reprogramación de días perdidos con un toque
+• No necesitas cuenta para registrar
+
+PREMIUM — OPCIONAL
+• Chat con AI Coach, Guided Coach y creador de programas en lenguaje natural
+• Tendencias de preparación (7–90 días)
+• Análisis avanzados
+• Resumen del día 12 durante la prueba gratuita de 14 días
+• $5.99/mes o $49.99/año, cada uno con 14 días de prueba gratuita
+
+PREPARACIÓN
+Conecta Apple Health si quieres incluir sueño, HRV y frecuencia cardíaca en reposo. Las puntuaciones se calculan en tu iPhone. Son orientación general de fitness, no consejo médico.
+
+LOCAL-FIRST
+Carbide es local-first. Tus entrenamientos se guardan en tu iPhone. Iniciar sesión es opcional y no necesitas cuenta para registrar. Si usas la IA Premium opcional, la app puede enviar contexto del entrenamiento, como nombres de ejercicios y estructura de la sesión, para generar una sugerencia. Tú revisas cada sugerencia antes de que cambie tu plan. Apple gestiona las suscripciones. Restáuralas cuando quieras en Ajustes.
+
+Ya sea que busques hipertrofia, fuerza o constancia, registrar en Carbide sigue siendo gratis.
+
+SUSCRIPCIONES
+Premium es una suscripción autorrenovable de $5.99/mes o $49.99/año, cada una con 14 días de prueba gratuita. El pago se carga a tu Apple ID. La suscripción se renueva salvo que la canceles al menos 24 horas antes del final del periodo actual. Gestiónala en Ajustes de iOS o en Más → Suscripción.
+
+Política de privacidad: https://cianfrocco4.github.io/FitLog/privacy-policy.html
+Términos de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+```
+
+## What’s new (release notes) – 1.4 (es-MX)
+
+```
+Carbide 1.4
+
+Nuevas formas de entrenar con limitaciones, llevar tu historial contigo y proteger tus datos.
+
+• Perfil persistente de lesiones y limitaciones con cambios de ejercicios más seguros y pautas de entrenamiento
+• Importa tu historial de entrenamientos desde archivos CSV de otras apps populares, con vista previa y deshacer con un toque
+• Consistency Lock pausa tu racha y mantiene la progresión durante viajes o recuperación
+• Copias JSON locales y herramientas de recuperación para restaurar tus datos
+• Mejoras de privacidad y pulido
+
+La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
+```
+
+### en-GB
+
+United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling and add `barbell`, `programme`, `weights`, `sets`, and `planner`.
+
+### Name (en-GB)
+
+**29 characters:**
+
+```
+Carbide: AI Workout & Gym Log
+```
+
+### Subtitle (en-GB)
+
+**29 characters.**
+
+```
+Strength, barbell & programme
+```
+
+### Keywords (en-GB)
+
+Comma-separated, **no spaces** after commas. **100 characters:**
+
+```
+tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+```
+
+## Promotional text (en-GB)
+
+**133 characters.**
+
+```
+New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+```
+
+## Description (en-GB)
+
+Identical to `en-US` except "program builder" → "programme builder".
+
+```
+Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+FREE — ALWAYS
+• Log workouts with a rest timer and Live Activity
+• Plan sessions from templates or build your own
+• Today's readiness score from training load, plus sleep, HRV, and resting heart rate if you connect Apple Health
+• Home Screen widget with a quick-log shortcut
+• Custom exercises and full workout history
+• Free CSV workout export
+• Equipment and increment double progression
+• Muscle-recovery guardrails and one-tap missed-day reschedule
+• No account required to log
+
+PREMIUM — OPTIONAL
+• AI Coach chat, Guided Coach, and a natural-language programme builder
+• Readiness trends (7–90 days)
+• Advanced analytics
+• Day-12 recap during the 14-day free trial
+• $5.99/month or $49.99/year, each with a 14-day free trial
+
+READINESS
+Connect Apple Health when you want sleep, HRV, and resting heart rate included. Scores are computed on your iPhone. They are general fitness guidance, not medical advice.
+
+LOCAL-FIRST
+Carbide is local-first. Workouts are stored on your iPhone. Sign-in is optional, and no account is required to log. If you use optional Premium AI, the app may send workout context, such as exercise names and session structure, to generate a suggestion. You review every suggestion before it changes your plan. Subscriptions are managed by Apple. Restore anytime in Settings.
+
+Whether you are chasing hypertrophy, strength, or consistency, Carbide keeps logging free.
+
+SUBSCRIPTIONS
+Premium is an auto-renewable subscription at $5.99/month or $49.99/year, each with a 14-day free trial. Payment is charged to your Apple ID. The subscription renews unless you cancel at least 24 hours before the end of the current period. Manage it in iOS Settings or in More → Subscription.
+
+Privacy Policy: https://cianfrocco4.github.io/FitLog/privacy-policy.html
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+```
+
+## What’s new (release notes) – 1.4 (en-GB)
+
+```
+Carbide 1.4
+
+New ways to train around limitations, bring your history with you, and protect your data.
+
+• Persistent Injury & Limitation Profile with safer exercise swaps and training guardrails
+• Import workout history from more popular workout app CSVs, with preview and 1-tap undo
+• Consistency Lock pauses your streak and holds progression during travel or recovery
+• Local JSON snapshots and recovery tools to restore your data
+• Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+### en-CA
+
+Canada. Identical to the proven `en-US` set. Canadian English uses the same spelling.
+
+### Name (en-CA)
+
+**29 characters:**
+
+```
+Carbide: AI Workout & Gym Log
+```
+
+### Subtitle (en-CA)
+
+**25 characters.**
+
+```
+Strength, HRV & readiness
+```
+
+### Keywords (en-CA)
+
+Comma-separated, **no spaces** after commas. **99 characters:**
+
+```
+tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps
+```
+
+## Promotional text (en-CA)
+
+**133 characters.**
+
+```
+New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+```
+
+## Description (en-CA)
+
+```
+Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+FREE — ALWAYS
+• Log workouts with a rest timer and Live Activity
+• Plan sessions from templates or build your own
+• Today's readiness score from training load, plus sleep, HRV, and resting heart rate if you connect Apple Health
+• Home Screen widget with a quick-log shortcut
+• Custom exercises and full workout history
+• Free CSV workout export
+• Equipment and increment double progression
+• Muscle-recovery guardrails and one-tap missed-day reschedule
+• No account required to log
+
+PREMIUM — OPTIONAL
+• AI Coach chat, Guided Coach, and a natural-language program builder
+• Readiness trends (7–90 days)
+• Advanced analytics
+• Day-12 recap during the 14-day free trial
+• $5.99/month or $49.99/year, each with a 14-day free trial
+
+READINESS
+Connect Apple Health when you want sleep, HRV, and resting heart rate included. Scores are computed on your iPhone. They are general fitness guidance, not medical advice.
+
+LOCAL-FIRST
+Carbide is local-first. Workouts are stored on your iPhone. Sign-in is optional, and no account is required to log. If you use optional Premium AI, the app may send workout context, such as exercise names and session structure, to generate a suggestion. You review every suggestion before it changes your plan. Subscriptions are managed by Apple. Restore anytime in Settings.
+
+Whether you are chasing hypertrophy, strength, or consistency, Carbide keeps logging free.
+
+SUBSCRIPTIONS
+Premium is an auto-renewable subscription at $5.99/month or $49.99/year, each with a 14-day free trial. Payment is charged to your Apple ID. The subscription renews unless you cancel at least 24 hours before the end of the current period. Manage it in iOS Settings or in More → Subscription.
+
+Privacy Policy: https://cianfrocco4.github.io/FitLog/privacy-policy.html
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+```
+
+## What’s new (release notes) – 1.4 (en-CA)
+
+```
+Carbide 1.4
+
+New ways to train around limitations, bring your history with you, and protect your data.
+
+• Persistent Injury & Limitation Profile with safer exercise swaps and training guardrails
+• Import workout history from more popular workout app CSVs, with preview and 1-tap undo
+• Consistency Lock pauses your streak and holds progression during travel or recovery
+• Local JSON snapshots and recovery tools to restore your data
+• Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+### en-AU
+
+Australia. Subtitle keeps "program". Keywords add `barbell`, `weights`, `sets`, and `planner`. Description uses "programme builder", matching the approved draft.
+
+### Name (en-AU)
+
+**29 characters:**
+
+```
+Carbide: AI Workout & Gym Log
+```
+
+### Subtitle (en-AU)
+
+**27 characters.**
+
+```
+Strength, barbell & program
+```
+
+### Keywords (en-AU)
+
+Comma-separated, **no spaces** after commas. **100 characters:**
+
+```
+tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+```
+
+## Promotional text (en-AU)
+
+**133 characters.**
+
+```
+New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+```
+
+## Description (en-AU)
+
+Identical to `en-GB` ("programme builder").
+
+```
+Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+FREE — ALWAYS
+• Log workouts with a rest timer and Live Activity
+• Plan sessions from templates or build your own
+• Today's readiness score from training load, plus sleep, HRV, and resting heart rate if you connect Apple Health
+• Home Screen widget with a quick-log shortcut
+• Custom exercises and full workout history
+• Free CSV workout export
+• Equipment and increment double progression
+• Muscle-recovery guardrails and one-tap missed-day reschedule
+• No account required to log
+
+PREMIUM — OPTIONAL
+• AI Coach chat, Guided Coach, and a natural-language programme builder
+• Readiness trends (7–90 days)
+• Advanced analytics
+• Day-12 recap during the 14-day free trial
+• $5.99/month or $49.99/year, each with a 14-day free trial
+
+READINESS
+Connect Apple Health when you want sleep, HRV, and resting heart rate included. Scores are computed on your iPhone. They are general fitness guidance, not medical advice.
+
+LOCAL-FIRST
+Carbide is local-first. Workouts are stored on your iPhone. Sign-in is optional, and no account is required to log. If you use optional Premium AI, the app may send workout context, such as exercise names and session structure, to generate a suggestion. You review every suggestion before it changes your plan. Subscriptions are managed by Apple. Restore anytime in Settings.
+
+Whether you are chasing hypertrophy, strength, or consistency, Carbide keeps logging free.
+
+SUBSCRIPTIONS
+Premium is an auto-renewable subscription at $5.99/month or $49.99/year, each with a 14-day free trial. Payment is charged to your Apple ID. The subscription renews unless you cancel at least 24 hours before the end of the current period. Manage it in iOS Settings or in More → Subscription.
+
+Privacy Policy: https://cianfrocco4.github.io/FitLog/privacy-policy.html
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+```
+
+## What’s new (release notes) – 1.4 (en-AU)
+
+```
+Carbide 1.4
+
+New ways to train around limitations, bring your history with you, and protect your data.
+
+• Persistent Injury & Limitation Profile with safer exercise swaps and training guardrails
+• Import workout history from more popular workout app CSVs, with preview and 1-tap undo
+• Consistency Lock pauses your streak and holds progression during travel or recovery
+• Local JSON snapshots and recovery tools to restore your data
+• Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+

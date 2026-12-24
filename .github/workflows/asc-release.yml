@@ -39,10 +39,15 @@ on:
         required: false
         type: string
       locale:
-        description: "App Store localization to update"
+        description: "App Store localization to update. Default en-US. Use all to sync every locale configured in APP_STORE_METADATA.md (en-US, es-MX, en-GB, en-CA, en-AU)."
         required: false
         type: string
         default: en-US
+      metadata_only:
+        description: "Validate APP_STORE_METADATA.md for the selected locale(s) and print the parsed fields. Does not call App Store Connect."
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: "Validate and print the plan. Does not create, update, attach, submit, release, or upload screenshots."
         required: false
@@ -146,6 +151,7 @@ jobs:
           ASC_RELEASE_TYPE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type || 'AFTER_APPROVAL' }}
           ASC_WHATS_NEW: ${{ github.event_name == 'workflow_dispatch' && inputs.whats_new || '' }}
           ASC_LOCALE: ${{ github.event_name == 'workflow_dispatch' && inputs.locale || 'en-US' }}
+          ASC_METADATA_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.metadata_only && '1' || '0' }}
           ASC_DRY_RUN: ${{ github.event_name != 'workflow_dispatch' && '1' || (inputs.dry_run && '1' || '0') }}
           ASC_SYNC_METADATA: ${{ github.event_name == 'workflow_dispatch' && (inputs.sync_metadata && '1' || '0') || '0' }}
           ASC_SCREENSHOTS_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != '' && format('{0}/asc-screenshots', runner.temp) || (github.event_name == 'workflow_dispatch' && inputs.screenshots_dir || '') }}
