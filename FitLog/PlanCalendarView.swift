@@ -67,7 +67,7 @@ struct PlanCalendarView: View {
     }
 
     private func rebuildResolvedDayCache() {
-        var dates: [Date] = weekStripDays
+        var dates: [Date] = weekStripDays + currentCalendarWeekDays
         for day in daysInMonthGrid(for: visibleMonth) {
             if let d = day { dates.append(d) }
         }
@@ -101,17 +101,6 @@ struct PlanCalendarView: View {
                         programsSegmentContent
                     }
                 }
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 45)
-                        .onEnded { value in
-                            let dx = value.translation.width
-                            let dy = value.translation.height
-                            guard abs(dx) > 52, abs(dx) > abs(dy) * 1.2 else { return }
-                            FitlogHaptics.lightImpact()
-                            handlePlanSwipe(dx: dx)
-                        }
-                )
             }
             .refreshable {
                 await MainActor.run {
@@ -150,7 +139,6 @@ struct PlanCalendarView: View {
                 rebuildResolvedDayCache()
             }
             .onChange(of: visibleMonth) { _, _ in
-                weekStripWeekOffset = 0
                 rebuildResolvedDayCache()
             }
             .onChange(of: weekStripWeekOffset) { _, _ in
@@ -356,6 +344,8 @@ struct PlanCalendarView: View {
         )
         if planSegmentState.isMonthDrawerExpanded {
             legend
+        } else {
+            scheduleTipsButton
         }
     }
 
@@ -415,7 +405,7 @@ struct PlanCalendarView: View {
         let templates = dataVM.userWorkouts.map { workout in
             (id: workout.id, name: workout.name, exerciseCount: workout.exercises.count)
         }
-        let weekResolved = weekStripDays.map { cachedResolve(date: $0) }
+        let weekResolved = currentCalendarWeekDays.map { cachedResolve(date: $0) }
         let workoutsById = Dictionary(dataVM.userWorkouts.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let exercisesById = Dictionary(dataVM.globalExercises.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let hasProgram = dataVM.dynamicProgramState != nil || !dataVM.trainingProgram.cycleEntries.isEmpty
@@ -487,17 +477,44 @@ struct PlanCalendarView: View {
         )
     }
 
-    private func handlePlanSwipe(dx: CGFloat) {
-        guard planSegmentState.showsSchedule else { return }
-        if planSegmentState.showsMonthGrid {
-            advanceVisibleMonth(by: dx < 0 ? 1 : -1)
-        } else {
-            shiftVisibleWeek(by: dx < 0 ? 1 : -1)
+    private func shiftVisibleWeek(by delta: Int) {
+        guard let next = calendar.date(byAdding: .weekOfYear, value: delta, to: weekStripReferenceDate) else {
+            return
         }
+        focusVisibleWeek(containing: next)
     }
 
-    private func shiftVisibleWeek(by delta: Int) {
-        weekStripWeekOffset += delta
+    private func focusVisibleWeek(containing date: Date) {
+        let month = PlanScheduleFocus.visibleMonthAfterFocusingWeek(weekDate: date, calendar: calendar)
+        visibleMonth = month
+        weekStripWeekOffset = PlanScheduleFocus.weekOffset(
+            focusing: date,
+            visibleMonth: month,
+            today: Date(),
+            calendar: calendar
+        )
+    }
+
+    private var currentCalendarWeekDays: [Date] {
+        PlanScheduleFocus.daysInWeek(containing: Date(), calendar: calendar)
+    }
+
+    private var scheduleTipsButton: some View {
+        HStack {
+            Spacer()
+            Button {
+                showCalendarTips = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PlanCalendarPresentation.calendarTipAccessibilityLabel)
+            .accessibilityHint(PlanCalendarPresentation.calendarTipAccessibilityHint)
+        }
+        .padding(.horizontal)
     }
 
     private func applyPlanDragReschedule(sourceDayKey: String, targetDayKey: String) {
@@ -711,21 +728,22 @@ struct PlanCalendarView: View {
 
     private func advanceVisibleMonth(by months: Int) {
         visibleMonth = calendar.date(byAdding: .month, value: months, to: visibleMonth) ?? visibleMonth
+        weekStripWeekOffset = 0
     }
 
     // MARK: - Week strip (focused week)
 
     private var weekStripAnchorDate: Date {
-        let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: visibleMonth)) ?? visibleMonth
-        let today = Date()
-        if calendar.isDate(today, equalTo: visibleMonth, toGranularity: .month) {
-            return today
-        }
-        return firstOfMonth
+        PlanScheduleFocus.weekAnchor(visibleMonth: visibleMonth, today: Date(), calendar: calendar)
     }
 
     private var weekStripReferenceDate: Date {
-        calendar.date(byAdding: .weekOfYear, value: weekStripWeekOffset, to: weekStripAnchorDate) ?? weekStripAnchorDate
+        PlanScheduleFocus.weekReferenceDate(
+            offset: weekStripWeekOffset,
+            visibleMonth: visibleMonth,
+            today: Date(),
+            calendar: calendar
+        )
     }
 
     private var weekStripDays: [Date] {

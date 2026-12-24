@@ -16,8 +16,8 @@ enum PlanCalendarPresentation {
     static let calendarTipAccessibilityHint = "Shows how to change weeks, refresh, drag workouts, and edit days"
 
     static let calendarTipParagraphs: [String] = [
-        "Schedule opens on this week. Swipe left or right to change weeks.",
-        "Show month expands the calendar when you need the full grid.",
+        "Schedule opens on this week. Use the arrows to change weeks.",
+        "Show month expands the calendar when you need the full grid. Use the arrows to change months.",
         "Pull down to refresh plan data.",
         "Tap a day to swap the workout or mark rest.",
         "Drag a planned workout onto another day, or use Move to another day.",
