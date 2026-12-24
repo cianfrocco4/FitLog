@@ -41,8 +41,9 @@ Do not commit the `.p8`. `AuthKey_*.p8` is gitignored.
 | `build_number` | submit | `CFBundleVersion`. Defaults to the latest `VALID` iOS TestFlight build for that marketing version. |
 | `release_type` | submit | `AFTER_APPROVAL` (default) or `MANUAL`. Applied when the version is created, or patched when the version is still editable. |
 | `whats_new` | submit, sync | What's New text. `\\n` becomes a newline. Empty reads `APP_STORE_METADATA.md` when a `## What's New` heading names the same marketing version. |
-| `locale` | submit, sync | Localization to update. Default `en-US`. |
-| `dry_run` | sync, submit, release | Reads App Store Connect and prints the planned requests. It does not create a version, edit metadata, upload screenshots, attach a build, submit review, or release. |
+| `locale` | submit, sync | Localization to update. Default `en-US`. Pass `all` to sync every locale configured in `APP_STORE_METADATA.md` (`en-US`, `es-MX`, `en-GB`, `en-CA`, `en-AU`). A missing or unknown locale fails instead of falling back to `en-US`. |
+| `metadata_only` | sync, submit | Validate `APP_STORE_METADATA.md` for the selected locale or `all` and print the parsed fields. Does not call App Store Connect. |
+| `dry_run` | sync, submit, release | Reads App Store Connect and prints the planned requests. It does not create a version, edit metadata, upload screenshots, attach a build, submit review, or release. Use `metadata_only` when you only need to validate listing copy. |
 | `sync_metadata` | submit | Default `true`. Writes name, subtitle, privacy policy URL, description, keywords, promotional text, support URL, marketing URL, and What's New from `APP_STORE_METADATA.md`. Uncheck to keep the previous What's New-only submit path. `sync` always writes metadata. |
 | `screenshots_dir` | sync, submit | Optional directory of `.png` files. Screenshot sync runs only when this or `screenshots_run_id` is set. |
 | `screenshots_run_id` | sync, submit | Optional GitHub Actions run ID. The workflow downloads `screenshots_artifact` with `gh run download` before the script runs. |
@@ -86,6 +87,8 @@ export APP_STORE_CONNECT_APP_ID=...
 
 node scripts/asc-release/run.mjs check
 
+ASC_METADATA_ONLY=1 ASC_LOCALE=all ASC_VERSION=1.4 node scripts/asc-release/run.mjs
+node scripts/asc-release/run.mjs sync-metadata --metadata-only --locale all
 ASC_DRY_RUN=1 node scripts/asc-release/run.mjs submit
 ASC_DRY_RUN=1 ASC_VERSION=1.1 node scripts/asc-release/run.mjs sync
 ASC_DRY_RUN=0 ASC_VERSION=1.1 node scripts/asc-release/run.mjs sync

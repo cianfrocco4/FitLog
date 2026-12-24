@@ -19,6 +19,9 @@ import {
   normalizeVersion,
   parseAppStoreMetadata,
   parseWhatsNew,
+  listConfiguredLocales,
+  resolveMetadataLocales,
+  validateMetadataLocales,
   planMetadataSync,
   planRelease,
   planScreenshotSync,
@@ -626,6 +629,27 @@ describe("readOptions", () => {
     assert.equal(sync.action, "sync");
     assert.equal(sync.syncMetadata, true);
   });
+
+  it("accepts locale all and metadata-only validation", () => {
+    const all = readOptions({
+      ASC_ACTION: "sync-metadata",
+      ASC_DRY_RUN: "1",
+      ASC_LOCALE: "all",
+    }, { cwd: "/repo" });
+    assert.equal(all.locale, "all");
+    const metadataOnly = readOptions({
+      ASC_METADATA_ONLY: "1",
+      ASC_LOCALE: "es-MX",
+    }, { cwd: "/repo" });
+    assert.equal(metadataOnly.action, "sync");
+    assert.equal(metadataOnly.metadataOnly, true);
+    assert.equal(metadataOnly.dryRun, true);
+    assert.equal(metadataOnly.locale, "es-MX");
+    assert.throws(
+      () => readOptions({ ASC_ACTION: "sync", ASC_DRY_RUN: "1", ASC_LOCALE: "all,en-US" }, { cwd: "/repo" }),
+      /cannot be combined/
+    );
+  });
 });
 
 describe("buildCheckReport", () => {
@@ -760,6 +784,137 @@ describe("parseAppStoreMetadata", () => {
     const parsed = parseAppStoreMetadata(tooLong, { marketingVersion: "1.3" });
     assert.equal(parsed.ok, false);
     assert.match(parsed.errors.join(" "), /name is 33 characters/);
+  });
+
+  it("keeps default parsing on the top-level en-US sections", () => {
+    const implicit = parseAppStoreMetadata(markdown, { marketingVersion: "1.4" });
+    const explicit = parseAppStoreMetadata(markdown, { marketingVersion: "1.4", locale: "en-US" });
+    assert.equal(implicit.ok, true, implicit.errors.join("; "));
+    assert.deepEqual(explicit.fields, implicit.fields);
+    assert.equal(implicit.fields.name, "Carbide: AI Workout & Gym Log");
+    assert.equal(implicit.fields.subtitle, "Strength, HRV & readiness");
+    assert.match(implicit.fields.description, /natural-language program builder/);
+    assert.doesNotMatch(implicit.fields.description, /programme builder/);
+    assert.match(implicit.fields.whatsNew, /New ways to train around limitations/);
+    assert.equal(parseWhatsNew(markdown, { marketingVersion: "1.4" }).text, implicit.fields.whatsNew);
+  });
+});
+
+describe("localized App Store metadata", () => {
+  const markdown = fs.readFileSync(new URL("../../APP_STORE_METADATA.md", import.meta.url), "utf8");
+  const expected = {
+    "es-MX": {
+      name: "Carbide: Diario de Pesas",
+      subtitle: "Rutinas, fuerza y series",
+      keywords: "planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo",
+      promotionalText: "Nuevo: perfil de lesiones y limitaciones, importación de entrenamientos en CSV con vista previa y deshacer, Consistency Lock y copias JSON locales.",
+      descriptionStart: "Carbide es el registro de entrenamientos",
+      whatsNewStart: "Nuevas formas de entrenar con limitaciones",
+    },
+    "en-GB": {
+      name: "Carbide: AI Workout & Gym Log",
+      subtitle: "Strength, barbell & programme",
+      keywords: "tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
+      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      descriptionStart: "Carbide is the iPhone workout log",
+      whatsNewStart: "New ways to train around limitations",
+    },
+    "en-CA": {
+      name: "Carbide: AI Workout & Gym Log",
+      subtitle: "Strength, HRV & readiness",
+      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps",
+      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      descriptionStart: "Carbide is the iPhone workout log",
+      whatsNewStart: "New ways to train around limitations",
+    },
+    "en-AU": {
+      name: "Carbide: AI Workout & Gym Log",
+      subtitle: "Strength, barbell & program",
+      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
+      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      descriptionStart: "Carbide is the iPhone workout log",
+      whatsNewStart: "New ways to train around limitations",
+    },
+  };
+
+  it("enumerates en-US plus every configured localization", () => {
+    assert.deepEqual(listConfiguredLocales(markdown), ["en-US", "es-MX", "en-GB", "en-CA", "en-AU"]);
+    assert.deepEqual(resolveMetadataLocales(markdown, "all"), ["en-US", "es-MX", "en-GB", "en-CA", "en-AU"]);
+    assert.deepEqual(resolveMetadataLocales(markdown, "en-GB"), ["en-GB"]);
+    assert.deepEqual(resolveMetadataLocales(markdown, "es-MX,en-AU"), ["es-MX", "en-AU"]);
+  });
+
+  for (const [locale, fields] of Object.entries(expected)) {
+    it(`parses ${locale} listing copy from APP_STORE_METADATA.md`, () => {
+      const parsed = parseAppStoreMetadata(markdown, { marketingVersion: "1.4", locale });
+      assert.equal(parsed.ok, true, parsed.errors.join("; "));
+      assert.equal(parsed.fields.name, fields.name);
+      assert.equal(parsed.fields.subtitle, fields.subtitle);
+      assert.equal(parsed.fields.keywords, fields.keywords);
+      assert.equal(parsed.fields.promotionalText, fields.promotionalText);
+      assert.match(parsed.fields.description, new RegExp(fields.descriptionStart));
+      assert.match(parsed.fields.whatsNew, new RegExp(fields.whatsNewStart));
+      assert.equal(parsed.fields.headingVersion, "1.4");
+      assert.ok(characterCount(parsed.fields.name) <= 30);
+      assert.ok(characterCount(parsed.fields.subtitle) <= 30);
+      assert.ok(characterCount(parsed.fields.keywords) <= 100);
+      assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
+      assert.ok(characterCount(parsed.fields.description) <= 4000);
+      assert.ok(characterCount(parsed.fields.whatsNew) <= 4000);
+      assert.equal(parsed.fields.supportUrl, "https://cianfrocco4.github.io/FitLog/support.html");
+      if (locale === "en-GB" || locale === "en-AU") {
+        assert.match(parsed.fields.description, /natural-language programme builder/);
+      }
+      if (locale === "es-MX") {
+        assert.equal(characterCount(parsed.fields.name), 24);
+        assert.equal(characterCount(parsed.fields.subtitle), 24);
+        assert.equal(characterCount(parsed.fields.keywords), 97);
+        assert.equal(characterCount(parsed.fields.promotionalText), 147);
+        assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
+      }
+      if (locale === "en-GB") {
+        assert.equal(characterCount(parsed.fields.subtitle), 29);
+        assert.equal(characterCount(parsed.fields.keywords), 100);
+      }
+      if (locale === "en-AU") {
+        assert.equal(characterCount(parsed.fields.subtitle), 27);
+        assert.equal(characterCount(parsed.fields.keywords), 100);
+      }
+    });
+  }
+
+  it("validates every configured locale in all mode", () => {
+    const validated = validateMetadataLocales(markdown, { locale: "all", marketingVersion: "1.4" });
+    assert.equal(validated.ok, true, validated.errors.join("; "));
+    assert.deepEqual(validated.locales, ["en-US", "es-MX", "en-GB", "en-CA", "en-AU"]);
+    assert.equal(validated.results.length, 5);
+  });
+
+  it("throws for an unknown locale instead of falling back to en-US", () => {
+    assert.throws(
+      () => parseAppStoreMetadata(markdown, { marketingVersion: "1.4", locale: "fr-FR" }),
+      /fr-FR.*Refusing to fall back to en-US/
+    );
+    assert.throws(
+      () => parseWhatsNew(markdown, { marketingVersion: "1.4", locale: "fr-FR" }),
+      /fr-FR.*Refusing to fall back to en-US/
+    );
+    assert.throws(
+      () => resolveMetadataLocales(markdown, "fr-FR"),
+      /fr-FR.*Refusing to fall back to en-US/
+    );
+    assert.throws(
+      () => validateMetadataLocales(markdown, { locale: "fr-FR", marketingVersion: "1.4" }),
+      /fr-FR.*Refusing to fall back to en-US/
+    );
+  });
+
+  it("throws when a configured locale is missing required fields", () => {
+    const incomplete = `${markdown}\n\n## Localizations\n\n### Name (fr-CA)\n\n\`\`\`\nCarbide\n\`\`\`\n`;
+    assert.throws(
+      () => parseAppStoreMetadata(incomplete, { marketingVersion: "1.4", locale: "fr-CA" }),
+      /fr-CA is incomplete|missing the Subtitle \(fr-CA\)/
+    );
   });
 });
 

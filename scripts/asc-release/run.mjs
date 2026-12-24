@@ -36,6 +36,8 @@ import {
   normalizeReviewSubmission,
   normalizeVersions,
   parseAppStoreMetadata,
+  resolveMetadataLocales,
+  validateMetadataLocales,
   planMetadataSync,
   planRelease,
   planScreenshotSync,
@@ -61,6 +63,15 @@ function applyArgv(argv) {
   }
   if (argv.includes("--dry-run")) {
     process.env.ASC_DRY_RUN = "1";
+  }
+  if (argv.includes("--metadata-only")) {
+    process.env.ASC_METADATA_ONLY = "1";
+    if (!process.env.ASC_ACTION) process.env.ASC_ACTION = "sync-metadata";
+    if (!process.env.ASC_DRY_RUN) process.env.ASC_DRY_RUN = "1";
+  }
+  const localeFlag = argv.findIndex((arg) => arg === "--locale");
+  if (localeFlag !== -1 && argv[localeFlag + 1] && !process.env.ASC_LOCALE) {
+    process.env.ASC_LOCALE = argv[localeFlag + 1];
   }
 }
 
@@ -360,16 +371,66 @@ async function upsertWhatsNew(token, versionId, locale, text) {
   return { action: "created", id };
 }
 
-function desiredMetadata(options, marketingVersion) {
+function desiredMetadata(options, marketingVersion, locale = options.locale) {
   const metadata = readMetadata(options.metadataPath);
   if (!metadata.markdown) {
     return { ok: false, errors: [metadata.error || "Metadata file is missing."], fields: null };
   }
-  const parsed = parseAppStoreMetadata(metadata.markdown, { marketingVersion });
-  if (!parsed.ok) return parsed;
-  const fields = { ...parsed.fields };
-  if (options.whatsNew) fields.whatsNew = options.whatsNew;
-  return { ok: true, errors: [], fields };
+  try {
+    const parsed = parseAppStoreMetadata(metadata.markdown, { marketingVersion, locale });
+    if (!parsed.ok) return parsed;
+    const fields = { ...parsed.fields };
+    if (options.whatsNew && (!options.locales || options.locales.length === 1)) {
+      fields.whatsNew = options.whatsNew;
+    }
+    return { ok: true, errors: [], fields };
+  } catch (err) {
+    return { ok: false, errors: [err?.message || String(err)], fields: null };
+  }
+}
+
+function attachResolvedLocales(options) {
+  const metadata = readMetadata(options.metadataPath);
+  if (!metadata.markdown) {
+    throw new Error(metadata.error || "Metadata file is missing.");
+  }
+  const locales = resolveMetadataLocales(metadata.markdown, options.locale);
+  return { ...options, locales, locale: locales[0] };
+}
+
+function commandValidateMetadata(options) {
+  const metadata = readMetadata(options.metadataPath);
+  if (!metadata.markdown) {
+    failResult({ ok: false, errors: [metadata.error || "Metadata file is missing."], warnings: [] });
+    return;
+  }
+  const validated = validateMetadataLocales(metadata.markdown, {
+    locale: options.locale,
+    marketingVersion: options.version,
+  });
+  if (!validated.ok) {
+    failResult({ ok: false, errors: validated.errors, warnings: [] });
+    return;
+  }
+  const summary = validated.results.map((result) => ({
+    locale: result.locale,
+    name: result.fields.name,
+    subtitle: result.fields.subtitle,
+    keywords: result.fields.keywords,
+    promotionalText: result.fields.promotionalText,
+    descriptionChars: [...result.fields.description].length,
+    whatsNewChars: result.fields.whatsNew ? [...result.fields.whatsNew].length : null,
+    headingVersion: result.fields.headingVersion,
+  }));
+  printResult({
+    ok: true,
+    action: "validate-metadata",
+    dryRun: true,
+    wrote: false,
+    metadataOnly: true,
+    locales: validated.locales,
+    results: summary,
+  });
 }
 
 async function loadMetadataContext(token, appId, versionId, locale, { allowMissingAppInfo = false } = {}) {
@@ -722,29 +783,37 @@ async function executeSubmit(token, appId, plan, options = {}) {
   let metadataResult = null;
   let screenshotResult = null;
   if (canEdit && options.syncMetadata) {
-    const desired = desiredMetadata(options, plan.marketingVersion);
-    if (!desired.ok) throw new Error(desired.errors.join(" "));
-    if (plan.whatsNew.text) desired.fields.whatsNew = plan.whatsNew.text;
-    const prepared = await prepareMetadataPlan(token, appId, {
-      versionId,
-      locale: plan.locale,
-      desired: desired.fields,
-      includeWhatsNew: Boolean(plan.whatsNew.text),
-    });
-    if (!prepared.ok) throw new Error(prepared.errors.join(" "));
-    if (!prepared.context.appInfo?.id) {
-      throw new Error("No editable appInfo is available to sync name, subtitle, and privacy policy URL.");
+    const locales = options.locales?.length ? options.locales : [plan.locale];
+    const metadataResults = [];
+    for (const locale of locales) {
+      const desired = desiredMetadata(options, plan.marketingVersion, locale);
+      if (!desired.ok) throw new Error(desired.errors.join(" "));
+      if (locale === plan.locale && plan.whatsNew.text) desired.fields.whatsNew = plan.whatsNew.text;
+      const prepared = await prepareMetadataPlan(token, appId, {
+        versionId,
+        locale,
+        desired: desired.fields,
+        includeWhatsNew: Boolean(desired.fields.whatsNew),
+      });
+      if (!prepared.ok) throw new Error(prepared.errors.join(" "));
+      if (!prepared.context.appInfo?.id) {
+        throw new Error("No editable appInfo is available to sync name, subtitle, and privacy policy URL.");
+      }
+      const applied = await applyMetadataSync(token, {
+        appInfoId: prepared.context.appInfo.id,
+        versionId,
+        locale,
+        desired: desired.fields,
+        plan: prepared.plan,
+        appInfoLocalization: prepared.context.appInfoLocalization,
+        versionLocalization: prepared.context.versionLocalization,
+      });
+      metadataResults.push({ locale, ...applied });
     }
-    metadataResult = await applyMetadataSync(token, {
-      appInfoId: prepared.context.appInfo.id,
-      versionId,
-      locale: plan.locale,
-      desired: desired.fields,
-      plan: prepared.plan,
-      appInfoLocalization: prepared.context.appInfoLocalization,
-      versionLocalization: prepared.context.versionLocalization,
-    });
-    whatsNewResult = metadataResult.versionLocalization;
+    metadataResult = metadataResults.length === 1 ? metadataResults[0] : metadataResults;
+    whatsNewResult = Array.isArray(metadataResult)
+      ? metadataResult.find((item) => item.locale === plan.locale)?.versionLocalization || metadataResult[0]?.versionLocalization
+      : metadataResult.versionLocalization;
   } else if (canEdit && plan.whatsNew.text && plan.whatsNew.source !== "existing") {
     whatsNewResult = await upsertWhatsNew(token, versionId, plan.locale, plan.whatsNew.text);
     console.log(`${whatsNewResult.action} ${plan.locale} whatsNew (${whatsNewResult.id})`);
@@ -815,25 +884,30 @@ async function executeSubmit(token, appId, plan, options = {}) {
 async function previewSync(token, appId, options, { marketingVersion, versionId, includeWhatsNew }) {
   const preview = { metadata: null, screenshots: null, errors: [] };
   if (options.syncMetadata) {
-    const desired = desiredMetadata(options, marketingVersion);
-    if (!desired.ok) {
-      preview.errors.push(...desired.errors);
-    } else {
+    const locales = options.locales?.length ? options.locales : [options.locale];
+    const plans = [];
+    for (const locale of locales) {
+      const desired = desiredMetadata(options, marketingVersion, locale);
+      if (!desired.ok) {
+        preview.errors.push(...desired.errors);
+        continue;
+      }
       const prepared = await prepareMetadataPlan(token, appId, {
         versionId,
-        locale: options.locale,
+        locale,
         desired: desired.fields,
         includeWhatsNew,
         allowMissingAppInfo: true,
       });
       if (!prepared.ok) preview.errors.push(...prepared.errors);
       else {
-        preview.metadata = prepared.plan;
+        plans.push(prepared.plan);
         if (prepared.context.warning) console.log(`WARN: ${prepared.context.warning}`);
         console.log(formatMetadataPlan(prepared.plan));
         console.log("");
       }
     }
+    preview.metadata = plans.length === 1 ? plans[0] : plans;
   }
   if (options.screenshotsDir) {
     const screenshotPlan = planScreenshotSync({
@@ -888,8 +962,11 @@ async function commandSubmit(token, appId, options) {
     if (preview.metadata) result.plan.metadataSync = preview.metadata;
     if (preview.screenshots) result.plan.screenshotSync = preview.screenshots;
     if (preview.metadata) {
+      const metadataMutations = Array.isArray(preview.metadata)
+        ? preview.metadata.flatMap((plan) => plan.intendedMutations)
+        : preview.metadata.intendedMutations;
       result.plan.intendedMutations = [
-        ...preview.metadata.intendedMutations,
+        ...metadataMutations,
         ...(preview.screenshots?.intendedMutations || []),
         ...result.plan.intendedMutations.filter((mutation) => mutation.path !== "/v1/appStoreVersionLocalizations"),
       ];
@@ -947,31 +1024,41 @@ async function commandSync(token, appId, options) {
     return;
   }
 
-  const desired = desiredMetadata(options, selected.version.versionString);
-  const prepared = await prepareMetadataPlan(token, appId, {
-    versionId: selected.version.id,
-    locale: options.locale,
-    desired: desired.fields,
-    includeWhatsNew: true,
-  });
-  if (!prepared.ok) {
-    failResult({ ok: false, errors: prepared.errors, warnings: [] });
-    return;
+  const locales = options.locales?.length ? options.locales : [options.locale];
+  const metadataResults = [];
+  for (const locale of locales) {
+    const desired = desiredMetadata(options, selected.version.versionString, locale);
+    if (!desired.ok) {
+      failResult({ ok: false, errors: desired.errors, warnings: [] });
+      return;
+    }
+    const prepared = await prepareMetadataPlan(token, appId, {
+      versionId: selected.version.id,
+      locale,
+      desired: desired.fields,
+      includeWhatsNew: true,
+    });
+    if (!prepared.ok) {
+      failResult({ ok: false, errors: prepared.errors, warnings: [] });
+      return;
+    }
+    const metadata = await applyMetadataSync(token, {
+      appInfoId: prepared.context.appInfo.id,
+      versionId: selected.version.id,
+      locale,
+      desired: desired.fields,
+      plan: prepared.plan,
+      appInfoLocalization: prepared.context.appInfoLocalization,
+      versionLocalization: prepared.context.versionLocalization,
+    });
+    metadataResults.push({ locale, ...metadata });
   }
-  const metadata = await applyMetadataSync(token, {
-    appInfoId: prepared.context.appInfo.id,
-    versionId: selected.version.id,
-    locale: options.locale,
-    desired: desired.fields,
-    plan: prepared.plan,
-    appInfoLocalization: prepared.context.appInfoLocalization,
-    versionLocalization: prepared.context.versionLocalization,
-  });
   let screenshots = null;
   if (options.screenshotsDir) {
-    const localizationId = metadata.versionLocalization?.id || prepared.context.versionLocalization?.id;
+    const primary = metadataResults[0];
+    const localizationId = primary?.versionLocalization?.id;
     if (!localizationId) {
-      throw new Error(`No ${options.locale} version localization exists to attach screenshots.`);
+      throw new Error(`No ${locales[0]} version localization exists to attach screenshots.`);
     }
     screenshots = await applyScreenshotSync(token, localizationId, preview.screenshots);
   }
@@ -982,7 +1069,7 @@ async function commandSync(token, appId, options) {
     wrote: true,
     versionId: selected.version.id,
     versionString: selected.version.versionString,
-    metadata,
+    metadata: metadataResults.length === 1 ? metadataResults[0] : metadataResults,
     screenshots,
   });
 }
@@ -1037,20 +1124,27 @@ async function commandRelease(token, appId, options) {
 async function main() {
   applyArgv(process.argv);
   const options = readOptions(process.env);
+  if (options.metadataOnly) {
+    commandValidateMetadata(options);
+    return;
+  }
+  const resolved = (options.action === "sync" || options.action === "submit")
+    ? attachResolvedLocales(options)
+    : options;
   const { appId, token } = await loadCredentials();
-  if (options.action === "check") {
+  if (resolved.action === "check") {
     await commandCheck(token, appId);
     return;
   }
-  if (options.action === "submit") {
-    await commandSubmit(token, appId, options);
+  if (resolved.action === "submit") {
+    await commandSubmit(token, appId, resolved);
     return;
   }
-  if (options.action === "sync") {
-    await commandSync(token, appId, options);
+  if (resolved.action === "sync") {
+    await commandSync(token, appId, resolved);
     return;
   }
-  await commandRelease(token, appId, options);
+  await commandRelease(token, appId, resolved);
 }
 
 main().catch((err) => {
