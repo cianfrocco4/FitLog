@@ -27,6 +27,8 @@ final class SetEntryDraftStore {
     var rpeExpandedLogIds: Set<UUID> = []
     /// Inline quick-log set type (defaults to working when absent).
     var setTypeByLogId: [UUID: ExerciseSetType] = [:]
+    /// Logs whose set type was chosen on the badge or chip bar, including Working.
+    var explicitSetTypeLogIds: Set<UUID> = []
     /// Setup chosen for the next set (grip, seat, attachment). Sticky across logs on purpose:
     /// the machine keeps its setting until the user changes it.
     var configurationByLogId: [UUID: [String: String]] = [:]
@@ -53,6 +55,7 @@ final class SetEntryDraftStore {
         bodyweightAddedTextByLogId.removeValue(forKey: logId)
         bodyweightAssistedTextByLogId.removeValue(forKey: logId)
         setTypeByLogId.removeValue(forKey: logId)
+        explicitSetTypeLogIds.remove(logId)
         configurationByLogId.removeValue(forKey: logId)
         leftWeightByLogId.removeValue(forKey: logId)
         leftRepsByLogId.removeValue(forKey: logId)

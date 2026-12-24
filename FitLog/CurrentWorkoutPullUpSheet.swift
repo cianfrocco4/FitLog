@@ -1963,6 +1963,7 @@ struct CurrentWorkoutPullUpSheet: View {
             let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
             if draftType != .working {
                 draftStore.setTypeByLogId[lid] = draftType
+                draftStore.explicitSetTypeLogIds.insert(lid)
             }
             if !template.configuration.isEmpty {
                 draftStore.configurationByLogId[lid] = template.configuration
@@ -2034,7 +2035,94 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func formattedInlineWeight(_ value: Double) -> String {
-        value == 0 ? "" : WeightStoreConversion.formatDisplay(value)
+        value == 0 ? "" : WeightStoreConversion.formatPlateDisplay(value)
+    }
+
+    private func currentInlineCompletionDraft(log: ExerciseLog, logId: UUID) -> InlineSetCompletionDraft {
+        InlineSetDraftMutations.snapshot(
+            store: draftStore,
+            logId: logId,
+            isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
+            netDisplayWeight: inlineNetDisplayWeight(for: logId)
+        )
+    }
+
+    private func upcomingPrevFallback(exerciseIndex: Int, log: ExerciseLog, logId: UUID) -> InlineSetPrevFallback? {
+        let previous = PreviousSetColumnLookup.matchingPreviousSet(
+            setIndex: log.loggedSets.count,
+            currentSets: log.loggedSets,
+            previousSets: previousSessionSets(for: log, exerciseIndex: exerciseIndex),
+            upcomingSetType: draftStore.setTypeByLogId[logId] ?? .working
+        )
+        return InlineSetCompletionPolicy.previousFallback(from: previous)
+    }
+
+    private func canCompleteInlineSet(exerciseIndex: Int, log: ExerciseLog, logId: UUID) -> Bool {
+        InlineSetCompletionPolicy.canComplete(
+            draft: currentInlineCompletionDraft(log: log, logId: logId),
+            previous: upcomingPrevFallback(exerciseIndex: exerciseIndex, log: log, logId: logId)
+        )
+    }
+
+    private func applyInlinePrevFallbackIfNeeded(exerciseIndex: Int, logId: UUID) {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              exerciseIndex < logs.count,
+              logs[exerciseIndex].id == logId
+        else { return }
+        let log = logs[exerciseIndex]
+        guard let resolution = InlineSetCompletionPolicy.resolve(
+            draft: currentInlineCompletionDraft(log: log, logId: logId),
+            previous: upcomingPrevFallback(exerciseIndex: exerciseIndex, log: log, logId: logId),
+            unit: userPreferences.weightDisplayUnit
+        ), resolution.source == .previous else { return }
+        InlineSetDraftMutations.apply(
+            resolution: resolution,
+            to: draftStore,
+            logId: logId,
+            formatWeight: formattedInlineWeight,
+            formatReps: formattedInlineReps
+        )
+    }
+
+    private func adjustInlineWeight(logId: UUID, delta: Double, bodyweightAdded: Bool = false) {
+        InlineSetDraftMutations.adjustWeight(
+            store: draftStore,
+            logId: logId,
+            delta: delta,
+            unit: userPreferences.weightDisplayUnit,
+            bodyweightAdded: bodyweightAdded,
+            formatWeight: formattedInlineWeight
+        )
+    }
+
+    private func adjustInlineReps(logId: UUID, delta: Int) {
+        InlineSetDraftMutations.adjustReps(
+            store: draftStore,
+            logId: logId,
+            delta: delta,
+            formatReps: formattedInlineReps
+        )
+    }
+
+    private func adjustUnilateralWeight(logId: UUID, side: ExerciseSide, delta: Double) {
+        InlineSetDraftMutations.adjustUnilateralWeight(
+            store: draftStore,
+            logId: logId,
+            side: side,
+            delta: delta,
+            unit: userPreferences.weightDisplayUnit,
+            formatWeight: formattedInlineWeight
+        )
+    }
+
+    private func adjustUnilateralReps(logId: UUID, side: ExerciseSide, delta: Int) {
+        InlineSetDraftMutations.adjustUnilateralReps(
+            store: draftStore,
+            logId: logId,
+            side: side,
+            delta: delta,
+            formatReps: formattedInlineReps
+        )
     }
 
     private func formattedInlineReps(_ value: Int) -> String {
@@ -2203,6 +2291,7 @@ struct CurrentWorkoutPullUpSheet: View {
               exerciseIndex < logs.count,
               logs[exerciseIndex].id == logId
         else { return }
+        applyInlinePrevFallbackIfNeeded(exerciseIndex: exerciseIndex, logId: logId)
         let exerciseLog = logs[exerciseIndex]
         let isUnilateral = UnilateralLogging.isUnilateral(log: exerciseLog, exercises: dataVM.globalExercises)
         let r = isUnilateral
@@ -2246,6 +2335,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 isDropSegment: true
             )
             draftStore.setTypeByLogId[logId] = .working
+            draftStore.explicitSetTypeLogIds.remove(logId)
             return
         }
 
@@ -2275,6 +2365,7 @@ struct CurrentWorkoutPullUpSheet: View {
         // Warm-up, AMRAP, failure and timed are exceptions, not defaults: the chip returns to
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
+        draftStore.explicitSetTypeLogIds.remove(logId)
         syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
         triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
         inlineLogSuccessTick += 1
@@ -2352,6 +2443,11 @@ struct CurrentWorkoutPullUpSheet: View {
         }
         let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
         draftStore.setTypeByLogId[logId] = draftType
+        if draftType != .working {
+            draftStore.explicitSetTypeLogIds.insert(logId)
+        } else {
+            draftStore.explicitSetTypeLogIds.remove(logId)
+        }
         if template.configuration.isEmpty {
             draftStore.configurationByLogId.removeValue(forKey: logId)
         } else {
@@ -2481,10 +2577,16 @@ struct CurrentWorkoutPullUpSheet: View {
         unit: WeightDisplayUnit,
         unitLabel: String
     ) -> some View {
-        let canLog = (draftStore.leftRepsByLogId[logId] ?? 0) > 0 || (draftStore.rightRepsByLogId[logId] ?? 0) > 0
+        let canLog = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
+        let usedPrev = !((draftStore.leftRepsByLogId[logId] ?? 0) > 0 || (draftStore.rightRepsByLogId[logId] ?? 0) > 0) && canLog
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 6) {
                 upcomingSetIndexLabel(for: log)
+                InlineSetTypeBadge(
+                    selection: inlineSetTypeBinding(logId: logId),
+                    dropSetEnabled: !log.loggedSets.isEmpty,
+                    setNumber: log.loggedSets.count + 1
+                )
                 upcomingPreviousSetCell(
                     exerciseIndex: exerciseIndex,
                     log: log,
@@ -2500,11 +2602,18 @@ struct CurrentWorkoutPullUpSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 28))
                         .foregroundStyle(FitlogPalette.emerald)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canLog)
                 .accessibilityLabel("Log left and right set for \(dataVM.displayName(for: log.workoutExercise))")
-                .accessibilityHint(canLog ? "Saves left and right weight and reps" : "Enter reps for at least one side")
+                .accessibilityHint(
+                    InlineSetLoggingAccessibility.completeHint(
+                        canComplete: canLog,
+                        usedPreviousFallback: usedPrev
+                    )
+                )
+                .accessibilityIdentifier(FitLogA11yID.inlineCompleteSet)
             }
             UnilateralSetEntryFields(
                 unitLabel: unitLabel,
@@ -2555,10 +2664,54 @@ struct CurrentWorkoutPullUpSheet: View {
                 leftWarning: limitationSideWarning(for: log, side: .left),
                 rightWarning: limitationSideWarning(for: log, side: .right)
             )
+            unilateralStepperRow(
+                logId: logId,
+                side: .left,
+                unit: unit,
+                weight: draftStore.leftWeightByLogId[logId] ?? 0,
+                reps: draftStore.leftRepsByLogId[logId] ?? 0
+            )
+            unilateralStepperRow(
+                logId: logId,
+                side: .right,
+                unit: unit,
+                weight: draftStore.rightWeightByLogId[logId] ?? 0,
+                reps: draftStore.rightRepsByLogId[logId] ?? 0
+            )
         }
         .onAppear {
             seedUnilateralDraftIfNeeded(log: log)
         }
+    }
+
+    private func unilateralStepperRow(
+        logId: UUID,
+        side: ExerciseSide,
+        unit: WeightDisplayUnit,
+        weight: Double,
+        reps: Int
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(side.shortLabel)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .accessibilityHidden(true)
+            InlineSetStepperBar(
+                unit: unit,
+                displayWeight: weight,
+                reps: reps,
+                repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
+                identifierPrefix: "fitlog.workout.inline.\(side.rawValue)",
+                onAdjustWeight: { delta in
+                    adjustUnilateralWeight(logId: logId, side: side, delta: delta)
+                },
+                onAdjustReps: { delta in
+                    adjustUnilateralReps(logId: logId, side: side, delta: delta)
+                }
+            )
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(side.displayName) steppers")
     }
 
     private func isSupersetLoggingContext(exerciseIndex: Int) -> Bool {
@@ -2624,7 +2777,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         ExerciseFormGuideInfoButton(exercise: libraryExercise)
                     }
                 }
-                if let target = planTargetText(for: log) {
+                if let cue = progressionTargetCue(for: log) {
+                    ProgressionTargetCueView(cue: cue)
+                } else if let target = planTargetText(for: log) {
                     Text(target)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -2873,6 +3028,35 @@ struct CurrentWorkoutPullUpSheet: View {
             return "\(planned) sets → \(sets) sets · \(reps)"
         }
         return "Target \(sets) × \(reps)"
+    }
+
+    private func progressionTargetCue(for log: ExerciseLog) -> ProgressionTargetCue? {
+        let isCardio = CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+            log.workoutExercise,
+            exercises: dataVM.globalExercises
+        )
+        let sibling = siblingSuggestion(for: log)
+        let lastWorking = sibling.lastWorkingSets.first
+        let lastPerformed = siblingComebackContext(for: log).days.flatMap { days in
+            Calendar.current.date(byAdding: .day, value: -days, to: Date())
+        }
+        let lockProtection = ConsistencyLockRuntime.liveProgressionProtection(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: dataVM.completedSessions),
+            lastPerformed: lastPerformed,
+            now: Date(),
+            calendar: .current
+        )
+        return ProgressionTargetCuePresentation.cue(
+            recommendedSets: displayedRecommendedSets(for: log.workoutExercise),
+            recommendedReps: log.workoutExercise.recommendedReps,
+            suggestion: sibling.suggestion,
+            lastWorkingWeightLb: sibling.chipLastWeightLb ?? lastWorking?.weight,
+            lastWorkingReps: sibling.chipLastReps ?? lastWorking?.reps,
+            unit: userPreferences.weightDisplayUnit,
+            limitationMatch: limitationMatch(for: log),
+            consistencyLockPaused: lockProtection.lockActive,
+            isCardio: isCardio
+        )
     }
 
     private func exerciseProgressTint(for log: ExerciseLog) -> Color {
@@ -3307,7 +3491,10 @@ struct CurrentWorkoutPullUpSheet: View {
     private func inlineSetTypeBinding(logId: UUID) -> Binding<ExerciseSetType> {
         Binding(
             get: { draftStore.setTypeByLogId[logId] ?? .working },
-            set: { draftStore.setTypeByLogId[logId] = $0 }
+            set: {
+                draftStore.setTypeByLogId[logId] = $0
+                draftStore.explicitSetTypeLogIds.insert(logId)
+            }
         )
     }
 
@@ -3662,10 +3849,6 @@ struct CurrentWorkoutPullUpSheet: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            WorkoutSetTypeCycleButton(
-                selection: inlineSetTypeBinding(logId: logId),
-                dropSetEnabled: !log.loggedSets.isEmpty
-            )
             WorkoutQuickSetTypeBar(
                 selection: inlineSetTypeBinding(logId: logId),
                 dropSetEnabled: !log.loggedSets.isEmpty
@@ -3719,8 +3902,15 @@ struct CurrentWorkoutPullUpSheet: View {
                     unitLabel: unitLabel
                 )
             } else if bwMode {
+                let canComplete = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
+                let usedPrev = (draftStore.repsByLogId[logId] ?? 0) <= 0 && canComplete
                 HStack(alignment: .center, spacing: 6) {
                     upcomingSetIndexLabel(for: log)
+                    InlineSetTypeBadge(
+                        selection: inlineSetTypeBinding(logId: logId),
+                        dropSetEnabled: !log.loggedSets.isEmpty,
+                        setNumber: log.loggedSets.count + 1
+                    )
                     upcomingPreviousSetCell(
                         exerciseIndex: exerciseIndex,
                         log: log,
@@ -3747,9 +3937,10 @@ struct CurrentWorkoutPullUpSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 34))
                             .foregroundStyle(FitlogPalette.emerald)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .disabled((draftStore.repsByLogId[logId] ?? 0) <= 0)
+                    .disabled(!canComplete)
                     .accessibilityLabel(
                         InlineLogSetAccessibility.logSetLabel(
                             exerciseName: dataVM.displayName(for: log.workoutExercise),
@@ -3760,11 +3951,26 @@ struct CurrentWorkoutPullUpSheet: View {
                         )
                     )
                     .accessibilityHint(
-                        (draftStore.repsByLogId[logId] ?? 0) <= 0
-                            ? InlineLogSetAccessibility.logSetDisabledHint
-                            : InlineLogSetAccessibility.logSetHint(bodyweightMode: true)
+                        InlineSetLoggingAccessibility.completeHint(
+                            canComplete: canComplete,
+                            usedPreviousFallback: usedPrev
+                        )
                     )
+                    .accessibilityIdentifier(FitLogA11yID.inlineCompleteSet)
                 }
+                InlineSetStepperBar(
+                    unit: unit,
+                    displayWeight: draftStore.bodyweightAddedByLogId[logId] ?? 0,
+                    reps: draftStore.repsByLogId[logId] ?? 0,
+                    weightCaption: "+\(WeightStoreConversion.formatPlateDisplay(draftStore.bodyweightAddedByLogId[logId] ?? 0))",
+                    repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
+                    onAdjustWeight: { delta in
+                        adjustInlineWeight(logId: logId, delta: delta, bodyweightAdded: true)
+                    },
+                    onAdjustReps: { delta in
+                        adjustInlineReps(logId: logId, delta: delta)
+                    }
+                )
                 HStack(alignment: .center, spacing: 6) {
                     Text("+")
                         .font(.caption.weight(.semibold))
@@ -3798,8 +4004,15 @@ struct CurrentWorkoutPullUpSheet: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
+                let canComplete = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
+                let usedPrev = (draftStore.repsByLogId[logId] ?? 0) <= 0 && canComplete
                 HStack(alignment: .center, spacing: 6) {
                     upcomingSetIndexLabel(for: log)
+                    InlineSetTypeBadge(
+                        selection: inlineSetTypeBinding(logId: logId),
+                        dropSetEnabled: !log.loggedSets.isEmpty,
+                        setNumber: log.loggedSets.count + 1
+                    )
                     upcomingPreviousSetCell(
                         exerciseIndex: exerciseIndex,
                         log: log,
@@ -3831,9 +4044,10 @@ struct CurrentWorkoutPullUpSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 28))
                             .foregroundStyle(FitlogPalette.emerald)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .disabled((draftStore.repsByLogId[logId] ?? 0) <= 0)
+                    .disabled(!canComplete)
                     .accessibilityLabel(
                         InlineLogSetAccessibility.logSetLabel(
                             exerciseName: dataVM.displayName(for: log.workoutExercise),
@@ -3844,11 +4058,25 @@ struct CurrentWorkoutPullUpSheet: View {
                         )
                     )
                     .accessibilityHint(
-                        (draftStore.repsByLogId[logId] ?? 0) <= 0
-                            ? InlineLogSetAccessibility.logSetDisabledHint
-                            : InlineLogSetAccessibility.logSetHint(bodyweightMode: false)
+                        InlineSetLoggingAccessibility.completeHint(
+                            canComplete: canComplete,
+                            usedPreviousFallback: usedPrev
+                        )
                     )
+                    .accessibilityIdentifier(FitLogA11yID.inlineCompleteSet)
                 }
+                InlineSetStepperBar(
+                    unit: unit,
+                    displayWeight: draftStore.weightByLogId[logId] ?? 0,
+                    reps: draftStore.repsByLogId[logId] ?? 0,
+                    repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
+                    onAdjustWeight: { delta in
+                        adjustInlineWeight(logId: logId, delta: delta)
+                    },
+                    onAdjustReps: { delta in
+                        adjustInlineReps(logId: logId, delta: delta)
+                    }
+                )
             }
             // RPE / RIR quick chip row (respects effortInputStyle)
             if draftStore.rpeExpandedLogIds.contains(logId) {

@@ -35,7 +35,7 @@ struct WorkoutSetTypeCycleButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Set type \(WorkoutSetTypeCycle.cycleLabel(for: selection))")
-        .accessibilityHint("Cycles Working, Warm-up, Drop-Set, and Failure")
+        .accessibilityHint("Cycles Working, Warm-up, Drop-Set, Failure, AMRAP, and Timed")
         .sensoryFeedback(.selection, trigger: selection)
     }
 
