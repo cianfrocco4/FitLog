@@ -1963,6 +1963,7 @@ struct CurrentWorkoutPullUpSheet: View {
             let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
             if draftType != .working {
                 draftStore.setTypeByLogId[lid] = draftType
+                draftStore.explicitSetTypeLogIds.insert(lid)
             }
             if !template.configuration.isEmpty {
                 draftStore.configurationByLogId[lid] = template.configuration
@@ -2442,6 +2443,11 @@ struct CurrentWorkoutPullUpSheet: View {
         }
         let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
         draftStore.setTypeByLogId[logId] = draftType
+        if draftType != .working {
+            draftStore.explicitSetTypeLogIds.insert(logId)
+        } else {
+            draftStore.explicitSetTypeLogIds.remove(logId)
+        }
         if template.configuration.isEmpty {
             draftStore.configurationByLogId.removeValue(forKey: logId)
         } else {

@@ -118,9 +118,11 @@ enum InlineSetCompletionPolicy {
     ) -> InlineSetCompletionDraft {
         var next = draft
         let display = WeightStoreConversion.displayValue(storedPounds: previous.storedPounds, unit: unit)
-        // Untouched defaults may inherit Prev, including timed holds. An explicit
-        // badge or chip choice, including Working, stays on the draft type.
-        next.setType = draft.setTypeIsExplicit
+        // Untouched Working defaults may inherit Prev, including timed holds.
+        // Template-seeded AMRAP / failure / timed types and explicit badge or
+        // chip choices, including Working, stay on the visible draft type.
+        let keepDraftType = draft.setTypeIsExplicit || draft.setType != .working
+        next.setType = keepDraftType
             ? draft.setType
             : PreviousSetColumnLookup.resolvedFillSetType(
                 current: draft.setType,
