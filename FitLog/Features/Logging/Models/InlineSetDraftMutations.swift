@@ -25,7 +25,8 @@ enum InlineSetDraftMutations {
             rightReps: store.rightRepsByLogId[logId] ?? 0,
             isUnilateral: isUnilateral,
             bodyweightMode: store.bodyweightModeLogIds.contains(logId),
-            setType: store.setTypeByLogId[logId] ?? .working
+            setType: store.setTypeByLogId[logId] ?? .working,
+            setTypeIsExplicit: store.explicitSetTypeLogIds.contains(logId)
         )
     }
 

@@ -78,6 +78,7 @@ struct InlineSetLoggingPolicyTests {
     @Test func completion_previousFallbackKeepsChosenSetType() {
         var draft = emptyDraft()
         draft.setType = .amrap
+        draft.setTypeIsExplicit = true
         let previous = InlineSetPrevFallback(
             storedPounds: 135,
             reps: 8,
@@ -110,6 +111,25 @@ struct InlineSetLoggingPolicyTests {
         #expect(resolution?.source == .previous)
         #expect(resolution?.draft.setType == .timed)
         #expect(resolution?.draft.reps == 90)
+    }
+
+    @Test func completion_explicitWorkingChoiceIsNotOverwrittenByPreviousType() {
+        var draft = emptyDraft()
+        draft.setType = .working
+        draft.setTypeIsExplicit = true
+        let previous = InlineSetPrevFallback(
+            storedPounds: 0,
+            reps: 90,
+            setType: .timed,
+            unilateral: nil
+        )
+        let resolution = InlineSetCompletionPolicy.resolve(
+            draft: draft,
+            previous: previous,
+            unit: .pounds
+        )
+        #expect(resolution?.draft.setType == .working)
+        #expect(resolution?.draft.reps == 50)
     }
 
     @Test func completion_zeroLoadPreviousDoesNotForceBodyweightMode() {

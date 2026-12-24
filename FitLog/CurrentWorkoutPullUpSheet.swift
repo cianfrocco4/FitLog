@@ -2334,6 +2334,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 isDropSegment: true
             )
             draftStore.setTypeByLogId[logId] = .working
+            draftStore.explicitSetTypeLogIds.remove(logId)
             return
         }
 
@@ -2363,6 +2364,7 @@ struct CurrentWorkoutPullUpSheet: View {
         // Warm-up, AMRAP, failure and timed are exceptions, not defaults: the chip returns to
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
+        draftStore.explicitSetTypeLogIds.remove(logId)
         syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
         triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
         inlineLogSuccessTick += 1
@@ -3483,7 +3485,10 @@ struct CurrentWorkoutPullUpSheet: View {
     private func inlineSetTypeBinding(logId: UUID) -> Binding<ExerciseSetType> {
         Binding(
             get: { draftStore.setTypeByLogId[logId] ?? .working },
-            set: { draftStore.setTypeByLogId[logId] = $0 }
+            set: {
+                draftStore.setTypeByLogId[logId] = $0
+                draftStore.explicitSetTypeLogIds.insert(logId)
+            }
         )
     }
 

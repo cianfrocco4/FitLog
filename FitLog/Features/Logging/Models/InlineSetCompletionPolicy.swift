@@ -18,6 +18,8 @@ struct InlineSetCompletionDraft: Equatable, Sendable {
     var isUnilateral: Bool
     var bodyweightMode: Bool
     var setType: ExerciseSetType
+    /// True when the lifter picked a type on the badge or chip bar.
+    var setTypeIsExplicit: Bool = false
 }
 
 struct InlineSetPrevFallback: Equatable, Sendable {
@@ -116,14 +118,14 @@ enum InlineSetCompletionPolicy {
     ) -> InlineSetCompletionDraft {
         var next = draft
         let display = WeightStoreConversion.displayValue(storedPounds: previous.storedPounds, unit: unit)
-        // Explicit badge choices stay put. Default Working may inherit Prev,
-        // including timed holds, so a 90-second hold is not logged as 50 reps.
-        next.setType = draft.setType == .working
-            ? PreviousSetColumnLookup.resolvedFillSetType(
+        // Untouched defaults may inherit Prev, including timed holds. An explicit
+        // badge or chip choice, including Working, stays on the draft type.
+        next.setType = draft.setTypeIsExplicit
+            ? draft.setType
+            : PreviousSetColumnLookup.resolvedFillSetType(
                 current: draft.setType,
                 previous: previous.setType
             )
-            : draft.setType
 
         if draft.isUnilateral {
             if let entry = previous.unilateral, entry.hasAnyWork {
