@@ -151,6 +151,11 @@ final class FitLogSimulatedUserUITests: XCTestCase {
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "planFollower")
         FitLogUITestSupport.tapTab("Plan", in: app)
         XCTAssertTrue(
+            app.buttons["Schedule"].waitForExistence(timeout: 8)
+                || app.segmentedControls.firstMatch.waitForExistence(timeout: 4),
+            "Plan should open on the Schedule segment"
+        )
+        XCTAssertTrue(
             app.staticTexts["Push A"].waitForExistence(timeout: 12)
                 || app.buttons["Start workout"].waitForExistence(timeout: 6),
             "Plan follower should see today's assigned Push A (or Start workout) on Plan"

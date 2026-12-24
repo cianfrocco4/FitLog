@@ -14,11 +14,13 @@ import Testing
     }
 
     @Test func calendarTip_keepsOriginalGuidanceWithoutInlineTipPrefix() {
-        #expect(PlanCalendarPresentation.calendarTipParagraphs.count == 5)
+        #expect(PlanCalendarPresentation.calendarTipParagraphs.count == 7)
         #expect(!PlanCalendarPresentation.calendarTipBody.hasPrefix("Tip:"))
-        #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("swipe left or right"))
+        #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("this week"))
+        #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("show month"))
         #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("pull down to refresh"))
         #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("tap a day"))
+        #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("drag a planned workout"))
         #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("long-press"))
         #expect(PlanCalendarPresentation.calendarTipBody.localizedCaseInsensitiveContains("missed planned workouts"))
     }

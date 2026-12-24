@@ -229,6 +229,11 @@ final class FitLogUserJourneyUITests: XCTestCase {
             app.tabBars.buttons["Plan"].waitForExistence(timeout: 8),
             "Plan tab should remain after selection"
         )
+        XCTAssertTrue(
+            app.buttons["Schedule"].waitForExistence(timeout: 8)
+                || app.segmentedControls.firstMatch.waitForExistence(timeout: 4),
+            "Plan should show the Schedule / Programs & Routines switch"
+        )
         FitLogUITestSupport.attachScreenshot(app, name: "Plan", in: self)
 
         FitLogUITestSupport.tapTab("History", in: app)
