@@ -4,11 +4,14 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum PostOnboardingRoutineAction: Equatable {
     case none
     case homeProgramBuilder
     case homeNewWorkout
+    /// Imported competitor history during first-run. Land on Home without the empty-state tour.
+    case homeImportedHistory
 }
 
 struct OnboardingFlowView: View {
@@ -18,10 +21,12 @@ struct OnboardingFlowView: View {
 
     @Environment(DataManager.self) private var dataVM
     @EnvironmentObject private var userPreferences: UserPreferences
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var page = 0
     @State private var sessionsPerWeek = 3
     @State private var telemetry = OnboardingSessionClock()
+    @State private var csvImportCoordinator = OnboardingCSVImportCoordinator()
 
     private enum Page: Int {
         case welcome = 0
@@ -30,6 +35,7 @@ struct OnboardingFlowView: View {
     }
 
     var body: some View {
+        @Bindable var csvImport = csvImportCoordinator
         NavigationStack {
             Group {
                 switch Page(rawValue: page) ?? .welcome {
@@ -38,7 +44,7 @@ struct OnboardingFlowView: View {
                         AnalyticsService.shared.trackOnboardingStepCompleted(
                             step: OnboardingTelemetryStep.welcome.rawValue
                         )
-                        withAnimation { page = Page.startChoice.rawValue }
+                        advance(to: .startChoice)
                     }
                 case .startChoice:
                     OnboardingStartChoiceView(
@@ -46,13 +52,19 @@ struct OnboardingFlowView: View {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.planWeek.rawValue
                             )
-                            withAnimation { page = Page.weeklyRhythm.rawValue }
+                            advance(to: .weeklyRhythm)
                         },
                         onLogWorkout: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
                                 step: OnboardingTelemetryStep.logWorkout.rawValue
                             )
                             finishWithAction(.homeNewWorkout, path: .logWorkout)
+                        },
+                        onSwitchingApps: {
+                            AnalyticsService.shared.trackOnboardingStepCompleted(
+                                step: OnboardingTelemetryStep.csvImport.rawValue
+                            )
+                            csvImport.beginFileImport()
                         },
                         onExplore: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
@@ -86,6 +98,75 @@ struct OnboardingFlowView: View {
                 }
             }
         }
+        .fileImporter(
+            isPresented: $csvImport.isFileImporterPresented,
+            allowedContentTypes: [.commaSeparatedText, .fitlogCSV]
+        ) { result in
+            switch result {
+            case .success(let url):
+                csvImport.handlePickedFile(
+                    url,
+                    library: dataVM.globalExercises,
+                    existingSessionKeys: existingImportedSessionKeys,
+                    defaultUnit: userPreferences.weightDisplayUnit
+                )
+            case .failure(let error):
+                csvImport.handleImporterFailure(error)
+            }
+        }
+        .sheet(item: $csvImport.presentedPreview, onDismiss: {
+            if csvImport.staysOnOnboarding {
+                csvImport.cancelPreview()
+            }
+            csvImport.presentDeferredImportResult()
+        }) { presented in
+            CompetitorCSVImportPreviewSheet(
+                preview: presented.preview,
+                errorMessage: csvImport.previewErrorMessage,
+                selectionEpoch: csvImport.previewSelectionEpoch,
+                onChangeSource: { source in
+                    csvImport.changePreviewSource(
+                        source,
+                        library: dataVM.globalExercises,
+                        existingSessionKeys: existingImportedSessionKeys
+                    )
+                },
+                onChangeWeightUnit: { unit in
+                    csvImport.changePreviewWeightUnit(
+                        unit,
+                        library: dataVM.globalExercises,
+                        existingSessionKeys: existingImportedSessionKeys
+                    )
+                },
+                onImport: {
+                    let imported = csvImport.confirmImport { data, format, unit, source in
+                        try dataVM.dataTransferService.importData(
+                            data,
+                            format: format,
+                            strongPlainWeightUnit: unit,
+                            sourceOverride: source
+                        )
+                    }
+                    if imported {
+                        finishAfterCSVImport()
+                    }
+                },
+                onCancel: {
+                    csvImport.cancelPreview()
+                }
+            )
+        }
+        .alert(
+            "Import",
+            isPresented: Binding(
+                get: { csvImport.alertMessage != nil },
+                set: { if !$0 { csvImport.alertMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(csvImport.alertMessage ?? "")
+        }
         .onAppear {
             let current = dataVM.trainingProgram.sessionsPerWeek
             sessionsPerWeek = min(max(1, current), 7)
@@ -93,6 +174,29 @@ struct OnboardingFlowView: View {
                 AnalyticsService.shared.trackOnboardingStarted()
             }
         }
+    }
+
+    private var existingImportedSessionKeys: Set<String> {
+        Set(
+            dataVM.completedSessions.map {
+                DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
+            }
+        )
+    }
+
+    private func advance(to page: Page) {
+        if reduceMotion {
+            self.page = page.rawValue
+        } else {
+            withAnimation { self.page = page.rawValue }
+        }
+    }
+
+    private func finishAfterCSVImport() {
+        finishWithAction(
+            OnboardingCSVImportContinuation.postAction,
+            path: OnboardingCSVImportContinuation.completionPath
+        )
     }
 
     private func finishWithAction(_ action: PostOnboardingRoutineAction, path: OnboardingCompletionPath) {

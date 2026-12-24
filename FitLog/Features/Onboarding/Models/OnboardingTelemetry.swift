@@ -12,6 +12,7 @@ enum OnboardingTelemetryStep: String, CaseIterable, Sendable, Equatable {
     case planWeek = "plan_week"
     case logWorkout = "log_workout"
     case explore
+    case csvImport = "csv_import"
     case weeklyRhythm = "weekly_rhythm"
 }
 

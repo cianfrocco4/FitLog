@@ -348,6 +348,9 @@ struct MainTabView: View {
                     object: NewWorkoutLaunchHint.templatesFirst
                 )
             }
+        case .homeImportedHistory:
+            pendingFirstRunSheet = false
+            rootTab = .home
         }
     }
 
