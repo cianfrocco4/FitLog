@@ -21,6 +21,9 @@ struct CoachWeeklyCheckInEngineTests {
 
     @Test func emptyUser_isSuppressed() {
         let input = baseInput(
+            completedSessionsLastWeek: 0,
+            plannedSessionsLastWeek: 0,
+            completedSessionsPriorWeek: 0,
             lifetimeCompletedSessions: 0,
             hasScheduledPlan: false,
             hasRecentTrainingActivity: false
@@ -32,10 +35,12 @@ struct CoachWeeklyCheckInEngineTests {
     @Test func scheduledPlanWithoutHistory_stillOffersCheckIn() {
         let checkIn = CoachWeeklyCheckInEngine.checkIn(
             for: baseInput(
+                completedSessionsLastWeek: 0,
+                plannedSessionsLastWeek: 3,
+                completedSessionsPriorWeek: 0,
                 lifetimeCompletedSessions: 0,
                 hasScheduledPlan: true,
-                hasRecentTrainingActivity: false,
-                plannedSessionsLastWeek: 3
+                hasRecentTrainingActivity: false
             )
         )
         #expect(checkIn != nil)
