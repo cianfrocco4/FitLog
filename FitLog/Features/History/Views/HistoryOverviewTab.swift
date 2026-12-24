@@ -17,6 +17,8 @@ struct HistoryOverviewTab: View {
     @State private var showVolumeInfo = false
     @State private var showPaywall = false
     @State private var paywallTrigger: PremiumFeature = .advancedAnalytics
+    @State private var showWeeklyRecapSheet = false
+    @State private var weeklyRecapStore = UserDefaultsWeeklyRecapStore()
 
     private var isPremium: Bool {
         entitlementStore.isPremium
@@ -36,6 +38,16 @@ struct HistoryOverviewTab: View {
 
     var body: some View {
         Group {
+            weeklyRecapSection
+                .sheet(isPresented: $showWeeklyRecapSheet, onDismiss: {
+                    weeklyRecapStore.markSeen(weekKey: historyWeeklyRecap.weekKey)
+                }) {
+                    WeeklyRecapSheet(
+                        recap: historyWeeklyRecap,
+                        displayUnit: userPreferences.weightDisplayUnit,
+                        onDismiss: { showWeeklyRecapSheet = false }
+                    )
+                }
             timeframeSection
             kpiSection
             if HistoryOverviewPresentation.showsHeroChartSection(hasAdvancedAnalytics: hasAdvancedAnalytics) {
@@ -79,6 +91,52 @@ struct HistoryOverviewTab: View {
                 .font(.subheadline)
                 .padding()
                 .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var historyWeeklyRecap: WeeklyRecap {
+        WeeklyRecapSnapshotBuilder.makeRecap(
+            completedSessions: dataVM.completedSessions,
+            trainingProgram: dataVM.trainingProgram,
+            exercises: dataVM.globalExercises,
+            consistencyLockWindows: UserDefaultsConsistencyLockStore().loadAll(),
+            dayStreak: dataVM.homeProgressSummary().dayStreak,
+            weightUnit: userPreferences.weightDisplayUnit,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            liveResolve: { dataVM.resolvedScheduleDay(for: $0) }
+        )
+    }
+
+    private var weeklyRecapSection: some View {
+        Section {
+            Button {
+                showWeeklyRecapSheet = true
+            } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Weekly recap")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Text(historyWeeklyRecap.sessionsLine)
+                            .font(.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(FitLogA11yID.historyWeeklyRecap)
+            .accessibilityLabel("Weekly recap. \(historyWeeklyRecap.sessionsLine)")
+            .accessibilityHint("Opens this week's recap and momentum card")
+            .accessibilityAddTraits(.isButton)
         }
     }
 

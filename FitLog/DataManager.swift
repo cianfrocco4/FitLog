@@ -2316,6 +2316,10 @@ final class DataManager {
         }
         UserDefaultsConsistencyLockStore().clear()
         UserDefaultsConsistencyLockPromptStore().clear()
+        UserDefaultsWeeklyRecapStore().clear()
+        Task {
+            await WeeklyRecapNotificationScheduler.cancel()
+        }
 
         preloadFullExerciseLibrary()
         preloadCardioExerciseLibraryIfNeeded()
@@ -2349,6 +2353,7 @@ final class DataManager {
         defaults.removeObject(forKey: LimitationCopy.firstSaveNoticeShownKey)
         defaults.removeObject(forKey: UserDefaultsConsistencyLockStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsConsistencyLockPromptStore.storageKey)
+        defaults.removeObject(forKey: UserDefaultsWeeklyRecapStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }

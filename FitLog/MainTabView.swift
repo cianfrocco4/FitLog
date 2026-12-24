@@ -258,6 +258,7 @@ struct MainTabView: View {
             userPreferences.resetFirstRunExperience()
             spotlightTour.reset()
             pendingFirstRunSheet = false
+            Task { await WeeklyRecapNotificationScheduler.cancel() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogStartPendingSpotlight)) { _ in
             startPendingSpotlight()
@@ -478,7 +479,12 @@ struct MainTabView: View {
                 }
             }
         } else {
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                guard granted else { return }
+                Task { @MainActor in
+                    await WeeklyRecapNotificationScheduler.sync()
+                }
+            }
         }
         if FitLogUITestLaunch.shouldForceOnboarding {
             showOnboarding = true
@@ -488,6 +494,7 @@ struct MainTabView: View {
             showOnboarding = true
         }
         refreshTrialRecapPresentation()
+        Task { await WeeklyRecapNotificationScheduler.sync() }
     }
 
     private var trialRecapPresentationBlocked: Bool {

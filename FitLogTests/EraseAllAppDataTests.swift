@@ -37,6 +37,7 @@ struct EraseAllAppDataTests {
         UserDefaults.standard.set(Data([0x01, 0x02]), forKey: "activeWorkoutSession")
         UserDefaults.standard.set(["favorite-id"], forKey: ExercisePickerPersistence.favoritesKey)
         UserDefaults.standard.set(Data([0x7B, 0x7D]), forKey: FunnelAnalyticsStore.storageKey)
+        UserDefaultsWeeklyRecapStore().markDismissed(weekKey: "2026-W52")
         dm.eraseAllAppData()
 
         #expect(dm.coachChatStore.loadConversations().isEmpty)
@@ -46,6 +47,7 @@ struct EraseAllAppDataTests {
         #expect(UserDefaults.standard.data(forKey: "activeWorkoutSession") == nil)
         #expect(UserDefaults.standard.stringArray(forKey: ExercisePickerPersistence.favoritesKey) == nil)
         #expect(UserDefaults.standard.object(forKey: FunnelAnalyticsStore.storageKey) == nil)
+        #expect(UserDefaults.standard.data(forKey: UserDefaultsWeeklyRecapStore.storageKey) == nil)
         #expect(!dm.globalExercises.isEmpty)
     }
 
