@@ -10,6 +10,7 @@ import SwiftUI
 struct CoachContextSheet: View {
     let summary: CoachContextSummary
     var exerciseLibrary: [Exercise] = []
+    var displayName: (Exercise) -> String = { $0.name }
     @Environment(\.dismiss) private var dismiss
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @State private var showTrainingLimitations = false
@@ -68,7 +69,7 @@ struct CoachContextSheet: View {
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: exerciseLibrary)
+                    TrainingLimitationsView(exerciseLibrary: exerciseLibrary, displayName: displayName)
                 }
                 .environment(trainingLimitationsModel)
             }

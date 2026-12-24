@@ -3,6 +3,7 @@
 //  FitLog
 //
 //  Compact 1-tap athlete status for active limitations or Consistency Lock.
+//  Opens the unified Athlete Status half-sheet shared with More.
 //
 
 import SwiftUI

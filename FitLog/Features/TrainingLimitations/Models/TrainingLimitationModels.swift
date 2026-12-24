@@ -78,9 +78,11 @@ enum LimitationSide: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 }
 
-enum LimitationMode: String, Codable, CaseIterable, Sendable {
+enum LimitationMode: String, Codable, CaseIterable, Sendable, Identifiable {
     case avoid
     case modifyCapLoad
+
+    var id: String { rawValue }
 
     var displayTitle: String {
         switch self {
@@ -446,6 +448,17 @@ enum LimitationCopy {
     static func flagsLibraryCount(_ count: Int) -> String {
         "Flags \(count) exercises in your library"
     }
+
+    static let previewSectionTitle = "Affected exercises"
+    static let previewEmptyLibrary = "No exercises in your library to preview."
+    static let previewNoMatches = "No library exercises match this selection."
+    static let previewNoActiveLimitations = "No active limitations to preview."
+    static let previewOtherNeedsExercises = "Choose specific exercises to preview an Other limitation."
+    static let previewRegionHint = "Selects a body area to preview matching exercises"
+    static let previewSideHint = "Selects Left, Right, or Both for the live preview"
+    static let previewModeHint = "Selects Avoid or Modify / cap load for the live preview"
+    static let addLimitation = "Add limitation"
+    static let manageLimitations = "Manage limitations"
 
     static func joinedRegionTitles(_ regions: [LimitationBodyRegion]) -> String {
         regions.map(\.displayTitle).joined(separator: ", ")

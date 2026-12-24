@@ -19,6 +19,7 @@ struct HomeView: View {
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @State private var showTrainingLimitations = false
     @State private var showConsistencyLock = false
+    @State private var showAthleteStatus = false
     @State private var consistencyLockResumeFeedback = 0
     @State private var consistencyLockPromptStore = UserDefaultsConsistencyLockPromptStore()
     @State private var consistencyLockPromptDismissSerial = 0
@@ -1165,9 +1166,24 @@ struct HomeView: View {
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
             }
+            .sheet(isPresented: $showAthleteStatus) {
+                AthleteStatusSummarySheet(
+                    presentation: homeAthleteStatus,
+                    activeLimitations: trainingLimitationsModel.active,
+                    activeLock: consistencyLockModel.activeLock,
+                    exerciseLibrary: dataVM.globalExercises,
+                    displayName: { dataVM.resolvedDisplayName(for: $0) },
+                    onDismiss: { showAthleteStatus = false }
+                )
+                .environment(trainingLimitationsModel)
+                .environment(consistencyLockModel)
+            }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
+                    TrainingLimitationsView(
+                        exerciseLibrary: dataVM.globalExercises,
+                        displayName: { dataVM.resolvedDisplayName(for: $0) }
+                    )
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
@@ -1925,12 +1941,7 @@ struct HomeView: View {
     }
 
     private func openHomeAthleteStatus() {
-        switch homeAthleteStatus.destination {
-        case .consistencyLock:
-            showConsistencyLock = true
-        case .trainingLimitations:
-            showTrainingLimitations = true
-        }
+        showAthleteStatus = true
     }
 
     private func dismissHomeConsistencyLockPrompt() {

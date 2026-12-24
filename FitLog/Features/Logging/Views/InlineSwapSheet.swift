@@ -253,7 +253,10 @@ struct InlineSwapSheet: View {
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
-                    TrainingLimitationsView(exerciseLibrary: allExercises)
+                    TrainingLimitationsView(
+                        exerciseLibrary: allExercises,
+                        displayName: { dataVM.resolvedDisplayName(for: $0) }
+                    )
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
