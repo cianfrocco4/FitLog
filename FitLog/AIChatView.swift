@@ -38,82 +38,12 @@ struct AIChatView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if entitlementStore.isPremium, !aiService.isConfigured {
-                    notConfiguredBanner
-                }
+            coachChrome
+        }
+    }
 
-                if let err = viewModel.errorBanner {
-                    errorBannerView(err)
-                }
-
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) {
-                            if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
-                                coachLimitationsCard
-                            }
-
-                            if let weeklyCheckIn {
-                                CoachWeeklyCheckInCard(
-                                    checkIn: weeklyCheckIn,
-                                    skippedProposalIDs: skippedWeeklyProposalIDs,
-                                    onApply: applyWeeklyCheckInProposal,
-                                    onSkipProposal: { proposal in
-                                        skippedWeeklyProposalIDs.insert(proposal.id)
-                                    },
-                                    onAskWhy: askCoachWhyWeeklyProposal,
-                                    onAskWeek: askCoachWhyWeeklyCheckIn,
-                                    onDismiss: dismissWeeklyCheckIn
-                                )
-                            }
-
-                            if !entitlementStore.isPremium {
-                                freeCoachCards
-                            }
-
-                            if viewModel.isConversationEmpty {
-                                emptyStateHero
-                                CoachPromptChipSection(
-                                    chips: viewModel.starterChips,
-                                    isEnabled: chipSendEnabled,
-                                    onSelect: sendChip
-                                )
-                            }
-
-                            ForEach(viewModel.messages) { msg in
-                                messageRow(msg)
-                                    .id(msg.id)
-                            }
-
-                            if viewModel.isSending && !viewModel.isStreaming {
-                                typingIndicator
-                                    .id("typing")
-                            }
-                        }
-                        .padding()
-                    }
-                    .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: viewModel.messages.count) { _, _ in
-                        guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
-                        scrollToBottom(proxy: proxy)
-                    }
-                    .onChange(of: premiumScrollToken) { _, _ in
-                        scrollToBottom(proxy: proxy)
-                    }
-                    .onChange(of: viewModel.isStreaming) { _, streaming in
-                        if streaming { scrollToBottom(proxy: proxy) }
-                    }
-                    .onChange(of: viewModel.messages.last?.text) { _, _ in
-                        if viewModel.isStreaming { scrollToBottom(proxy: proxy) }
-                    }
-                }
-
-                disclaimerFooter
-
-                composer
-            }
+    private var coachChrome: some View {
+        coachColumn
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -231,7 +161,100 @@ struct AIChatView: View {
             }
             .sensoryFeedback(.selection, trigger: viewModel.sendFeedbackCount)
             .sensoryFeedback(.success, trigger: viewModel.receiveFeedbackCount)
+    }
+
+    private var coachColumn: some View {
+        VStack(spacing: 0) {
+            if entitlementStore.isPremium, !aiService.isConfigured {
+                notConfiguredBanner
+            }
+
+            if let err = viewModel.errorBanner {
+                errorBannerView(err)
+            }
+
+            coachScroll
+
+            disclaimerFooter
+
+            composer
         }
+    }
+
+    private var coachScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                coachTranscript
+            }
+            .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: viewModel.messages.count) { _, _ in
+                guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: premiumScrollToken) { _, _ in
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: viewModel.isStreaming) { _, streaming in
+                if streaming { scrollToBottom(proxy: proxy) }
+            }
+            .onChange(of: viewModel.messages.last?.text) { _, _ in
+                if viewModel.isStreaming { scrollToBottom(proxy: proxy) }
+            }
+        }
+    }
+
+    private var coachTranscript: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
+                coachLimitationsCard
+            }
+
+            weeklyCheckInSection
+
+            if !entitlementStore.isPremium {
+                freeCoachCards
+            }
+
+            if viewModel.isConversationEmpty {
+                emptyStateHero
+                CoachPromptChipSection(
+                    chips: viewModel.starterChips,
+                    isEnabled: chipSendEnabled,
+                    onSelect: sendChip
+                )
+            }
+
+            ForEach(viewModel.messages) { msg in
+                messageRow(msg)
+                    .id(msg.id)
+            }
+
+            if viewModel.isSending && !viewModel.isStreaming {
+                typingIndicator
+                    .id("typing")
+            }
+        }
+        .padding()
+    }
+
+    @ViewBuilder
+    private var weeklyCheckInSection: some View {
+        if let weeklyCheckIn {
+            CoachWeeklyCheckInCard(
+                checkIn: weeklyCheckIn,
+                skippedProposalIDs: skippedWeeklyProposalIDs,
+                onApply: applyWeeklyCheckInProposal,
+                onSkipProposal: skipWeeklyCheckInProposal,
+                onAskWhy: askCoachWhyWeeklyProposal,
+                onAskWeek: askCoachWhyWeeklyCheckIn,
+                onDismiss: dismissWeeklyCheckIn
+            )
+        }
+    }
+
+    private func skipWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
+        skippedWeeklyProposalIDs.insert(proposal.id)
     }
 
     // MARK: - Toolbar

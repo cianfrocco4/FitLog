@@ -578,7 +578,7 @@ struct CoachWeeklyCheckInEngineTests {
 
     @Test func snapshotBuilder_partialFreezeDoesNotTreatRecordedDaysAsTheFullPlan() {
         let workoutId = UUID()
-        var planDays = (14...20).map { day in
+        let planDays = (14...20).map { day in
             CoachWeeklyCheckInPlanDay(
                 date: date(2026, 12, day, 0),
                 dayKey: String(format: "2026-12-%02d", day),
