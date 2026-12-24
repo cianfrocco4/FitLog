@@ -37,6 +37,25 @@ enum OnboardingCopy {
 
     static let weeklyRhythmTitle = "Weekly rhythm"
     static let weeklyRhythmDetail = "How many sessions should this week aim for? You can change this in Plan."
+    static let weeklyRhythmContinueHint = "Continues to optional training notes, then today’s ready workout"
+
+    static let achesTitle = "Any nagging aches?"
+    static let achesDetail = "Optional. Carbide can keep matching movements conservative. Skip if nothing applies."
+    static let achesSkip = "Skip"
+    static let achesContinue = "Continue"
+    static let achesDisclaimer = LimitationCopy.preferencesFooter
+    static let achesClinicianNotice = LimitationCopy.clinicianNotice
+    static let achesRegionHint = "Selects a body area to keep training conservative"
+    static let achesSideHint = "Selects Left, Right, or Both for the selected area"
+    static let achesSkipHint = "Continues without saving training notes"
+    static let achesContinueHint = "Saves selected areas and shows today’s ready workout"
+
+    static let day1Title = "Today’s workout is ready"
+    static let day1Detail = "Start now, or keep it on Home for later."
+    static let day1StartNow = "Start Now"
+    static let day1Later = "Later"
+    static let day1StartNowHint = "Starts this workout immediately"
+    static let day1LaterHint = "Opens Home with this workout ready in Today"
 
     static let exploreTourBody = "Start a workout now, or set a weekly plan when you want Home to line up today’s session."
 }

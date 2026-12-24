@@ -30,7 +30,9 @@ struct OnboardingTelemetryTests {
             "log_workout",
             "explore",
             "csv_import",
-            "weekly_rhythm"
+            "weekly_rhythm",
+            "nagging_aches",
+            "day1_preview"
         ])
         for step in steps {
             #expect(AnalyticsPrivacy.safeToken(step.rawValue) == step.rawValue)

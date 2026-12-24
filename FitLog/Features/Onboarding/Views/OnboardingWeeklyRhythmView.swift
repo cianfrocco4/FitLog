@@ -59,7 +59,7 @@ struct OnboardingWeeklyRhythmView: View {
             .buttonStyle(.carbideProminent)
             .accessibilityIdentifier("onboarding.continuePlan")
             .accessibilityLabel("Continue")
-            .accessibilityHint("Saves your weekly rhythm and opens the program builder")
+            .accessibilityHint(OnboardingCopy.weeklyRhythmContinueHint)
             .accessibilityAddTraits(.isButton)
             .padding(.horizontal, 24)
             .padding(.top, 12)

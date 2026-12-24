@@ -12,6 +12,10 @@ enum PostOnboardingRoutineAction: Equatable {
     case homeNewWorkout
     /// Imported competitor history during first-run. Land on Home without the empty-state tour.
     case homeImportedHistory
+    /// Day-1 workout is scheduled; land on Home with it in the hero.
+    case homeDay1Ready
+    /// Day-1 workout is scheduled; start it as soon as onboarding dismisses.
+    case homeStartDay1Workout(UUID)
 }
 
 struct OnboardingFlowView: View {
@@ -20,6 +24,7 @@ struct OnboardingFlowView: View {
     var onPostOnboarding: ((PostOnboardingRoutineAction) -> Void)?
 
     @Environment(DataManager.self) private var dataVM
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -30,11 +35,16 @@ struct OnboardingFlowView: View {
     @State private var stepCompletedTick = 0
     @State private var selectionTick = 0
     @State private var skipTick = 0
+    @State private var startingPath: OnboardingStartingPath = .planWeek
+    @State private var acheDrafts: [OnboardingAcheDraft] = []
+    @State private var skippedAches = false
 
     private enum Page: Int {
         case welcome = 0
         case startChoice = 1
         case weeklyRhythm = 2
+        case aches = 3
+        case day1Preview = 4
     }
 
     var body: some View {
@@ -57,6 +67,7 @@ struct OnboardingFlowView: View {
                                 step: OnboardingTelemetryStep.planWeek.rawValue
                             )
                             selectionTick += 1
+                            startingPath = .planWeek
                             advance(to: .weeklyRhythm)
                         },
                         onLogWorkout: {
@@ -64,7 +75,8 @@ struct OnboardingFlowView: View {
                                 step: OnboardingTelemetryStep.logWorkout.rawValue
                             )
                             selectionTick += 1
-                            finishWithAction(.homeNewWorkout, path: .logWorkout)
+                            startingPath = .logWorkout
+                            advance(to: .aches)
                         },
                         onSwitchingApps: {
                             AnalyticsService.shared.trackOnboardingStepCompleted(
@@ -90,8 +102,49 @@ struct OnboardingFlowView: View {
                             step: OnboardingTelemetryStep.weeklyRhythm.rawValue
                         )
                         stepCompletedTick += 1
-                        finishWithAction(.homeProgramBuilder, path: .planWeek)
+                        startingPath = .planWeek
+                        advance(to: .aches)
                     }
+                case .aches:
+                    OnboardingAchesView(
+                        drafts: $acheDrafts,
+                        onSelectionChanged: { selectionTick += 1 },
+                        onSkip: {
+                            AnalyticsService.shared.trackOnboardingStepCompleted(
+                                step: OnboardingTelemetryStep.naggingAches.rawValue
+                            )
+                            skipTick += 1
+                            skippedAches = true
+                            acheDrafts = []
+                            advance(to: .day1Preview)
+                        },
+                        onContinue: {
+                            AnalyticsService.shared.trackOnboardingStepCompleted(
+                                step: OnboardingTelemetryStep.naggingAches.rawValue
+                            )
+                            stepCompletedTick += 1
+                            skippedAches = false
+                            advance(to: .day1Preview)
+                        }
+                    )
+                case .day1Preview:
+                    OnboardingDay1PreviewView(
+                        preview: currentDay1Preview,
+                        onStartNow: {
+                            AnalyticsService.shared.trackOnboardingStepCompleted(
+                                step: OnboardingTelemetryStep.day1Preview.rawValue
+                            )
+                            stepCompletedTick += 1
+                            finishDay1(choice: .startNow)
+                        },
+                        onLater: {
+                            AnalyticsService.shared.trackOnboardingStepCompleted(
+                                step: OnboardingTelemetryStep.day1Preview.rawValue
+                            )
+                            selectionTick += 1
+                            finishDay1(choice: .later)
+                        }
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -193,6 +246,22 @@ struct OnboardingFlowView: View {
         }
     }
 
+    private var pendingLimitations: [TrainingLimitation] {
+        OnboardingAchesLimitationFactory.limitations(
+            from: acheDrafts,
+            skipping: skippedAches
+        )
+    }
+
+    private var currentDay1Preview: OnboardingDay1Preview {
+        OnboardingDay1PreviewFactory.make(
+            path: startingPath,
+            sessionsPerWeek: sessionsPerWeek,
+            library: dataVM.globalExercises,
+            limitations: pendingLimitations
+        )
+    }
+
     private var existingImportedSessionKeys: Set<String> {
         Set(
             dataVM.completedSessions.map {
@@ -214,6 +283,71 @@ struct OnboardingFlowView: View {
             OnboardingCSVImportContinuation.postAction,
             path: OnboardingCSVImportContinuation.completionPath
         )
+    }
+
+    private func finishDay1(choice: OnboardingDay1FinishChoice) {
+        persistPendingLimitations()
+        let preview = currentDay1Preview
+        let handoff = OnboardingDay1PreviewFactory.handoff(path: startingPath, finish: choice)
+        let day1ID = materializeDay1IfNeeded(preview: preview, handoff: handoff)
+        let completionPath: OnboardingCompletionPath = startingPath == .logWorkout ? .logWorkout : .planWeek
+        if handoff.startWorkoutImmediately, let day1ID {
+            finishWithAction(.homeStartDay1Workout(day1ID), path: completionPath)
+        } else if handoff.pinTodayOnHomeHero {
+            finishWithAction(.homeDay1Ready, path: completionPath)
+        } else {
+            finishWithAction(.none, path: completionPath)
+        }
+    }
+
+    private func persistPendingLimitations() {
+        for limitation in pendingLimitations {
+            trainingLimitationsModel.upsert(limitation)
+        }
+    }
+
+    @discardableResult
+    private func materializeDay1IfNeeded(
+        preview: OnboardingDay1Preview,
+        handoff: OnboardingDay1HandoffState
+    ) -> UUID? {
+        guard handoff.persistReadyWorkout else { return nil }
+        var createdIDs: [UUID] = []
+        for draft in preview.cycleWorkouts {
+            let name = dataVM.uniqueWorkoutName(draft.name)
+            let id = dataVM.createWorkout(name: name)
+            for exercise in draft.exercises {
+                guard let libraryExercise = dataVM.globalExercises.first(where: { $0.id == exercise.exerciseID }),
+                      let workout = dataVM.workout(id: id)
+                else { continue }
+                let sets = min(max(1, exercise.sets), 10)
+                let reps = exercise.reps.trimmingCharacters(in: .whitespacesAndNewlines)
+                _ = dataVM.addExercise(
+                    to: workout,
+                    exercise: libraryExercise,
+                    recommendedSets: sets,
+                    recommendedReps: reps.isEmpty ? "8-12" : reps,
+                    configurationFields: [],
+                    recommendedConfigBySet: Array(repeating: [:], count: sets)
+                )
+            }
+            createdIDs.append(id)
+        }
+        guard let day1ID = createdIDs.first else { return nil }
+        dataVM.applyTrainingProgramSuggestion(
+            cycleWorkoutIds: createdIDs,
+            sessionsPerWeek: sessionsPerWeek,
+            preferredWeekdays: OnboardingDay1PreviewFactory.preferredWeekdays(for: sessionsPerWeek),
+            anchorDate: Date()
+        )
+        if handoff.pinTodayOnHomeHero {
+            dataVM.setTrainingDayOverride(
+                dayKey: TrainingProgramState.dayKey(for: Date()),
+                intent: .workout,
+                planRef: .workout(day1ID)
+            )
+        }
+        return day1ID
     }
 
     private func finishWithAction(_ action: PostOnboardingRoutineAction, path: OnboardingCompletionPath) {

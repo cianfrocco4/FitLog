@@ -199,6 +199,7 @@ struct MainTabView: View {
                 handlePostOnboarding(action)
             }
             .environment(dataVM)
+            .environment(trainingLimitationsModel)
             .environmentObject(userPreferences)
             .environment(entitlementStore)
             .interactiveDismissDisabled()
@@ -360,6 +361,18 @@ struct MainTabView: View {
         case .homeImportedHistory:
             pendingFirstRunSheet = false
             rootTab = .home
+        case .homeDay1Ready:
+            pendingFirstRunSheet = false
+            rootTab = .home
+        case .homeStartDay1Workout(let workoutID):
+            pendingFirstRunSheet = true
+            rootTab = .home
+            presentFirstRunSheet {
+                if let workout = dataVM.workout(id: workoutID) {
+                    currentVM.startWorkout(workout, sessionPlanOrigin: .workout(workoutID))
+                }
+                pendingFirstRunSheet = false
+            }
         }
     }
 

@@ -166,6 +166,8 @@ struct FirstRunOnboardingTests {
         #expect(OnboardingCopy.getStarted == "Get started")
         #expect(OnboardingCopy.logWorkoutTitle == "Log a workout")
         #expect(OnboardingCopy.switchingAppsTitle == "Switching from Hevy, Strong, Fitbod…?")
+        #expect(OnboardingCopy.achesTitle == "Any nagging aches?")
+        #expect(OnboardingCopy.day1StartNow == "Start Now")
         #expect(!OnboardingCopy.welcomeHeadline.contains("A workout is a session"))
         #expect(!OnboardingCopy.benefitPlanDetail.contains("A workout is a session"))
         #expect(OfflineFirstConfidencePresentation.isVisible(on: .onboardingWelcome))
