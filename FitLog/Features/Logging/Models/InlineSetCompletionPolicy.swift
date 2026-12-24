@@ -98,9 +98,9 @@ enum InlineSetCompletionPolicy {
 
     private static func sanitized(_ draft: InlineSetCompletionDraft) -> InlineSetCompletionDraft {
         var next = draft
-        next.reps = InlineSetStepperMath.adjustedReps(draft.reps, delta: 0)
-        next.leftReps = InlineSetStepperMath.adjustedReps(draft.leftReps, delta: 0)
-        next.rightReps = InlineSetStepperMath.adjustedReps(draft.rightReps, delta: 0)
+        next.reps = InlineSetStepperMath.adjustedReps(draft.reps, delta: 0, setType: draft.setType)
+        next.leftReps = InlineSetStepperMath.adjustedReps(draft.leftReps, delta: 0, setType: draft.setType)
+        next.rightReps = InlineSetStepperMath.adjustedReps(draft.rightReps, delta: 0, setType: draft.setType)
         if !draft.bodyweightMode {
             next.displayWeight = max(0, draft.displayWeight.isFinite ? draft.displayWeight : 0)
         }
@@ -116,10 +116,8 @@ enum InlineSetCompletionPolicy {
     ) -> InlineSetCompletionDraft {
         var next = draft
         let display = WeightStoreConversion.displayValue(storedPounds: previous.storedPounds, unit: unit)
-        next.setType = PreviousSetColumnLookup.resolvedFillSetType(
-            current: draft.setType,
-            previous: previous.setType
-        )
+        // Keep the badge / chip selection. Prev supplies load and reps only.
+        next.setType = draft.setType
 
         if draft.isUnilateral {
             if let entry = previous.unilateral, entry.hasAnyWork {
@@ -127,30 +125,30 @@ enum InlineSetCompletionPolicy {
                     0,
                     WeightStoreConversion.displayValue(storedPounds: entry.leftWeight, unit: unit)
                 )
-                next.leftReps = InlineSetStepperMath.adjustedReps(entry.leftReps, delta: 0)
+                next.leftReps = InlineSetStepperMath.adjustedReps(entry.leftReps, delta: 0, setType: draft.setType)
                 next.rightDisplayWeight = max(
                     0,
                     WeightStoreConversion.displayValue(storedPounds: entry.rightWeight, unit: unit)
                 )
-                next.rightReps = InlineSetStepperMath.adjustedReps(entry.rightReps, delta: 0)
+                next.rightReps = InlineSetStepperMath.adjustedReps(entry.rightReps, delta: 0, setType: draft.setType)
                 next.reps = max(next.leftReps, next.rightReps)
                 next.displayWeight = max(next.leftDisplayWeight, next.rightDisplayWeight)
             } else {
                 let load = max(0, display)
                 next.leftDisplayWeight = load
                 next.rightDisplayWeight = load
-                next.leftReps = previous.reps
-                next.rightReps = previous.reps
+                next.leftReps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: draft.setType)
+                next.rightReps = next.leftReps
                 next.displayWeight = load
-                next.reps = previous.reps
+                next.reps = next.leftReps
             }
             return next
         }
 
-        next.reps = previous.reps
-        if draft.bodyweightMode || display <= 0 {
+        next.reps = InlineSetStepperMath.adjustedReps(previous.reps, delta: 0, setType: draft.setType)
+        if draft.bodyweightMode || display < 0 {
             next.displayWeight = display
-            next.bodyweightMode = draft.bodyweightMode || display <= 0
+            next.bodyweightMode = true
         } else {
             next.displayWeight = max(0, display)
             next.bodyweightMode = false

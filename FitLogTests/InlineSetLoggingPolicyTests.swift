@@ -75,6 +75,61 @@ struct InlineSetLoggingPolicyTests {
         #expect(InlineSetCompletionPolicy.canComplete(draft: draft, previous: previous))
     }
 
+    @Test func completion_previousFallbackKeepsChosenSetType() {
+        var draft = emptyDraft()
+        draft.setType = .amrap
+        let previous = InlineSetPrevFallback(
+            storedPounds: 135,
+            reps: 8,
+            setType: .working,
+            unilateral: nil
+        )
+        let resolution = InlineSetCompletionPolicy.resolve(
+            draft: draft,
+            previous: previous,
+            unit: .pounds
+        )
+        #expect(resolution?.source == .previous)
+        #expect(resolution?.draft.setType == .amrap)
+        #expect(resolution?.draft.reps == 8)
+    }
+
+    @Test func completion_zeroLoadPreviousDoesNotForceBodyweightMode() {
+        let draft = emptyDraft()
+        let previous = InlineSetPrevFallback(
+            storedPounds: 0,
+            reps: 12,
+            setType: .working,
+            unilateral: nil
+        )
+        let resolution = InlineSetCompletionPolicy.resolve(
+            draft: draft,
+            previous: previous,
+            unit: .pounds
+        )
+        #expect(resolution?.source == .previous)
+        #expect(resolution?.draft.bodyweightMode == false)
+        #expect(resolution?.draft.displayWeight == 0)
+        #expect(resolution?.draft.reps == 12)
+    }
+
+    @Test func completion_assistedPreviousKeepsBodyweightMode() {
+        let draft = emptyDraft()
+        let previous = InlineSetPrevFallback(
+            storedPounds: -40,
+            reps: 6,
+            setType: .working,
+            unilateral: nil
+        )
+        let resolution = InlineSetCompletionPolicy.resolve(
+            draft: draft,
+            previous: previous,
+            unit: .pounds
+        )
+        #expect(resolution?.draft.bodyweightMode == true)
+        #expect(resolution?.draft.displayWeight == -40)
+    }
+
     @Test func completion_disabledWhenDraftAndPreviousAreEmpty() {
         let draft = InlineSetCompletionDraft(
             displayWeight: 0,
@@ -134,6 +189,13 @@ struct InlineSetLoggingPolicyTests {
         #expect(InlineSetStepperMath.adjustedReps(8, delta: -1) == 7)
         #expect(InlineSetStepperMath.adjustedReps(0, delta: -1) == 0)
         #expect(InlineSetStepperMath.adjustedReps(50, delta: 1) == 50)
+    }
+
+    @Test func stepper_timedHoldsAreNotClampedToFiftySeconds() {
+        #expect(InlineSetStepperMath.adjustedReps(90, delta: 1, setType: .timed) == 91)
+        #expect(InlineSetStepperMath.adjustedReps(90, delta: -1, setType: .timed) == 89)
+        #expect(InlineSetStepperMath.adjustedReps(90, delta: 0, setType: .working) == 50)
+        #expect(InlineSetStepperMath.adjustedReps(3_600, delta: 1, setType: .timed) == 3_600)
     }
 
     // MARK: - Set-type cycle
@@ -254,6 +316,21 @@ struct InlineSetLoggingPolicyTests {
         #expect(cue?.line == "Paused · Target: 3×8 @ 135 lb")
         #expect(cue?.isPaused == true)
         #expect(cue?.line.contains("140") == false)
+    }
+
+    @Test func targetCue_limitationCapUsesProvidedTopSetBaseline() {
+        let cue = ProgressionTargetCuePresentation.cue(
+            recommendedSets: 3,
+            recommendedReps: "8",
+            suggestion: InlineProgressionTarget(weight: 145, reps: 8, rpe: nil, hint: "Add"),
+            lastWorkingWeightLb: 155,
+            lastWorkingReps: 6,
+            unit: .pounds,
+            limitationMatch: .modifyCapLoad(regions: []),
+            consistencyLockPaused: false,
+            isCardio: false
+        )
+        #expect(cue?.line == "Limited · Target: 3×8 @ 145 lb")
     }
 
     @Test func targetCue_hidesForCardio() {

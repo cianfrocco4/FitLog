@@ -104,7 +104,12 @@ enum InlineSetDraftMutations {
         delta: Int,
         formatReps: (Int) -> String
     ) {
-        let next = InlineSetStepperMath.adjustedReps(store.repsByLogId[logId] ?? 0, delta: delta)
+        let setType = store.setTypeByLogId[logId] ?? .working
+        let next = InlineSetStepperMath.adjustedReps(
+            store.repsByLogId[logId] ?? 0,
+            delta: delta,
+            setType: setType
+        )
         store.repsByLogId[logId] = next
         store.repsTextByLogId[logId] = formatReps(next)
     }
@@ -144,13 +149,22 @@ enum InlineSetDraftMutations {
         delta: Int,
         formatReps: (Int) -> String
     ) {
+        let setType = store.setTypeByLogId[logId] ?? .working
         switch side {
         case .left:
-            let next = InlineSetStepperMath.adjustedReps(store.leftRepsByLogId[logId] ?? 0, delta: delta)
+            let next = InlineSetStepperMath.adjustedReps(
+                store.leftRepsByLogId[logId] ?? 0,
+                delta: delta,
+                setType: setType
+            )
             store.leftRepsByLogId[logId] = next
             store.leftRepsTextByLogId[logId] = formatReps(next)
         case .right:
-            let next = InlineSetStepperMath.adjustedReps(store.rightRepsByLogId[logId] ?? 0, delta: delta)
+            let next = InlineSetStepperMath.adjustedReps(
+                store.rightRepsByLogId[logId] ?? 0,
+                delta: delta,
+                setType: setType
+            )
             store.rightRepsByLogId[logId] = next
             store.rightRepsTextByLogId[logId] = formatReps(next)
         }

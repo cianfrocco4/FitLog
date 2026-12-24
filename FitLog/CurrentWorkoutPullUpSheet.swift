@@ -2692,6 +2692,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 unit: unit,
                 displayWeight: weight,
                 reps: reps,
+                repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
                 identifierPrefix: "fitlog.workout.inline.\(side.rawValue)",
                 onAdjustWeight: { delta in
                     adjustUnilateralWeight(logId: logId, side: side, delta: delta)
@@ -3041,8 +3042,8 @@ struct CurrentWorkoutPullUpSheet: View {
             recommendedSets: displayedRecommendedSets(for: log.workoutExercise),
             recommendedReps: log.workoutExercise.recommendedReps,
             suggestion: sibling.suggestion,
-            lastWorkingWeightLb: lastWorking?.weight ?? sibling.chipLastWeightLb,
-            lastWorkingReps: lastWorking?.reps ?? sibling.chipLastReps,
+            lastWorkingWeightLb: sibling.chipLastWeightLb ?? lastWorking?.weight,
+            lastWorkingReps: sibling.chipLastReps ?? lastWorking?.reps,
             unit: userPreferences.weightDisplayUnit,
             limitationMatch: limitationMatch(for: log),
             consistencyLockPaused: lockProtection.lockActive,
@@ -3951,6 +3952,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     displayWeight: draftStore.bodyweightAddedByLogId[logId] ?? 0,
                     reps: draftStore.repsByLogId[logId] ?? 0,
                     weightCaption: "+\(WeightStoreConversion.formatPlateDisplay(draftStore.bodyweightAddedByLogId[logId] ?? 0))",
+                    repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
                     onAdjustWeight: { delta in
                         adjustInlineWeight(logId: logId, delta: delta, bodyweightAdded: true)
                     },
@@ -4056,6 +4058,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     unit: unit,
                     displayWeight: draftStore.weightByLogId[logId] ?? 0,
                     reps: draftStore.repsByLogId[logId] ?? 0,
+                    repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
                     onAdjustWeight: { delta in
                         adjustInlineWeight(logId: logId, delta: delta)
                     },

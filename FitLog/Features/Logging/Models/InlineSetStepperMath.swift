@@ -10,6 +10,12 @@ import Foundation
 
 enum InlineSetStepperMath {
     static let maxReps = 50
+    /// Timed holds store seconds in `reps` and routinely exceed the rep cap.
+    static let maxTimedSeconds = 3_600
+
+    static func maxCount(for setType: ExerciseSetType) -> Int {
+        setType == .timed ? maxTimedSeconds : maxReps
+    }
 
     /// Fine plate / micro-load step shown as the inner stepper pair.
     static func smallWeightStep(unit: WeightDisplayUnit) -> Double {
@@ -45,8 +51,12 @@ enum InlineSetStepperMath {
         return WeightStoreConversion.clampNonNegativeDisplay(max(0, next), unit: unit)
     }
 
-    static func adjustedReps(_ current: Int, delta: Int) -> Int {
-        min(maxReps, max(0, current + delta))
+    static func adjustedReps(
+        _ current: Int,
+        delta: Int,
+        setType: ExerciseSetType = .working
+    ) -> Int {
+        min(maxCount(for: setType), max(0, current + delta))
     }
 
     static func stepLabel(_ step: Double) -> String {
