@@ -10,6 +10,7 @@ import Foundation
 
 enum HomeContextualBanner: String, Equatable, Sendable, CaseIterable, Comparable {
     case missedDayUndo
+    case consistencyLockPrompt
     case missedDayReschedule
     case consistencyLock
     case recoveryNotice
@@ -23,14 +24,15 @@ enum HomeContextualBanner: String, Equatable, Sendable, CaseIterable, Comparable
     var priorityRank: Int {
         switch self {
         case .missedDayUndo: return 0
-        case .missedDayReschedule: return 1
-        case .consistencyLock: return 2
-        case .recoveryNotice: return 3
-        case .limitationCheckIn: return 4
-        case .healthConnect: return 5
-        case .programAssignment: return 6
-        case .cardioGetStarted: return 7
-        case .blockTransition: return 8
+        case .consistencyLockPrompt: return 1
+        case .missedDayReschedule: return 2
+        case .consistencyLock: return 3
+        case .recoveryNotice: return 4
+        case .limitationCheckIn: return 5
+        case .healthConnect: return 6
+        case .programAssignment: return 7
+        case .cardioGetStarted: return 8
+        case .blockTransition: return 9
         }
     }
 
@@ -41,6 +43,7 @@ enum HomeContextualBanner: String, Equatable, Sendable, CaseIterable, Comparable
 
 struct HomeContextualBannerCandidates: Equatable, Sendable {
     var missedDayUndo: Bool = false
+    var consistencyLockPrompt: Bool = false
     var missedDayReschedule: Bool = false
     var consistencyLock: Bool = false
     var recoveryNotice: Bool = false
@@ -55,6 +58,7 @@ struct HomeContextualBannerCandidates: Equatable, Sendable {
     func isEligible(_ banner: HomeContextualBanner) -> Bool {
         switch banner {
         case .missedDayUndo: return missedDayUndo
+        case .consistencyLockPrompt: return consistencyLockPrompt
         case .missedDayReschedule: return missedDayReschedule
         case .consistencyLock: return consistencyLock
         case .recoveryNotice: return recoveryNotice

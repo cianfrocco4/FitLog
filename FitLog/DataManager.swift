@@ -2315,6 +2315,7 @@ final class DataManager {
             try? limitationStore.saveEnvelope(.empty)
         }
         UserDefaultsConsistencyLockStore().clear()
+        UserDefaultsConsistencyLockPromptStore().clear()
 
         preloadFullExerciseLibrary()
         preloadCardioExerciseLibraryIfNeeded()
@@ -2347,6 +2348,7 @@ final class DataManager {
         defaults.removeObject(forKey: UserDefaultsLimitationStore.storageKey)
         defaults.removeObject(forKey: LimitationCopy.firstSaveNoticeShownKey)
         defaults.removeObject(forKey: UserDefaultsConsistencyLockStore.storageKey)
+        defaults.removeObject(forKey: UserDefaultsConsistencyLockPromptStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }

@@ -20,6 +20,8 @@ struct HomeView: View {
     @State private var showTrainingLimitations = false
     @State private var showConsistencyLock = false
     @State private var consistencyLockResumeFeedback = 0
+    @State private var consistencyLockPromptStore = UserDefaultsConsistencyLockPromptStore()
+    @State private var consistencyLockPromptDismissSerial = 0
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
     @Environment(\.openPullUpToExerciseLogIndex) private var openPullUpToExerciseLogIndex
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
@@ -51,7 +53,6 @@ struct HomeView: View {
     @State private var pendingTodayPlanNavigateAfterReplace: TodayPlanDetailRoute?
 
     @State private var cachedTodayPlan: ResolvedScheduleDay = .unscheduled
-    @State private var cachedWeekGlance: DataManager.WeekAtAGlance?
     @State private var cachedOutstandingMakeups: [DataManager.OutstandingMissedMakeup] = []
     @State private var cachedTodayCompletedRefs: Set<String> = []
     @State private var cachedProgressSummary: HomeProgressSummary?
@@ -100,7 +101,9 @@ struct HomeView: View {
             }
             .sorted()
             .joined(separator: ",")
-        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)"
+        let lockSig = consistencyLockModel.activeLock?.id.uuidString ?? "lock:none"
+        let promptSig = (consistencyLockPromptStore.dismissedDayKeys() ?? []).sorted().joined(separator: ",")
+        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)-\(lockSig)-\(promptSig)-\(consistencyLockPromptDismissSerial)-\(trainingLimitationsModel.active.count)"
     }
 
     private var scheduledWorkoutForToday: Workout? {
@@ -215,6 +218,7 @@ struct HomeView: View {
         )
         return HomeContextualBannerCandidates(
             missedDayUndo: homeMissedDayUndoIsVisible,
+            consistencyLockPrompt: homeConsistencyLockPrompt.isVisible,
             missedDayReschedule: missedPrompt.isVisible,
             consistencyLock: consistencyLockModel.activeLock != nil,
             recoveryNotice: homeRecoveryNoticePresentation.isVisible,
@@ -432,7 +436,6 @@ struct HomeView: View {
         consistencyLockModel.reload()
         cachedTodayPlan = dataVM.resolvedScheduleDay(for: Date(), calendar: .current)
         cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
-        cachedWeekGlance = dataVM.weekAtAGlance(referenceDate: Date(), calendar: .current)
         cachedProgressSummary = dataVM.homeProgressSummary(referenceDate: Date(), calendar: .current)
         cachedWeeklyRecap = dataVM.weeklyRecapSummary()
 
@@ -448,6 +451,9 @@ struct HomeView: View {
             }
         }
         cachedTodayCompletedRefs = completedRefs
+        consistencyLockPromptStore.clearIfResolved(
+            missedDayKeys: homeConsistencyLockMissedDayKeys
+        )
     }
 
     private func handleHomeFinishTap() {
@@ -653,12 +659,13 @@ struct HomeView: View {
 
     @ViewBuilder
     private var homeWeeklyRhythmSlot: some View {
-        if HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: isFirstRunHome),
-           let glance = cachedWeekGlance {
+        if HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: isFirstRunHome) {
             Section {
                 HomeWeekStripView(
-                    glance: glance,
-                    streakDays: cachedProgressSummary?.dayStreak ?? 0
+                    days: homeWeeklyRhythmDays,
+                    streakDays: cachedProgressSummary?.dayStreak ?? 0,
+                    athleteStatus: homeAthleteStatus,
+                    onAthleteStatusTap: openHomeAthleteStatus
                 )
                 .listRowInsets(homeDashboardListInsets)
                 .listRowSeparator(.hidden)
@@ -689,6 +696,13 @@ struct HomeView: View {
                 presentation: MissedDayReschedulePresentation.undoBanner(hasUndoToken: true),
                 onUndo: undoHomeMissedDayReschedule
             )
+        case .consistencyLockPrompt:
+            ConsistencyLockPromptView(
+                presentation: homeConsistencyLockPrompt,
+                onOpen: { showConsistencyLock = true },
+                onDismiss: dismissHomeConsistencyLockPrompt
+            )
+            .accessibilityIdentifier(FitLogA11yID.homeConsistencyLockPrompt)
         case .missedDayReschedule:
             let evaluation = homeMissedDayEvaluation
             MissedDayReschedulePromptView(
@@ -916,6 +930,7 @@ struct HomeView: View {
                 await refreshReadinessForCurrentDay()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
+                refreshCachedHomeData()
                 Task { await refreshReadinessForCurrentDay() }
             }
             .onChange(of: dataVM.userWorkouts.count) { _, count in
@@ -1137,7 +1152,10 @@ struct HomeView: View {
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
             }
-            .sheet(isPresented: $showConsistencyLock) {
+            .sheet(isPresented: $showConsistencyLock, onDismiss: {
+                consistencyLockModel.reload()
+                refreshCachedHomeData()
+            }) {
                 NavigationStack {
                     ConsistencyLockView()
                 }
@@ -1814,6 +1832,80 @@ struct HomeView: View {
                 resolve: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) }
             )
         )
+    }
+
+    private var homeCompletedSessionDates: [Date] {
+        dataVM.completedSessions.compactMap { session in
+            guard session.isCompleted else { return nil }
+            return session.endTime ?? session.startTime
+        }
+    }
+
+    private var homePausedDays: Set<Date> {
+        ConsistencyLockCalendar.pausedDays(
+            windows: consistencyLockModel.windows,
+            asOf: Date(),
+            calendar: .current
+        )
+    }
+
+    private var homeWeeklyRhythmDays: [HomeWeeklyRhythmDayPresentation] {
+        let now = Date()
+        let calendar = Calendar.current
+        let inputs = HomeWeeklyRhythmPresentation.weekInputs(
+            now: now,
+            calendar: calendar,
+            schedule: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) },
+            completedSessionDates: homeCompletedSessionDates,
+            pausedDays: homePausedDays
+        )
+        return HomeWeeklyRhythmPresentation.days(inputs: inputs, now: now, calendar: calendar)
+    }
+
+    private var homeConsistencyLockMissedDayKeys: [String] {
+        let now = Date()
+        let calendar = Calendar.current
+        let snapshots = ConsistencyLockPromptPolicy.lookbackSnapshots(
+            now: now,
+            calendar: calendar,
+            schedule: { dataVM.resolvedScheduleDay(for: $0, calendar: calendar) },
+            completedSessionDates: homeCompletedSessionDates,
+            pausedDays: homePausedDays
+        )
+        return ConsistencyLockPromptPolicy.missedPlannedDayKeys(
+            days: snapshots,
+            now: now,
+            calendar: calendar
+        )
+    }
+
+    private var homeConsistencyLockPrompt: ConsistencyLockPromptPresentation {
+        ConsistencyLockPromptPolicy.presentation(
+            missedDayKeys: homeConsistencyLockMissedDayKeys,
+            isLockActive: consistencyLockModel.activeLock != nil,
+            dismissedDayKeys: consistencyLockPromptStore.dismissedDayKeys()
+        )
+    }
+
+    private var homeAthleteStatus: AthleteStatusPresentation {
+        AthleteStatusPresentation.make(
+            activeLimitationCount: trainingLimitationsModel.active.count,
+            lockReason: consistencyLockModel.activeLock?.reason
+        )
+    }
+
+    private func openHomeAthleteStatus() {
+        switch homeAthleteStatus.destination {
+        case .consistencyLock:
+            showConsistencyLock = true
+        case .trainingLimitations:
+            showTrainingLimitations = true
+        }
+    }
+
+    private func dismissHomeConsistencyLockPrompt() {
+        consistencyLockPromptStore.dismiss(dayKeys: homeConsistencyLockMissedDayKeys)
+        consistencyLockPromptDismissSerial += 1
     }
 
     private var homeMissedDayUndoIsVisible: Bool {

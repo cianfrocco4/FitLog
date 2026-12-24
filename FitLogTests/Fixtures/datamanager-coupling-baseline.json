@@ -1,7 +1,7 @@
 {
   "environmentDataManagerFiles": 58,
-  "filesMentioningDataManager": 98,
-  "dataManagerOccurrencesOutside": 242,
+  "filesMentioningDataManager": 97,
+  "dataManagerOccurrencesOutside": 239,
   "leakedStoreRefsOutside": 40,
   "filesUsingEnvironmentModelContext": []
 }

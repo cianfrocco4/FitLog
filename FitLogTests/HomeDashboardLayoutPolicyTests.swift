@@ -37,10 +37,10 @@ import Testing
         ) == 3)
     }
 
-    @Test func weeklyRhythmSlot_isReservedWithoutRenderingTheStrip() {
+    @Test func weeklyRhythmSlot_rendersTheStripOnReturningHome() {
         #expect(HomeDashboardLayoutPolicy.showsWeeklyRhythmSlot(isFirstRunHome: false))
-        #expect(HomeDashboardLayoutPolicy.weeklyRhythmStripEnabled == false)
-        #expect(HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: false) == false)
+        #expect(HomeDashboardLayoutPolicy.weeklyRhythmStripEnabled)
+        #expect(HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: false))
         #expect(HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: true) == false)
     }
 
