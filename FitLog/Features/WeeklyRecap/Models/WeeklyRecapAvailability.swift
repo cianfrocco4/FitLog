@@ -61,6 +61,26 @@ enum WeeklyRecapAvailability {
         isInAvailabilityWindow(now: now, calendar: calendar) && !isDismissed
     }
 
+    /// Next instant Home should recompute banner visibility: Sunday 18:00 or Thursday 00:00.
+    static func nextBannerRefreshDate(
+        after now: Date,
+        calendar: Calendar = .current
+    ) -> Date {
+        let iso = isoCalendar(from: calendar)
+        let sundayEvening = nextSundayEvening(after: now, calendar: calendar)
+        guard isInAvailabilityWindow(now: now, calendar: calendar) else {
+            return sundayEvening
+        }
+        let weekday = iso.component(.weekday, from: now)
+        let daysUntilThursday = weekday == 5 ? 7 : (5 - weekday + 7) % 7
+        let thursdayStart = iso.date(
+            byAdding: .day,
+            value: daysUntilThursday,
+            to: iso.startOfDay(for: now)
+        ) ?? sundayEvening
+        return min(thursdayStart, sundayEvening)
+    }
+
     static func nextSundayEvening(
         after now: Date,
         calendar: Calendar = .current

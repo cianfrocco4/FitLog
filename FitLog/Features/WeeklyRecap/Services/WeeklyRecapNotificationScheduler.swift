@@ -52,33 +52,25 @@ enum WeeklyRecapNotificationScheduler {
         notificationsEnabled: Bool,
         dismissedForWeek: Bool
     ) -> UNNotificationRequest? {
+        _ = now
+        _ = dismissedForWeek
         guard notificationsEnabled else { return nil }
-        let fireDate = WeeklyRecapAvailability.nextSundayEvening(after: now, calendar: calendar)
-        let weekKey = WeeklyRecapAvailability.weekKey(
-            for: WeeklyRecapAvailability.recapWeekContaining(now: fireDate, calendar: calendar),
-            calendar: calendar
-        )
-        if dismissedForWeek,
-           WeeklyRecapAvailability.isInAvailabilityWindow(now: now, calendar: calendar),
-           WeeklyRecapAvailability.weekKey(
-            for: WeeklyRecapAvailability.recapWeekContaining(now: now, calendar: calendar),
-            calendar: calendar
-           ) == weekKey {
-            return nil
-        }
-
-        let interval = fireDate.timeIntervalSince(now)
-        guard interval > 0 else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = WeeklyRecapNotificationCopy.title
         content.body = WeeklyRecapNotificationCopy.body
         content.sound = .default
         content.userInfo = [
-            "kind": "weekly_recap",
-            "week_key": weekKey
+            "kind": "weekly_recap"
         ]
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+
+        var components = DateComponents()
+        components.calendar = WeeklyRecapAvailability.isoCalendar(from: calendar)
+        components.timeZone = calendar.timeZone
+        components.weekday = 1
+        components.hour = WeeklyRecapAvailability.sundayEveningHour
+        components.minute = 0
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
         return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
     }
 
@@ -96,6 +88,7 @@ enum WeeklyRecapNotificationScheduler {
         store: any WeeklyRecapStoring = UserDefaultsWeeklyRecapStore(),
         center: (any WeeklyRecapNotificationCentering)? = nil
     ) async {
+        _ = store
         let center = center ?? UNUserNotificationCenter.current()
         let authorized = await center.weeklyRecapAuthorizationGranted()
         guard authorized else {
@@ -103,15 +96,11 @@ enum WeeklyRecapNotificationScheduler {
             return
         }
 
-        let recapDate = WeeklyRecapAvailability.recapWeekContaining(now: now, calendar: calendar)
-        let weekKey = WeeklyRecapAvailability.weekKey(for: recapDate, calendar: calendar)
-        let dismissed = store.isDismissed(weekKey: weekKey)
-
         guard let request = makeRequest(
             now: now,
             calendar: calendar,
             notificationsEnabled: true,
-            dismissedForWeek: dismissed
+            dismissedForWeek: false
         ) else {
             await center.clearWeeklyRecapNotifications(identifier: identifier)
             return

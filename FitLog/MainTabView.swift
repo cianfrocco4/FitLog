@@ -466,7 +466,12 @@ struct MainTabView: View {
                 }
             }
         } else {
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                guard granted else { return }
+                Task { @MainActor in
+                    await WeeklyRecapNotificationScheduler.sync()
+                }
+            }
         }
         if FitLogUITestLaunch.shouldForceOnboarding {
             showOnboarding = true

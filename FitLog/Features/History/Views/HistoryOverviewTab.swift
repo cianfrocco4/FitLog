@@ -101,7 +101,9 @@ struct HistoryOverviewTab: View {
             exercises: dataVM.globalExercises,
             consistencyLockWindows: UserDefaultsConsistencyLockStore().loadAll(),
             dayStreak: dataVM.homeProgressSummary().dayStreak,
-            weightUnit: userPreferences.weightDisplayUnit
+            weightUnit: userPreferences.weightDisplayUnit,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            liveResolve: { dataVM.resolvedScheduleDay(for: $0) }
         )
     }
 

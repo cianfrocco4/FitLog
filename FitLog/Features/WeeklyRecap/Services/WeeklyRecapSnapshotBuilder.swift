@@ -18,18 +18,21 @@ enum WeeklyRecapSnapshotBuilder {
         weightUnit: WeightDisplayUnit,
         now: Date = Date(),
         calendar: Calendar = .current,
-        weekContaining: Date? = nil
+        weekContaining: Date? = nil,
+        hasDynamicProgram: Bool = false,
+        liveResolve: ((Date) -> ResolvedScheduleDay)? = nil
     ) -> WeeklyRecapInput {
         let recapDate = weekContaining ?? WeeklyRecapAvailability.recapWeekContaining(
             now: now,
             calendar: calendar
         )
-        let iso = WeeklyRecapAvailability.isoCalendar(from: calendar)
         let plan = plannedHistory(
             program: trainingProgram,
             weekContaining: recapDate,
             now: now,
-            calendar: iso
+            calendar: calendar,
+            hasDynamicProgram: hasDynamicProgram,
+            liveResolve: liveResolve
         )
         var muscles: [UUID: [String]] = [:]
         for exercise in exercises {
@@ -59,7 +62,9 @@ enum WeeklyRecapSnapshotBuilder {
         weightUnit: WeightDisplayUnit,
         now: Date = Date(),
         calendar: Calendar = .current,
-        weekContaining: Date? = nil
+        weekContaining: Date? = nil,
+        hasDynamicProgram: Bool = false,
+        liveResolve: ((Date) -> ResolvedScheduleDay)? = nil
     ) -> WeeklyRecap {
         WeeklyRecapEngine.recap(
             for: makeInput(
@@ -71,24 +76,33 @@ enum WeeklyRecapSnapshotBuilder {
                 weightUnit: weightUnit,
                 now: now,
                 calendar: calendar,
-                weekContaining: weekContaining
+                weekContaining: weekContaining,
+                hasDynamicProgram: hasDynamicProgram,
+                liveResolve: liveResolve
             )
         )
     }
 
     /// Cite a planned count only when every day in the recap week has recorded
     /// Plan history (freeze or override) or a live assignment for today.
+    /// Week membership uses ISO days; live resolve uses the user's calendar so
+    /// Plan and dynamic-program assignments stay aligned.
     static func plannedHistory(
         program: TrainingProgramState,
         weekContaining date: Date,
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        hasDynamicProgram: Bool = false,
+        liveResolve: ((Date) -> ResolvedScheduleDay)? = nil
     ) -> (count: Int?, isComplete: Bool) {
         let hasPlan = !program.cycleEntries.isEmpty
             || !program.frozenCalendarDays.isEmpty
             || !program.dayOverrides.isEmpty
+            || hasDynamicProgram
         guard hasPlan else { return (nil, false) }
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else {
+
+        let iso = WeeklyRecapAvailability.isoCalendar(from: calendar)
+        guard let interval = iso.dateInterval(of: .weekOfYear, for: date) else {
             return (nil, false)
         }
 
@@ -105,7 +119,7 @@ enum WeeklyRecapSnapshotBuilder {
             } else if let frozen = program.frozenCalendarDays[key] {
                 recorded = frozen.asResolved()
             } else if dayStart >= today {
-                recorded = engine.resolve(date: dayStart, program: program)
+                recorded = liveResolve?(dayStart) ?? engine.resolve(date: dayStart, program: program)
             } else {
                 recorded = nil
             }
@@ -113,7 +127,7 @@ enum WeeklyRecapSnapshotBuilder {
             if case .workout = recorded {
                 count += 1
             }
-            day = calendar.date(byAdding: .day, value: 1, to: day) ?? interval.end
+            day = iso.date(byAdding: .day, value: 1, to: day) ?? interval.end
         }
         return (count, true)
     }

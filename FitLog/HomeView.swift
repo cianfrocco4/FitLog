@@ -87,6 +87,7 @@ struct HomeView: View {
     @State private var showLimitationCheckInSheet = false
     @State private var weeklyRecapStore = UserDefaultsWeeklyRecapStore()
     @State private var weeklyRecapDismissSerial = 0
+    @State private var weeklyRecapClockSerial = 0
     @State private var showWeeklyRecapSheet = false
     @State private var cachedSundayWeeklyRecap: WeeklyRecap?
 
@@ -108,7 +109,7 @@ struct HomeView: View {
             .joined(separator: ",")
         let lockSig = consistencyLockModel.activeLock?.id.uuidString ?? "lock:none"
         let promptSig = (consistencyLockPromptStore.dismissedDayKeys() ?? []).sorted().joined(separator: ",")
-        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)-\(lockSig)-\(promptSig)-\(consistencyLockPromptDismissSerial)-\(trainingLimitationsModel.active.count)-\(weeklyRecapDismissSerial)"
+        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)-\(lockSig)-\(promptSig)-\(consistencyLockPromptDismissSerial)-\(trainingLimitationsModel.active.count)-\(weeklyRecapDismissSerial)-\(weeklyRecapClockSerial)-\(userPreferences.weightDisplayUnit.rawValue)"
     }
 
     private var scheduledWorkoutForToday: Workout? {
@@ -1399,6 +1400,9 @@ struct HomeView: View {
                 dataVM.publishWidgetSnapshot()
                 await WeeklyRecapNotificationScheduler.sync()
             }
+            .task(id: "\(dayMonitor.currentDayKey)-\(weeklyRecapClockSerial)") {
+                await waitForWeeklyRecapBannerBoundary()
+            }
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
             }
@@ -1991,8 +1995,19 @@ struct HomeView: View {
             exercises: dataVM.globalExercises,
             consistencyLockWindows: consistencyLockModel.windows,
             dayStreak: cachedProgressSummary?.dayStreak ?? 0,
-            weightUnit: userPreferences.weightDisplayUnit
+            weightUnit: userPreferences.weightDisplayUnit,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            liveResolve: { dataVM.resolvedScheduleDay(for: $0) }
         )
+    }
+
+    private func waitForWeeklyRecapBannerBoundary() async {
+        let now = Date()
+        let next = WeeklyRecapAvailability.nextBannerRefreshDate(after: now, calendar: .current)
+        let delay = next.timeIntervalSince(now)
+        guard delay > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        weeklyRecapClockSerial += 1
     }
 
     private func markHomeWeeklyRecapSeen() {

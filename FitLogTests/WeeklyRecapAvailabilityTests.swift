@@ -81,6 +81,13 @@ struct WeeklyRecapAvailabilityTests {
         )
     }
 
+    @Test func nextBannerRefresh_fromSundayAfternoon_isSixPM() {
+        let sundayAfternoon = date(2026, 12, 27, 17, calendar: utc)
+        let next = WeeklyRecapAvailability.nextBannerRefreshDate(after: sundayAfternoon, calendar: utc)
+        #expect(utc.component(.hour, from: next) == 18)
+        #expect(utc.component(.day, from: next) == 27)
+    }
+
     @Test func nextSundayEvening_fromThursday_landsOnTheComingSunday() {
         let thursday = date(2026, 12, 24, 15, calendar: utc)
         let fire = WeeklyRecapAvailability.nextSundayEvening(after: thursday, calendar: utc)

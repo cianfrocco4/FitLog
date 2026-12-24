@@ -167,6 +167,49 @@ struct WeeklyRecapEngineTests {
         #expect(completePlan.count == 3)
     }
 
+    @Test func completeRestPlan_citesZeroPlannedSessions() {
+        #expect(
+            WeeklyRecapEngine.citedPlannedCount(
+                plannedSessions: 0,
+                plannedHistoryComplete: true
+            ) == 0
+        )
+        let recap = WeeklyRecapEngine.recap(
+            for: input(sessions: [], plannedSessions: 0, plannedHistoryComplete: true)
+        )
+        #expect(recap.sessionsPlanned == 0)
+        #expect(recap.sessionsLine.contains("0 of 0"))
+    }
+
+    @Test func plannedHistory_liveResolveCountsSundayAssignment() {
+        let workoutId = UUID()
+        var program = TrainingProgramState.empty(anchorDayKey: "2026-12-21")
+        program.cycleEntries = [.workout(workoutId)]
+        let iso = WeeklyRecapAvailability.isoCalendar(from: calendar)
+        let interval = iso.dateInterval(of: .weekOfYear, for: sundayEvening)!
+        var day = interval.start
+        var frozen: [String: FrozenPlanDay] = [:]
+        while day < interval.end {
+            let key = TrainingProgramState.dayKey(for: day, calendar: calendar)
+            if calendar.isDate(day, inSameDayAs: sundayEvening) {
+                break
+            }
+            frozen[key] = FrozenPlanDay(kind: .rest)
+            day = iso.date(byAdding: .day, value: 1, to: day) ?? interval.end
+        }
+        program.frozenCalendarDays = frozen
+        let resolved = WeeklyRecapSnapshotBuilder.plannedHistory(
+            program: program,
+            weekContaining: sundayEvening,
+            now: sundayEvening,
+            calendar: calendar,
+            hasDynamicProgram: true,
+            liveResolve: { _ in .workout(.workout(workoutId)) }
+        )
+        #expect(resolved.isComplete)
+        #expect(resolved.count == 1)
+    }
+
     @Test func snapshotBuilder_withoutPlan_neverInventsASchedule() {
         let plan = WeeklyRecapSnapshotBuilder.plannedHistory(
             program: .empty(anchorDayKey: "2026-12-21"),

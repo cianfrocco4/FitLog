@@ -87,7 +87,7 @@ enum WeeklyRecapEngine {
         plannedSessions: Int?,
         plannedHistoryComplete: Bool
     ) -> Int? {
-        guard plannedHistoryComplete, let plannedSessions, plannedSessions > 0 else {
+        guard plannedHistoryComplete, let plannedSessions, plannedSessions >= 0 else {
             return nil
         }
         return plannedSessions

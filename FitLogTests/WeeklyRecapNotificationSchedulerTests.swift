@@ -35,9 +35,10 @@ struct WeeklyRecapNotificationSchedulerTests {
         )
         #expect(request.identifier == WeeklyRecapNotificationScheduler.identifier)
         #expect(request.content.title == WeeklyRecapNotificationCopy.title)
-        let trigger = try #require(request.trigger as? UNTimeIntervalNotificationTrigger)
-        #expect(trigger.repeats == false)
-        #expect(trigger.timeInterval > 0)
+        let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
+        #expect(trigger.repeats)
+        #expect(trigger.dateComponents.weekday == 1)
+        #expect(trigger.dateComponents.hour == WeeklyRecapAvailability.sundayEveningHour)
     }
 
     @Test func sync_clearsWhenAuthorizationIsMissing() async {
