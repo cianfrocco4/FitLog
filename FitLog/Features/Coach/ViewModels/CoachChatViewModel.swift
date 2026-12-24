@@ -36,6 +36,7 @@ final class CoachChatViewModel {
     private(set) var isStreaming = false
     private(set) var cooldownActive = false
     private(set) var starterPrompts: [String] = []
+    private(set) var starterChips: [CoachPromptChip] = CoachPromptChipGenerator.chips(for: .empty)
 
     var draft = ""
     var errorBanner: String?
@@ -66,6 +67,7 @@ final class CoachChatViewModel {
     private var liveUndoSnapshots: [UUID: CoachActionLiveSnapshot] = [:]
     private var boundCurrentVM: CurrentWorkoutSessionViewModel?
     private var boundDisplayUnit: WeightDisplayUnit = .pounds
+    private var cachedLimitationSummary = ""
 
     var canSend: Bool {
         !isSending && !cooldownActive && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -123,7 +125,66 @@ final class CoachChatViewModel {
         } else {
             cachedContextPayload = nil
         }
-        starterPrompts = CoachStarterPromptGenerator.prompts(dataVM: dataVM)
+        starterChips = CoachPromptChipGenerator.chips(for: makePromptChipState(from: dataVM))
+        starterPrompts = starterChips.map(\.prompt)
+    }
+
+    func setLimitationSummary(_ summary: String) {
+        cachedLimitationSummary = summary
+    }
+
+    func applyAskCoachPrefill(_ prompt: String) {
+        let cleaned = CoachPromptCopySanitizer.prompt(prompt)
+        guard !cleaned.isEmpty else { return }
+        draft = cleaned
+    }
+
+    private func makePromptChipState(from dataVM: DataManager) -> CoachPromptChipState {
+        let calendar = Calendar.current
+        let now = Date()
+        let completed = dataVM.completedSessions.filter(\.isCompleted)
+        let last = completed.max { lhs, rhs in
+            (lhs.endTime ?? lhs.startTime) < (rhs.endTime ?? rhs.startTime)
+        }
+        let lastDate = last.flatMap { $0.endTime ?? $0.startTime }
+        let daysAgo: Int? = lastDate.map {
+            max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: calendar.startOfDay(for: now)).day ?? 0)
+        }
+        let dayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
+        let readiness = dataVM.storedReadinessScore(dayKey: dayKey)
+        let measuredReadiness: ReadinessScore? = {
+            guard let readiness, readiness.isMeasured, readiness.score > 0 else { return nil }
+            return readiness
+        }()
+        let resolved = TrainingScheduleEngine(calendar: calendar).resolve(
+            date: now,
+            program: dataVM.trainingProgram
+        )
+        let upcomingName: String?
+        let isRestDay: Bool
+        switch resolved {
+        case .workout(let ref):
+            upcomingName = dataVM.planLabel(for: ref)
+            isRestDay = false
+        case .rest:
+            upcomingName = nil
+            isRestDay = true
+        case .unscheduled:
+            upcomingName = nil
+            isRestDay = false
+        }
+
+        return CoachPromptChipState(
+            lastSessionName: last?.workout.name,
+            lastSessionDaysAgo: daysAgo,
+            readinessScore: measuredReadiness?.score,
+            readinessBandTitle: measuredReadiness?.band.displayTitle,
+            upcomingWorkoutName: upcomingName,
+            isRestDay: isRestDay,
+            limitationSummary: cachedLimitationSummary,
+            sessionsThisWeek: dataVM.workoutsThisWeek,
+            hasCompletedSessions: !completed.isEmpty
+        )
     }
 
     // MARK: - Conversations

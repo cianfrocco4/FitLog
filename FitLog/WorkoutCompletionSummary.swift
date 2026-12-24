@@ -488,6 +488,8 @@ struct WorkoutCompletionSummaryView: View {
     var onDone: () -> Void
     /// When set, shows a “View in History” action that opens this session in History.
     var onViewInHistory: (() -> Void)? = nil
+    /// Opens Coach with a contextual prompt about this session.
+    var onAskCoach: (() -> Void)? = nil
     /// Asks for the in-app review once sharing is not on screen.
     var onConsiderReview: (() -> Void)? = nil
     @EnvironmentObject var userPreferences: UserPreferences
@@ -551,6 +553,30 @@ struct WorkoutCompletionSummaryView: View {
                                 workoutName: summary.workoutName
                             )
                         )
+                    }
+
+                    if let onAskCoach {
+                        Rectangle()
+                            .fill(FitlogPalette.cardBorder)
+                            .frame(height: 1)
+                        Button(action: onAskCoach) {
+                            HStack {
+                                Text("Ask Coach")
+                                    .font(.body)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                Spacer()
+                                Image(systemName: "bubble.left.and.bubble.right")
+                                    .foregroundStyle(FitlogPalette.accent)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Ask Coach")
+                        .accessibilityHint("Opens Coach with a prompt about this workout")
+                        .accessibilityIdentifier(FitLogA11yID.completionAskCoach)
+                        .accessibilityAddTraits(.isButton)
                     }
 
                     if !summary.personalRecordHighlights.isEmpty {

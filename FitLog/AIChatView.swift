@@ -57,6 +57,11 @@ struct AIChatView: View {
 
                             if viewModel.isConversationEmpty {
                                 emptyStateHero
+                                CoachPromptChipSection(
+                                    chips: viewModel.starterChips,
+                                    isEnabled: chipSendEnabled,
+                                    onSelect: sendChip
+                                )
                             }
 
                             ForEach(viewModel.messages) { msg in
@@ -86,10 +91,6 @@ struct AIChatView: View {
                     .onChange(of: viewModel.messages.last?.text) { _, _ in
                         if viewModel.isStreaming { scrollToBottom(proxy: proxy) }
                     }
-                }
-
-                if viewModel.isConversationEmpty {
-                    starterChips
                 }
 
                 disclaimerFooter
@@ -153,7 +154,8 @@ struct AIChatView: View {
                 )
                 viewModel.bootstrap(dataVM: dataVM)
                 viewModel.refreshActionCardReadiness(dataVM: dataVM)
-                refreshLocalTip()
+                refreshCoachLaunchState()
+                applyCoachDeepLinkIfNeeded()
             }
             .onChange(of: currentVM.isInProgress) { _, _ in
                 viewModel.refreshActionCardReadiness(dataVM: dataVM)
@@ -170,11 +172,11 @@ struct AIChatView: View {
             }
             .onChange(of: rootTabSelection?.wrappedValue) { _, tab in
                 if tab == .coach {
-                    refreshLocalTip()
+                    refreshCoachLaunchState()
                 }
             }
             .onChange(of: dayMonitor.currentDayKey) { _, _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
             .onChange(of: entitlementStore.isPremium) { _, isPremium in
                 if isPremium {
@@ -183,36 +185,32 @@ struct AIChatView: View {
                         premiumScrollToken += 1
                     }
                 } else {
-                    refreshLocalTip()
+                    refreshCoachLaunchState()
                 }
             }
             .onChange(of: dataVM.completedSessions.count) { _, _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
             .onChange(of: dataVM.userWorkouts.count) { _, _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
             .onChange(of: dataVM.dynamicProgramState?.program.id) { _, _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
             .onChange(of: userPreferences.weightDisplayUnit) { _, _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
+            }
+            .onChange(of: trainingLimitationsModel.active) { _, _ in
+                refreshCoachLaunchState()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogReadinessDidUpdate)) { _ in
-                refreshLocalTip()
+                refreshCoachLaunchState()
             }
-            .onChange(of: coachDeepLink.wrappedValue, initial: true) { _, new in
-                switch new {
-                case .openDynamicProgramBuilder(let prefill):
-                    programBuilderPrefill = prefill
-                    showProgramBuilder = true
-                    coachDeepLink.wrappedValue = .idle
-                case .idle:
-                    break
-                }
+            .onChange(of: coachDeepLink.wrappedValue) { _, _ in
+                applyCoachDeepLinkIfNeeded()
             }
             .sensoryFeedback(.selection, trigger: viewModel.sendFeedbackCount)
             .sensoryFeedback(.success, trigger: viewModel.receiveFeedbackCount)
@@ -307,6 +305,24 @@ struct AIChatView: View {
         }
     }
 
+    private func applyCoachDeepLinkIfNeeded() {
+        switch coachDeepLink.wrappedValue {
+        case .openDynamicProgramBuilder(let prefill):
+            programBuilderPrefill = prefill
+            showProgramBuilder = true
+            coachDeepLink.wrappedValue = .idle
+        case .askCoach(let prompt):
+            if !viewModel.isConversationEmpty {
+                viewModel.startNewConversation(dataVM: dataVM)
+            }
+            viewModel.applyAskCoachPrefill(prompt)
+            isComposerFocused = true
+            coachDeepLink.wrappedValue = .idle
+        case .idle:
+            break
+        }
+    }
+
     private func applyAction(_ action: CoachChatAction, messageID: UUID) {
         switch action.kind {
         case .openProgramBuilder:
@@ -350,6 +366,14 @@ struct AIChatView: View {
             dismissed: userPreferences.dismissedCoachUpgradeCard,
             snoozedUntil: userPreferences.coachUpgradeCardSnoozedUntil
         )
+    }
+
+    private func refreshCoachLaunchState() {
+        viewModel.setLimitationSummary(
+            LimitationSummaryFormatter.pillText(trainingLimitationsModel.active)
+        )
+        viewModel.refreshContext(dataVM: dataVM)
+        refreshLocalTip()
     }
 
     private func refreshLocalTip() {
@@ -420,9 +444,10 @@ struct AIChatView: View {
     }
 
     private var emptyStateHero: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Your training coach", systemImage: "figure.strengthtraining.traditional")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your training coach")
                 .font(.title3.weight(.semibold))
+                .foregroundStyle(FitlogPalette.primaryText)
             Text("Ask about your plan, workouts, exercises, or recent training. I'll use your logged data to give practical advice.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -432,13 +457,20 @@ struct AIChatView: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(FitlogPalette.subtleFill)
-        )
         .accessibilityElement(children: .combine)
+    }
+
+    private var chipSendEnabled: Bool {
+        if viewModel.isSending { return false }
+        if entitlementStore.isPremium, !aiService.isConfigured { return false }
+        return true
+    }
+
+    private func sendChip(_ chip: CoachPromptChip) {
+        paywallAnalyticsSource = PaywallSource.aiChat.rawValue
+        guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
+        viewModel.sendStarter(chip.prompt, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
     }
 
     private var disclaimerFooter: some View {
@@ -505,30 +537,7 @@ struct AIChatView: View {
         .accessibilityLabel("Coach is thinking")
     }
 
-    // MARK: - Starters & composer
-
-    private var starterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(viewModel.starterPrompts, id: \.self) { title in
-                    Button(title) {
-                        paywallAnalyticsSource = PaywallSource.aiChat.rawValue
-                        guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
-                        viewModel.sendStarter(title, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
-                    }
-                    .disabled(!entitlementStore.isPremium || !aiService.isConfigured || viewModel.isSending)
-                    .font(.caption)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .clipShape(Capsule())
-                    .accessibilityHint("Send this starter question")
-                }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-        }
-    }
+    // MARK: - Composer
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
