@@ -204,7 +204,7 @@ struct OnboardingCSVImportTests {
         let coordinator = OnboardingCSVImportCoordinator()
         let csv = """
         Date,Workout Name,Exercise Name,Set Order,Weight,Reps,RPE,Notes,RIR
-        18/12/2026,Push,Barbell Bench Press,1,100,8,8,Top set,2
+        2026-12-18 07:30:00,Push,Barbell Bench Press,1,100,8,8,Top set,2
         """
         let detection = DataTransferService.inspectCSVSource(in: Data(csv.utf8))
         #expect(detection.isAmbiguous)
@@ -274,7 +274,7 @@ struct OnboardingCSVImportTests {
         #expect(coordinator.presentedPreview?.preview.selectedWeightUnit == .kilograms)
 
         coordinator.changePreviewSource(
-            .strong,
+            .boostcamp,
             library: dm.globalExercises,
             existingSessionKeys: sessionKeys(dm)
         )
