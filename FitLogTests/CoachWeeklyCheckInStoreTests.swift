@@ -8,7 +8,7 @@ import SwiftData
 import Testing
 @testable import FitLog
 
-@Suite
+@Suite @MainActor
 struct CoachWeeklyCheckInStoreTests {
     @Test func dismiss_suppressesCurrentWeekAndNewWeekReenables() {
         let defaults = UserDefaults(suiteName: "fitlog.tests.weekly-check-in.\(UUID().uuidString)")!
