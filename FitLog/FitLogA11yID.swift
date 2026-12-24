@@ -19,6 +19,11 @@ enum FitLogA11yID {
     static let coachPromptChips = "fitlog.coach.promptChips"
     static func coachPromptChip(_ id: String) -> String { "fitlog.coach.promptChip.\(id)" }
     static let coachAskCoach = "fitlog.coach.askCoach"
+    static let coachWeeklyCheckIn = "fitlog.coach.weeklyCheckIn"
+    static let coachWeeklyCheckInDismiss = "fitlog.coach.weeklyCheckIn.dismiss"
+    static let coachWeeklyCheckInAskWeek = "fitlog.coach.weeklyCheckIn.askWeek"
+    static func coachWeeklyCheckInProposal(_ id: String) -> String { "fitlog.coach.weeklyCheckIn.proposal.\(id)" }
+    static func coachWeeklyCheckInApply(_ id: String) -> String { "fitlog.coach.weeklyCheckIn.apply.\(id)" }
     static let completionAskCoach = "fitlog.completion.askCoach"
     static let exerciseAskCoach = "fitlog.history.exercise.askCoach"
     static let homeAskCoach = "fitlog.home.askCoach"

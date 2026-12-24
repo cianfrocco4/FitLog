@@ -1,0 +1,373 @@
+//
+//  CoachWeeklyCheckInSnapshotBuilder.swift
+//  FitLog
+//
+//  Maps completed sessions, plan, readiness, limitations, and Consistency Lock
+//  into a primitive weekly check-in input. Callers supply already-loaded values.
+//
+
+import Foundation
+
+enum CoachWeeklyCheckInSnapshotBuilder {
+    static func makeInput(
+        completedSessions: [WorkoutSession],
+        trainingProgram: TrainingProgramState,
+        workouts: [Workout],
+        exercises: [Exercise],
+        readinessLastWeek: [CoachWeeklyCheckInReadinessPoint],
+        readinessPriorWeekAverage: Double?,
+        limitations: [TrainingLimitation],
+        consistencyLock: ConsistencyLockWindow?,
+        weightUnit: WeightDisplayUnit,
+        hasDynamicProgram: Bool,
+        hasActiveSession: Bool,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> CoachWeeklyCheckInInput {
+        let completed = completedSessions.filter(\.isCompleted)
+        let weekKey = TrainingProgramState.isoWeekKey(for: now, calendar: calendar)
+        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
+        let priorWeekDate = calendar.date(byAdding: .weekOfYear, value: -2, to: now) ?? now
+        let reviewedWeekKey = TrainingProgramState.isoWeekKey(for: lastWeekDate, calendar: calendar)
+
+        let lastWeekSessions = sessions(completed, inWeekContaining: lastWeekDate, calendar: calendar)
+        let priorWeekSessions = sessions(completed, inWeekContaining: priorWeekDate, calendar: calendar)
+        let thisWeekSessions = sessions(completed, inWeekContaining: now, calendar: calendar)
+
+        let plannedLastWeek = plannedSessionCount(
+            program: trainingProgram,
+            weekContaining: lastWeekDate,
+            now: now,
+            calendar: calendar
+        )
+        let hasScheduledPlan = !trainingProgram.cycleEntries.isEmpty || hasDynamicProgram
+        let lastSessionDate = completed.compactMap { $0.endTime ?? $0.startTime }.max()
+        let recentCutoff = calendar.date(byAdding: .day, value: -14, to: calendar.startOfDay(for: now)) ?? now
+        let hasRecentTrainingActivity = !lastWeekSessions.isEmpty
+            || !thisWeekSessions.isEmpty
+            || (lastSessionDate.map { $0 >= recentCutoff } ?? false)
+
+        let pr = personalRecords(in: lastWeekSessions, history: completed)
+        let nextDay = nextTrainingDay(
+            program: trainingProgram,
+            workouts: workouts,
+            now: now,
+            calendar: calendar
+        )
+        let overlap = limitationOverlap(
+            nextDay: nextDay,
+            exercises: exercises,
+            limitations: limitations
+        )
+
+        return CoachWeeklyCheckInInput(
+            now: now,
+            calendar: calendar,
+            weekKey: weekKey,
+            reviewedWeekKey: reviewedWeekKey,
+            completedSessionsLastWeek: lastWeekSessions.count,
+            plannedSessionsLastWeek: plannedLastWeek,
+            completedSessionsPriorWeek: priorWeekSessions.count,
+            lifetimeCompletedSessions: completed.count,
+            prCountLastWeek: pr.count,
+            prHighlight: pr.highlight,
+            volumeLastWeekLbRep: volume(lastWeekSessions),
+            volumePriorWeekLbRep: volume(priorWeekSessions),
+            readinessLastWeek: readinessLastWeek,
+            readinessPriorWeekAverage: readinessPriorWeekAverage,
+            limitationSummary: {
+                let pill = LimitationSummaryFormatter.pillText(limitations)
+                return pill.isEmpty ? nil : pill
+            }(),
+            limitationOverlap: overlap,
+            consistencyLockActive: consistencyLock?.isActive == true,
+            consistencyLockReasonTitle: consistencyLock?.reason.displayTitle,
+            hasScheduledPlan: hasScheduledPlan,
+            hasRecentTrainingActivity: hasRecentTrainingActivity,
+            progressionCandidate: progressionCandidate(
+                lastWeekSessions: lastWeekSessions,
+                exercises: exercises,
+                limitations: limitations
+            ),
+            nextTrainingDayIndex: nextDay?.dayIndex,
+            nextTrainingDayKey: nextDay?.dayKey,
+            nextTrainingDayName: nextDay?.dayName,
+            nextTrainingFocus: nextDay?.focus,
+            weightUnit: weightUnit,
+            hasActiveProgram: hasScheduledPlan,
+            hasActiveSession: hasActiveSession
+        )
+    }
+
+    // MARK: - Week windows
+
+    static func sessions(
+        _ sessions: [WorkoutSession],
+        inWeekContaining date: Date,
+        calendar: Calendar
+    ) -> [WorkoutSession] {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        return sessions.filter { session in
+            guard let end = session.endTime else { return false }
+            return end >= interval.start && end < interval.end
+        }
+    }
+
+    static func plannedSessionCount(
+        program: TrainingProgramState,
+        weekContaining date: Date,
+        now: Date,
+        calendar: Calendar
+    ) -> Int {
+        guard !program.cycleEntries.isEmpty else { return 0 }
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        var count = 0
+        var day = interval.start
+        while day < interval.end {
+            switch resolvedDay(day, program: program, today: today, engine: engine, calendar: calendar) {
+            case .workout:
+                count += 1
+            case .rest, .unscheduled:
+                break
+            }
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? interval.end
+        }
+        return count
+    }
+
+    // MARK: - Metrics
+
+    static func volume(_ sessions: [WorkoutSession]) -> Double {
+        sessions.reduce(0) { partial, session in
+            partial + session.exerciseLogs.flatMap(\.loggedSets).reduce(0) { $0 + $1.totalVolumeLoad }
+        }
+    }
+
+    static func personalRecords(
+        in weekSessions: [WorkoutSession],
+        history: [WorkoutSession]
+    ) -> (count: Int, highlight: String?) {
+        let weekIds = Set(weekSessions.map(\.id))
+        let ordered = history.sorted { ($0.endTime ?? $0.startTime) < ($1.endTime ?? $1.startTime) }
+        var maxWeight: [UUID: Double] = [:]
+        var count = 0
+        var highlight: String?
+
+        for session in ordered {
+            let inWeek = weekIds.contains(session.id)
+            for log in session.exerciseLogs {
+                guard let exerciseId = log.workoutExercise.exerciseId else { continue }
+                let working = log.loggedSets.filter(\.countsTowardLoadPRMetrics)
+                guard let top = working.map(\.weight).max(), top > 0 else { continue }
+                let previous = maxWeight[exerciseId] ?? 0
+                if previous > 0, top > previous + 0.01, inWeek {
+                    count += 1
+                    if highlight == nil {
+                        let name = log.workoutExercise.snapshot?.nameAtTimeOfLog ?? "a lift"
+                        highlight = "\(name) \(Int(top.rounded())) lb"
+                    }
+                }
+                maxWeight[exerciseId] = max(previous, top)
+            }
+        }
+        return (count, highlight)
+    }
+
+    // MARK: - Plan / limitations / progression
+
+    private struct NextTrainingDay {
+        var dayIndex: Int
+        var dayKey: String
+        var dayName: String
+        var focus: String
+        var exercises: [CoachWeeklyCheckInScheduledExercise]
+    }
+
+    private static func nextTrainingDay(
+        program: TrainingProgramState,
+        workouts: [Workout],
+        now: Date,
+        calendar: Calendar
+    ) -> NextTrainingDay? {
+        guard !program.cycleEntries.isEmpty else { return nil }
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        let workoutsById = Dictionary(workouts.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        for offset in 0..<7 {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) else {
+                continue
+            }
+            guard case .workout(let ref) = engine.resolve(date: date, program: program) else { continue }
+            let dayIndex = calendar.component(.weekday, from: date) - 1
+            let dayKey = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            let workout = workoutsById[ref.libraryWorkoutId]
+            let scheduled = (workout?.exercises ?? []).compactMap { row -> CoachWeeklyCheckInScheduledExercise? in
+                guard let exerciseId = row.exerciseId else { return nil }
+                let name = row.snapshot?.nameAtTimeOfLog ?? workout?.name ?? "Exercise"
+                return CoachWeeklyCheckInScheduledExercise(
+                    exerciseId: exerciseId,
+                    exerciseName: name,
+                    sets: max(1, row.recommendedSets),
+                    reps: row.recommendedReps,
+                    dayIndex: dayIndex,
+                    dayKey: dayKey,
+                    dayName: shortWeekdayName(dayIndex)
+                )
+            }
+            return NextTrainingDay(
+                dayIndex: dayIndex,
+                dayKey: dayKey,
+                dayName: shortWeekdayName(dayIndex),
+                focus: workout?.name ?? "Training",
+                exercises: scheduled
+            )
+        }
+        return nil
+    }
+
+    private static func limitationOverlap(
+        nextDay: NextTrainingDay?,
+        exercises: [Exercise],
+        limitations: [TrainingLimitation]
+    ) -> CoachWeeklyCheckInLimitationOverlap? {
+        guard let nextDay, !limitations.isEmpty else { return nil }
+        let catalog = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        for scheduled in nextDay.exercises {
+            guard let exercise = catalog[scheduled.exerciseId] else { continue }
+            let match = LimitationExerciseMatcher.match(
+                exercise: exercise,
+                displayName: scheduled.exerciseName,
+                limitations: limitations
+            )
+            switch match {
+            case .none:
+                continue
+            case .avoid(let regions):
+                let swap = bestSwap(
+                    from: exercise,
+                    catalog: exercises,
+                    limitations: limitations
+                )
+                return CoachWeeklyCheckInLimitationOverlap(
+                    scheduled: scheduled,
+                    mode: .avoid,
+                    regionTitle: LimitationCopy.joinedRegionTitles(regions),
+                    swapToExerciseId: swap?.id,
+                    swapToExerciseName: swap?.name
+                )
+            case .modifyCapLoad(let regions):
+                return CoachWeeklyCheckInLimitationOverlap(
+                    scheduled: scheduled,
+                    mode: .modifyCapLoad,
+                    regionTitle: LimitationCopy.joinedRegionTitles(regions),
+                    swapToExerciseId: nil,
+                    swapToExerciseName: nil
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func bestSwap(
+        from baseline: Exercise,
+        catalog: [Exercise],
+        limitations: [TrainingLimitation]
+    ) -> Exercise? {
+        let ranked = catalog
+            .filter { $0.id != baseline.id && $0.modality != .cardio }
+            .map { candidate in
+                (candidate, ExerciseSwapSimilarity.score(candidate: candidate, baseline: baseline, slotMuscleMatch: false))
+            }
+            .sorted { lhs, rhs in
+                if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+                return lhs.0.name < rhs.0.name
+            }
+        let partitioned = LimitationSwapRanker.partition(
+            candidates: ranked,
+            limitations: limitations
+        )
+        return partitioned.recommended.first?.exercise
+    }
+
+    private static func progressionCandidate(
+        lastWeekSessions: [WorkoutSession],
+        exercises: [Exercise],
+        limitations: [TrainingLimitation]
+    ) -> CoachWeeklyCheckInProgressionCandidate? {
+        let catalog = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        let ordered = lastWeekSessions.sorted { ($0.endTime ?? $0.startTime) > ($1.endTime ?? $1.startTime) }
+        for session in ordered {
+            for log in session.exerciseLogs {
+                guard let exerciseId = log.workoutExercise.exerciseId else { continue }
+                if let exercise = catalog[exerciseId] {
+                    let match = LimitationExerciseMatcher.match(
+                        exercise: exercise,
+                        displayName: log.workoutExercise.snapshot?.nameAtTimeOfLog,
+                        limitations: limitations
+                    )
+                    if case .avoid = match { continue }
+                    if case .modifyCapLoad = match { continue }
+                }
+                let working = log.loggedSets.filter(\.countsTowardLoadPRMetrics)
+                guard working.count >= max(1, log.workoutExercise.recommendedSets) else { continue }
+                guard let topWeight = working.map(\.weight).max(), topWeight > 0 else { continue }
+                let topSets = working.filter { abs($0.weight - topWeight) < 0.01 }
+                let minReps = topSets.map(\.reps).min() ?? 0
+                let range = parseRepRange(log.workoutExercise.recommendedReps)
+                guard minReps >= range.upper else { continue }
+                let proposed = min(50, max(range.upper + 1, minReps + 1))
+                let name = log.workoutExercise.snapshot?.nameAtTimeOfLog
+                    ?? catalog[exerciseId]?.name
+                    ?? "this lift"
+                return CoachWeeklyCheckInProgressionCandidate(
+                    exerciseId: exerciseId,
+                    exerciseName: name,
+                    currentWeightLb: topWeight,
+                    currentSets: max(1, log.workoutExercise.recommendedSets),
+                    currentReps: log.workoutExercise.recommendedReps,
+                    proposedReps: proposed
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func resolvedDay(
+        _ date: Date,
+        program: TrainingProgramState,
+        today: Date,
+        engine: TrainingScheduleEngine,
+        calendar: Calendar
+    ) -> ResolvedScheduleDay {
+        let dayStart = calendar.startOfDay(for: date)
+        if dayStart < today {
+            let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            if let overridden = program.resolvedPastDayOverride(dayKey: key) {
+                return overridden
+            }
+            if let frozen = program.frozenCalendarDays[key] {
+                return frozen.asResolved()
+            }
+        }
+        return engine.resolve(date: date, program: program)
+    }
+
+    private static func parseRepRange(_ raw: String) -> (lower: Int, upper: Int) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(whereSeparator: { $0 == "-" || $0 == "–" })
+        if parts.count == 2, let lower = Int(parts[0]), let upper = Int(parts[1]), lower > 0, upper >= lower {
+            return (lower, upper)
+        }
+        if let value = Int(trimmed), value > 0 {
+            return (value, value)
+        }
+        return (8, 12)
+    }
+
+    private static func shortWeekdayName(_ dayIndex: Int) -> String {
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        guard names.indices.contains(dayIndex) else { return "Day" }
+        return names[dayIndex]
+    }
+}
