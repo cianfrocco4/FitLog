@@ -525,18 +525,33 @@ struct AIChatView: View {
             return resolved
         }
         guard case .unscheduled = resolved else { return resolved }
-        guard dayStart >= checkInPlanStart(calendar: calendar) else { return resolved }
+        guard checkInPlanLikelyExisted(on: dayStart, calendar: calendar) else { return resolved }
         return reconstructedPastScheduleDay(for: date, calendar: calendar)
     }
 
-    private func checkInPlanStart(calendar: Calendar) -> Date {
+    /// Current anchors can move forward, so last week's plan is inferred from history,
+    /// freezes, program creation, or an anchor that still sits on or before that day.
+    private func checkInPlanLikelyExisted(on dayStart: Date, calendar: Calendar) -> Bool {
         if let dynamic = dataVM.dynamicProgramState {
-            return calendar.startOfDay(for: dynamic.anchorDate)
+            if dayStart >= calendar.startOfDay(for: dynamic.anchorDate) { return true }
+            if dayStart >= calendar.startOfDay(for: dynamic.program.createdAt) { return true }
+        } else if let anchor = TrainingProgramState.date(
+            fromDayKey: dataVM.trainingProgram.anchorDayKey,
+            calendar: calendar
+        ), dayStart >= calendar.startOfDay(for: anchor) {
+            return true
         }
-        if let anchor = TrainingProgramState.date(fromDayKey: dataVM.trainingProgram.anchorDayKey, calendar: calendar) {
-            return calendar.startOfDay(for: anchor)
+
+        if let oldestSession = dataVM.completedSessions
+            .filter(\.isCompleted)
+            .map({ calendar.startOfDay(for: $0.endTime ?? $0.startTime) })
+            .min(),
+           dayStart >= oldestSession {
+            return true
         }
-        return .distantFuture
+
+        let dayKey = TrainingProgramState.dayKey(for: dayStart, calendar: calendar)
+        return dataVM.trainingProgram.frozenCalendarDays.keys.contains { $0 <= dayKey }
     }
 
     private func reconstructedPastScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
