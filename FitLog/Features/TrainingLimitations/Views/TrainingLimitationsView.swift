@@ -20,19 +20,18 @@ struct TrainingLimitationsView: View {
     @State private var previewSide: LimitationSide = .both
     @State private var previewMode: LimitationMode = .modifyCapLoad
 
-    private var matchingSavedPreviewLimitation: TrainingLimitation? {
-        model.active.first {
-            $0.region == previewRegion && $0.side == previewSide && $0.mode == previewMode
-        }
-    }
-
     private var livePreview: LimitationAffectedExercisePreview {
-        if let saved = matchingSavedPreviewLimitation {
-            return LimitationAffectedExercisePreview.make(
-                library: exerciseLibrary,
-                limitations: [saved],
-                displayName: displayName
-            )
+        if previewRegion == .other {
+            let savedOther = model.active.filter {
+                $0.region == .other && $0.side == previewSide && $0.mode == previewMode
+            }
+            if !savedOther.isEmpty {
+                return LimitationAffectedExercisePreview.make(
+                    library: exerciseLibrary,
+                    limitations: savedOther,
+                    displayName: displayName
+                )
+            }
         }
         return LimitationAffectedExercisePreview.make(
             library: exerciseLibrary,

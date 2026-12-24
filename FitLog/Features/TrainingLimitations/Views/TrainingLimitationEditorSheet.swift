@@ -137,6 +137,7 @@ struct TrainingLimitationEditorSheet: View {
                 LimitationExercisePickerSheet(
                     library: exerciseLibrary,
                     selectedIDs: excludedIDs,
+                    displayName: displayName,
                     onToggle: toggleExcluded
                 )
                 .presentationDetents([.medium, .large])
@@ -456,7 +457,7 @@ struct TrainingLimitationEditorSheet: View {
 
     private func names(for ids: [UUID]) -> [String] {
         ids.compactMap { id in
-            exerciseLibrary.first(where: { $0.id == id }).map(displayName)
+            exerciseLibrary.first(where: { $0.id == id })?.name
         }
     }
 
@@ -519,6 +520,7 @@ struct TrainingLimitationEditorSheet: View {
 private struct LimitationExercisePickerSheet: View {
     let library: [Exercise]
     let selectedIDs: [UUID]
+    var displayName: (Exercise) -> String = { $0.name }
     var onToggle: (Exercise) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -526,9 +528,11 @@ private struct LimitationExercisePickerSheet: View {
 
     private var filtered: [Exercise] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let source = library.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let source = library.sorted {
+            displayName($0).localizedCaseInsensitiveCompare(displayName($1)) == .orderedAscending
+        }
         guard !query.isEmpty else { return source }
-        return source.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        return source.filter { displayName($0).localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
@@ -538,7 +542,7 @@ private struct LimitationExercisePickerSheet: View {
                     onToggle(exercise)
                 } label: {
                     HStack {
-                        Text(exercise.name)
+                        Text(displayName(exercise))
                             .foregroundStyle(FitlogPalette.primaryText)
                         Spacer()
                         if selectedIDs.contains(exercise.id) {
@@ -550,7 +554,7 @@ private struct LimitationExercisePickerSheet: View {
                     .frame(minHeight: 44)
                 }
                 .disabled(!selectedIDs.contains(exercise.id) && selectedIDs.count >= TrainingLimitation.maxExplicitExercises)
-                .accessibilityLabel(exercise.name)
+                .accessibilityLabel(displayName(exercise))
                 .accessibilityHint(selectedIDs.contains(exercise.id) ? "Removes this exercise from the flag list" : "Flags this exercise")
                 .accessibilityAddTraits(selectedIDs.contains(exercise.id) ? [.isButton, .isSelected] : .isButton)
             }
