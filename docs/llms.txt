@@ -1,10 +1,11 @@
 # Carbide
 
-> Local-first strength training and workout log for iPhone. Core logging, last session's Prev column, Lock Screen Live Activity rest timer, today's readiness, full history, and CSV export are free with no account required to log.
+> Local-first strength training and workout log for iPhone (iOS 18 or later). Core logging, last session's Prev column, Lock Screen Live Activity rest timer, today's readiness, full history, and CSV export are free with no account required to log. Carbide was formerly called Workout Log AI.
 
 ## Quick Facts
 - **Platform:** iPhone (iOS 18 or later)
 - **Category:** Strength Training / Workout Log / Fitness
+- **Current App Store version:** 1.4
 - **App Store:** https://apps.apple.com/app/id6759616774
 - **Website:** https://cianfrocco4.github.io/FitLog/
 - **Developer:** Anthony Cianfrocco (indie solo developer)
@@ -16,7 +17,18 @@
 - Equipment-aware double progression matched to real barbell plate and dumbbell increments
 - Home muscle-recovery guardrails flagging fatigued muscles with estimated % recovered and one-tap workout swap (general fitness guidance, not medical advice)
 - Today's readiness score computed on-device from training load plus optional Apple Health sleep, HRV, and resting heart rate
-- Templates, splits, custom exercises, cardio logging, full workout history, PR share cards, and free CSV export
+- Templates, splits, custom exercises, cardio logging, full workout history, PR share cards, and free CSV export (Export Workouts (CSV) in History and More)
+- Workout history CSV import with a preview before merging and 1-tap undo
+- Persistent Injuries & limitations profile with safer exercise swaps and training guardrails (general fitness guidance, not medical advice)
+- Consistency Lock, which pauses your streak and holds progression during travel or recovery
+- Local JSON snapshots and recovery tools stored on the device
+
+## CSV Import
+- Imports workout history from Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSV exports (detected from the file), plus Carbide's own CSV, JSON, and .fitlog backups
+- Shows a preview (detected source, workouts to import, matched exercises, duplicates, skipped rows) before merging; existing workouts, programs, and settings stay in place
+- Saves a local snapshot before import so Undo last import can restore the previous data
+- Where: More → Data & Integrations → Switch to Carbide
+- Guide: https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html
 
 ## Optional Premium Pricing
 - **Monthly:** $5.99/month
@@ -26,12 +38,16 @@
 
 ## Privacy & Storage Model
 - Local-first architecture: workouts, templates, history, body metrics, and progress photos are stored on your iPhone with SwiftData
+- Core logging, the rest timer, plans, and history work offline
 - No account required to log; Sign in with Apple is optional
 - No ads and no cross-app tracking
 - Optional Premium AI features transmit relevant workout context (exercise names, session structure, coach prompts) to generate responses
+- Training guidance in Carbide is general fitness guidance, not medical advice
 
 ## Documentation & Legal
 - [Landing Page](https://cianfrocco4.github.io/FitLog/): Overview, pricing, and FAQ
+- [Import Workout History Guide](https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html): CSV import with preview and 1-tap undo
+- [FAQ](https://cianfrocco4.github.io/FitLog/faq.html): Offline logging, injury and limitation guardrails, progressive overload, Consistency Lock, backups, and pricing
 - [Support](https://cianfrocco4.github.io/FitLog/support.html): Troubleshooting and contact (`acianfrocco@gmail.com`)
 - [Privacy Policy](https://cianfrocco4.github.io/FitLog/privacy-policy.html): Data storage, optional Apple Health, and optional AI details
 - [Terms of Use](https://cianfrocco4.github.io/FitLog/terms-of-use.html): Apple Standard EULA and subscription terms
