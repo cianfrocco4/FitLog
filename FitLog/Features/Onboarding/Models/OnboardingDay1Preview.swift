@@ -100,6 +100,18 @@ enum OnboardingDay1PreviewFactory {
         }
     }
 
+    /// Empty keeps the app default Mon–Fri pool. Six or seven sessions need weekend days.
+    static func preferredWeekdays(for sessionsPerWeek: Int) -> [Int] {
+        switch min(max(1, sessionsPerWeek), 7) {
+        case 6:
+            return [2, 3, 4, 5, 6, 7]
+        case 7:
+            return [1, 2, 3, 4, 5, 6, 7]
+        default:
+            return []
+        }
+    }
+
     static func cycleDrafts(
         path: OnboardingStartingPath,
         sessionsPerWeek: Int,
@@ -183,20 +195,26 @@ enum OnboardingDay1PreviewFactory {
         limitations: [TrainingLimitation]
     ) -> [OnboardingDay1ExercisePreview] {
         let active = limitations.filter { $0.status == .active }
+        let plannedIDs = Set(resolved.map(\.exercise.id))
         var used = Set<UUID>()
         var previews: [OnboardingDay1ExercisePreview] = []
         for item in resolved {
             var chosen = item.exercise
-            if !active.isEmpty,
-               LimitationExerciseMatcher.match(exercise: chosen, limitations: active) != .none,
+            // Modify / cap load keeps the planned movement. Swap only Avoid matches,
+            // and never claim a later planned exercise or an already chosen row.
+            if case .avoid = LimitationExerciseMatcher.match(exercise: chosen, limitations: active),
                let swap = InjuryLimitationGuardrailEngine.suggestedSubstitution(
                 for: chosen,
                 library: library,
                 trainingLimitations: active
                ),
                swap.id != chosen.id,
-               !used.contains(swap.id) {
+               !used.contains(swap.id),
+               !plannedIDs.contains(swap.id) {
                 chosen = swap
+            }
+            if used.contains(chosen.id) {
+                chosen = item.exercise
             }
             guard used.insert(chosen.id).inserted else { continue }
             previews.append(

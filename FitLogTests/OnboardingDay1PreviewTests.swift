@@ -119,6 +119,54 @@ struct OnboardingDay1PreviewTests {
         #expect(preview.limitationNote?.localizedCaseInsensitiveContains("treat") == false)
         #expect(!preview.exercises.isEmpty)
         #expect(Set(preview.exercises.map(\.exerciseID)).count == preview.exercises.count)
+        let unrestricted = OnboardingDay1PreviewFactory.make(
+            path: .planWeek,
+            sessionsPerWeek: 3,
+            library: library
+        )
+        #expect(preview.exerciseNames == unrestricted.exerciseNames)
+    }
+
+    @Test func avoidLimitation_swapsWithoutDroppingLaterPlannedExercises() {
+        let unrestricted = OnboardingDay1PreviewFactory.make(
+            path: .planWeek,
+            sessionsPerWeek: 3,
+            library: library
+        )
+        let shoulder = TrainingLimitation(region: .shoulder, side: .both, mode: .avoid)
+        let preview = OnboardingDay1PreviewFactory.make(
+            path: .planWeek,
+            sessionsPerWeek: 3,
+            library: library,
+            limitations: [shoulder]
+        )
+        #expect(preview.exerciseCount == unrestricted.exerciseCount)
+        #expect(Set(preview.exercises.map(\.exerciseID)).count == preview.exercises.count)
+    }
+
+    @Test func preferredWeekdays_openWeekendDaysForSixOrSevenSessions() {
+        #expect(OnboardingDay1PreviewFactory.preferredWeekdays(for: 3).isEmpty)
+        #expect(OnboardingDay1PreviewFactory.preferredWeekdays(for: 5).isEmpty)
+        #expect(OnboardingDay1PreviewFactory.preferredWeekdays(for: 6) == [2, 3, 4, 5, 6, 7])
+        #expect(OnboardingDay1PreviewFactory.preferredWeekdays(for: 7) == [1, 2, 3, 4, 5, 6, 7])
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.firstWeekday = 1
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        let saturday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26))!
+        let sixDayProgram = TrainingProgramState(
+            cycleEntries: [.workout(UUID())],
+            sessionsPerWeek: 6,
+            preferredWeekdays: OnboardingDay1PreviewFactory.preferredWeekdays(for: 6),
+            anchorDayKey: TrainingProgramState.dayKey(for: saturday, calendar: calendar),
+            cyclePhaseOffset: 0,
+            skippedCycleTrainingDayKeys: [],
+            dayOverrides: [:],
+            weekOverrides: [:],
+            frozenCalendarDays: [:]
+        )
+        #expect(engine.trainingDayKeysInWeek(containing: saturday, program: sixDayProgram).count == 6)
     }
 
     @Test func laterHandoff_materializesDay1OnHomeHeroSchedule() throws {

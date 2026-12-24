@@ -337,7 +337,7 @@ struct OnboardingFlowView: View {
         dataVM.applyTrainingProgramSuggestion(
             cycleWorkoutIds: createdIDs,
             sessionsPerWeek: sessionsPerWeek,
-            preferredWeekdays: [],
+            preferredWeekdays: OnboardingDay1PreviewFactory.preferredWeekdays(for: sessionsPerWeek),
             anchorDate: Date()
         )
         if handoff.pinTodayOnHomeHero {
