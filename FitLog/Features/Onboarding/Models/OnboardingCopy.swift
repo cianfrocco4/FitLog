@@ -29,6 +29,10 @@ enum OnboardingCopy {
     static let logWorkoutTitle = "Log a workout"
     static let logWorkoutDetail = "Create a session and start logging now."
 
+    static let switchingAppsTitle = "Switching from Hevy, Strong, Fitbod…?"
+    static let switchingAppsDetail = "Import workout history from another app. No account needed."
+    static let switchingAppsHint = "Opens a CSV file picker and import preview. History is saved only after you confirm."
+
     static let exploreTitle = "I'll explore first"
 
     static let weeklyRhythmTitle = "Weekly rhythm"

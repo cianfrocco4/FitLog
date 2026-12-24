@@ -10,6 +10,7 @@ import SwiftUI
 struct OnboardingStartChoiceView: View {
     var onPlanWeek: () -> Void
     var onLogWorkout: () -> Void
+    var onSwitchingApps: () -> Void
     var onExplore: () -> Void
 
     var body: some View {
@@ -57,6 +58,22 @@ struct OnboardingStartChoiceView: View {
                 .accessibilityHint(OnboardingCopy.logWorkoutDetail)
                 .accessibilityAddTraits(.isButton)
 
+                hairline
+
+                Button(action: onSwitchingApps) {
+                    OnboardingHairlineRow(
+                        title: OnboardingCopy.switchingAppsTitle,
+                        detail: OnboardingCopy.switchingAppsDetail,
+                        systemImage: "square.and.arrow.down",
+                        showsChevron: true
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(FitLogA11yID.onboardingSwitchingApps)
+                .accessibilityLabel(OnboardingCopy.switchingAppsTitle)
+                .accessibilityHint(OnboardingCopy.switchingAppsHint)
+                .accessibilityAddTraits(.isButton)
+
                 Button(OnboardingCopy.exploreTitle, action: onExplore)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(FitlogPalette.secondaryText)
@@ -85,18 +102,24 @@ struct OnboardingStartChoiceView: View {
 }
 
 #Preview("Start choice") {
-    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onExplore: {})
+    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onSwitchingApps: {}, onExplore: {})
         .carbideScreen()
 }
 
 #Preview("Start choice dark") {
-    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onExplore: {})
+    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onSwitchingApps: {}, onExplore: {})
         .carbideScreen()
         .preferredColorScheme(.dark)
 }
 
 #Preview("Start choice accessibility") {
-    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onExplore: {})
+    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onSwitchingApps: {}, onExplore: {})
         .carbideScreen()
         .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+#Preview("Start choice compact") {
+    OnboardingStartChoiceView(onPlanWeek: {}, onLogWorkout: {}, onSwitchingApps: {}, onExplore: {})
+        .carbideScreen()
+        .previewDevice("iPhone SE (3rd generation)")
 }

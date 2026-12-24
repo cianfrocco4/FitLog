@@ -106,6 +106,10 @@ final class FitLogUITests: XCTestCase {
             app.buttons["onboarding.logWorkout"].exists,
             "Log a workout today should be a first-run path."
         )
+        XCTAssertTrue(
+            app.buttons["onboarding.switchingApps"].exists,
+            "Switching from another app should offer CSV import during first-run."
+        )
 
         let explore = app.buttons["onboarding.explore"]
         XCTAssertTrue(explore.waitForExistence(timeout: 5), "I'll explore first should exist")

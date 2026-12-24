@@ -29,6 +29,7 @@ struct OnboardingTelemetryTests {
             "plan_week",
             "log_workout",
             "explore",
+            "csv_import",
             "weekly_rhythm"
         ])
         for step in steps {
