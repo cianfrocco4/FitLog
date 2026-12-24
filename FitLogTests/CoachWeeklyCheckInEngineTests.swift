@@ -469,6 +469,57 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(input.nextTrainingDayKey == nil)
     }
 
+    @Test func snapshotBuilder_progressionTargetsLaterDayThatContainsTheLift() {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Bench Press",
+            description: "",
+            targetedMuscles: [.chest],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+        let squat = Exercise(
+            id: UUID(),
+            name: "Back Squat",
+            description: "",
+            targetedMuscles: [.chest],
+            exerciseRole: .compound,
+            movementPattern: .squat
+        )
+        let benchRow = WorkoutExercise(id: UUID(), exercise: bench, recommendedSets: 3, recommendedReps: "8-12")
+        let squatRow = WorkoutExercise(id: UUID(), exercise: squat, recommendedSets: 3, recommendedReps: "5-8")
+        let push = Workout(id: UUID(), name: "Push A", exercises: [benchRow])
+        let legs = Workout(id: UUID(), name: "Legs A", exercises: [squatRow])
+        let lastWeek = session(
+            exercise: benchRow,
+            sets: [workingSet(weight: 185, reps: 12), workingSet(weight: 185, reps: 12), workingSet(weight: 185, reps: 12)],
+            endedAt: date(2026, 12, 16, 18)
+        )
+        let planDays = [
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 24, 0), dayKey: "2026-12-24", libraryWorkoutId: legs.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 25, 0), dayKey: "2026-12-25", libraryWorkoutId: push.id)
+        ]
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: [lastWeek],
+            trainingProgram: .empty(anchorDayKey: "2026-12-24"),
+            workouts: [push, legs],
+            exercises: [bench, squat],
+            readinessLastWeek: [],
+            readinessPriorWeekAverage: nil,
+            limitations: [],
+            consistencyLock: nil,
+            weightUnit: .pounds,
+            hasDynamicProgram: true,
+            hasActiveSession: false,
+            planDays: planDays,
+            now: now,
+            calendar: calendar
+        )
+        #expect(input.nextTrainingDayKey == "2026-12-24")
+        #expect(input.progressionCandidate?.exerciseName == "Bench Press")
+        #expect(input.progressionCandidate?.dayKey == "2026-12-25")
+    }
+
     // MARK: - Helpers
 
     private var progressingBench: CoachWeeklyCheckInProgressionCandidate {

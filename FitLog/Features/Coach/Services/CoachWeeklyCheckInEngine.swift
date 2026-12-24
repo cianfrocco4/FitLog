@@ -267,6 +267,7 @@ enum CoachWeeklyCheckInEngine {
 
     private static func progressionProposal(_ input: CoachWeeklyCheckInInput) -> CoachWeeklyCheckInProposal? {
         guard let candidate = input.progressionCandidate else { return nil }
+        guard candidate.dayKey != nil else { return nil }
         guard !isLowReadiness(input) else { return nil }
         guard !isAdherenceDropped(input) else { return nil }
         if input.limitationOverlap?.scheduled.exerciseId == candidate.exerciseId {
@@ -314,7 +315,7 @@ enum CoachWeeklyCheckInEngine {
             kind: .progressionNudge,
             card: card,
             whyPrompt: "",
-            targetDayKey: candidate.dayKey ?? input.nextTrainingDayKey
+            targetDayKey: candidate.dayKey
         )
     }
 

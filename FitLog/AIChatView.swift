@@ -497,7 +497,7 @@ struct AIChatView: View {
 
     private func planDay(for date: Date, calendar: Calendar) -> CoachWeeklyCheckInPlanDay {
         let workoutId: UUID?
-        switch dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
+        switch resolvedCheckInScheduleDay(for: date, calendar: calendar) {
         case .workout(let ref):
             workoutId = ref.libraryWorkoutId
         case .rest, .unscheduled:
@@ -508,6 +508,38 @@ struct AIChatView: View {
             dayKey: TrainingProgramState.dayKey(for: date, calendar: calendar),
             libraryWorkoutId: workoutId
         )
+    }
+
+    /// Past days without a freeze still need last week's planned sessions for adherence.
+    private func resolvedCheckInScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
+        let resolved = dataVM.resolvedScheduleDay(for: date, calendar: calendar)
+        let today = calendar.startOfDay(for: Date())
+        guard calendar.startOfDay(for: date) < today else { return resolved }
+        if case .unscheduled = resolved {
+            return reconstructedPastScheduleDay(for: date, calendar: calendar)
+        }
+        return resolved
+    }
+
+    private func reconstructedPastScheduleDay(for date: Date, calendar: Calendar) -> ResolvedScheduleDay {
+        let engine = TrainingScheduleEngine(calendar: calendar)
+        if let overridden = engine.resolveOverriddenDay(date: date, program: dataVM.trainingProgram) {
+            return overridden
+        }
+        if let dynamic = dataVM.dynamicProgramState {
+            switch PeriodizationEngine(calendar: calendar).resolvedTemplateDay(on: date, state: dynamic) {
+            case .rest:
+                return .rest
+            case .unscheduled:
+                return .unscheduled
+            case .training(let template), .flex(let template):
+                if let workoutId = dynamic.materializedTemplateWorkoutIds[template.id] {
+                    return .workout(.workout(workoutId))
+                }
+                return .unscheduled
+            }
+        }
+        return engine.defaultPlan(for: date, program: dataVM.trainingProgram)
     }
 
     private func applyWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
@@ -526,8 +558,16 @@ struct AIChatView: View {
             applyToTemplate: false
         )
         switch CoachActionValidator.validate(liveProposal, context: context) {
-        case .rejected:
-            return
+        case .rejected(let rejection):
+            // Weekly adjustments target the previewed plan day, even if a different
+            // workout is already in progress.
+            if rejection.reason == .exerciseNotInTarget,
+               case .applySessionAdjustment(let payload) = card.payload,
+               programDayContains(exerciseId: payload.exerciseId, dayKey: proposal.targetDayKey, context: context) {
+                card.state = .ready
+            } else {
+                return
+            }
         case .accepted(let validated):
             card = validated
             if case .applySessionAdjustment(let payload) = card.payload,
