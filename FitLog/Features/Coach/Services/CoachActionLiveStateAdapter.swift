@@ -204,13 +204,52 @@ enum CoachActionLiveStateAdapter {
         }
     }
 
+    @discardableResult
     static func writeBack(
         _ state: CoachActionMutableState,
         dataVM: DataManager,
         currentVM: CurrentWorkoutSessionViewModel?,
         now: Date = Date(),
-        calendar: Calendar = .current
-    ) {
+        calendar: Calendar = .current,
+        weeklyDayKey: String? = nil
+    ) -> Bool {
+        if let weeklyDayKey {
+            // Day-scoped: clone the scheduled workout onto this calendar day only.
+            // The shared library workout and weekly template stay unchanged.
+            guard !weeklyDayKey.isEmpty,
+                  let day = state.mesocycleDays.first(where: { $0.dayKey == weeklyDayKey }),
+                  !day.isRestDay
+            else { return false }
+
+            let date = dateForWeekday(day.dayIndex, containing: now, calendar: calendar)
+            let resolvedKey = TrainingProgramState.dayKey(for: date, calendar: calendar)
+            guard resolvedKey == weeklyDayKey,
+                  let scheduledId = liveWorkoutId(for: date, dataVM: dataVM, calendar: calendar),
+                  let source = dataVM.workout(id: scheduledId)
+            else { return false }
+
+            let cloneName = dataVM.uniqueWorkoutName("\(source.name) · \(weeklyDayKey)")
+            let cloneId = dataVM.createWorkout(name: cloneName)
+            var clone = clonedWorkout(source, id: cloneId, name: cloneName)
+            applyPrescriptions(day.exercises, to: &clone, dataVM: dataVM)
+            dataVM.updateWorkout(clone)
+            dataVM.setTrainingDayOverride(dayKey: weeklyDayKey, intent: .workout, planRef: .workout(cloneId))
+
+            let todayKey = TrainingProgramState.dayKey(for: now, calendar: calendar)
+            if weeklyDayKey == todayKey,
+               var session = currentVM?.currentSession,
+               session.endTime == nil,
+               sessionMatchesScheduledWorkout(session, workoutId: scheduledId) {
+                applyWeeklyDayToSession(
+                    previous: prescriptions(from: source, dataVM: dataVM),
+                    next: day.exercises,
+                    session: &session
+                )
+                session.sessionPlanOrigin = .workout(cloneId)
+                currentVM?.replaceCurrentSessionForCoachAction(session)
+            }
+            return true
+        }
         let live = mutableState(dataVM: dataVM, currentVM: currentVM, now: now, calendar: calendar)
 
         if state.activeSession != live.activeSession,
@@ -239,6 +278,119 @@ enum CoachActionLiveStateAdapter {
         if state.mesocycleDays != live.mesocycleDays {
             writeBackMesocycle(state.mesocycleDays, previous: live.mesocycleDays, dataVM: dataVM, now: now, calendar: calendar)
         }
+        return true
+    }
+
+    /// Updates only the lifts the weekly proposal changed, matching the live
+    /// session by exercise id. Logged sets stay put, including after a mid-session swap.
+    private static func applyWeeklyDayToSession(
+        previous: [CoachActionPrescription],
+        next: [CoachActionPrescription],
+        session: inout WorkoutSession
+    ) {
+        var claimedLogIndexes = Set<Int>()
+        for (index, after) in next.enumerated() {
+            guard previous.indices.contains(index) else { continue }
+            let before = previous[index]
+            guard before != after else { continue }
+            guard let logIndex = session.exerciseLogs.indices.first(where: { candidate in
+                !claimedLogIndexes.contains(candidate)
+                    && session.exerciseLogs[candidate].workoutExercise.exerciseId == before.exerciseId
+            }) else { continue }
+            claimedLogIndexes.insert(logIndex)
+
+            var log = session.exerciseLogs[logIndex]
+            if before.exerciseId != after.exerciseId, !log.loggedSets.isEmpty {
+                continue
+            }
+            let priorSets = log.workoutExercise.recommendedSets
+            let priorReps = log.workoutExercise.recommendedReps
+            applyWeeklyPrescription(after, to: &log.workoutExercise)
+            if let workoutIndex = session.workout.exercises.firstIndex(where: { $0.id == log.workoutExercise.id }) {
+                applyWeeklyPrescription(after, to: &session.workout.exercises[workoutIndex])
+            }
+            if before.exerciseId != after.exerciseId {
+                // Drop the previous lift's templates. Do not rebuild them at 0 lb;
+                // the logger can use the replacement exercise's own history.
+                log.prefilledSets = []
+                log.prefilledSetCursor = 0
+                session.activeExerciseIds = session.activeExerciseIds.map {
+                    $0 == before.exerciseId ? after.exerciseId : $0
+                }
+                session.completedExerciseIds.removeAll { $0 == before.exerciseId }
+            } else if priorSets != after.sets || priorReps != after.reps {
+                refreshWeeklyPrefill(after, log: &log)
+            }
+            session.exerciseLogs[logIndex] = log
+        }
+    }
+
+    /// Rebuilds prefills only when this log already has a load to keep.
+    /// Plan rows often carry a parsed rep target and no weight, and `applyPrefill`
+    /// would otherwise write 0 lb templates over the exercise's history.
+    private static func refreshWeeklyPrefill(_ row: CoachActionPrescription, log: inout ExerciseLog) {
+        let lastWorking = log.loggedSets.last(where: \.countsTowardRecommendedSets)
+        // Logging a warm-up advances the cursor, so the next working template may
+        // already sit behind it. If every template was passed and no working set
+        // is logged yet, the next set should keep the first working template.
+        let upcoming = log.prefilledSets.dropFirst(min(log.prefilledSetCursor, log.prefilledSets.count))
+            .first(where: \.countsTowardRecommendedSets)
+            ?? log.prefilledSets.first(where: \.countsTowardRecommendedSets)
+        let weight = row.targetWeightLb ?? lastWorking?.weight ?? upcoming?.weight
+        let reps = row.targetReps ?? lastWorking?.reps ?? upcoming?.reps
+        guard let weight, let reps, reps > 0 else { return }
+        var seeded = row
+        seeded.targetWeightLb = weight
+        seeded.targetReps = reps
+        applyPrefill(seeded, to: &log)
+    }
+
+    private static func applyWeeklyPrescription(_ row: CoachActionPrescription, to exercise: inout WorkoutExercise) {
+        if exercise.exerciseId != row.exerciseId {
+            exercise.resolution = .concrete(
+                ExerciseSnapshot(exerciseId: row.exerciseId, nameAtTimeOfLog: row.exerciseName)
+            )
+        }
+        exercise.recommendedSets = max(1, row.sets)
+        if !row.reps.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            exercise.recommendedReps = row.reps
+        }
+    }
+
+    private static func sessionMatchesScheduledWorkout(_ session: WorkoutSession, workoutId: UUID) -> Bool {
+        if let origin = session.sessionPlanOrigin {
+            return origin.libraryWorkoutId == workoutId
+        }
+        return session.workout.id == workoutId
+    }
+
+    private static func clonedWorkout(_ workout: Workout, id: UUID, name: String) -> Workout {
+        var slotMap: [UUID: UUID] = [:]
+        let exercises = workout.exercises.map { row -> WorkoutExercise in
+            let newId = UUID()
+            if let slot = workout.templateSlotIdByWorkoutExerciseId[row.id] ?? row.templateSlotId {
+                slotMap[newId] = slot
+            }
+            var copy = WorkoutExercise(
+                id: newId,
+                resolution: row.resolution,
+                defaultRestTime: row.defaultRestTime,
+                recommendedSets: row.recommendedSets,
+                recommendedReps: row.recommendedReps,
+                configurationFields: row.configurationFields,
+                recommendedConfigBySet: row.recommendedConfigBySet,
+                cardioPrescription: row.cardioPrescription
+            )
+            copy.originSlotId = row.originSlotId
+            return copy
+        }
+        return Workout(
+            id: id,
+            name: name,
+            exercises: exercises,
+            templateSlotIdByWorkoutExerciseId: slotMap,
+            workoutKind: workout.workoutKind
+        )
     }
 
     // MARK: - Snapshots

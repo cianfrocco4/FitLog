@@ -30,73 +30,24 @@ struct AIChatView: View {
     @AppStorage("fitlog.trainingLimitations.coachInlineCardDismissed.v1") private var coachLimitationsCardDismissed = false
     @State private var paywallAnalyticsSource = PaywallSource.aiChat.rawValue
     @State private var localTip: CoachLocalTip?
+    @State private var weeklyCheckIn: CoachWeeklyCheckIn?
+    @State private var skippedWeeklyProposalIDs: Set<UUID> = []
+    @State private var weeklyCheckInStore = UserDefaultsCoachWeeklyCheckInStore()
     /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
     @State private var premiumScrollToken = 0
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if entitlementStore.isPremium, !aiService.isConfigured {
-                    notConfiguredBanner
-                }
+            coachChrome
+        }
+    }
 
-                if let err = viewModel.errorBanner {
-                    errorBannerView(err)
-                }
+    private var coachChrome: some View {
+        coachLifecycle
+    }
 
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) {
-                            if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
-                                coachLimitationsCard
-                            }
-
-                            if !entitlementStore.isPremium {
-                                freeCoachCards
-                            }
-
-                            if viewModel.isConversationEmpty {
-                                emptyStateHero
-                                CoachPromptChipSection(
-                                    chips: viewModel.starterChips,
-                                    isEnabled: chipSendEnabled,
-                                    onSelect: sendChip
-                                )
-                            }
-
-                            ForEach(viewModel.messages) { msg in
-                                messageRow(msg)
-                                    .id(msg.id)
-                            }
-
-                            if viewModel.isSending && !viewModel.isStreaming {
-                                typingIndicator
-                                    .id("typing")
-                            }
-                        }
-                        .padding()
-                    }
-                    .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: viewModel.messages.count) { _, _ in
-                        guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
-                        scrollToBottom(proxy: proxy)
-                    }
-                    .onChange(of: premiumScrollToken) { _, _ in
-                        scrollToBottom(proxy: proxy)
-                    }
-                    .onChange(of: viewModel.isStreaming) { _, streaming in
-                        if streaming { scrollToBottom(proxy: proxy) }
-                    }
-                    .onChange(of: viewModel.messages.last?.text) { _, _ in
-                        if viewModel.isStreaming { scrollToBottom(proxy: proxy) }
-                    }
-                }
-
-                disclaimerFooter
-
-                composer
-            }
+    private var coachSheets: some View {
+        coachColumn
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -151,6 +102,10 @@ struct AIChatView: View {
                 )
                 .environment(entitlementStore)
             }
+    }
+
+    private var coachLifecycle: some View {
+        coachSheets
             .onAppear {
                 viewModel.bindLiveActionContext(
                     currentVM: currentVM,
@@ -218,7 +173,100 @@ struct AIChatView: View {
             }
             .sensoryFeedback(.selection, trigger: viewModel.sendFeedbackCount)
             .sensoryFeedback(.success, trigger: viewModel.receiveFeedbackCount)
+    }
+
+    private var coachColumn: some View {
+        VStack(spacing: 0) {
+            if entitlementStore.isPremium, !aiService.isConfigured {
+                notConfiguredBanner
+            }
+
+            if let err = viewModel.errorBanner {
+                errorBannerView(err)
+            }
+
+            coachScroll
+
+            disclaimerFooter
+
+            composer
         }
+    }
+
+    private var coachScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                coachTranscript
+            }
+            .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: viewModel.messages.count) { _, _ in
+                guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: premiumScrollToken) { _, _ in
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: viewModel.isStreaming) { _, streaming in
+                if streaming { scrollToBottom(proxy: proxy) }
+            }
+            .onChange(of: viewModel.messages.last?.text) { _, _ in
+                if viewModel.isStreaming { scrollToBottom(proxy: proxy) }
+            }
+        }
+    }
+
+    private var coachTranscript: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
+                coachLimitationsCard
+            }
+
+            weeklyCheckInSection
+
+            if !entitlementStore.isPremium {
+                freeCoachCards
+            }
+
+            if viewModel.isConversationEmpty {
+                emptyStateHero
+                CoachPromptChipSection(
+                    chips: viewModel.starterChips,
+                    isEnabled: chipSendEnabled,
+                    onSelect: sendChip
+                )
+            }
+
+            ForEach(viewModel.messages) { msg in
+                messageRow(msg)
+                    .id(msg.id)
+            }
+
+            if viewModel.isSending && !viewModel.isStreaming {
+                typingIndicator
+                    .id("typing")
+            }
+        }
+        .padding()
+    }
+
+    @ViewBuilder
+    private var weeklyCheckInSection: some View {
+        if let weeklyCheckIn {
+            CoachWeeklyCheckInCard(
+                checkIn: weeklyCheckIn,
+                skippedProposalIDs: skippedWeeklyProposalIDs,
+                onApply: applyWeeklyCheckInProposal,
+                onSkipProposal: skipWeeklyCheckInProposal,
+                onAskWhy: askCoachWhyWeeklyProposal,
+                onAskWeek: askCoachWhyWeeklyCheckIn,
+                onDismiss: dismissWeeklyCheckIn
+            )
+        }
+    }
+
+    private func skipWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
+        skippedWeeklyProposalIDs.insert(proposal.id)
     }
 
     // MARK: - Toolbar
@@ -378,6 +426,7 @@ struct AIChatView: View {
         )
         viewModel.refreshContext(dataVM: dataVM)
         refreshLocalTip()
+        refreshWeeklyCheckIn()
     }
 
     private func refreshLocalTip() {
@@ -391,6 +440,214 @@ struct AIChatView: View {
             activeLimitations: trainingLimitationsModel.active
         )
         localTip = CoachLocalTipEngine().tip(for: input)
+    }
+
+    private func refreshWeeklyCheckIn() {
+        let calendar = Calendar.current
+        let now = Date()
+        let weekKey = TrainingProgramState.isoWeekKey(for: now, calendar: calendar)
+        if weeklyCheckInStore.isSettled(weekKey: weekKey) {
+            weeklyCheckIn = nil
+            skippedWeeklyProposalIDs = []
+            return
+        }
+
+        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
+        let priorWeekDate = calendar.date(byAdding: .weekOfYear, value: -2, to: now) ?? now
+        let completed = dataVM.completedSessions
+        let lock = ConsistencyLockRuntime.reconciledWindows(
+            completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completed),
+            now: now,
+            calendar: calendar
+        ).first(where: \.isActive)
+
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: completed,
+            trainingProgram: dataVM.trainingProgram,
+            workouts: dataVM.userWorkouts,
+            exercises: dataVM.globalExercises,
+            readinessLastWeek: measuredReadinessPoints(weekContaining: lastWeekDate, calendar: calendar),
+            readinessPriorWeekAverage: measuredReadinessAverage(weekContaining: priorWeekDate, calendar: calendar),
+            limitations: trainingLimitationsModel.active,
+            consistencyLock: lock,
+            weightUnit: userPreferences.weightDisplayUnit,
+            hasDynamicProgram: dataVM.dynamicProgramState != nil,
+            hasActiveSession: currentVM.isInProgress,
+            planDays: weeklyCheckInPlanDays(now: now, calendar: calendar),
+            now: now,
+            calendar: calendar
+        )
+        weeklyCheckIn = CoachWeeklyCheckInEngine.checkIn(for: input)
+    }
+
+    private func measuredReadinessPoints(
+        weekContaining date: Date,
+        calendar: Calendar
+    ) -> [CoachWeeklyCheckInReadinessPoint] {
+        weekDayKeys(containing: date, calendar: calendar).compactMap { key in
+            guard let score = dataVM.storedReadinessScore(dayKey: key),
+                  score.isMeasured,
+                  score.score > 0
+            else { return nil }
+            return CoachWeeklyCheckInReadinessPoint(dayKey: key, score: score.score)
+        }
+    }
+
+    private func measuredReadinessAverage(weekContaining date: Date, calendar: Calendar) -> Double? {
+        let scores = measuredReadinessPoints(weekContaining: date, calendar: calendar).map(\.score)
+        guard !scores.isEmpty else { return nil }
+        return Double(scores.reduce(0, +)) / Double(scores.count)
+    }
+
+    private func weekDayKeys(containing date: Date, calendar: Calendar) -> [String] {
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        var keys: [String] = []
+        var day = interval.start
+        while day < interval.end {
+            keys.append(TrainingProgramState.dayKey(for: day, calendar: calendar))
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? interval.end
+        }
+        return keys
+    }
+
+    private func weeklyCheckInPlanDays(now: Date, calendar: Calendar) -> [CoachWeeklyCheckInPlanDay] {
+        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
+        var days: [CoachWeeklyCheckInPlanDay] = []
+        if let lastWeek = calendar.dateInterval(of: .weekOfYear, for: lastWeekDate) {
+            var day = lastWeek.start
+            while day < lastWeek.end {
+                days.append(planDay(for: day, calendar: calendar))
+                day = calendar.date(byAdding: .day, value: 1, to: day) ?? lastWeek.end
+            }
+        }
+        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now) {
+            var day = calendar.startOfDay(for: now)
+            while day < thisWeek.end {
+                days.append(planDay(for: day, calendar: calendar))
+                day = calendar.date(byAdding: .day, value: 1, to: day) ?? thisWeek.end
+            }
+        }
+        return days
+    }
+
+    private func planDay(for date: Date, calendar: Calendar) -> CoachWeeklyCheckInPlanDay {
+        let workoutId: UUID?
+        switch dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
+        case .workout(let ref):
+            workoutId = ref.libraryWorkoutId
+        case .rest, .unscheduled:
+            workoutId = nil
+        }
+        let dayStart = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: Date())
+        let key = TrainingProgramState.dayKey(for: date, calendar: calendar)
+        let recorded = dayStart >= today
+            || dataVM.trainingProgram.frozenCalendarDays[key] != nil
+            || dataVM.trainingProgram.resolvedPastDayOverride(dayKey: key) != nil
+        return CoachWeeklyCheckInPlanDay(
+            date: dayStart,
+            dayKey: key,
+            libraryWorkoutId: workoutId,
+            hasRecordedAssignment: recorded
+        )
+    }
+
+    private func applyWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
+        var card = proposal.card
+        let context = CoachActionLiveStateAdapter.validationContext(
+            dataVM: dataVM,
+            currentVM: currentVM,
+            displayUnit: userPreferences.weightDisplayUnit
+        )
+        let liveProposal = CoachActionProposal(
+            id: card.id,
+            schemaVersion: card.schemaVersion,
+            title: card.title,
+            detail: card.detail,
+            payload: card.payload,
+            applyToTemplate: false
+        )
+        switch CoachActionValidator.validate(liveProposal, context: context) {
+        case .rejected(let rejection):
+            // Weekly adjustments target the previewed plan day, even if a different
+            // workout is already in progress.
+            if rejection.reason == .exerciseNotInTarget,
+               case .applySessionAdjustment(let payload) = card.payload,
+               programDayContains(exerciseId: payload.exerciseId, dayKey: proposal.targetDayKey, context: context) {
+                card.state = .ready
+            } else {
+                return
+            }
+        case .accepted(let validated):
+            card = validated
+            if case .applySessionAdjustment(let payload) = card.payload,
+               case .disabled = card.state,
+               programDayContains(exerciseId: payload.exerciseId, dayKey: proposal.targetDayKey, context: context) {
+                card.state = .ready
+            }
+        }
+        guard case .ready = card.state else { return }
+
+        let live = CoachActionLiveStateAdapter.mutableState(
+            dataVM: dataVM,
+            currentVM: currentVM
+        )
+        guard let next = CoachWeeklyCheckInApplyEngine.apply(
+            card,
+            to: live,
+            targetDayKey: proposal.targetDayKey
+        ) else { return }
+        guard let targetDayKey = proposal.targetDayKey, !targetDayKey.isEmpty else { return }
+        guard CoachActionLiveStateAdapter.writeBack(
+            next,
+            dataVM: dataVM,
+            currentVM: currentVM,
+            weeklyDayKey: targetDayKey
+        ) else { return }
+        weeklyCheckInStore.markApplied(weekKey: proposalWeekKey)
+        weeklyCheckIn = nil
+        skippedWeeklyProposalIDs = []
+        refreshCoachLaunchState()
+    }
+
+    private func programDayContains(
+        exerciseId: UUID,
+        dayKey: String?,
+        context: CoachActionValidationContext
+    ) -> Bool {
+        guard let days = context.mesocycleDays else { return false }
+        if let dayKey, let day = days.first(where: { $0.dayKey == dayKey }) {
+            return day.exercises.contains(where: { $0.exerciseId == exerciseId })
+        }
+        return days.contains { day in
+            !day.isRestDay && day.exercises.contains(where: { $0.exerciseId == exerciseId })
+        }
+    }
+
+    private var proposalWeekKey: String {
+        weeklyCheckIn?.summary.weekKey
+            ?? TrainingProgramState.isoWeekKey(for: Date(), calendar: .current)
+    }
+
+    private func dismissWeeklyCheckIn() {
+        weeklyCheckInStore.markDismissed(weekKey: proposalWeekKey)
+        weeklyCheckIn = nil
+        skippedWeeklyProposalIDs = []
+    }
+
+    private func askCoachWhyWeeklyProposal(_ proposal: CoachWeeklyCheckInProposal) {
+        paywallAnalyticsSource = PaywallSource.aiChat.rawValue
+        guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
+        let prompt = CoachPromptCopySanitizer.prompt(proposal.whyPrompt)
+        viewModel.sendStarter(prompt, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
+    }
+
+    private func askCoachWhyWeeklyCheckIn() {
+        guard let weeklyCheckIn else { return }
+        paywallAnalyticsSource = PaywallSource.aiChat.rawValue
+        guard requirePremiumOrPaywall(feature: .aiCoach, entitlementStore: entitlementStore, showPaywall: $showPaywall) else { return }
+        let prompt = CoachWeeklyCheckInPromptBuilder.weekPrompt(summary: weeklyCheckIn.summary)
+        viewModel.sendStarter(prompt, dataVM: dataVM, aiService: aiService, entitlementStore: entitlementStore)
     }
 
     private var coachLimitationsCard: some View {
