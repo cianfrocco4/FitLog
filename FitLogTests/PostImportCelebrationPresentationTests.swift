@@ -241,6 +241,76 @@ struct PostImportCelebrationPresentationTests {
         #expect(presentation.sessionCount == 0)
         #expect(presentation.setCount == 0)
         #expect(presentation.prCallouts.isEmpty)
+        #expect(presentation.dateRangeText == nil)
+    }
+
+    @Test func laterImportedSessionReplacesEarlierPRLoad() {
+        let first = session(
+            name: "Push",
+            start: 1_700_000_000,
+            logs: [
+                log(exerciseId: benchId, name: "Barbell Bench Press", sets: [
+                    workingSet(weight: 135, reps: 5, at: 1_700_000_100)
+                ])
+            ]
+        )
+        let later = session(
+            name: "Push",
+            start: 1_700_200_000,
+            logs: [
+                log(exerciseId: benchId, name: "Barbell Bench Press", sets: [
+                    workingSet(weight: 185, reps: 5, at: 1_700_200_100)
+                ])
+            ]
+        )
+        let presentation = PostImportCelebrationPresentation.make(
+            summary: ThirdPartyCSVImportSummary(
+                source: .hevy,
+                sessions: [first, later],
+                linked: 1,
+                custom: 0,
+                skippedRows: 0,
+                unmatchedExerciseNames: [],
+                dateRange: first.startTime...later.endTime!
+            ),
+            priorSessions: [],
+            displayUnit: .pounds
+        )
+
+        let weightPR = presentation.prCallouts.first { $0.kind == .maxWeight }
+        #expect(weightPR?.loadDisplay == "185 lb")
+        #expect(presentation.prCallouts.filter { $0.kind == .maxWeight }.count == 1)
+    }
+
+    @Test func reportsEveryDetectedPRBeyondTheSessionWinDisplayCap() {
+        let exerciseIds = (0..<5).map { index in
+            UUID(uuidString: String(format: "CCCCCCCC-CCCC-CCCC-CCCC-%012d", index))!
+        }
+        let logs = exerciseIds.enumerated().map { index, exerciseId in
+            log(
+                exerciseId: exerciseId,
+                name: "Lift \(index + 1)",
+                sets: [workingSet(weight: 100 + Double(index), reps: 5, at: 1_700_000_100 + TimeInterval(index))]
+            )
+        }
+        let imported = session(name: "Full Body", start: 1_700_000_000, logs: logs)
+        let presentation = PostImportCelebrationPresentation.make(
+            summary: ThirdPartyCSVImportSummary(
+                source: .strong,
+                sessions: [imported],
+                linked: 5,
+                custom: 0,
+                skippedRows: 0,
+                unmatchedExerciseNames: [],
+                dateRange: imported.startTime...imported.endTime!
+            ),
+            priorSessions: [],
+            displayUnit: .pounds
+        )
+
+        #expect(presentation.prCallouts.count > SessionWinHeroBuilder.prCalloutLimit)
+        #expect(presentation.prCountLabel == "\(presentation.prCallouts.count)")
+        #expect(Set(presentation.prCallouts.map(\.exerciseName)).count == 5)
     }
 
     private func workingSet(weight: Double, reps: Int, at timestamp: TimeInterval) -> LoggedSet {

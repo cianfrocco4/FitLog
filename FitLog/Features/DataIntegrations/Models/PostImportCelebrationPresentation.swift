@@ -102,7 +102,7 @@ struct PostImportCelebrationPresentation: Equatable, Sendable {
             skippedRowsLabel: DataImportPresentation.skippedRowsLabel(summary.skippedRows),
             showsSkippedRows: summary.skippedRows > 0,
             dateRangeText: DataImportPresentation.formattedDateRange(
-                dateRange(for: imported) ?? summary.dateRange,
+                dateRange(for: imported),
                 locale: locale,
                 calendar: calendar
             ),
@@ -165,33 +165,123 @@ struct PostImportCelebrationPresentation: Equatable, Sendable {
         }
         var history = priorSessions.filter(\.isCompleted)
         var callouts: [PostImportPRCallout] = []
-        var seen = Set<String>()
+        var indexByKey: [String: Int] = [:]
 
         for session in ordered {
-            let sessionCallouts = SessionWinHeroBuilder.prCallouts(
+            let sessionCallouts = uncappedPRCallouts(
                 in: session,
                 completedSessions: history + [session]
             )
             for callout in sessionCallouts {
-                let key = callout.id
-                guard seen.insert(key).inserted else { continue }
-                callouts.append(
-                    PostImportPRCallout(
-                        id: key,
-                        exerciseName: callout.exerciseName,
-                        title: callout.title,
-                        loadDisplay: loadDisplay(
-                            for: callout,
-                            session: session,
-                            displayUnit: displayUnit
-                        ),
-                        kind: callout.kind
-                    )
+                let next = PostImportPRCallout(
+                    id: callout.id,
+                    exerciseName: callout.exerciseName,
+                    title: callout.title,
+                    loadDisplay: loadDisplay(
+                        for: callout,
+                        session: session,
+                        displayUnit: displayUnit
+                    ),
+                    kind: callout.kind
                 )
+                if let existing = indexByKey[callout.id] {
+                    callouts[existing] = next
+                } else {
+                    indexByKey[callout.id] = callouts.count
+                    callouts.append(next)
+                }
             }
             history.append(session)
         }
-        return Array(callouts.prefix(SessionWinHeroBuilder.prCalloutLimit))
+        return callouts
+    }
+
+    /// Same detector as Session Win, without the 12-callout display cap.
+    static func uncappedPRCallouts(
+        in session: WorkoutSession,
+        completedSessions: [WorkoutSession]
+    ) -> [SessionWinPRCallout] {
+        var callouts: [SessionWinPRCallout] = []
+        var seen = Set<String>()
+        let history = completedSessions.filter { $0.id != session.id && $0.isCompleted }
+
+        for log in session.exerciseLogs {
+            guard !log.workoutExercise.isSlotPlaceholder, let exerciseId = log.workoutExercise.exerciseId else {
+                continue
+            }
+            let name = exerciseName(for: log)
+            let sortedSets = log.loggedSets.sorted { $0.timestamp < $1.timestamp }
+            var priorBilateral = history
+                .flatMap(\.exerciseLogs)
+                .filter { $0.workoutExercise.exerciseId == exerciseId }
+                .flatMap(\.loggedSets)
+
+            for set in sortedSets {
+                if set.unilateral != nil, set.countsTowardLoadPRMetrics, let entry = set.unilateral {
+                    let priorSessions = UnilateralPersonalRecordDetector.priorSessions(
+                        before: set,
+                        log: log,
+                        session: session,
+                        completed: history
+                    )
+                    for side in ExerciseSide.allCases {
+                        let kinds = UnilateralPersonalRecordDetector.kindsBeaten(
+                            entry: entry,
+                            side: side,
+                            exerciseId: exerciseId,
+                            priorSessions: priorSessions,
+                            excludingSessionId: session.id
+                        )
+                        for kind in kinds {
+                            let key = "\(exerciseId.uuidString)|\(side.rawValue)|\(kind.rawValue)"
+                            guard seen.insert(key).inserted else { continue }
+                            callouts.append(
+                                SessionWinPRCallout(
+                                    id: key,
+                                    exerciseName: name,
+                                    title: title(for: kind),
+                                    side: side,
+                                    kind: kind
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    let events = PersonalRecordDetector.detect(
+                        newSet: set,
+                        priorSets: priorBilateral,
+                        exerciseId: exerciseId,
+                        exerciseName: name,
+                        timestamp: set.timestamp
+                    )
+                    for event in events {
+                        let key = "\(exerciseId.uuidString)|bilateral|\(event.kind.rawValue)"
+                        guard seen.insert(key).inserted else { continue }
+                        callouts.append(
+                            SessionWinPRCallout(
+                                id: key,
+                                exerciseName: name,
+                                title: event.title,
+                                side: nil,
+                                kind: event.kind
+                            )
+                        )
+                    }
+                }
+                priorBilateral.append(set)
+            }
+        }
+        return callouts
+    }
+
+    private static func title(for kind: PersonalRecordEvent.Kind) -> String {
+        PersonalRecordEvent(
+            exerciseId: UUID(),
+            exerciseName: "",
+            kind: kind,
+            newValue: 0,
+            previousValue: nil
+        ).title
     }
 
     static func formatLoad(_ storedPounds: Double, unit: WeightDisplayUnit) -> String {
