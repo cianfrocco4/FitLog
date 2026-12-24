@@ -34,7 +34,8 @@ struct CoachWeeklyCheckInPromptBuilderTests {
             id: card.id,
             kind: .readinessDeload,
             card: card,
-            whyPrompt: ""
+            whyPrompt: "",
+            targetDayKey: "2026-12-24"
         )
         let summary = CoachWeeklyCheckInSummary(
             weekKey: "2026-W52",

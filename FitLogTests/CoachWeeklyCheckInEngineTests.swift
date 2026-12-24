@@ -214,6 +214,42 @@ struct CoachWeeklyCheckInEngineTests {
         }
     }
 
+    @Test func limitationModify_cutsSetsOnTheOverlappingExerciseOnly() {
+        let exerciseId = UUID()
+        let overlap = CoachWeeklyCheckInLimitationOverlap(
+            scheduled: CoachWeeklyCheckInScheduledExercise(
+                exerciseId: exerciseId,
+                exerciseName: "Bench Press",
+                sets: 3,
+                reps: "8-12",
+                dayIndex: 4,
+                dayKey: "2026-12-24",
+                dayName: "Thu"
+            ),
+            mode: .modifyCapLoad,
+            regionTitle: "Shoulder",
+            swapToExerciseId: nil,
+            swapToExerciseName: nil
+        )
+        let checkIn = CoachWeeklyCheckInEngine.checkIn(
+            for: baseInput(
+                completedSessionsLastWeek: 4,
+                plannedSessionsLastWeek: 4,
+                limitationOverlap: overlap,
+                hasActiveProgram: true
+            )
+        )
+        let proposal = try! #require(checkIn?.proposals.first)
+        #expect(proposal.kind == .limitationVolume)
+        #expect(proposal.targetDayKey == "2026-12-24")
+        if case .applySessionAdjustment(let payload) = proposal.card.payload {
+            #expect(payload.exerciseId == exerciseId)
+            #expect(payload.targetSets == 2)
+        } else {
+            Issue.record("Expected an exercise-scoped volume adjustment")
+        }
+    }
+
     @Test func snapshotBuilder_countsLastWeekAdherenceVolumeAndPRs() {
         let bench = Exercise(
             id: UUID(),
@@ -260,6 +296,8 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(input.plannedSessionsLastWeek == 3)
         #expect(input.prCountLastWeek == 1)
         #expect(input.prHighlight?.contains("Bench Press") == true)
+        #expect(input.prHighlight?.contains("lb") == true)
+        #expect(input.nextTrainingDayKey == "2026-12-25" || input.nextTrainingDayKey == "2026-12-24")
         #expect(input.volumeLastWeekLbRep == 185 * 12 * 3)
         #expect(input.progressionCandidate?.exerciseName == "Bench Press")
         #expect(input.hasScheduledPlan)
@@ -343,6 +381,94 @@ struct CoachWeeklyCheckInEngineTests {
         #expect(input.limitationSummary?.contains("Shoulder") == true)
     }
 
+    @Test func snapshotBuilder_usesResolvedPlanDaysAndKilogramPRCopy() {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Bench Press",
+            description: "",
+            targetedMuscles: [.chest],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+        let workoutExercise = WorkoutExercise(id: UUID(), exercise: bench, recommendedSets: 3, recommendedReps: "8-12")
+        let prior = session(
+            exercise: workoutExercise,
+            sets: [workingSet(weight: 175, reps: 8)],
+            endedAt: date(2026, 12, 10, 18)
+        )
+        let lastWeek = session(
+            exercise: workoutExercise,
+            sets: [workingSet(weight: 185, reps: 12), workingSet(weight: 185, reps: 12), workingSet(weight: 185, reps: 12)],
+            endedAt: date(2026, 12, 16, 18)
+        )
+        let workout = Workout(id: UUID(), name: "Push A", exercises: [workoutExercise])
+        let planDays = [
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 14, 0), dayKey: "2026-12-14", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 16, 0), dayKey: "2026-12-16", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 18, 0), dayKey: "2026-12-18", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 25, 0), dayKey: "2026-12-25", libraryWorkoutId: workout.id),
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 28, 0), dayKey: "2026-12-28", libraryWorkoutId: workout.id)
+        ]
+
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: [prior, lastWeek],
+            trainingProgram: .empty(anchorDayKey: "2026-12-24"),
+            workouts: [workout],
+            exercises: [bench],
+            readinessLastWeek: [],
+            readinessPriorWeekAverage: nil,
+            limitations: [],
+            consistencyLock: nil,
+            weightUnit: .kilograms,
+            hasDynamicProgram: true,
+            hasActiveSession: false,
+            planDays: planDays,
+            now: now,
+            calendar: calendar
+        )
+
+        #expect(input.plannedSessionsLastWeek == 3)
+        #expect(input.nextTrainingDayKey == "2026-12-25")
+        #expect(input.prHighlight?.contains("kg") == true)
+        #expect(input.prHighlight?.contains("lb") == false)
+        #expect(input.progressionCandidate?.dayKey == "2026-12-25")
+    }
+
+    @Test func snapshotBuilder_doesNotPreviewAWorkoutInTheFollowingWeek() {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Bench Press",
+            description: "",
+            targetedMuscles: [.chest],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+        let row = WorkoutExercise(id: UUID(), exercise: bench)
+        let workout = Workout(id: UUID(), name: "Push A", exercises: [row])
+        let planDays = [
+            CoachWeeklyCheckInPlanDay(date: date(2026, 12, 28, 0), dayKey: "2026-12-28", libraryWorkoutId: workout.id)
+        ]
+        let input = CoachWeeklyCheckInSnapshotBuilder.makeInput(
+            completedSessions: [
+                session(exercise: row, sets: [workingSet(weight: 135, reps: 8)], endedAt: date(2026, 12, 16, 18))
+            ],
+            trainingProgram: .empty(anchorDayKey: "2026-12-24"),
+            workouts: [workout],
+            exercises: [bench],
+            readinessLastWeek: [],
+            readinessPriorWeekAverage: nil,
+            limitations: [],
+            consistencyLock: nil,
+            weightUnit: .pounds,
+            hasDynamicProgram: true,
+            hasActiveSession: false,
+            planDays: planDays,
+            now: now,
+            calendar: calendar
+        )
+        #expect(input.nextTrainingDayKey == nil)
+    }
+
     // MARK: - Helpers
 
     private var progressingBench: CoachWeeklyCheckInProgressionCandidate {
@@ -352,7 +478,9 @@ struct CoachWeeklyCheckInEngineTests {
             currentWeightLb: 185,
             currentSets: 3,
             currentReps: "8-12",
-            proposedReps: 13
+            proposedReps: 13,
+            dayKey: "2026-12-24",
+            dayIndex: 4
         )
     }
 

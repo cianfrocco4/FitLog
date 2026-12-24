@@ -67,7 +67,6 @@ struct CoachWeeklyCheckInStoreTests {
                 ApplySessionAdjustmentPayload(
                     exerciseId: exerciseId,
                     targetReps: 13,
-                    targetSets: 3,
                     reason: "Weekly check-in progression nudge"
                 )
             ),
@@ -81,10 +80,13 @@ struct CoachWeeklyCheckInStoreTests {
         )
 
         #expect(original.mesocycleDays[0].exercises[0].reps == "8-12")
-        let applied = try! #require(CoachWeeklyCheckInApplyEngine.apply(card, to: original))
+        let applied = try! #require(
+            CoachWeeklyCheckInApplyEngine.apply(card, to: original, targetDayKey: "2026-12-24")
+        )
         #expect(original.mesocycleDays[0].exercises[0].reps == "8-12")
         #expect(applied.mesocycleDays[0].exercises[0].reps == "13")
         #expect(applied.mesocycleDays[0].exercises[0].targetReps == 13)
+        #expect(applied.mesocycleDays[0].exercises[0].sets == 3)
     }
 
     @Test func applyEngine_ignoresDisabledCards() {
@@ -107,5 +109,114 @@ struct CoachWeeklyCheckInStoreTests {
             applyToTemplate: false
         )
         #expect(CoachWeeklyCheckInApplyEngine.apply(card, to: state) == nil)
+    }
+
+    @Test func applyEngine_updatesProgramDayEvenWhenALiveSessionContainsTheLift() {
+        let exerciseId = UUID()
+        let original = CoachActionMutableState(
+            activeSession: CoachActionSessionState(
+                exercises: [
+                    CoachActionPrescription(
+                        exerciseId: exerciseId,
+                        exerciseName: "Bench Press",
+                        sets: 3,
+                        reps: "8-12"
+                    )
+                ]
+            ),
+            mesocycleDays: [
+                CoachActionMesocycleDayRecord(
+                    dayIndex: 1,
+                    dayKey: "2026-12-21",
+                    dayName: "Mon",
+                    focusLabel: "Push A",
+                    exercises: [
+                        CoachActionPrescription(
+                            exerciseId: exerciseId,
+                            exerciseName: "Bench Press",
+                            sets: 4,
+                            reps: "6-8"
+                        )
+                    ]
+                ),
+                CoachActionMesocycleDayRecord(
+                    dayIndex: 4,
+                    dayKey: "2026-12-24",
+                    dayName: "Thu",
+                    focusLabel: "Push A",
+                    exercises: [
+                        CoachActionPrescription(
+                            exerciseId: exerciseId,
+                            exerciseName: "Bench Press",
+                            sets: 3,
+                            reps: "8-12"
+                        )
+                    ]
+                )
+            ]
+        )
+        let card = ValidatedCoachActionCard(
+            id: UUID(),
+            schemaVersion: 1,
+            title: "Nudge Bench Press target",
+            detail: "Add one rep.",
+            payload: .applySessionAdjustment(
+                ApplySessionAdjustmentPayload(
+                    exerciseId: exerciseId,
+                    targetReps: 13,
+                    reason: "Weekly check-in progression nudge"
+                )
+            ),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false
+        )
+
+        let applied = try! #require(
+            CoachWeeklyCheckInApplyEngine.apply(card, to: original, targetDayKey: "2026-12-24")
+        )
+        #expect(applied.mesocycleDays[0].exercises[0].reps == "6-8")
+        #expect(applied.mesocycleDays[1].exercises[0].reps == "13")
+        #expect(applied.activeSession?.exercises[0].reps == "13")
+    }
+
+    @Test func applyEngine_limitationVolumeDoesNotCutOtherExercises() {
+        let benchId = UUID()
+        let flyId = UUID()
+        let original = CoachActionMutableState(
+            mesocycleDays: [
+                CoachActionMesocycleDayRecord(
+                    dayIndex: 4,
+                    dayKey: "2026-12-24",
+                    dayName: "Thu",
+                    focusLabel: "Push A",
+                    exercises: [
+                        CoachActionPrescription(exerciseId: benchId, exerciseName: "Bench Press", sets: 3, reps: "8-12"),
+                        CoachActionPrescription(exerciseId: flyId, exerciseName: "Cable Fly", sets: 3, reps: "12-15")
+                    ]
+                )
+            ]
+        )
+        let card = ValidatedCoachActionCard(
+            id: UUID(),
+            schemaVersion: 1,
+            title: "Ease Bench Press volume",
+            detail: "Drop one set.",
+            payload: .applySessionAdjustment(
+                ApplySessionAdjustmentPayload(
+                    exerciseId: benchId,
+                    targetSets: 2,
+                    reason: "Weekly check-in limitation volume"
+                )
+            ),
+            diff: nil,
+            state: .ready,
+            applyToTemplate: false
+        )
+        let applied = try! #require(
+            CoachWeeklyCheckInApplyEngine.apply(card, to: original, targetDayKey: "2026-12-24")
+        )
+        #expect(applied.mesocycleDays[0].exercises[0].sets == 2)
+        #expect(applied.mesocycleDays[0].exercises[1].sets == 3)
     }
 }

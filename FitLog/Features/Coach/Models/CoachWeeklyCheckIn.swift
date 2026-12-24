@@ -28,6 +28,8 @@ struct CoachWeeklyCheckInProgressionCandidate: Equatable, Sendable {
     var currentSets: Int
     var currentReps: String
     var proposedReps: Int
+    var dayKey: String?
+    var dayIndex: Int?
 }
 
 struct CoachWeeklyCheckInScheduledExercise: Equatable, Sendable {
@@ -147,6 +149,8 @@ struct CoachWeeklyCheckInProposal: Equatable, Identifiable, Sendable {
     var kind: CoachWeeklyCheckInProposalKind
     var card: ValidatedCoachActionCard
     var whyPrompt: String
+    /// Current-week `yyyy-MM-dd` the mutation should land on. Nil for day-wide deloads that already carry a day key.
+    var targetDayKey: String?
 }
 
 struct CoachWeeklyCheckIn: Equatable, Sendable {
@@ -162,4 +166,11 @@ enum CoachWeeklyCheckInRecordStatus: String, Codable, Equatable, Sendable {
 struct CoachWeeklyCheckInRecord: Codable, Equatable, Sendable {
     var weekKey: String
     var status: CoachWeeklyCheckInRecordStatus
+}
+
+/// Live or cycle-resolved plan day supplied by the Coach tab. Keeps the snapshot builder free of store types.
+struct CoachWeeklyCheckInPlanDay: Equatable, Sendable {
+    var date: Date
+    var dayKey: String
+    var libraryWorkoutId: UUID?
 }

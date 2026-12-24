@@ -3,8 +3,8 @@
 //  FitLog
 //
 //  Applies a weekly check-in proposal to value-type Coach action state.
-//  Nothing mutates until Apply. Session adjustments can land on the next
-//  program day when no workout is in progress.
+//  Nothing mutates until Apply. Session adjustments land on the previewed
+//  program day, even when a workout is already in progress.
 //
 
 import Foundation
@@ -13,17 +13,18 @@ enum CoachWeeklyCheckInApplyEngine {
     /// Returns nil when the card is not ready or the mutation would be a no-op.
     static func apply(
         _ card: ValidatedCoachActionCard,
-        to state: CoachActionMutableState
+        to state: CoachActionMutableState,
+        targetDayKey: String? = nil
     ) -> CoachActionMutableState? {
         guard case .ready = card.state else { return nil }
         if case .navigation = card.payload { return nil }
 
-        var applier = CoachActionApplier()
-        var next = applier.apply(card, to: state)
-
-        if next == state, case .applySessionAdjustment(let payload) = card.payload {
-            next = applyAdjustmentToProgram(payload, in: state)
+        if case .applySessionAdjustment(let payload) = card.payload {
+            return applySessionAdjustment(payload, to: state, targetDayKey: targetDayKey)
         }
+
+        var applier = CoachActionApplier()
+        let next = applier.apply(card, to: state)
 
         if next == state, case .swapExercise(let payload) = card.payload, payload.targetScope == .programDay {
             return nil
@@ -33,35 +34,75 @@ enum CoachWeeklyCheckInApplyEngine {
         return next
     }
 
+    private static func applySessionAdjustment(
+        _ payload: ApplySessionAdjustmentPayload,
+        to state: CoachActionMutableState,
+        targetDayKey: String?
+    ) -> CoachActionMutableState? {
+        var next = applyAdjustmentToProgram(payload, in: state, targetDayKey: targetDayKey)
+        if let targetDayKey, !targetDayKey.isEmpty, next == state {
+            return nil
+        }
+        if var session = next.activeSession,
+           session.exercises.contains(where: { $0.exerciseId == payload.exerciseId }) {
+            session.exercises = session.exercises.map { row in
+                guard row.exerciseId == payload.exerciseId else { return row }
+                return adjusted(row, with: payload)
+            }
+            next.activeSession = session
+        }
+        guard next != state else { return nil }
+        return next
+    }
+
     private static func applyAdjustmentToProgram(
         _ payload: ApplySessionAdjustmentPayload,
-        in state: CoachActionMutableState
+        in state: CoachActionMutableState,
+        targetDayKey: String?
     ) -> CoachActionMutableState {
         var next = state
-        var didChange = false
-        for dayIndex in next.mesocycleDays.indices {
+        let dayIndices: [Int]
+        if let targetDayKey, !targetDayKey.isEmpty {
+            guard let index = next.mesocycleDays.firstIndex(where: { $0.dayKey == targetDayKey }) else {
+                return state
+            }
+            dayIndices = [index]
+        } else {
+            dayIndices = next.mesocycleDays.indices.filter { !next.mesocycleDays[$0].isRestDay }
+        }
+
+        for dayIndex in dayIndices {
             guard !next.mesocycleDays[dayIndex].isRestDay else { continue }
             guard let exerciseIndex = next.mesocycleDays[dayIndex].exercises.firstIndex(where: {
                 $0.exerciseId == payload.exerciseId
             }) else { continue }
-            var row = next.mesocycleDays[dayIndex].exercises[exerciseIndex]
-            if let weight = payload.targetWeightLb {
-                row.targetWeightLb = weight
-            }
-            if let reps = payload.targetReps {
-                row.targetReps = reps
-                row.reps = String(reps)
-            }
-            if let sets = payload.targetSets {
-                row.sets = sets
-            }
-            if let rpe = payload.targetRPE {
-                row.targetRPE = rpe
-            }
-            next.mesocycleDays[dayIndex].exercises[exerciseIndex] = row
-            didChange = true
-            break
+            next.mesocycleDays[dayIndex].exercises[exerciseIndex] = adjusted(
+                next.mesocycleDays[dayIndex].exercises[exerciseIndex],
+                with: payload
+            )
+            return next
         }
-        return didChange ? next : state
+        return state
+    }
+
+    private static func adjusted(
+        _ row: CoachActionPrescription,
+        with payload: ApplySessionAdjustmentPayload
+    ) -> CoachActionPrescription {
+        var next = row
+        if let weight = payload.targetWeightLb {
+            next.targetWeightLb = weight
+        }
+        if let reps = payload.targetReps {
+            next.targetReps = reps
+            next.reps = String(reps)
+        }
+        if let sets = payload.targetSets {
+            next.sets = sets
+        }
+        if let rpe = payload.targetRPE {
+            next.targetRPE = rpe
+        }
+        return next
     }
 }

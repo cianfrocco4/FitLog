@@ -438,6 +438,7 @@ struct AIChatView: View {
             weightUnit: userPreferences.weightDisplayUnit,
             hasDynamicProgram: dataVM.dynamicProgramState != nil,
             hasActiveSession: currentVM.isInProgress,
+            planDays: weeklyCheckInPlanDays(now: now, calendar: calendar),
             now: now,
             calendar: calendar
         )
@@ -474,6 +475,41 @@ struct AIChatView: View {
         return keys
     }
 
+    private func weeklyCheckInPlanDays(now: Date, calendar: Calendar) -> [CoachWeeklyCheckInPlanDay] {
+        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
+        var days: [CoachWeeklyCheckInPlanDay] = []
+        if let lastWeek = calendar.dateInterval(of: .weekOfYear, for: lastWeekDate) {
+            var day = lastWeek.start
+            while day < lastWeek.end {
+                days.append(planDay(for: day, calendar: calendar))
+                day = calendar.date(byAdding: .day, value: 1, to: day) ?? lastWeek.end
+            }
+        }
+        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now) {
+            var day = calendar.startOfDay(for: now)
+            while day < thisWeek.end {
+                days.append(planDay(for: day, calendar: calendar))
+                day = calendar.date(byAdding: .day, value: 1, to: day) ?? thisWeek.end
+            }
+        }
+        return days
+    }
+
+    private func planDay(for date: Date, calendar: Calendar) -> CoachWeeklyCheckInPlanDay {
+        let workoutId: UUID?
+        switch dataVM.resolvedScheduleDay(for: date, calendar: calendar) {
+        case .workout(let ref):
+            workoutId = ref.libraryWorkoutId
+        case .rest, .unscheduled:
+            workoutId = nil
+        }
+        return CoachWeeklyCheckInPlanDay(
+            date: calendar.startOfDay(for: date),
+            dayKey: TrainingProgramState.dayKey(for: date, calendar: calendar),
+            libraryWorkoutId: workoutId
+        )
+    }
+
     private func applyWeeklyCheckInProposal(_ proposal: CoachWeeklyCheckInProposal) {
         var card = proposal.card
         let context = CoachActionLiveStateAdapter.validationContext(
@@ -489,11 +525,14 @@ struct AIChatView: View {
             payload: card.payload,
             applyToTemplate: false
         )
-        if case .accepted(let validated) = CoachActionValidator.validate(liveProposal, context: context) {
+        switch CoachActionValidator.validate(liveProposal, context: context) {
+        case .rejected:
+            return
+        case .accepted(let validated):
             card = validated
-            if case .applySessionAdjustment = card.payload,
+            if case .applySessionAdjustment(let payload) = card.payload,
                case .disabled = card.state,
-               dataVM.dynamicProgramState != nil || !dataVM.trainingProgram.cycleEntries.isEmpty {
+               programDayContains(exerciseId: payload.exerciseId, dayKey: proposal.targetDayKey, context: context) {
                 card.state = .ready
             }
         }
@@ -503,7 +542,11 @@ struct AIChatView: View {
             dataVM: dataVM,
             currentVM: currentVM
         )
-        guard let next = CoachWeeklyCheckInApplyEngine.apply(card, to: live) else { return }
+        guard let next = CoachWeeklyCheckInApplyEngine.apply(
+            card,
+            to: live,
+            targetDayKey: proposal.targetDayKey
+        ) else { return }
         CoachActionLiveStateAdapter.writeBack(
             next,
             dataVM: dataVM,
@@ -513,6 +556,20 @@ struct AIChatView: View {
         weeklyCheckIn = nil
         skippedWeeklyProposalIDs = []
         refreshCoachLaunchState()
+    }
+
+    private func programDayContains(
+        exerciseId: UUID,
+        dayKey: String?,
+        context: CoachActionValidationContext
+    ) -> Bool {
+        guard let days = context.mesocycleDays else { return false }
+        if let dayKey, let day = days.first(where: { $0.dayKey == dayKey }) {
+            return day.exercises.contains(where: { $0.exerciseId == exerciseId })
+        }
+        return days.contains { day in
+            !day.isRestDay && day.exercises.contains(where: { $0.exerciseId == exerciseId })
+        }
     }
 
     private var proposalWeekKey: String {

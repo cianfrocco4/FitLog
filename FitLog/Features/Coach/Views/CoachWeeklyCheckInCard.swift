@@ -310,7 +310,8 @@ private var previewCheckIn: CoachWeeklyCheckIn {
                 id: card.id,
                 kind: .progressionNudge,
                 card: card,
-                whyPrompt: "Explain this weekly check-in adjustment."
+                whyPrompt: "Explain this weekly check-in adjustment.",
+                targetDayKey: "2026-12-24"
             )
         ]
     )

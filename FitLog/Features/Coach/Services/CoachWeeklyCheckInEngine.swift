@@ -179,7 +179,8 @@ enum CoachWeeklyCheckInEngine {
                 id: card.id,
                 kind: .limitationSwap,
                 card: card,
-                whyPrompt: ""
+                whyPrompt: "",
+                targetDayKey: scheduled.dayKey
             )
         }
 
@@ -191,13 +192,12 @@ enum CoachWeeklyCheckInEngine {
             schemaVersion: CoachActionSchemaVersion.current,
             title: "Ease \(exerciseName) volume",
             detail: "\(exerciseName) overlaps your \(region) limitation. Drop one working set and keep the load conservative.",
-            payload: .editMesocycleDay(
-                EditMesocycleDayPayload(
-                    dayKey: scheduled.dayKey,
-                    dayIndex: scheduled.dayIndex,
-                    operation: .adjustVolume,
-                    setDelta: -1,
-                    applyToTemplate: false
+            payload: .applySessionAdjustment(
+                ApplySessionAdjustmentPayload(
+                    exerciseId: scheduled.exerciseId,
+                    targetSets: nextSets,
+                    applyToTemplate: false,
+                    reason: "Weekly check-in limitation volume"
                 )
             ),
             diff: CoachActionDiff(
@@ -212,7 +212,8 @@ enum CoachWeeklyCheckInEngine {
             id: card.id,
             kind: .limitationVolume,
             card: card,
-            whyPrompt: ""
+            whyPrompt: "",
+            targetDayKey: scheduled.dayKey
         )
     }
 
@@ -259,7 +260,8 @@ enum CoachWeeklyCheckInEngine {
             id: card.id,
             kind: kind,
             card: card,
-            whyPrompt: ""
+            whyPrompt: "",
+            targetDayKey: input.nextTrainingDayKey
         )
     }
 
@@ -295,7 +297,6 @@ enum CoachWeeklyCheckInEngine {
                 ApplySessionAdjustmentPayload(
                     exerciseId: candidate.exerciseId,
                     targetReps: candidate.proposedReps,
-                    targetSets: candidate.currentSets,
                     applyToTemplate: false,
                     reason: "Weekly check-in progression nudge"
                 )
@@ -312,7 +313,8 @@ enum CoachWeeklyCheckInEngine {
             id: card.id,
             kind: .progressionNudge,
             card: card,
-            whyPrompt: ""
+            whyPrompt: "",
+            targetDayKey: candidate.dayKey ?? input.nextTrainingDayKey
         )
     }
 
