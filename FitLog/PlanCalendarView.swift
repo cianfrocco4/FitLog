@@ -52,6 +52,17 @@ struct PlanCalendarView: View {
 
     private var calendar: Calendar { .current }
 
+    private var showsTodayJumpButton: Bool {
+        PlanTodayButtonPresentation.isVisible(
+            segment: planSegmentState.segment,
+            weekStripWeekOffset: weekStripWeekOffset,
+            isMonthDrawerExpanded: planSegmentState.isMonthDrawerExpanded,
+            visibleMonth: visibleMonth,
+            today: Date(),
+            calendar: calendar
+        )
+    }
+
     /// Drives `.task` refresh for day rollover and session count; full program edits use `onChange(of: trainingProgram)` because count-based keys miss reorder / swap-with-same-length / override body changes.
     private var calendarRefreshKey: String {
         let p = dataVM.trainingProgram
@@ -168,12 +179,19 @@ struct PlanCalendarView: View {
                             showPremiumPaywall = true
                         }
                     }
-                    Button {
-                        jumpToTodayMonth()
-                    } label: {
-                        Label("Today", systemImage: "sun.max.fill")
+                    if showsTodayJumpButton {
+                        Button {
+                            jumpToTodayMonth()
+                        } label: {
+                            Text(PlanTodayButtonPresentation.title)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.accent)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(PlanTodayButtonPresentation.title)
+                        .accessibilityHint(PlanTodayButtonPresentation.accessibilityHint)
                     }
-                    .accessibilityHint("Shows this week and the month containing today")
                 }
             }
             .sheet(item: Binding(
