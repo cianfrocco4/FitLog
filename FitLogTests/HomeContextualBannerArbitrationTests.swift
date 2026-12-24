@@ -21,6 +21,7 @@ import Testing
                 healthConnect: true,
                 programAssignment: true,
                 cardioGetStarted: true,
+                weeklyRecap: true,
                 blockTransition: true,
                 premiumTeaser: true
             )
@@ -197,6 +198,41 @@ import Testing
         #expect(HomeContextualBanner.consistencyLockPrompt < HomeContextualBanner.missedDayReschedule)
         #expect(HomeContextualBanner.missedDayUndo < HomeContextualBanner.missedDayReschedule)
         #expect(HomeContextualBanner.healthConnect < HomeContextualBanner.cardioGetStarted)
+        #expect(HomeContextualBanner.cardioGetStarted < HomeContextualBanner.weeklyRecap)
+        #expect(HomeContextualBanner.weeklyRecap < HomeContextualBanner.blockTransition)
         #expect(HomeContextualBanner.blockTransition.priorityRank == HomeContextualBanner.allCases.count - 1)
+    }
+
+    @Test func weeklyRecap_losesToHigherPriorityBannersAndWinsWhenAlone() {
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: false,
+                candidates: HomeContextualBannerCandidates(
+                    missedDayReschedule: true,
+                    weeklyRecap: true
+                )
+            ) == .missedDayReschedule
+        )
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: false,
+                candidates: HomeContextualBannerCandidates(weeklyRecap: true)
+            ) == .weeklyRecap
+        )
+        #expect(
+            HomeContextualBannerArbitration.visibleBannerCount(
+                isFirstRunHome: false,
+                candidates: HomeContextualBannerCandidates(
+                    recoveryNotice: true,
+                    weeklyRecap: true
+                )
+            ) == 1
+        )
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: true,
+                candidates: HomeContextualBannerCandidates(weeklyRecap: true)
+            ) == nil
+        )
     }
 }

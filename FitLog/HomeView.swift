@@ -85,6 +85,10 @@ struct HomeView: View {
     @State private var showCardioGetStartedSheet = false
     @State private var pendingCardioSheetFollowUp: HomeCardioSheetFollowUp?
     @State private var showLimitationCheckInSheet = false
+    @State private var weeklyRecapStore = UserDefaultsWeeklyRecapStore()
+    @State private var weeklyRecapDismissSerial = 0
+    @State private var showWeeklyRecapSheet = false
+    @State private var cachedSundayWeeklyRecap: WeeklyRecap?
 
     private var homeRefreshKey: String {
         let cycleSig = dataVM.trainingProgram.cycleEntries.map(\.cacheKey).joined(separator: ",")
@@ -104,7 +108,7 @@ struct HomeView: View {
             .joined(separator: ",")
         let lockSig = consistencyLockModel.activeLock?.id.uuidString ?? "lock:none"
         let promptSig = (consistencyLockPromptStore.dismissedDayKeys() ?? []).sorted().joined(separator: ",")
-        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)-\(lockSig)-\(promptSig)-\(consistencyLockPromptDismissSerial)-\(trainingLimitationsModel.active.count)"
+        return "\(dayMonitor.currentDayKey)-\(dataVM.completedSessions.count)-\(cycleSig)-\(dataVM.trainingProgram.anchorDayKey)-\(dataVM.trainingProgram.cyclePhaseOffset)-\(overrideSig)-\(dataVM.trainingProgram.weekOverrides.count)-\(userPreferences.dismissedProgramAssignmentBanner)-\(userPreferences.dismissedCardioGetStartedBanner)-\(dynSig)-\(lockSig)-\(promptSig)-\(consistencyLockPromptDismissSerial)-\(trainingLimitationsModel.active.count)-\(weeklyRecapDismissSerial)"
     }
 
     private var scheduledWorkoutForToday: Workout? {
@@ -227,6 +231,7 @@ struct HomeView: View {
             healthConnect: homeReadinessStrip.connectsHealthOnTap,
             programAssignment: shouldShowProgramAssignmentBanner,
             cardioGetStarted: shouldShowCardioGetStartedCard,
+            weeklyRecap: shouldShowHomeWeeklyRecapBanner,
             blockTransition: homeBlockTransitionToast != nil,
             premiumTeaser: entitlementStore.hasResolvedEntitlements && shouldShowHomePremiumCard
         )
@@ -458,6 +463,7 @@ struct HomeView: View {
         cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
         cachedProgressSummary = dataVM.homeProgressSummary(referenceDate: Date(), calendar: .current)
         cachedWeeklyRecap = dataVM.weeklyRecapSummary()
+        cachedSundayWeeklyRecap = makeSundayWeeklyRecap()
 
         let cal = Calendar.current
         let today = Date()
@@ -773,6 +779,14 @@ struct HomeView: View {
             programAssignmentBannerCard
         case .cardioGetStarted:
             cardioGetStartedBanner
+        case .weeklyRecap:
+            if let recap = cachedSundayWeeklyRecap {
+                WeeklyRecapHomeBanner(
+                    recap: recap,
+                    onOpen: { showWeeklyRecapSheet = true },
+                    onDismiss: dismissHomeWeeklyRecapBanner
+                )
+            }
         case .blockTransition:
             if let homeBlockTransitionToast {
                 Text(homeBlockTransitionToast)
@@ -1059,6 +1073,17 @@ struct HomeView: View {
             .sheet(item: $healthGuidanceKind) { kind in
                 HomeAppleHealthPermissionSheet(kind: kind) {
                     healthGuidanceKind = nil
+                }
+            }
+            .sheet(isPresented: $showWeeklyRecapSheet, onDismiss: {
+                markHomeWeeklyRecapSeen()
+            }) {
+                if let recap = cachedSundayWeeklyRecap {
+                    WeeklyRecapSheet(
+                        recap: recap,
+                        displayUnit: userPreferences.weightDisplayUnit,
+                        onDismiss: { showWeeklyRecapSheet = false }
+                    )
                 }
             }
             .sheet(isPresented: $showReadinessWhySheet, onDismiss: {
@@ -1372,6 +1397,7 @@ struct HomeView: View {
             .task(id: homeRefreshKey) {
                 refreshCachedHomeData()
                 dataVM.publishWidgetSnapshot()
+                await WeeklyRecapNotificationScheduler.sync()
             }
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
@@ -1947,6 +1973,37 @@ struct HomeView: View {
     private func dismissHomeConsistencyLockPrompt() {
         consistencyLockPromptStore.dismiss(dayKeys: homeConsistencyLockMissedDayKeys)
         consistencyLockPromptDismissSerial += 1
+    }
+
+    private var shouldShowHomeWeeklyRecapBanner: Bool {
+        guard let recap = cachedSundayWeeklyRecap else { return false }
+        return WeeklyRecapAvailability.shouldShowHomeBanner(
+            now: Date(),
+            calendar: .current,
+            isDismissed: weeklyRecapStore.isDismissed(weekKey: recap.weekKey)
+        )
+    }
+
+    private func makeSundayWeeklyRecap() -> WeeklyRecap {
+        WeeklyRecapSnapshotBuilder.makeRecap(
+            completedSessions: dataVM.completedSessions,
+            trainingProgram: dataVM.trainingProgram,
+            exercises: dataVM.globalExercises,
+            consistencyLockWindows: consistencyLockModel.windows,
+            dayStreak: cachedProgressSummary?.dayStreak ?? 0,
+            weightUnit: userPreferences.weightDisplayUnit
+        )
+    }
+
+    private func markHomeWeeklyRecapSeen() {
+        guard let recap = cachedSundayWeeklyRecap else { return }
+        weeklyRecapStore.markSeen(weekKey: recap.weekKey)
+    }
+
+    private func dismissHomeWeeklyRecapBanner() {
+        guard let recap = cachedSundayWeeklyRecap else { return }
+        weeklyRecapStore.markDismissed(weekKey: recap.weekKey)
+        weeklyRecapDismissSerial += 1
     }
 
     private var homeMissedDayUndoIsVisible: Bool {

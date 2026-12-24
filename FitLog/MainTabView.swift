@@ -257,6 +257,7 @@ struct MainTabView: View {
             userPreferences.resetFirstRunExperience()
             spotlightTour.reset()
             pendingFirstRunSheet = false
+            Task { await WeeklyRecapNotificationScheduler.cancel() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogStartPendingSpotlight)) { _ in
             startPendingSpotlight()
@@ -475,6 +476,7 @@ struct MainTabView: View {
             showOnboarding = true
         }
         refreshTrialRecapPresentation()
+        Task { await WeeklyRecapNotificationScheduler.sync() }
     }
 
     private var trialRecapPresentationBlocked: Bool {

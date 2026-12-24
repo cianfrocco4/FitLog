@@ -18,6 +18,7 @@ enum HomeContextualBanner: String, Equatable, Sendable, CaseIterable, Comparable
     case healthConnect
     case programAssignment
     case cardioGetStarted
+    case weeklyRecap
     case blockTransition
 
     /// Lower raw rank wins. Keep this list exhaustive and deterministic.
@@ -32,7 +33,8 @@ enum HomeContextualBanner: String, Equatable, Sendable, CaseIterable, Comparable
         case .healthConnect: return 6
         case .programAssignment: return 7
         case .cardioGetStarted: return 8
-        case .blockTransition: return 9
+        case .weeklyRecap: return 9
+        case .blockTransition: return 10
         }
     }
 
@@ -51,6 +53,7 @@ struct HomeContextualBannerCandidates: Equatable, Sendable {
     var healthConnect: Bool = false
     var programAssignment: Bool = false
     var cardioGetStarted: Bool = false
+    var weeklyRecap: Bool = false
     var blockTransition: Bool = false
     /// Promo teasers are tracked only so tests can prove they never win the slot.
     var premiumTeaser: Bool = false
@@ -66,6 +69,7 @@ struct HomeContextualBannerCandidates: Equatable, Sendable {
         case .healthConnect: return healthConnect
         case .programAssignment: return programAssignment
         case .cardioGetStarted: return cardioGetStarted
+        case .weeklyRecap: return weeklyRecap
         case .blockTransition: return blockTransition
         }
     }
