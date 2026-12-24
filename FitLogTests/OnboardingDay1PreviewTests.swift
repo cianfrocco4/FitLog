@@ -12,6 +12,7 @@ import Testing
 @testable import FitLog
 
 @Suite("Onboarding Day-1 preview")
+@MainActor
 struct OnboardingDay1PreviewTests {
     private let library = StrengthExerciseSeed.allExercises()
 
@@ -120,7 +121,7 @@ struct OnboardingDay1PreviewTests {
         #expect(Set(preview.exercises.map(\.exerciseID)).count == preview.exercises.count)
     }
 
-    @Test @MainActor func laterHandoff_materializesDay1OnHomeHeroSchedule() throws {
+    @Test func laterHandoff_materializesDay1OnHomeHeroSchedule() throws {
         let dm = try makeDataManager()
         let preview = OnboardingDay1PreviewFactory.make(
             path: .planWeek,
@@ -213,20 +214,20 @@ struct OnboardingAchesSelectionTests {
         #expect(saved[0].canSave)
     }
 
-    @Test func saving_createsValidTrainingLimitationRecords() {
+    @Test func saving_createsValidTrainingLimitationRecords() throws {
         var drafts = OnboardingAchesLimitationFactory.toggling(region: .shoulder, in: [])
         drafts = OnboardingAchesLimitationFactory.toggling(region: .lowerBack, in: drafts)
         drafts = OnboardingAchesLimitationFactory.settingSide(.right, for: .shoulder, in: drafts)
 
         let saved = OnboardingAchesLimitationFactory.limitations(from: drafts, skipping: false)
         #expect(saved.count == 2)
-        #expect(saved.allSatisfy(\.canSave))
+        #expect(saved.allSatisfy { $0.canSave })
         #expect(saved.allSatisfy { $0.status == .active })
         #expect(saved.contains { $0.region == .shoulder && $0.side == .right })
         #expect(saved.contains { $0.region == .lowerBack && $0.side == .both })
 
         let store = InMemoryLimitationStore()
-        try? store.save(saved)
+        try store.save(saved)
         #expect(store.load().count == 2)
         #expect(LimitationActiveLookup.active(from: store).count == 2)
     }
