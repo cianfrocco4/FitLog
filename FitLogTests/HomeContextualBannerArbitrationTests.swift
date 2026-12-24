@@ -13,6 +13,7 @@ import Testing
             isFirstRunHome: false,
             candidates: HomeContextualBannerCandidates(
                 missedDayUndo: true,
+                consistencyLockPrompt: true,
                 missedDayReschedule: true,
                 consistencyLock: true,
                 recoveryNotice: true,
@@ -36,6 +37,20 @@ import Testing
                     healthConnect: true
                 )
             ) == 1
+        )
+    }
+
+    @Test func consistencyLockPrompt_beatsMissedDayRescheduleAndActiveLock() {
+        #expect(
+            HomeContextualBannerArbitration.visibleBanner(
+                isFirstRunHome: false,
+                candidates: HomeContextualBannerCandidates(
+                    consistencyLockPrompt: true,
+                    missedDayReschedule: true,
+                    consistencyLock: true,
+                    healthConnect: true
+                )
+            ) == .consistencyLockPrompt
         )
     }
 
@@ -178,6 +193,8 @@ import Testing
     @Test func priorityRanks_areUniqueAndDeterministic() {
         let ranks = HomeContextualBanner.allCases.map(\.priorityRank)
         #expect(Set(ranks).count == ranks.count)
+        #expect(HomeContextualBanner.missedDayUndo < HomeContextualBanner.consistencyLockPrompt)
+        #expect(HomeContextualBanner.consistencyLockPrompt < HomeContextualBanner.missedDayReschedule)
         #expect(HomeContextualBanner.missedDayUndo < HomeContextualBanner.missedDayReschedule)
         #expect(HomeContextualBanner.healthConnect < HomeContextualBanner.cardioGetStarted)
         #expect(HomeContextualBanner.blockTransition.priorityRank == HomeContextualBanner.allCases.count - 1)

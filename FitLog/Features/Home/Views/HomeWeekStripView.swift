@@ -2,21 +2,25 @@
 //  HomeWeekStripView.swift
 //  FitLog
 //
-//  Always-visible weekly activity strip with goal progress ring.
+//  Weekly Rhythm dot strip: one day per current-week column with distinct states.
 //
 
 import SwiftUI
 
 struct HomeWeekStripView: View {
-    let glance: DataManager.WeekAtAGlance
-    let streakDays: Int
+    let days: [HomeWeeklyRhythmDayPresentation]
+    var streakDays: Int = 0
+    var athleteStatus: AthleteStatusPresentation = .hidden
+    var onAthleteStatusTap: (() -> Void)? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 Text("This week")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FitlogPalette.secondaryText)
                     .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 0)
@@ -24,146 +28,151 @@ struct HomeWeekStripView: View {
                 if streakDays > 0 {
                     Text("\(streakDays)d streak")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(FitlogPalette.secondaryText)
                         .accessibilityLabel("\(streakDays) day workout streak")
                 }
 
-                goalSummaryLine
+                if let onAthleteStatusTap {
+                    HomeAthleteStatusPill(
+                        presentation: athleteStatus,
+                        action: onAthleteStatusTap
+                    )
+                }
             }
 
             HStack(spacing: 0) {
-                ForEach(glance.days, id: \.date) { day in
-                    HomeWeekDayColumn(
-                        weekday: day.weekday,
-                        date: day.date,
-                        hasWorkout: day.hasWorkout
-                    )
-                    .frame(maxWidth: .infinity)
+                ForEach(days) { day in
+                    HomeWeeklyRhythmDayColumn(day: day, reduceMotion: reduceMotion)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(weekStripAccessibilityLabel)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(HomeWeeklyRhythmPresentation.stripAccessibilityLabel(days: days))
         }
+        .accessibilityIdentifier(FitLogA11yID.homeWeeklyRhythmStrip)
+    }
+}
+
+private struct HomeWeeklyRhythmDayColumn: View {
+    let day: HomeWeeklyRhythmDayPresentation
+    let reduceMotion: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(day.weekdayLabel)
+                .font(.caption2.weight(day.state.isToday ? .bold : .regular))
+                .foregroundStyle(day.state.isToday ? FitlogPalette.primaryText : FitlogPalette.secondaryText)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+
+            ZStack {
+                if day.state.isToday {
+                    Circle()
+                        .stroke(FitlogPalette.accent, lineWidth: 1.5)
+                        .frame(width: 26, height: 26)
+                }
+                dayGlyph
+            }
+            .frame(width: 28, height: 28)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: day.state)
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(day.accessibilityLabel)
+        .accessibilityAddTraits(day.state == .completed || day.state == .todayCompleted ? .isSelected : [])
+        .accessibilityValue(day.state.statusPhrase)
     }
 
     @ViewBuilder
-    private var goalSummaryLine: some View {
-        if let goal = glance.weeklyGoal {
-            if glance.completedCount >= goal {
-                Label("Weekly goal met", systemImage: "checkmark.seal.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(FitlogPalette.success)
-            } else {
-                Text("\(glance.completedCount) of \(goal) workouts logged")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        } else {
-            Text("\(glance.completedCount) workout\(glance.completedCount == 1 ? "" : "s") logged")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var weekStripAccessibilityLabel: String {
-        let filled = glance.days.filter(\.hasWorkout).count
-        return "This calendar week, \(filled) days with a completed workout"
-    }
-}
-
-private struct HomeWeeklyGoalRing: View {
-    let completed: Int
-    let goal: Int
-
-    private var fraction: Double {
-        guard goal > 0 else { return 0 }
-        return min(1, Double(completed) / Double(goal))
-    }
-
-    var body: some View {
-        ZStack {
+    private var dayGlyph: some View {
+        switch day.state {
+        case .completed, .todayCompleted:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.body)
+                .foregroundStyle(FitlogPalette.success)
+                .accessibilityHidden(true)
+        case .planned:
             Circle()
-                .stroke(Color.secondary.opacity(0.22), lineWidth: 4)
+                .stroke(FitlogPalette.accent, lineWidth: 1.5)
+                .frame(width: 14, height: 14)
+                .accessibilityHidden(true)
+        case .todayPlanned:
             Circle()
-                .trim(from: 0, to: fraction)
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Text("\(completed)/\(goal)")
-                .font(.caption2.monospacedDigit().weight(.semibold))
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+                .fill(FitlogPalette.accent)
+                .frame(width: 12, height: 12)
+                .accessibilityHidden(true)
+        case .paused, .todayPaused:
+            Image(systemName: "pause.circle.fill")
+                .font(.body)
+                .foregroundStyle(FitlogPalette.caution)
+                .accessibilityHidden(true)
+        case .todayRest:
+            Circle()
+                .stroke(FitlogPalette.secondaryText, lineWidth: 1.5)
+                .frame(width: 14, height: 14)
+                .accessibilityHidden(true)
+        case .rest:
+            Circle()
+                .stroke(FitlogPalette.hairline, lineWidth: 1.5)
+                .frame(width: 12, height: 12)
+                .accessibilityHidden(true)
         }
-        .frame(width: 40, height: 40)
-        .accessibilityLabel("\(completed) of \(goal) weekly workouts completed")
-    }
-}
-
-private struct HomeWeekDayColumn: View {
-    let weekday: Int
-    let date: Date
-    let hasWorkout: Bool
-
-    private var calendar: Calendar { .current }
-
-    var body: some View {
-        let isToday = calendar.isDateInToday(date)
-        VStack(spacing: 6) {
-            Text(shortWeekdayLabel)
-                .font(.caption2.weight(isToday ? .bold : .regular))
-                .foregroundStyle(isToday ? .primary : .secondary)
-
-            ZStack {
-                Circle()
-                    .fill(isToday ? Color.accentColor.opacity(0.18) : Color.clear)
-                    .frame(width: 26, height: 26)
-                if hasWorkout {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(FitlogPalette.success)
-                } else {
-                    Circle()
-                        .stroke(Color.secondary.opacity(0.45), lineWidth: 1.5)
-                        .frame(width: 16, height: 16)
-                }
-            }
-        }
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityAddTraits(hasWorkout ? .isSelected : [])
-        .accessibilityValue(hasWorkout ? "completed" : "not completed")
-    }
-
-    private var shortWeekdayLabel: String {
-        let symbols = calendar.shortWeekdaySymbols
-        guard weekday >= 1, weekday <= symbols.count else { return "—" }
-        return symbols[weekday - 1].prefix(1).uppercased()
-    }
-
-    private var accessibilityLabel: String {
-        let symbols = calendar.weekdaySymbols
-        let name = (weekday >= 1 && weekday <= symbols.count) ? symbols[weekday - 1] : "Day"
-        let dayNum = calendar.component(.day, from: date)
-        let status = hasWorkout ? "workout logged" : "no workout logged"
-        return "\(name) \(dayNum), \(status)"
     }
 }
 
 #if DEBUG
-#Preview("Week strip") {
-    let cal = Calendar.current
-    let today = Date()
-    let days: [(date: Date, weekday: Int, hasWorkout: Bool)] = (0..<7).compactMap { offset in
-        guard let d = cal.date(byAdding: .day, value: offset - 3, to: today) else { return nil }
-        return (d, cal.component(.weekday, from: d), offset % 2 == 0)
-    }
-    return HomeWeekStripView(
-        glance: DataManager.WeekAtAGlance(
-            isoWeekKey: "2026-W21",
-            days: days,
-            completedCount: 3,
-            weeklyGoal: 5
-        ),
-        streakDays: 4
+#Preview("Weekly rhythm") {
+    HomeWeekStripView(
+        days: previewDays,
+        streakDays: 4,
+        athleteStatus: AthleteStatusPresentation.make(activeLimitationCount: 1, lockReason: .travel),
+        onAthleteStatusTap: {}
     )
     .padding()
+    .background(FitlogPalette.canvas)
+}
+
+#Preview("Weekly rhythm dark") {
+    HomeWeekStripView(
+        days: previewDays,
+        streakDays: 2
+    )
+    .padding()
+    .background(FitlogPalette.canvas)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Weekly rhythm large type") {
+    HomeWeekStripView(days: previewDays, streakDays: 0)
+        .padding()
+        .background(FitlogPalette.canvas)
+        .environment(\.dynamicTypeSize, .accessibility2)
+}
+
+private var previewDays: [HomeWeeklyRhythmDayPresentation] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    calendar.firstWeekday = 2
+    let monday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 21)) ?? Date()
+    let states: [HomeWeeklyRhythmDayState] = [
+        .completed, .planned, .paused, .todayPlanned, .rest, .rest, .rest
+    ]
+    return (0..<7).compactMap { offset in
+        guard let date = calendar.date(byAdding: .day, value: offset, to: monday) else { return nil }
+        let weekday = calendar.component(.weekday, from: date)
+        let state = states[offset]
+        return HomeWeeklyRhythmDayPresentation(
+            date: date,
+            weekday: weekday,
+            state: state,
+            weekdayLabel: HomeWeeklyRhythmPresentation.shortWeekdayLabel(weekday: weekday, calendar: calendar),
+            accessibilityLabel: HomeWeeklyRhythmPresentation.accessibilityLabel(
+                date: date,
+                weekday: weekday,
+                state: state,
+                calendar: calendar
+            )
+        )
+    }
 }
 #endif
