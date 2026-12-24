@@ -53,7 +53,7 @@ import Testing
         #expect(search == .collapsed)
     }
 
-    @Test func trimmedQuery_ignores surroundingWhitespace() {
+    @Test func trimmedQuery_ignoresSurroundingWhitespace() {
         var search = HomeWorkoutSearchPresentation.collapsed
         search.tapSearchControl()
         search.query = "  Push  "
