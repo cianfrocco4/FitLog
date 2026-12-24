@@ -497,9 +497,23 @@ enum HistoryAggregator {
         for set in log.loggedSets where set.countsTowardVolumeTotals {
             guard let entry = set.unilateral else { continue }
             let reps = max(0, entry.reps(for: side))
-            guard reps > 0 else { continue }
-            total += entry.weight(for: side) * Double(reps)
-            found = true
+            let dropVolume = set.dropSegments.reduce(0.0) { partial, segment in
+                guard segment.reps > 0 else { return partial }
+                return partial + segment.weight * Double(segment.reps)
+            }
+            if reps > 0 {
+                total += entry.weight(for: side) * Double(reps)
+                found = true
+            }
+            guard dropVolume > 0 else { continue }
+            let sidesWithWork = [entry.leftReps > 0, entry.rightReps > 0].filter(\.self).count
+            if sidesWithWork == 2 {
+                total += dropVolume / 2
+                found = true
+            } else if reps > 0 {
+                total += dropVolume
+                found = true
+            }
         }
         return found ? total : nil
     }

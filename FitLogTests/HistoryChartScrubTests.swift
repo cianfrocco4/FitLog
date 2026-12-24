@@ -135,6 +135,7 @@ struct HistoryChartScrubTests {
             valueText: HistoryChartScrubFormatting.compactLoadText(90, unit: .pounds),
             unilateralText: text
         )
+        #expect(readout.detailText == "L 80 lb · R 75 lb")
         #expect(readout.accessibilityAnnouncement.contains("L 80 lb · R 75 lb"))
         #expect(readout.accessibilityAnnouncement.contains("90 lb"))
     }
@@ -280,6 +281,40 @@ struct HistoryChartScrubTests {
         #expect(volume[0].leftValue == 320)
         #expect(volume[0].rightValue == 280)
         #expect(volume[0].value == 600)
+    }
+
+    @Test func exercisePresentation_sideVolumeIncludesSplitDropSegments() {
+        let exercise = Exercise(id: UUID(), name: "Split Squat", description: "", targetedMuscles: [.quads])
+        let workoutExercise = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(from: exercise)),
+            defaultRestTime: 90,
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        let set = LoggedSet(
+            id: UUID(),
+            weight: 40,
+            reps: 8,
+            restTime: 0,
+            timestamp: date(2026, 12, 1),
+            setType: .working,
+            dropSegments: [DropSetSegment(weight: 30, reps: 6)],
+            unilateral: UnilateralSetEntry(leftWeight: 40, leftReps: 8, rightWeight: 35, rightReps: 8)
+        )
+        let logs: [(sessionId: UUID, date: Date, log: ExerciseLog)] = [
+            (
+                UUID(),
+                date(2026, 12, 1),
+                ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: [set], isUnilateral: true)
+            )
+        ]
+        let volume = HistoryExerciseChartPresentation.volumePoints(logs: logs)
+        // Top set 40×8 + 35×8 = 600; drop 30×6 = 180 split evenly across sides.
+        #expect(volume[0].value == 780)
+        #expect(volume[0].leftValue == 410)
+        #expect(volume[0].rightValue == 370)
+        #expect((volume[0].leftValue ?? 0) + (volume[0].rightValue ?? 0) == volume[0].value)
     }
 
     @Test func freeHeroAndRecordsRows_stayIntact() {

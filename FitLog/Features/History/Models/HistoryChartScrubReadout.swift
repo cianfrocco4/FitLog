@@ -11,6 +11,7 @@ import Foundation
 struct HistoryChartScrubReadout: Equatable, Sendable {
     var valueText: String
     var captionText: String
+    var detailText: String?
     var accessibilityAnnouncement: String
     var isScrubbing: Bool
 }
@@ -86,6 +87,7 @@ enum HistoryChartScrubFormatting {
         HistoryChartScrubReadout(
             valueText: valueText,
             captionText: captionText,
+            detailText: nil,
             accessibilityAnnouncement: "\(captionText), \(valueText)",
             isScrubbing: false
         )
@@ -101,6 +103,7 @@ enum HistoryChartScrubFormatting {
         return HistoryChartScrubReadout(
             valueText: valueText,
             captionText: caption,
+            detailText: unilateralText,
             accessibilityAnnouncement: announcement(
                 dateCaption: caption,
                 valueText: valueText,

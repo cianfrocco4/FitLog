@@ -67,7 +67,8 @@ struct ExerciseHistoryScrubChart: View {
             VStack(alignment: .leading, spacing: 10) {
                 HistoryChartScrubReadoutView(
                     readout: readout,
-                    accessibilityIdentifier: "\(FitLogA11yID.historyExerciseChart).\(kind.rawValue).readout"
+                    accessibilityIdentifier: "\(FitLogA11yID.historyExerciseChart).\(kind.rawValue).readout",
+                    reservesDetailLine: true
                 )
                 Chart {
                     ForEach(Array(plotPoints.enumerated()), id: \.offset) { index, sample in

@@ -10,6 +10,8 @@ import SwiftUI
 struct HistoryChartScrubReadoutView: View {
     let readout: HistoryChartScrubReadout
     var accessibilityIdentifier: String = FitLogA11yID.historyHeroReadout
+    /// Exercise charts keep a third line reserved so L/R copy does not shift the plot.
+    var reservesDetailLine: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -25,8 +27,18 @@ struct HistoryChartScrubReadoutView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
+            if reservesDetailLine || readout.detailText != nil {
+                Text(readout.detailText ?? " ")
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(readout.detailText == nil ? 0 : 1)
+                    .accessibilityHidden(readout.detailText == nil)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: reservesDetailLine ? 68 : 52, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(readout.accessibilityAnnouncement)
         .accessibilityIdentifier(accessibilityIdentifier)
@@ -74,7 +86,8 @@ struct HistoryChartScrubReadoutView: View {
             ),
             valueText: "185 lb",
             unilateralText: "L 80 lb · R 75 lb"
-        )
+        ),
+        reservesDetailLine: true
     )
     .padding()
     .background(FitlogPalette.canvas)
