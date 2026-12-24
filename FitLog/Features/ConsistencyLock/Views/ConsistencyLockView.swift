@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ConsistencyLockView: View {
     @Environment(ConsistencyLockModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reason: ConsistencyLockReason = .plannedBreak
     @State private var hasPlannedEnd = true
     @State private var plannedEndDate = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
@@ -124,6 +125,7 @@ struct ConsistencyLockView: View {
                     )
                     .accessibilityLabel(ConsistencyLockCopy.plannedEndLabel)
                 }
+                .transition(reduceMotion ? .identity : .opacity)
             }
 
             hairlineRow {

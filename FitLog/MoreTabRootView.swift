@@ -16,33 +16,27 @@ struct MoreTabRootView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
+    @State private var showAthleteStatus = false
 
     var body: some View {
         NavigationStack {
             List {
-                if moreAthleteStatus.isVisible {
-                    Section {
-                        NavigationLink {
-                            moreAthleteStatusDestination
-                        } label: {
-                            HStack {
-                                Text(moreAthleteStatus.title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(FitlogPalette.accent)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 8)
-                                    .overlay {
-                                        Capsule()
-                                            .strokeBorder(FitlogPalette.hairline, lineWidth: 1)
-                                    }
-                                Spacer(minLength: 0)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .accessibilityLabel(moreAthleteStatus.accessibilityLabel)
-                        .accessibilityHint(moreAthleteStatus.accessibilityHint)
-                        .accessibilityAddTraits(.isButton)
+                Section {
+                    Button {
+                        showAthleteStatus = true
+                    } label: {
+                        MoreHairlineRow(
+                            title: moreAthleteStatus.moreRowTitle,
+                            systemImage: "figure.strengthtraining.traditional",
+                            value: moreAthleteStatus.moreRowValue,
+                            showsChevron: false
+                        )
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(moreAthleteStatus.accessibilityLabel)
+                    .accessibilityHint(moreAthleteStatus.accessibilityHint)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier(FitLogA11yID.moreAthleteStatusRow)
                 }
                 Section(MoreTabSection.training.title) {
                     NavigationLink {
@@ -176,6 +170,17 @@ struct MoreTabRootView: View {
             .navigationBarTitleDisplayMode(.large)
             .scrollContentBackground(.hidden)
             .background(FitlogPalette.canvas)
+            .sheet(isPresented: $showAthleteStatus) {
+                AthleteStatusSummarySheet(
+                    presentation: moreAthleteStatus,
+                    activeLimitations: trainingLimitationsModel.active,
+                    activeLock: consistencyLockModel.activeLock,
+                    exerciseLibrary: dataVM.globalExercises,
+                    onDismiss: { showAthleteStatus = false }
+                )
+                .environment(trainingLimitationsModel)
+                .environment(consistencyLockModel)
+            }
         }
     }
 
@@ -184,15 +189,5 @@ struct MoreTabRootView: View {
             activeLimitationCount: trainingLimitationsModel.active.count,
             lockReason: consistencyLockModel.activeLock?.reason
         )
-    }
-
-    @ViewBuilder
-    private var moreAthleteStatusDestination: some View {
-        switch moreAthleteStatus.destination {
-        case .consistencyLock:
-            ConsistencyLockView()
-        case .trainingLimitations:
-            TrainingLimitationsView(exerciseLibrary: dataVM.globalExercises)
-        }
     }
 }

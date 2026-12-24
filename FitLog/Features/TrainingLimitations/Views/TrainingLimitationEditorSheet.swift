@@ -2,6 +2,8 @@
 //  TrainingLimitationEditorSheet.swift
 //  FitLog
 //
+//  Hairline limitation editor with region/side chips and a live affected-exercise preview.
+//
 
 import SwiftUI
 
@@ -13,6 +15,7 @@ struct TrainingLimitationEditorSheet: View {
     var onSave: (TrainingLimitation) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var region: LimitationBodyRegion = .shoulder
     @State private var side: LimitationSide = .both
@@ -52,18 +55,21 @@ struct TrainingLimitationEditorSheet: View {
         )
     }
 
-    private var previewMatches: [Exercise] {
-        exerciseLibrary.filter { exercise in
-            LimitationExerciseMatcher.matches(
-                exercise: exercise,
-                limitation: draftLimitation
-            )
-        }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    private var previewLimitation: TrainingLimitation {
+        var limitation = draftLimitation
+        limitation.status = .active
+        return limitation
+    }
+
+    private var livePreview: LimitationAffectedExercisePreview {
+        LimitationAffectedExercisePreview.make(
+            library: exerciseLibrary,
+            limitations: [previewLimitation]
+        )
     }
 
     private var flaggedCount: Int {
-        previewMatches.filter { !allowedIDs.contains($0.id) }.count
+        livePreview.items.filter { !allowedIDs.contains($0.id) }.count
     }
 
     private var wouldExceedLimit: Bool {
@@ -81,17 +87,32 @@ struct TrainingLimitationEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                regionSection
-                sideSection
-                patternSection
-                modeSection
-                explicitExerciseSection
-                flagsPreviewSection
-                noteSection
-                reviewSection
-                footerSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    regionSection
+                    sideSection
+                    patternSection
+                    modeSection
+                    explicitExerciseSection
+                    flagsPreviewSection
+                    noteSection
+                    reviewSection
+                    if !canSave {
+                        Text(saveHint)
+                            .font(.footnote)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .accessibilityLabel(saveHint)
+                    }
+                    Text(LimitationCopy.preferencesFooter)
+                        .font(.footnote)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(LimitationCopy.preferencesFooter)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
+            .background(FitlogPalette.canvas)
             .navigationTitle(isEditing ? "Edit limitation" : "Add limitation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -101,12 +122,13 @@ struct TrainingLimitationEditorSheet: View {
                         .accessibilityHint("Closes without saving")
                         .accessibilityAddTraits(.isButton)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(!canSave)
-                        .accessibilityLabel("Save")
-                        .accessibilityHint(saveHint)
-                        .accessibilityAddTraits(.isButton)
+                if canSave {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { save() }
+                            .accessibilityLabel("Save")
+                            .accessibilityHint(saveHint)
+                            .accessibilityAddTraits(.isButton)
+                    }
                 }
             }
             .sheet(isPresented: $showExercisePicker) {
@@ -115,6 +137,8 @@ struct TrainingLimitationEditorSheet: View {
                     selectedIDs: excludedIDs,
                     onToggle: toggleExcluded
                 )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
             .alert("A note about pain", isPresented: $showClinicianNotice) {
                 Button("OK") {
@@ -125,6 +149,9 @@ struct TrainingLimitationEditorSheet: View {
             }
             .onAppear(perform: hydrate)
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(FitlogPalette.canvas)
     }
 
     private var saveHint: String {
@@ -138,58 +165,40 @@ struct TrainingLimitationEditorSheet: View {
     }
 
     private var regionSection: some View {
-        Section("Body area") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                ForEach(LimitationBodyRegion.allCases) { item in
-                    Button {
-                        region = item
-                    } label: {
-                        Text(item.displayTitle)
-                            .font(.caption.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .padding(.horizontal, 6)
-                            .background(
-                                region == item ? FitlogPalette.accent.opacity(0.18) : FitlogPalette.card,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(
-                                        region == item ? FitlogPalette.accent : FitlogPalette.cardBorder,
-                                        lineWidth: region == item ? 1.5 : 0.5
-                                    )
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.displayTitle)
-                    .accessibilityHint("Selects this body area")
-                    .accessibilityAddTraits(region == item ? [.isButton, .isSelected] : .isButton)
-                }
-            }
-            .padding(.vertical, 4)
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("Body area")
+            LimitationChipGrid(
+                items: LimitationBodyRegion.allCases,
+                title: \.displayTitle,
+                isSelected: { $0 == region },
+                accessibilityHintText: "Selects this body area",
+                onSelect: { region = $0 }
+            )
+            hairline
         }
     }
 
     private var sideSection: some View {
-        Section {
-            Picker("Side", selection: $side) {
-                ForEach(LimitationSide.allCases) { item in
-                    Text(item.displayTitle).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel("Affected side")
-            .accessibilityHint("Choose Left, Right, or Both. Both is the default.")
-        } header: {
-            Text("Side")
-        } footer: {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("Side")
+            LimitationChipGrid(
+                items: LimitationSide.allCases,
+                title: \.displayTitle,
+                isSelected: { $0 == side },
+                accessibilityHintText: "Choose Left, Right, or Both. Both is the default.",
+                onSelect: { side = $0 }
+            )
             Text("Left or Right flags only that side on unilateral exercises. Both keeps the previous behavior.")
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            hairline
         }
     }
 
     private var patternSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Only certain movements")
             ForEach(MovementPattern.allCases) { pattern in
                 Button {
                     if selectedPatterns.contains(pattern) {
@@ -203,98 +212,140 @@ struct TrainingLimitationEditorSheet: View {
                             .foregroundStyle(FitlogPalette.primaryText)
                         Spacer()
                         if selectedPatterns.contains(pattern) {
-                            Image(systemName: "checkmark")
+                            Text("Selected")
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(FitlogPalette.accent)
                         }
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(pattern.rawValue)
                 .accessibilityHint("Limits matching to this movement when selected")
                 .accessibilityAddTraits(selectedPatterns.contains(pattern) ? [.isButton, .isSelected] : .isButton)
+                hairline
             }
-        } header: {
-            Text("Only certain movements")
-        } footer: {
             Text("Optional. When selected, body-area matching applies only to these movements. Specific exercises you flag still match.")
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var modeSection: some View {
-        Section {
-            Picker("Preference", selection: $mode) {
-                ForEach(LimitationMode.allCases, id: \.self) { item in
-                    Text(item.displayTitle).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel("Limitation preference")
-            .accessibilityHint("Choose Avoid or Modify / cap load")
-
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("How Carbide should treat matches")
+            LimitationChipGrid(
+                items: Array(LimitationMode.allCases),
+                title: \.displayTitle,
+                isSelected: { $0 == mode },
+                accessibilityHintText: "Choose Avoid or Modify / cap load",
+                onSelect: { mode = $0 }
+            )
             Text(mode.helperText)
                 .font(.footnote)
                 .foregroundStyle(FitlogPalette.secondaryText)
-        } header: {
-            Text("How Carbide should treat matches")
+            hairline
         }
     }
 
     private var explicitExerciseSection: some View {
-        Section {
-            Button {
-                showExercisePicker = true
-            } label: {
-                Label("Also flag specific exercises", systemImage: "plus.circle")
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Specific exercises")
+            if excludedIDs.count < TrainingLimitation.maxExplicitExercises {
+                Button("Also flag specific exercises") {
+                    showExercisePicker = true
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityLabel("Also flag specific exercises")
+                .accessibilityHint("Opens your exercise library. You can flag up to 10 exercises.")
+                .accessibilityAddTraits(.isButton)
+                hairline
             }
-            .disabled(excludedIDs.count >= TrainingLimitation.maxExplicitExercises)
-            .accessibilityLabel("Also flag specific exercises")
-            .accessibilityHint("Opens your exercise library. You can flag up to 10 exercises.")
-            .accessibilityAddTraits(.isButton)
 
             ForEach(excludedIDs, id: \.self) { id in
                 HStack {
                     Text(exerciseName(for: id))
+                        .foregroundStyle(FitlogPalette.primaryText)
                     Spacer()
                     Button("Remove", role: .destructive) {
                         excludedIDs.removeAll { $0 == id }
                         excludedNames = names(for: excludedIDs)
                     }
+                    .frame(minHeight: 44)
                     .accessibilityLabel("Remove \(exerciseName(for: id))")
                     .accessibilityAddTraits(.isButton)
                 }
+                hairline
             }
-        } header: {
-            Text("Specific exercises")
-        } footer: {
+
             Text("Up to 10 exercises. Other (specific exercises) needs at least one.")
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .padding(.top, 8)
         }
     }
 
     private var flagsPreviewSection: some View {
-        Section {
-            DisclosureGroup(isExpanded: $showFlagsPreview) {
-                if previewMatches.isEmpty {
-                    Text("No library exercises currently match.")
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                } else {
-                    ForEach(previewMatches) { exercise in
-                        Toggle(isOn: dontFlagBinding(for: exercise.id)) {
-                            Text(exercise.name)
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader(LimitationCopy.previewSectionTitle)
+            Text(LimitationCopy.flagsLibraryCount(flaggedCount))
+                .font(.headline)
+                .foregroundStyle(FitlogPalette.primaryText)
+                .padding(.vertical, 8)
+                .accessibilityLabel(livePreview.accessibilitySummary)
+
+            if livePreview.isEmpty {
+                Text(livePreview.emptyMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .padding(.vertical, 8)
+                hairline
+            } else {
+                Button(showFlagsPreview ? "Hide exercise list" : "Show exercise list") {
+                    showFlagsPreview.toggle()
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .accessibilityHint("Shows library exercises that match this limitation")
+                hairline
+
+                if showFlagsPreview {
+                    ForEach(livePreview.items) { item in
+                        Toggle(isOn: dontFlagBinding(for: item.id)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                Text(item.logging.caption)
+                                    .font(.caption)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
+                            }
                         }
-                        .accessibilityLabel("Don't flag \(exercise.name)")
+                        .tint(FitlogPalette.accent)
+                        .padding(.vertical, 8)
+                        .accessibilityLabel("Don't flag \(item.name)")
                         .accessibilityHint("When on, this exercise is allowed and will not be flagged by this limitation")
+                        hairline
                     }
                 }
-            } label: {
-                Text(LimitationCopy.flagsLibraryCount(flaggedCount))
             }
-            .accessibilityHint("Shows library exercises that match this limitation")
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: region)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: side)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: mode)
     }
 
     private var noteSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("Note")
             TextField("Optional note", text: $note, axis: .vertical)
                 .lineLimit(3...6)
+                .foregroundStyle(FitlogPalette.primaryText)
                 .onChange(of: note) { _, newValue in
                     if newValue.count > TrainingLimitation.maxNoteGraphemes {
                         note = String(newValue.prefix(TrainingLimitation.maxNoteGraphemes))
@@ -302,44 +353,57 @@ struct TrainingLimitationEditorSheet: View {
                 }
                 .accessibilityLabel("Optional note")
                 .accessibilityHint("Up to 120 characters")
-        } header: {
-            Text("Note")
-        } footer: {
             Text("\(note.count)/\(TrainingLimitation.maxNoteGraphemes)")
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+            hairline
         }
     }
 
     private var reviewSection: some View {
-        Section("Check back in") {
-            Picker("Check back in", selection: reviewIntervalBinding) {
-                ForEach(LimitationReviewInterval.allCases, id: \.self) { interval in
-                    Text(interval.displayTitle).tag(interval)
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Check back in")
+            ForEach(LimitationReviewInterval.allCases, id: \.self) { interval in
+                Button {
+                    if interval != reviewInterval {
+                        reviewIntervalChanged = true
+                    }
+                    reviewInterval = interval
+                } label: {
+                    HStack {
+                        Text(interval.displayTitle)
+                            .foregroundStyle(FitlogPalette.primaryText)
+                        Spacer()
+                        if reviewInterval == interval {
+                            Text("Selected")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.accent)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(interval.displayTitle)
+                .accessibilityHint("Optional reminder to revisit this limitation")
+                .accessibilityAddTraits(reviewInterval == interval ? [.isButton, .isSelected] : .isButton)
+                hairline
             }
-            .accessibilityLabel("Check back in")
-            .accessibilityHint("Optional reminder to revisit this limitation")
 
             if let storedReviewDate, reviewInterval == .none, !reviewIntervalChanged {
                 Text("Current check-in \(storedReviewDate.formatted(date: .abbreviated, time: .omitted))")
                     .font(.footnote)
                     .foregroundStyle(FitlogPalette.secondaryText)
+                    .padding(.top, 8)
                 Button("Clear check-in") {
                     self.storedReviewDate = nil
                     reviewIntervalChanged = true
                 }
+                .frame(minHeight: 44, alignment: .leading)
                 .accessibilityLabel("Clear check-in")
                 .accessibilityHint("Removes the saved check-in date")
                 .accessibilityAddTraits(.isButton)
             }
-        }
-    }
-
-    private var footerSection: some View {
-        Section {
-            Text(LimitationCopy.preferencesFooter)
-                .font(.footnote)
-                .foregroundStyle(FitlogPalette.secondaryText)
-                .accessibilityLabel(LimitationCopy.preferencesFooter)
         }
     }
 
@@ -411,18 +475,6 @@ struct TrainingLimitationEditorSheet: View {
         )
     }
 
-    private var reviewIntervalBinding: Binding<LimitationReviewInterval> {
-        Binding(
-            get: { reviewInterval },
-            set: { newValue in
-                if newValue != reviewInterval {
-                    reviewIntervalChanged = true
-                }
-                reviewInterval = newValue
-            }
-        )
-    }
-
     private func resolvedReviewDate() -> Date? {
         if existing != nil, !reviewIntervalChanged {
             return storedReviewDate
@@ -444,6 +496,21 @@ struct TrainingLimitationEditorSheet: View {
         if days >= 21 { return .fourWeeks }
         if days >= 1 { return .twoWeeks }
         return .none
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(FitlogPalette.hairline)
+            .frame(height: 1)
+            .accessibilityHidden(true)
     }
 }
 
@@ -473,10 +540,12 @@ private struct LimitationExercisePickerSheet: View {
                             .foregroundStyle(FitlogPalette.primaryText)
                         Spacer()
                         if selectedIDs.contains(exercise.id) {
-                            Image(systemName: "checkmark")
+                            Text("Selected")
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(FitlogPalette.accent)
                         }
                     }
+                    .frame(minHeight: 44)
                 }
                 .disabled(!selectedIDs.contains(exercise.id) && selectedIDs.count >= TrainingLimitation.maxExplicitExercises)
                 .accessibilityLabel(exercise.name)
@@ -510,7 +579,7 @@ private struct LimitationExercisePickerSheet: View {
 #Preview("Edit limitation dark") {
     TrainingLimitationEditorSheet(
         exerciseLibrary: Array(StrengthExerciseSeed.allExercises().prefix(20)),
-        existing: TrainingLimitation(region: .knee, mode: .avoid, note: "Prefer machines"),
+        existing: TrainingLimitation(region: .knee, side: .left, mode: .avoid, note: "Prefer machines"),
         nonResolvedCount: 1,
         onSave: { _ in }
     )
