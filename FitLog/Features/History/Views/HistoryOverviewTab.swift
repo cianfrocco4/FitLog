@@ -117,7 +117,7 @@ struct HistoryOverviewTab: View {
                         Text("Weekly recap")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(FitlogPalette.primaryText)
-                        Text(historyWeeklyRecap.sessionsLine)
+                        Text(historyWeeklyRecap.listDetailLine())
                             .font(.caption)
                             .foregroundStyle(FitlogPalette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -134,8 +134,8 @@ struct HistoryOverviewTab: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier(FitLogA11yID.historyWeeklyRecap)
-            .accessibilityLabel("Weekly recap. \(historyWeeklyRecap.sessionsLine)")
-            .accessibilityHint("Opens this week's recap and momentum card")
+            .accessibilityLabel("Weekly recap. \(historyWeeklyRecap.listDetailLine())")
+            .accessibilityHint("Opens the weekly recap and momentum card")
             .accessibilityAddTraits(.isButton)
         }
     }

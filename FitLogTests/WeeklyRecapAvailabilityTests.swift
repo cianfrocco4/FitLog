@@ -42,6 +42,24 @@ struct WeeklyRecapAvailabilityTests {
         #expect(WeeklyRecapAvailability.weekKey(for: WeeklyRecapAvailability.recapWeekContaining(now: monday, calendar: utc), calendar: utc) == "2026-W52")
     }
 
+    @Test func recapWeek_onTuesdayAndWednesday_staysOnTheClosedWeek() {
+        let tuesday = date(2026, 12, 29, 9, calendar: utc)
+        let wednesday = date(2026, 12, 30, 21, calendar: utc)
+        #expect(WeeklyRecapAvailability.weekKey(for: WeeklyRecapAvailability.recapWeekContaining(now: tuesday, calendar: utc), calendar: utc) == "2026-W52")
+        #expect(WeeklyRecapAvailability.weekKey(for: WeeklyRecapAvailability.recapWeekContaining(now: wednesday, calendar: utc), calendar: utc) == "2026-W52")
+    }
+
+    @Test func recapWeek_onThursday_stillUsesTheMostRecentSunday() {
+        let thursday = date(2026, 12, 31, 10, calendar: utc)
+        #expect(WeeklyRecapAvailability.weekKey(for: WeeklyRecapAvailability.recapWeekContaining(now: thursday, calendar: utc), calendar: utc) == "2026-W52")
+    }
+
+    @Test func recapWeek_doesNotJumpToTheInProgressISOWeekOnTuesday() {
+        let tuesday = date(2026, 12, 29, 9, calendar: utc)
+        #expect(WeeklyRecapAvailability.weekKey(for: tuesday, calendar: utc) == "2026-W53")
+        #expect(WeeklyRecapAvailability.weekKey(for: WeeklyRecapAvailability.recapWeekContaining(now: tuesday, calendar: utc), calendar: utc) == "2026-W52")
+    }
+
     @Test func isoWeekKey_rollsOverAfterSunday() {
         let sunday = date(2026, 12, 27, 19, calendar: utc)
         let nextMonday = date(2026, 12, 28, 9, calendar: utc)

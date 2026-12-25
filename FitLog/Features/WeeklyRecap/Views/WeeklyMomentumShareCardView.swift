@@ -47,7 +47,7 @@ struct WeeklyMomentumShareCardView: View {
                 .foregroundStyle(FitlogPalette.titanium)
                 .minimumScaleFactor(0.7)
                 .lineLimit(2)
-            Text(model.weekKey)
+            Text(model.weekRangeLine.isEmpty ? model.weekKey : model.weekRangeLine)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(FitlogPalette.steel)
             HStack(spacing: 8) {
@@ -126,6 +126,7 @@ struct WeeklyMomentumShareCardView: View {
         [
             AppBrand.name,
             model.headline,
+            model.weekRangeLine.isEmpty ? model.weekKey : model.weekRangeLine,
             model.sessionsValue,
             model.sessionsCaption,
             model.volumeValue,
@@ -154,6 +155,7 @@ struct WeeklyMomentumShareCardView: View {
     WeeklyMomentumShareCardView(
         model: WeeklyMomentumShareCardModel(
             weekKey: "2026-W52",
+            weekRangeLine: "Dec 21–27",
             headline: "This week's momentum",
             sessionsValue: "4/5",
             sessionsCaption: "sessions vs plan",

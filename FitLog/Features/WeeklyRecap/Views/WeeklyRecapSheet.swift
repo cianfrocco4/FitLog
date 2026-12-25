@@ -22,6 +22,11 @@ struct WeeklyRecapSheet: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(FitlogPalette.primaryText)
                         .accessibilityAddTraits(.isHeader)
+                    if !recap.weekRangeLine().isEmpty {
+                        Text(recap.weekRangeLine())
+                            .font(.subheadline)
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    }
 
                     recapRow(recap.sessionsLine)
                     hairline
@@ -93,8 +98,8 @@ struct WeeklyRecapSheet: View {
     WeeklyRecapSheet(
         recap: WeeklyRecap(
             weekKey: "2026-W52",
-            weekStart: Date(),
-            weekEndExclusive: Date(),
+            weekStart: Calendar(identifier: .iso8601).date(from: DateComponents(year: 2026, month: 12, day: 21)) ?? Date(),
+            weekEndExclusive: Calendar(identifier: .iso8601).date(from: DateComponents(year: 2026, month: 12, day: 28)) ?? Date(),
             sessionsCompleted: 4,
             sessionsPlanned: 5,
             volumeLbRep: 12_400,

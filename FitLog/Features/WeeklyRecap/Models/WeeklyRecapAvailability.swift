@@ -23,8 +23,9 @@ enum WeeklyRecapAvailability {
         TrainingProgramState.isoWeekKey(for: date, calendar: isoCalendar(from: calendar))
     }
 
-    /// Sunday evening recap covers the ISO week that ends that Sunday.
-    /// Monday–Wednesday still recap the week that just closed.
+    /// Sunday recap covers the ISO week that ends that Sunday.
+    /// Monday–Saturday still recap the week that ended on the most recent Sunday,
+    /// so Tuesday and Wednesday stay on the closed week instead of the in-progress one.
     static func recapWeekContaining(
         now: Date,
         calendar: Calendar = .current
@@ -33,9 +34,6 @@ enum WeeklyRecapAvailability {
         let weekday = iso.component(.weekday, from: now)
         if weekday == 1 {
             return now
-        }
-        if windowWeekdays.contains(weekday), weekday != 1 {
-            return iso.date(byAdding: .day, value: -1, to: now) ?? now
         }
         return lastSunday(before: now, calendar: iso)
     }

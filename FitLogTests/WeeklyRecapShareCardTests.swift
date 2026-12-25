@@ -44,6 +44,7 @@ struct WeeklyRecapShareCardTests {
             consistencyLine: "Consistency Lock · Travel."
         )
         let model = WeeklyMomentumShareCardModel.make(from: recap, unit: .pounds)
+        #expect(!model.weekRangeLine.isEmpty)
         #expect(model.sessionsValue == "3/4")
         #expect(model.prValue == "2 PRs")
         #expect(model.musclesValue.contains("Chest"))

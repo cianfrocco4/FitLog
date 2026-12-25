@@ -42,11 +42,81 @@ struct WeeklyRecap: Equatable, Sendable {
     var citesPlannedSessions: Bool { sessionsPlanned != nil }
 
     var accessibilitySummary: String {
-        var parts = [headline, sessionsLine, volumeLine, prLine, musclesLine, streakLine]
+        var parts = [headline]
+        let range = weekRangeLine()
+        if !range.isEmpty {
+            parts.append(range)
+        }
+        parts.append(contentsOf: [sessionsLine, volumeLine, prLine, musclesLine, streakLine])
         if let consistencyLine {
             parts.append(consistencyLine)
         }
         return parts.joined(separator: " ")
+    }
+
+    func weekRangeLine(calendar: Calendar = .current) -> String {
+        WeeklyRecapWeekCaption.rangeLine(
+            weekStart: weekStart,
+            weekEndExclusive: weekEndExclusive,
+            calendar: calendar
+        )
+    }
+
+    func listDetailLine(calendar: Calendar = .current) -> String {
+        WeeklyRecapWeekCaption.detailLine(recap: self, calendar: calendar)
+    }
+}
+
+enum WeeklyRecapWeekCaption {
+    /// Inclusive local date range for an ISO week, e.g. `Dec 21–27`.
+    static func rangeLine(
+        weekStart: Date,
+        weekEndExclusive: Date,
+        calendar: Calendar = .current
+    ) -> String {
+        let iso = WeeklyRecapAvailability.isoCalendar(from: calendar)
+        let startDay = iso.startOfDay(for: weekStart)
+        let lastDay: Date
+        if weekEndExclusive > weekStart,
+           let previous = iso.date(byAdding: .second, value: -1, to: weekEndExclusive) {
+            lastDay = iso.startOfDay(for: previous)
+        } else {
+            lastDay = startDay
+        }
+
+        let formatter = DateFormatter()
+        formatter.calendar = iso
+        formatter.timeZone = iso.timeZone
+        formatter.locale = calendar.locale ?? Locale.autoupdatingCurrent
+
+        if iso.isDate(startDay, inSameDayAs: lastDay) {
+            formatter.setLocalizedDateFormatFromTemplate("MMM d")
+            return formatter.string(from: startDay)
+        }
+
+        let sameMonth = iso.component(.month, from: startDay) == iso.component(.month, from: lastDay)
+            && iso.component(.year, from: startDay) == iso.component(.year, from: lastDay)
+        if sameMonth {
+            formatter.setLocalizedDateFormatFromTemplate("MMM d")
+            let start = formatter.string(from: startDay)
+            formatter.setLocalizedDateFormatFromTemplate("d")
+            let end = formatter.string(from: lastDay)
+            return "\(start)–\(end)"
+        }
+
+        formatter.setLocalizedDateFormatFromTemplate("MMM d")
+        return "\(formatter.string(from: startDay))–\(formatter.string(from: lastDay))"
+    }
+
+    static func detailLine(
+        recap: WeeklyRecap,
+        calendar: Calendar = .current
+    ) -> String {
+        let range = recap.weekRangeLine(calendar: calendar)
+        if range.isEmpty {
+            return recap.sessionsLine
+        }
+        return "\(range) · \(recap.sessionsLine)"
     }
 }
 

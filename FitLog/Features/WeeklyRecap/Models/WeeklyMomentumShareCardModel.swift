@@ -18,6 +18,7 @@ enum WeeklyMomentumShareCardCopy {
 
 struct WeeklyMomentumShareCardModel: Equatable, Sendable {
     var weekKey: String
+    var weekRangeLine: String
     var headline: String
     var sessionsValue: String
     var sessionsCaption: String
@@ -32,7 +33,11 @@ struct WeeklyMomentumShareCardModel: Equatable, Sendable {
     var footerAppStoreURLLine: String
     var showQRCodeByDefault: Bool
 
-    static func make(from recap: WeeklyRecap, unit: WeightDisplayUnit) -> WeeklyMomentumShareCardModel {
+    static func make(
+        from recap: WeeklyRecap,
+        unit: WeightDisplayUnit,
+        calendar: Calendar = .current
+    ) -> WeeklyMomentumShareCardModel {
         let sessionsValue: String
         if let planned = recap.sessionsPlanned {
             sessionsValue = "\(recap.sessionsCompleted)/\(planned)"
@@ -58,6 +63,7 @@ struct WeeklyMomentumShareCardModel: Equatable, Sendable {
         }
         return WeeklyMomentumShareCardModel(
             weekKey: recap.weekKey,
+            weekRangeLine: recap.weekRangeLine(calendar: calendar),
             headline: recap.consistencyLockActive ? "Planned pause" : "This week's momentum",
             sessionsValue: sessionsValue,
             sessionsCaption: recap.sessionsPlanned == nil ? "sessions" : "sessions vs plan",
