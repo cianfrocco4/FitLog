@@ -50,6 +50,8 @@ final class DataManager {
     private let exerciseLibraryService: ExerciseLibraryService
     private let trainingProgramService: TrainingProgramService
     private let workoutLibraryService: WorkoutLibraryService
+    private let sessionHistoryService: SessionHistoryService
+    private let appDataBackupService: AppDataBackupService
 
     /// Nested alias so existing `DataManager.OutstandingMissedMakeup` call sites stay unchanged.
     typealias OutstandingMissedMakeup = TrainingProgramService.OutstandingMissedMakeup
@@ -93,6 +95,26 @@ final class DataManager {
         self.workoutLibraryService = WorkoutLibraryService(
             store: storeContainer.workoutStore,
             failureReporter: storeContainer.persistenceFailureReporter
+        )
+        self.sessionHistoryService = SessionHistoryService(
+            store: storeContainer.sessionStore,
+            failureReporter: storeContainer.persistenceFailureReporter
+        )
+        self.appDataBackupService = AppDataBackupService(
+            workoutPersistence: storeContainer.workoutStore,
+            sessionPersistence: storeContainer.sessionStore,
+            exercisePersistence: storeContainer.exerciseStore,
+            programPersistence: storeContainer.programStore,
+            dynamicPersistence: storeContainer.dynamicProgramStore,
+            splitPresetPersistence: storeContainer.splitPresetStore,
+            personalRecordPersistence: storeContainer.prStore,
+            coachChatPersistence: storeContainer.coachChatStore,
+            readinessPersistence: storeContainer.readinessStore,
+            bodyMetricsPersistence: storeContainer.bodyMetricsStore,
+            failureReporter: storeContainer.persistenceFailureReporter,
+            limitationStore: limitationStore,
+            exerciseLibraryService: exerciseLibraryService,
+            workoutLibraryService: workoutLibraryService
         )
         self.healthSyncService = HealthKitSyncService()
         self.dataTransferService = DataTransferServiceClient(dataManagerProvider: { nil })
@@ -400,57 +422,13 @@ final class DataManager {
 
     // MARK: - Rotating backups
 
-    private static let maxBackups = 7
-
     func rotateBackup() {
-        let dir = URL.applicationSupportDirectory.appending(path: "Backups", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-
-        let snapshot = backupSnapshot()
-
-        guard let data = try? JSONEncoder().encode(snapshot) else {
-            #if DEBUG
-            print("[Backup] Failed to encode snapshot")
-            #endif
-            return
-        }
-
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd_HHmmss"
-        let fileName = "backup_\(formatter.string(from: Date())).json"
-        let fileURL = dir.appending(path: fileName)
-
-        do {
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            #if DEBUG
-            print("[Backup] Write failed: \(error.localizedDescription)")
-            #endif
-        }
-
-        Self.pruneRotatingBackups(in: dir, keepingNewest: Self.maxBackups)
+        appDataBackupService.rotateBackup(snapshot: backupSnapshot())
     }
 
     /// Prunes only `backup_*.json` rotating snapshots. Migration safety files (`pre_v*`, unified-slots, etc.) are never deleted.
     nonisolated static func pruneRotatingBackups(in dir: URL, keepingNewest maxBackups: Int) {
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: dir,
-            includingPropertiesForKeys: [.creationDateKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
-
-        let rotating = urls
-            .filter { $0.lastPathComponent.hasPrefix("backup_") && $0.pathExtension.lowercased() == "json" }
-            .filter { !FitLogMigrationPlan.isProtectedMigrationBackupFileName($0.lastPathComponent) }
-            .sorted {
-                let da = (try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                let db = (try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                return da > db
-            }
-
-        for old in rotating.dropFirst(maxBackups) {
-            try? FileManager.default.removeItem(at: old)
-        }
+        AppDataBackupService.pruneRotatingBackups(in: dir, keepingNewest: maxBackups)
     }
 
     // MARK: - Workouts
@@ -1302,55 +1280,45 @@ final class DataManager {
     // MARK: - Sessions
 
     func refreshCompletedSessions() {
-        completedSessions = sessionStore.loadSessions()
+        completedSessions = sessionHistoryService.loadCompletedSessions()
         reconcileSkippedCycleTrainingDays()
     }
 
     func appendCompletedSession(_ session: WorkoutSession) {
-        var session = session
-        if session.endTime != nil {
-            session.clearRepeatPrefillTemplates()
-        }
-        if let existingIndex = completedSessions.firstIndex(where: { $0.id == session.id }) {
-            completedSessions[existingIndex] = session
-        } else {
-            completedSessions.append(session)
-        }
-        if !sessionStore.upsertSession(session) {
-            persistenceFailureReporter.report("Could not save workout history. This session may be missing after you quit the app.")
-        }
+        var sessions = completedSessions
+        sessionHistoryService.appendCompletedSession(session, into: &sessions)
+        completedSessions = sessions
         reconcileSkippedCycleTrainingDays()
     }
 
     /// Template for a new live session from a **completed** session (library + flexible slots when possible).
     func workoutForNewSession(fromCompleted session: WorkoutSession) -> Workout {
-        if let library = userWorkouts.first(where: { $0.id == session.workout.id }) {
-            return library.hasFlexibleSlots ? sessionInstance(from: library) : library
-        }
-        return session.workout
+        sessionHistoryService.workoutForNewSession(
+            fromCompleted: session,
+            userWorkouts: userWorkouts,
+            sessionInstance: { self.sessionInstance(from: $0) }
+        )
     }
 
     /// Most recent completed session today for this library workout (plan ref or legacy same workout id).
     func mostRecentCompletedSessionToday(forLibraryWorkoutId libraryWorkoutId: UUID, referenceDate: Date = Date(), calendar: Calendar = .current) -> WorkoutSession? {
-        let planRef = WorkoutPlanRef.workout(libraryWorkoutId)
-        let candidates = completedSessions.filter { session in
-            guard let end = session.endTime, calendar.isDate(end, inSameDayAs: referenceDate) else { return false }
-            if session.sessionPlanOrigin == planRef { return true }
-            if session.sessionPlanOrigin == nil, session.workout.id == libraryWorkoutId { return true }
-            return false
-        }
-        return candidates.max(by: { ($0.endTime ?? $0.startTime) < ($1.endTime ?? $1.startTime) })
+        sessionHistoryService.mostRecentCompletedSessionToday(
+            forLibraryWorkoutId: libraryWorkoutId,
+            completedSessions: completedSessions,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
     }
 
     /// Removes a completed session from history and persists. Returns false if save failed (state rolled back).
     @discardableResult
     func deleteCompletedSession(id: UUID) -> Bool {
-        let previous = completedSessions
-        completedSessions.removeAll { $0.id == id }
-        guard sessionStore.saveSessions(completedSessions) else {
-            completedSessions = previous
+        var sessions = completedSessions
+        guard sessionHistoryService.deleteCompletedSession(id: id, from: &sessions) else {
+            completedSessions = sessions
             return false
         }
+        completedSessions = sessions
         reconcileSkippedCycleTrainingDays()
         return true
     }
@@ -1358,27 +1326,21 @@ final class DataManager {
     /// Re-inserts a session removed by `deleteCompletedSession` (e.g. Undo).
     @discardableResult
     func restoreCompletedSession(_ session: WorkoutSession) -> Bool {
-        guard !completedSessions.contains(where: { $0.id == session.id }) else { return true }
-        var next = completedSessions
-        next.append(session)
-        next.sort { ($0.endTime ?? .distantPast) > ($1.endTime ?? .distantPast) }
-        let previous = completedSessions
-        completedSessions = next
-        guard sessionStore.saveSessions(completedSessions) else {
-            completedSessions = previous
+        var sessions = completedSessions
+        guard sessionHistoryService.restoreCompletedSession(session, into: &sessions) else {
+            completedSessions = sessions
             return false
         }
+        completedSessions = sessions
         reconcileSkippedCycleTrainingDays()
         return true
     }
 
     @discardableResult
     func saveSessions() -> Bool {
-        let ok = sessionStore.saveSessions(completedSessions)
+        let ok = sessionHistoryService.saveSessions(completedSessions)
         if ok {
             reconcileSkippedCycleTrainingDays()
-        } else {
-            persistenceFailureReporter.report("Could not save workout history.")
         }
         return ok
     }
@@ -1971,245 +1933,96 @@ final class DataManager {
     }
 
     func backupSnapshot() -> BackupSnapshot {
-        BackupSnapshot(
-            schemaVersion: currentSchemaVersion,
-            exercises: globalExercises,
-            workouts: userWorkouts,
-            sessions: completedSessions,
-            program: trainingProgram,
-            displayNames: exerciseLocalDisplayNames,
-            dynamicProgram: dynamicProgramState,
-            splitPresets: MigrationSnapshotExtras.splitPresets(from: splitPresetStore.loadPresets()),
-            personalRecords: prStore.loadAllForBackup(),
-            trainingLimitations: limitationStore.loadEnvelope(),
-            consistencyLock: UserDefaultsConsistencyLockStore().loadEnvelope()
+        appDataBackupService.makeBackupSnapshot(
+            globalExercises: globalExercises,
+            userWorkouts: userWorkouts,
+            completedSessions: completedSessions,
+            trainingProgram: trainingProgram,
+            exerciseLocalDisplayNames: exerciseLocalDisplayNames,
+            dynamicProgramState: dynamicProgramState
         )
     }
 
     /// Applies Training Limitations from a backup snapshot.
     /// Missing `trainingLimitations` (legacy backups) leaves the current store unchanged.
     func restoreTrainingLimitations(from snapshot: BackupSnapshot) {
-        guard let envelope = snapshot.trainingLimitations else { return }
-        try? limitationStore.saveEnvelope(TrainingLimitationBackupSanitizer.sanitize(envelope))
-        NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
+        appDataBackupService.restoreTrainingLimitations(from: snapshot)
     }
 
     /// Applies Consistency Lock windows from a backup snapshot.
     /// Missing `consistencyLock` (legacy backups) leaves the current store unchanged.
     func restoreConsistencyLock(from snapshot: BackupSnapshot) {
-        guard let envelope = snapshot.consistencyLock else { return }
-        try? UserDefaultsConsistencyLockStore().saveEnvelope(envelope)
-        NotificationCenter.default.post(name: .fitlogDidRestoreUserBackup, object: nil)
+        appDataBackupService.restoreConsistencyLock(from: snapshot)
     }
 
     func overwriteWithImportedSnapshot(_ snapshot: BackupSnapshot) {
-        // `saveSessions` rewrites every session row, including the in-progress workout.
-        let activeSession = sessionStore.loadActiveSession()
-        let liveExercises = globalExercises
-        let liveWorkouts = userWorkouts
-        let liveDisplayNames = exerciseLocalDisplayNames
-        globalExercises = snapshot.exercises
-        userWorkouts = snapshot.workouts
-        completedSessions = snapshot.sessions
-        trainingProgram = snapshot.program
-        exerciseLocalDisplayNames = Dictionary(
-            uniqueKeysWithValues: snapshot.displayNames.compactMap { key, value in
-                guard let id = UUID(uuidString: key) else { return nil }
-                return (id, value)
+        let state = makeLiveState()
+        appDataBackupService.overwriteWithImportedSnapshot(
+            snapshot,
+            state: state,
+            syncTrainingProgramFromDynamicProgram: { [self] in
+                self.applyLiveState(state)
+                self.syncTrainingProgramFromDynamicProgram()
+                state.trainingProgram = self.trainingProgram
+            },
+            saveCompletedSessions: { [self] in
+                self.applyLiveState(state)
+                _ = self.saveSessions()
+                state.trainingProgram = self.trainingProgram
+                state.dynamicProgramState = self.dynamicProgramState
+            },
+            reconcilePersonalRecords: { [self] exerciseID, activeSession in
+                self.applyLiveState(state)
+                self.reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: activeSession)
             }
         )
-
-        if let dyn = snapshot.dynamicProgram {
-            dynamicProgramState = dyn
-            dynamicProgramStore.saveActiveState(dyn)
-            syncTrainingProgramFromDynamicProgram()
-        } else {
-            dynamicProgramState = nil
-            dynamicProgramStore.clearActiveState()
-        }
-
-        saveExercises()
-        saveWorkouts()
-        saveSessions()
-        if let activeSession {
-            _ = sessionStore.upsertActiveSession(activeSession)
-        }
-        saveTrainingProgram()
-        saveExerciseLocalDisplayNames()
-        splitPresetStore.replaceAllFromBackup(snapshot.splitPresets)
-        prStore.replaceAllFromBackup(snapshot.personalRecords)
-        if let activeSession {
-            reattachPreservedActiveSession(
-                activeSession,
-                liveExercises: liveExercises,
-                liveWorkouts: liveWorkouts,
-                liveDisplayNames: liveDisplayNames
-            )
-        }
-        restoreTrainingLimitations(from: snapshot)
-        restoreConsistencyLock(from: snapshot)
+        applyLiveState(state)
         reconcileSkippedCycleTrainingDays()
         publishIntentExerciseLibrary()
-    }
-
-    /// Keeps the live workout, its library rows, and PRs consistent after a snapshot overwrite.
-    private func reattachPreservedActiveSession(
-        _ session: WorkoutSession,
-        liveExercises: [Exercise],
-        liveWorkouts: [Workout],
-        liveDisplayNames: [UUID: String]
-    ) {
-        let liveExercisesByID = Dictionary(uniqueKeysWithValues: liveExercises.map { ($0.id, $0) })
-        var existingExerciseIDs = Set(globalExercises.map(\.id))
-        var addedExercise = false
-        var referencedExerciseIDs = Set<UUID>()
-        for log in session.exerciseLogs {
-            if let exerciseID = log.workoutExercise.exerciseId {
-                referencedExerciseIDs.insert(exerciseID)
-            }
-        }
-        let workoutToKeep = liveWorkouts.first(where: { $0.id == session.workout.id }) ?? session.workout
-        for exercise in workoutToKeep.exercises {
-            if let exerciseID = exercise.exerciseId {
-                referencedExerciseIDs.insert(exerciseID)
-            }
-        }
-        for exerciseID in referencedExerciseIDs where !existingExerciseIDs.contains(exerciseID) {
-            if let live = liveExercisesByID[exerciseID] {
-                globalExercises.append(live)
-            } else {
-                let name = session.exerciseLogs
-                    .first { $0.workoutExercise.exerciseId == exerciseID }?
-                    .workoutExercise.snapshot?.nameAtTimeOfLog
-                    ?? workoutToKeep.exercises.first { $0.exerciseId == exerciseID }?.slotLabel
-                    ?? "Exercise"
-                globalExercises.append(
-                    Exercise(
-                        id: exerciseID,
-                        name: name.isEmpty ? "Exercise" : name,
-                        description: "",
-                        targetedMuscles: [.other],
-                        isCustom: true
-                    )
-                )
-            }
-            existingExerciseIDs.insert(exerciseID)
-            if let displayName = liveDisplayNames[exerciseID] {
-                exerciseLocalDisplayNames[exerciseID] = displayName
-            }
-            addedExercise = true
-        }
-        if addedExercise {
-            _ = saveExercises()
-            saveExerciseLocalDisplayNames()
-        }
-
-        if let liveWorkout = liveWorkouts.first(where: { $0.id == session.workout.id }) {
-            if let index = userWorkouts.firstIndex(where: { $0.id == liveWorkout.id }) {
-                userWorkouts[index] = liveWorkout
-            } else {
-                userWorkouts.append(liveWorkout)
-            }
-            _ = saveWorkouts()
-        } else if let index = userWorkouts.firstIndex(where: { $0.id == session.workout.id }) {
-            userWorkouts[index] = session.workout
-            _ = saveWorkouts()
-        } else {
-            userWorkouts.append(session.workout)
-            _ = saveWorkouts()
-        }
-
-        var exerciseIDsWithLiveSets = Set<UUID>()
-        for log in session.exerciseLogs where !log.loggedSets.isEmpty {
-            if let exerciseID = log.workoutExercise.exerciseId {
-                exerciseIDsWithLiveSets.insert(exerciseID)
-            }
-        }
-        for exerciseID in exerciseIDsWithLiveSets {
-            reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: session)
-        }
     }
 
     /// Appends Hevy/Strong sessions without replacing the library, history, or programs.
     /// Re-importing the same file is a no-op for sessions already stored under the same start time and workout name.
     /// A rotating backup is written before any mutation. Program state is left untouched (no schedule reconcile).
     func mergeImportedSessions(_ sessions: [WorkoutSession]) {
-        rotateBackup()
-
-        var existingExerciseIDs = Set(globalExercises.map(\.id))
-        var exercisesToAdd: [Exercise] = []
-        var seenWorkoutNames = Set(userWorkouts.map { ExerciseNameResolution.normalizationKey($0.name) })
-        var workoutsToAdd: [Workout] = []
-        var existingSessionKeys = Set(
-            completedSessions.map {
-                DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
+        let state = makeLiveState()
+        appDataBackupService.mergeImportedSessions(
+            sessions,
+            state: state,
+            rotateBackup: { [self] in
+                self.applyLiveState(state)
+                self.rotateBackup()
+            },
+            publishIntentExerciseLibrary: { [self] in
+                self.applyLiveState(state)
+                self.publishIntentExerciseLibrary()
+            },
+            reconcilePersonalRecords: { [self] exerciseID, activeSession in
+                self.applyLiveState(state)
+                self.reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: activeSession)
             }
         )
-        var sessionsToAdd: [WorkoutSession] = []
+        applyLiveState(state)
+    }
 
-        for session in sessions {
-            let key = DataTransferService.importedSessionIdentity(
-                start: session.startTime,
-                workoutName: session.workout.name
-            )
-            if existingSessionKeys.contains(key) { continue }
-            existingSessionKeys.insert(key)
+    private func makeLiveState() -> AppDataLiveState {
+        AppDataLiveState(
+            globalExercises: globalExercises,
+            userWorkouts: userWorkouts,
+            completedSessions: completedSessions,
+            trainingProgram: trainingProgram,
+            exerciseLocalDisplayNames: exerciseLocalDisplayNames,
+            dynamicProgramState: dynamicProgramState
+        )
+    }
 
-            for log in session.exerciseLogs {
-                guard let snapshot = log.workoutExercise.snapshot else { continue }
-                if existingExerciseIDs.contains(snapshot.exerciseId) { continue }
-                existingExerciseIDs.insert(snapshot.exerciseId)
-                exercisesToAdd.append(
-                    Exercise(
-                        id: snapshot.exerciseId,
-                        name: snapshot.nameAtTimeOfLog,
-                        description: "",
-                        targetedMuscles: [.other],
-                        isCustom: true
-                    )
-                )
-            }
-
-            let workoutKey = ExerciseNameResolution.normalizationKey(session.workout.name)
-            if !seenWorkoutNames.contains(workoutKey) {
-                seenWorkoutNames.insert(workoutKey)
-                workoutsToAdd.append(session.workout)
-            }
-
-            sessionsToAdd.append(session)
-        }
-
-        if !exercisesToAdd.isEmpty {
-            globalExercises.append(contentsOf: exercisesToAdd)
-            _ = saveExercises()
-            publishIntentExerciseLibrary()
-        }
-        if !workoutsToAdd.isEmpty {
-            userWorkouts.append(contentsOf: workoutsToAdd)
-            _ = saveWorkouts()
-        }
-        if !sessionsToAdd.isEmpty {
-            // `saveSessions` rewrites every session row, including the in-progress workout.
-            let activeSession = sessionStore.loadActiveSession()
-            completedSessions.append(contentsOf: sessionsToAdd)
-            if !sessionStore.saveSessions(completedSessions) {
-                persistenceFailureReporter.report("Could not save workout history.")
-            }
-            if let activeSession {
-                _ = sessionStore.upsertActiveSession(activeSession)
-            }
-            var importedExerciseIDs = Set<UUID>()
-            for session in sessionsToAdd {
-                for log in session.exerciseLogs {
-                    if let exerciseID = log.workoutExercise.exerciseId {
-                        importedExerciseIDs.insert(exerciseID)
-                    }
-                }
-            }
-            for exerciseID in importedExerciseIDs {
-                reconcilePersonalRecords(forExerciseId: exerciseID, activeSession: activeSession)
-            }
-        }
+    private func applyLiveState(_ state: AppDataLiveState) {
+        globalExercises = state.globalExercises
+        userWorkouts = state.userWorkouts
+        completedSessions = state.completedSessions
+        trainingProgram = state.trainingProgram
+        exerciseLocalDisplayNames = state.exerciseLocalDisplayNames
+        dynamicProgramState = state.dynamicProgramState
     }
 
     /// Publishes exercise names for App Intents / Shortcuts entity queries.
@@ -2294,32 +2107,7 @@ final class DataManager {
         lastNotifiedDynamicProgramId = nil
         lastNotifiedDynamicBlockId = nil
 
-        _ = exerciseStore.saveExercises([])
-        _ = workoutStore.saveWorkouts([])
-        _ = sessionStore.saveSessions([])
-        _ = programStore.saveProgram(trainingProgram)
-        dynamicProgramStore.clearActiveState()
-        splitPresetStore.replaceAllFromBackup([])
-        prStore.replaceAllFromBackup([])
-        sessionStore.clearActiveSession()
-        coachChatStore.deleteAllConversations()
-        try? readinessStore.deleteAllSnapshots()
-        bodyMetricsStore.eraseAll()
-        CardioSessionTimerPersistence.clear()
-        WidgetSnapshotStore.clear()
-        Self.clearActiveWorkoutSessionUserDefaults()
-        Self.clearUserContentUserDefaults()
-        if let defaultsStore = limitationStore as? UserDefaultsLimitationStore {
-            defaultsStore.clear()
-        } else {
-            try? limitationStore.saveEnvelope(.empty)
-        }
-        UserDefaultsConsistencyLockStore().clear()
-        UserDefaultsConsistencyLockPromptStore().clear()
-        UserDefaultsWeeklyRecapStore().clear()
-        UserDefaultsCSVExerciseRemapStore().clear()
-        UserDefaultsEaseBackInRampStore().clear()
-        UserDefaultsExerciseSkipReasonStore().clear()
+        appDataBackupService.erasePersistedUserData(emptyProgram: trainingProgram)
         Task {
             await WeeklyRecapNotificationScheduler.cancel()
         }
@@ -2332,36 +2120,7 @@ final class DataManager {
 
     /// Deletes rotating `backup_*.json` snapshots of user data. Migration safety files (`pre_v*`, unified-slots, etc.) are kept.
     func purgeRotatingUserBackups() {
-        let dir = URL.applicationSupportDirectory.appending(path: "Backups", directoryHint: .isDirectory)
-        Self.pruneRotatingBackups(in: dir, keepingNewest: 0)
-    }
-
-    private static func clearActiveWorkoutSessionUserDefaults() {
-        let defaults = UserDefaults.standard
-        for key in [
-            "activeWorkoutSession",
-            "activeWorkoutTimerTotalPaused",
-            "activeWorkoutTimerIsPaused",
-            "activeWorkoutTimerPausedAt",
-        ] {
-            defaults.removeObject(forKey: key)
-        }
-    }
-
-    private static func clearUserContentUserDefaults() {
-        let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: ExercisePickerPersistence.favoritesKey)
-        defaults.removeObject(forKey: ExercisePickerPersistence.recentKey)
-        defaults.removeObject(forKey: UserDefaultsLimitationStore.storageKey)
-        defaults.removeObject(forKey: LimitationCopy.firstSaveNoticeShownKey)
-        defaults.removeObject(forKey: UserDefaultsConsistencyLockStore.storageKey)
-        defaults.removeObject(forKey: UserDefaultsConsistencyLockPromptStore.storageKey)
-        defaults.removeObject(forKey: UserDefaultsWeeklyRecapStore.storageKey)
-        defaults.removeObject(forKey: UserDefaultsCSVExerciseRemapStore.storageKey)
-        defaults.removeObject(forKey: UserDefaultsEaseBackInRampStore.storageKey)
-        defaults.removeObject(forKey: UserDefaultsExerciseSkipReasonStore.storageKey)
-        CloudAIUsageQuota.resetAll(defaults: defaults)
-        FunnelAnalyticsStore.resetAll(defaults: defaults)
+        appDataBackupService.purgeRotatingUserBackups()
     }
 
     private func postDynamicProgramBlockTransitionIfNeeded(
@@ -2432,3 +2191,5 @@ final class DataManager {
         try? Data(contentsOf: bodyMetricsStore.photoFileURL(fileName: fileName))
     }
 }
+
+extension DataManager: HistoryExerciseResolving {}

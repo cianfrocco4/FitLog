@@ -120,7 +120,7 @@ struct HistoryView: View {
         viewModel.mainTab = .sessions
         dataVM.refreshCompletedSessions()
         viewModel.recompute(dataVM: dataVM)
-        viewModel.ensureSessionsData(dataVM: dataVM)
+        viewModel.ensureSessionsData()
         // Defer so the Sessions tab is on-screen before the push.
         DispatchQueue.main.async {
             openedHistorySessionID = id
@@ -147,7 +147,7 @@ struct HistoryView: View {
     private func loadTabDataIfNeeded() {
         switch viewModel.mainTab {
         case .sessions:
-            viewModel.ensureSessionsData(dataVM: dataVM)
+            viewModel.ensureSessionsData()
         case .explore:
             viewModel.ensureExploreData(dataVM: dataVM)
         case .overview:

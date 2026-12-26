@@ -114,8 +114,8 @@ enum ReadinessDailyPlanTargets {
     }
 
     @MainActor
-    static func plannedWorkoutID(dataVM: DataManager, on date: Date = Date()) -> UUID? {
-        guard case .workout(let ref) = dataVM.resolvedScheduleDay(for: date) else { return nil }
+    static func plannedWorkoutID(from resolvedDay: ResolvedScheduleDay) -> UUID? {
+        guard case .workout(let ref) = resolvedDay else { return nil }
         return ref.libraryWorkoutId
     }
 

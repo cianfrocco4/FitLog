@@ -178,7 +178,7 @@ enum MigrationService {
         }
     }
 
-    // MARK: - Key constants (must match old DataManager)
+    // MARK: - Key constants (must match legacy UserDefaults persistence)
 
     enum LegacyKey {
         static let workouts = "userWorkouts"

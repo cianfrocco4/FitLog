@@ -31,7 +31,7 @@ struct CurrentWorkoutCollapsedBar: View {
         guard let log = primaryExerciseLog else { return nil }
         let applies = ReadinessDailyPlanTargets.appliesToSession(
             origin: currentVM.currentSession?.sessionPlanOrigin,
-            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(dataVM: dataVM)
+            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(from: dataVM.resolvedScheduleDay(for: Date()))
         )
         let planned = log.workoutExercise.recommendedSets
         let target = ReadinessDailyPlanTargets.displayedSetCount(

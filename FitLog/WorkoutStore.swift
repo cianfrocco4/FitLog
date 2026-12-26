@@ -4,7 +4,7 @@
 //
 //  Workout and template CRUD. Now reads/writes V2 @Model rows and converts
 //  with toDomain()/SDWorkoutV2.from(_:sortOrder:), exposing the same
-//  [Workout] / [WorkoutTemplate] API used by DataManager.
+//  [Workout] / [WorkoutTemplate] API used by the app data façade.
 //
 
 import Foundation

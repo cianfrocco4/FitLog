@@ -42,7 +42,7 @@ struct HistorySessionsTab: View {
             }
         }
         .onAppear {
-            viewModel.ensureSessionsData(dataVM: dataVM)
+            viewModel.ensureSessionsData()
         }
         .workoutReplaceConflictConfirmation(
             currentVM: currentVM,

@@ -125,7 +125,7 @@ enum CoachLocalTipInputBuilder {
             let day = calendar.startOfDay(for: end)
             guard day >= windowStart, day <= today else { continue }
             for log in session.exerciseLogs {
-                guard let exercise = HistoryAggregator.resolvedExerciseForHistoryAnalytics(log: log, dataVM: dataVM) else {
+                guard let exercise = HistoryAggregator.resolvedExerciseForHistoryAnalytics(log: log, resolver: dataVM) else {
                     continue
                 }
                 let hardSets = log.loggedSets.filter(\.countsTowardVolumeTotals).count
