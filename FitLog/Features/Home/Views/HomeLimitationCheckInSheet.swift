@@ -27,5 +27,6 @@ struct HomeLimitationCheckInSheet: View {
             }
         }
         .accessibilityIdentifier("home.limitations.sheet")
+        .easeBackInOfferPresentation()
     }
 }

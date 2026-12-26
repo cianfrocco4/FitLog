@@ -247,6 +247,7 @@ private struct ResolveSlotExerciseSheet: View {
                     )
                 }
                 .environment(trainingLimitationsModel)
+                .environment(easeBackInRampModel)
                 .environment(dataVM)
             }
     }
@@ -564,6 +565,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
 
@@ -621,6 +623,8 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var swapSheetAppearAttempts = 0
     @State private var lastDisappearedSwapGeneration: Int?
     @State private var showTrainingLimitations = false
+    @State private var skipReasonPresentation: ExerciseSkipReasonPresentation?
+    @State private var pendingSkipFinishLogId: UUID?
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
@@ -925,6 +929,12 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
                                                     .listRowSeparator(.hidden)
                                                     .listRowBackground(FitlogPalette.canvas)
+                                            } else if let easeNotice = easeBackInNotice(for: log) {
+                                                EaseBackInNoticeView(notice: easeNotice)
+                                                    .moveDisabled(true)
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                    .listRowSeparator(.hidden)
+                                                    .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             if let overloadChip = adaptiveOverloadChipModel(for: log) {
@@ -1099,9 +1109,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 currentVM.toggleSupersetExercise(exerciseId: exId)
             },
             onMarkCompleted: { idx in
-                guard logs.indices.contains(idx),
-                      let exId = logs[idx].workoutExercise.exerciseId else { return }
-                currentVM.markExerciseCompleted(exerciseId: exId)
+                guard logs.indices.contains(idx) else { return }
+                requestSkipOrEarlyEnd(log: logs[idx], isSkip: false)
             },
             onRemoveExercise: { idx in
                 guard logs.indices.contains(idx) else { return }
@@ -1263,6 +1272,9 @@ struct CurrentWorkoutPullUpSheet: View {
                 schedulePendingSwapRetry()
             }) {
                 trainingLimitationsSheet
+            }
+            .sheet(item: $skipReasonPresentation) { presentation in
+                skipReasonSheet(presentation)
             }
             .sheet(item: swapSheetItem, onDismiss: {
                 handleSwapSheetDismissed()
@@ -1441,7 +1453,32 @@ struct CurrentWorkoutPullUpSheet: View {
             )
         }
         .environment(trainingLimitationsModel)
+        .environment(easeBackInRampModel)
         .environment(dataVM)
+        .easeBackInOfferPresentation()
+    }
+
+    private func skipReasonSheet(_ presentation: ExerciseSkipReasonPresentation) -> some View {
+        ExerciseSkipReasonSheet(
+            presentation: presentation,
+            onSelect: { reason in
+                recordSkipReason(reason, presentation: presentation)
+                if reason != .painLimitation {
+                    completePendingSkip()
+                }
+            },
+            onSkipWithoutReason: {
+                completePendingSkip()
+            },
+            onAddOrUpdateLimitation: {
+                completePendingSkip()
+                showTrainingLimitations = true
+            },
+            onCancel: {
+                pendingSkipFinishLogId = nil
+                skipReasonPresentation = nil
+            }
+        )
     }
 
     @ViewBuilder
@@ -1887,6 +1924,65 @@ struct CurrentWorkoutPullUpSheet: View {
         else { return }
         pendingAutoAdvanceLogId = nil
         moveOnFromExercise(at: index, markFinished: true)
+    }
+
+    private func requestSkipOrEarlyEnd(log: ExerciseLog, isSkip: Bool) {
+        guard shouldOfferSkipReason(for: log, isSkip: isSkip) else {
+            finishExerciseAndMoveOn(log: log)
+            return
+        }
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              let index = logs.firstIndex(where: { $0.id == log.id })
+        else {
+            finishExerciseAndMoveOn(log: log)
+            return
+        }
+        pendingSkipFinishLogId = log.id
+        skipReasonPresentation = ExerciseSkipReasonPresentation(
+            id: log.id,
+            exerciseIndex: index,
+            exerciseName: dataVM.displayName(for: log.workoutExercise),
+            endedEarly: !isSkip || !log.loggedSets.isEmpty
+        )
+    }
+
+    private func shouldOfferSkipReason(for log: ExerciseLog, isSkip: Bool) -> Bool {
+        if isSkip { return true }
+        let recommended = displayedRecommendedSets(for: log.workoutExercise)
+        if log.loggedSets.isEmpty { return true }
+        if recommended > 0, log.workingSetCount < recommended { return true }
+        return false
+    }
+
+    private func recordSkipReason(_ reason: ExerciseSkipReason, presentation: ExerciseSkipReasonPresentation) {
+        guard let session = currentVM.currentSession,
+              session.exerciseLogs.indices.contains(presentation.exerciseIndex)
+        else { return }
+        let log = session.exerciseLogs[presentation.exerciseIndex]
+        guard let exerciseID = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId else {
+            return
+        }
+        let record = ExerciseSkipRecord(
+            sessionID: session.id,
+            exerciseID: exerciseID,
+            workoutExerciseRowID: log.workoutExercise.id,
+            reason: reason,
+            endedEarly: presentation.endedEarly,
+            loggedSetCount: log.loggedSets.count
+        )
+        try? UserDefaultsExerciseSkipReasonStore().append(record)
+    }
+
+    private func completePendingSkip() {
+        skipReasonPresentation = nil
+        guard let logId = pendingSkipFinishLogId,
+              let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
+        else {
+            pendingSkipFinishLogId = nil
+            return
+        }
+        pendingSkipFinishLogId = nil
+        finishExerciseAndMoveOn(log: log)
     }
 
     /// Leaves the exercise. `markFinished` records it complete. Superset rounds stay intact until an explicit skip or Done.
@@ -2861,7 +2957,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 toggleUnilateral(for: log, exerciseIndex: exerciseIndex)
             },
             onSwap: { presentSwapSheet(at: exerciseIndex) },
-            onSkip: { finishExerciseAndMoveOn(log: log) },
+            onSkip: { requestSkipOrEarlyEnd(log: log, isSkip: true) },
             onRepeatLastSet: {
                 currentVM.repeatLastSet(exerciseIndex: exerciseIndex)
                 syncInlineDraftAfterLog(for: log.id, exerciseIndex: exerciseIndex)
@@ -2883,7 +2979,7 @@ struct CurrentWorkoutPullUpSheet: View {
             },
             onEndSupersetRound: { currentVM.endSupersetRound() },
             onMarkCompleted: {
-                finishExerciseAndMoveOn(log: log)
+                requestSkipOrEarlyEnd(log: log, isSkip: false)
             },
             onChangePlanSlot: {
                 guard let slotId else { return }
@@ -3151,7 +3247,7 @@ struct CurrentWorkoutPullUpSheet: View {
         } else {
             matched = []
         }
-        return LimitationOverloadAdjuster.apply(
+        let limitation = LimitationOverloadAdjuster.apply(
             recommendation: recommendation,
             match: match,
             lastTopWeightLb: lastTop,
@@ -3162,6 +3258,80 @@ struct CurrentWorkoutPullUpSheet: View {
             incrementConfiguration: currentLoadIncrementConfiguration(),
             matchedLimitations: matched
         )
+        guard !LimitationActiveLookup.isConstrained(match) else { return limitation }
+        let rampOutcome = EaseBackInOverloadAdjuster.apply(
+            recommendation: limitation.recommendation,
+            ramp: matchingEaseBackInRamp(for: log),
+            lastTopWeightLb: lastTop,
+            lastReps: snapshot?.lastReps ?? recommendation.targetReps,
+            lastSets: snapshot?.workingSets.count,
+            displayUnit: userPreferences.weightDisplayUnit,
+            exercise: exercise,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
+        guard rampOutcome.notice != nil else { return limitation }
+        return LimitationOverloadAdjuster.Outcome(
+            recommendation: rampOutcome.recommendation,
+            notice: limitation.notice,
+            suppressBeatPrevious: rampOutcome.suppressBeatPrevious,
+            suppressIncreaseSuggestions: rampOutcome.suppressIncreaseSuggestions,
+            offerSwap: false
+        )
+    }
+
+    private func matchingEaseBackInRamp(for log: ExerciseLog) -> EaseBackInRamp? {
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else {
+            return nil
+        }
+        return easeBackInRampModel.matchingRamp(
+            exercise: exercise,
+            displayName: dataVM.displayName(for: log.workoutExercise),
+            isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises)
+        )
+    }
+
+    private func easeBackInNotice(for log: ExerciseLog) -> EaseBackInNotice? {
+        guard !LimitationActiveLookup.isConstrained(limitationMatch(for: log)) else { return nil }
+        guard matchingEaseBackInRamp(for: log) != nil else { return nil }
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
+        let now = Date()
+        let dayKey = TrainingProgramState.dayKey(for: now)
+        let readiness = storedReadiness(dayKey: dayKey)
+        let input = AdaptiveOverloadSessionLookup.makeInput(
+            exercise: exercise,
+            recommendedReps: log.workoutExercise.recommendedReps,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession,
+            readiness: readiness,
+            readinessAdjustment: nil,
+            blockContext: dataVM.activeBlockContext(),
+            displayUnit: userPreferences.weightDisplayUnit,
+            now: now
+        )
+        let engineRecommendation = AdaptiveOverloadEngine.recommend(
+            input,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
+        let lastTop = AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ) ?? engineRecommendation.targetWeightLb
+        let snapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ).first(where: { !$0.workingSets.isEmpty })
+        return EaseBackInOverloadAdjuster.apply(
+            recommendation: engineRecommendation,
+            ramp: matchingEaseBackInRamp(for: log),
+            lastTopWeightLb: lastTop,
+            lastReps: snapshot?.lastReps ?? engineRecommendation.targetReps,
+            lastSets: snapshot?.workingSets.count,
+            displayUnit: userPreferences.weightDisplayUnit,
+            exercise: exercise,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        ).notice
     }
 
     private func storedReadiness(dayKey: String) -> ReadinessScore? {
@@ -3579,7 +3749,16 @@ struct CurrentWorkoutPullUpSheet: View {
         } else {
             recommendation = nil
         }
-        return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload, limitationMatch(for: log))
+        let match = limitationMatch(for: log)
+        let presentationMatch: LimitationMatch
+        if LimitationActiveLookup.isConstrained(match) {
+            presentationMatch = match
+        } else if let ramp = matchingEaseBackInRamp(for: log) {
+            presentationMatch = .modifyCapLoad(regions: [ramp.snapshot.region])
+        } else {
+            presentationMatch = .none
+        }
+        return (tier, days, lastWorkingWeightLb, recommendation, isScheduledDeload, presentationMatch)
     }
 
     /// Keep engine recommendations available when a logged exercise is missing from the library.
@@ -4990,7 +5169,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .tint(.orange)
                     } else if pendingAutoAdvanceLogId != log.id {
                         Button {
-                            finishExerciseAndMoveOn(log: log)
+                            requestSkipOrEarlyEnd(log: log, isSkip: false)
                         } label: {
                             Label("Done", systemImage: "checkmark.circle.fill")
                                 .labelStyle(.titleAndIcon)

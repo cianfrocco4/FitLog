@@ -16,6 +16,7 @@ struct MoreTabRootView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @State private var showAthleteStatus = false
 
     var body: some View {
@@ -188,6 +189,7 @@ struct MoreTabRootView: View {
                 )
                 .environment(trainingLimitationsModel)
                 .environment(consistencyLockModel)
+                .environment(easeBackInRampModel)
             }
         }
     }

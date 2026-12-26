@@ -475,11 +475,19 @@ enum ProgressionAdvisor {
     static func lastWorkingSets(
         forExerciseId id: UUID,
         from completedSessions: [WorkoutSession],
-        limit: Int = 5
+        limit: Int = 5,
+        skipRecords: [ExerciseSkipRecord] = ExerciseSkipReasonLookup.records()
     ) -> [LoggedSet] {
         completedSessions
             .filter { $0.isCompleted }
             .sorted { ($0.endTime ?? $0.startTime) > ($1.endTime ?? $1.startTime) }
+            .filter { session in
+                !ExerciseSkipProgressionFilter.excludesFromProgression(
+                    sessionID: session.id,
+                    exerciseID: id,
+                    records: skipRecords
+                )
+            }
             .flatMap { $0.exerciseLogs.filter { $0.workoutExercise.exerciseId == id } }
             .flatMap { $0.loggedSets }
             .filter { $0.countsTowardLoadPRMetrics }

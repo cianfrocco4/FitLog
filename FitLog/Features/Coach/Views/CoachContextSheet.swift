@@ -13,6 +13,7 @@ struct CoachContextSheet: View {
     var displayName: (Exercise) -> String = { $0.name }
     @Environment(\.dismiss) private var dismiss
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @State private var showTrainingLimitations = false
 
     var body: some View {
@@ -73,6 +74,7 @@ struct CoachContextSheet: View {
                     TrainingLimitationsView(exerciseLibrary: exerciseLibrary, displayName: displayName)
                 }
                 .environment(trainingLimitationsModel)
+                .environment(easeBackInRampModel)
             }
         }
     }
