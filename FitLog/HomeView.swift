@@ -967,6 +967,7 @@ struct HomeView: View {
         NavigationStack {
             homeStackWithPresentation
         }
+        .carbideOwnedEditMode()
         .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenReadinessDetail)) { _ in
             showReadinessDetail = true
         }
@@ -2261,6 +2262,7 @@ private struct HomeWorkoutLibraryView: View {
             }
         }
         .listStyle(.plain)
+        .carbideOwnedEditMode()
         .navigationTitle("Workouts")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $workoutSearchText, prompt: "Search workouts")

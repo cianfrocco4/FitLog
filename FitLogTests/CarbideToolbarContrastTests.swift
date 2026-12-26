@@ -34,6 +34,7 @@ import Testing
 
         let home = try String(contentsOf: homeURL, encoding: .utf8)
         #expect(home.contains("CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)"))
+        #expect(home.contains("carbideOwnedEditMode()"))
         #expect(!home.contains("EditButton()"))
         #expect(!home.contains("homeAskCoachOverflowButton"))
         #expect(home.contains("FitLogA11yID.homeAskCoach"))
@@ -42,14 +43,16 @@ import Testing
         #expect(home.contains("New workout, program, exercise, or Ask Coach"))
     }
 
-    @Test func chromeSource_wrapsNativeEditButtonAndHonorsDisabledState() throws {
+    @Test func chromeSource_usesExplicitEditLabelAndHonorsDisabledState() throws {
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let root = testsDir.deletingLastPathComponent()
         let chromeURL = root.appending(path: "FitLog/Shared/Styles/CarbideChrome.swift")
         guard FileManager.default.fileExists(atPath: chromeURL.path) else { return }
 
         let chrome = try String(contentsOf: chromeURL, encoding: .utf8)
-        #expect(chrome.contains("EditButton()"))
+        #expect(chrome.contains("Button(isEditing ? \"Done\" : \"Edit\")"))
+        #expect(chrome.contains("carbideOwnedEditMode()"))
+        #expect(!chrome.contains("EditButton()"))
         #expect(chrome.contains("@Environment(\\.isEnabled)"))
         #expect(chrome.contains("disabledForeground"))
     }

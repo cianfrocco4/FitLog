@@ -45,6 +45,7 @@ struct SplitPresetBrowser: View {
                     }
                     .onDelete(perform: deletePresets)
                 }
+                .carbideOwnedEditMode()
                 .navigationTitle("Saved Presets")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

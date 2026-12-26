@@ -69,16 +69,38 @@ enum CarbideToolbarContrast {
     static var disabledForeground: Color { FitlogPalette.secondaryText }
 }
 
+/// Owns list edit mode for a screen whose toolbar and editable `List` share
+/// one ancestor. Pair with `CarbideToolbarEditButton`.
+private struct CarbideOwnedEditModeModifier: ViewModifier {
+    @State private var editMode: EditMode = .inactive
+
+    func body(content: Content) -> some View {
+        content.environment(\.editMode, $editMode)
+    }
+}
+
 /// High-contrast Edit / Done control for dark-glass navigation bars.
-/// Wraps `EditButton()` so list editing still toggles, including when the
-/// toolbar sits on a parent container rather than the editable `List`.
+/// Uses an explicit `Text` label so toolbar contrast does not depend on
+/// `EditButton()`, which can ignore foreground overrides on dark glass.
 struct CarbideToolbarEditButton: View {
+    @Environment(\.editMode) private var editMode
     var isEnabled: Bool = true
 
+    private var isEditing: Bool {
+        editMode?.wrappedValue.isEditing == true
+    }
+
     var body: some View {
-        EditButton()
-            .carbideToolbarTextButton()
-            .disabled(!isEnabled)
+        Button(isEditing ? "Done" : "Edit") {
+            withAnimation {
+                editMode?.wrappedValue = isEditing ? .inactive : .active
+            }
+        }
+        .carbideToolbarTextButton()
+        .disabled(!isEnabled)
+        .accessibilityLabel(isEditing ? "Done" : "Edit")
+        .accessibilityHint(isEditing ? "Finishes editing" : "Edits the current list")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -133,6 +155,11 @@ extension View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
             )
+    }
+
+    /// Inject a writable edit-mode binding shared by the toolbar Edit control and lists.
+    func carbideOwnedEditMode() -> some View {
+        modifier(CarbideOwnedEditModeModifier())
     }
 
     /// Toolbar and capsule text on dark glass. Keep enabled labels at primary contrast.

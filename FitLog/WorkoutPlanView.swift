@@ -152,6 +152,7 @@ struct WorkoutPlanView: View {
                 listFlat
             }
         }
+        .carbideOwnedEditMode()
         .navigationTitle(workout.name)
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.success, trigger: templateSaveTick)

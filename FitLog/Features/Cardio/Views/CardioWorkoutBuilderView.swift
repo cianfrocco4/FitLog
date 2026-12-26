@@ -67,6 +67,7 @@ struct CardioWorkoutBuilderView: View {
                 Text("Exercises")
             }
         }
+        .carbideOwnedEditMode()
         .navigationTitle("Cardio Builder")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
