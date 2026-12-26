@@ -742,7 +742,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(characterCount(parsed.fields.keywords), 99);
     assert.equal(
       parsed.fields.promotionalText,
-      "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging."
+      "New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap."
     );
     assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
@@ -808,7 +808,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: Diario de Pesas",
       subtitle: "Rutinas, fuerza y series",
       keywords: "planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo",
-      promotionalText: "Nuevo: perfil de lesiones y limitaciones, importación de entrenamientos en CSV con vista previa y deshacer, Consistency Lock y copias JSON locales.",
+      promotionalText: "Nuevo: Inicio más tranquilo con Ritmo semanal, registro de series en línea, arrastrar para reprogramar en Plan, gráficas interactivas y resumen semanal.",
       descriptionStart: "Carbide es el registro de entrenamientos",
       whatsNewStart: "Nuevas formas de entrenar con limitaciones",
     },
@@ -816,7 +816,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, barbell & programme",
       keywords: "tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      promotionalText: "New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -824,7 +824,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, HRV & readiness",
       keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps",
-      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      promotionalText: "New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -832,7 +832,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, barbell & program",
       keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.",
+      promotionalText: "New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -870,7 +870,7 @@ describe("localized App Store metadata", () => {
         assert.equal(characterCount(parsed.fields.name), 24);
         assert.equal(characterCount(parsed.fields.subtitle), 24);
         assert.equal(characterCount(parsed.fields.keywords), 97);
-        assert.equal(characterCount(parsed.fields.promotionalText), 147);
+        assert.equal(characterCount(parsed.fields.promotionalText), 152);
         assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
       }
       if (locale === "en-GB") {
