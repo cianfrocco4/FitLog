@@ -35,7 +35,8 @@ struct DataManagerSessionHistoryCharacterizationTests {
                             weight: 135,
                             reps: 8,
                             restTime: 90,
-                            timestamp: Date(timeIntervalSince1970: 1_800_003_100)
+                            timestamp: Date(timeIntervalSince1970: 1_800_003_100),
+                            setType: .working
                         )
                     ],
                     prefilledSetCursor: 0
