@@ -1493,6 +1493,9 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func handleSkipReasonSheetDismissed() {
+        // A later skip sheet can already be open when this callback arrives.
+        // Ignore the stale dismiss so it cannot clear the new pending skip.
+        guard skipReasonPresentation == nil else { return }
         if pendingShowLimitationsAfterSkip {
             pendingShowLimitationsAfterSkip = false
             pendingPainSkipConfirmation = false
