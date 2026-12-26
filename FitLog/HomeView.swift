@@ -1088,27 +1088,29 @@ struct HomeView: View {
     private var homeStackWithSheets: some View {
         homeRootList
             .sheet(isPresented: $showMissedDayRescheduleSheet) {
-                if let proposal = homeMissedDayEvaluation.recommended {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayReschedulePresentation.diff(from: proposal),
-                        onApply: applyHomeMissedDayReschedule,
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
-                } else {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayRescheduleDiffPresentation(
-                            title: MissedDayReschedulePresentation.sheetTitle,
-                            summary: "No missed sessions to reschedule.",
-                            kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
-                            rows: [],
-                            applyTitle: MissedDayReschedulePresentation.applyTitle,
-                            canApply: false,
-                            emptyMessage: "No missed sessions to reschedule.",
-                            accessibilityLabel: "No missed sessions to reschedule."
-                        ),
-                        onApply: {},
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
+                Group {
+                    if let proposal = homeMissedDayEvaluation.recommended {
+                        MissedDayRescheduleDiffSheet(
+                            presentation: MissedDayReschedulePresentation.diff(from: proposal),
+                            onApply: applyHomeMissedDayReschedule,
+                            onDismiss: { showMissedDayRescheduleSheet = false }
+                        )
+                    } else {
+                        MissedDayRescheduleDiffSheet(
+                            presentation: MissedDayRescheduleDiffPresentation(
+                                title: MissedDayReschedulePresentation.sheetTitle,
+                                summary: "No missed sessions to reschedule.",
+                                kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
+                                rows: [],
+                                applyTitle: MissedDayReschedulePresentation.applyTitle,
+                                canApply: false,
+                                emptyMessage: "No missed sessions to reschedule.",
+                                accessibilityLabel: "No missed sessions to reschedule."
+                            ),
+                            onApply: {},
+                            onDismiss: { showMissedDayRescheduleSheet = false }
+                        )
+                    }
                 }
                 .carbideInactiveEditMode()
             }
@@ -1135,30 +1137,32 @@ struct HomeView: View {
                 readinessWhySession = nil
                 nestedHealthGuidanceKind = nil
             }) {
-                if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
-                    live: liveReadinessWhySession(),
-                    snapshot: readinessWhySession
-                ) {
-                    HomeReadinessWhySheet(
-                        presentation: session.presentation,
-                        adjustment: session.adjustment,
-                        plannedExercises: session.plannedExercises,
-                        dayKey: session.dayKey,
-                        showsConnectHealth: session.showsConnectHealth,
-                        connectHealthTitle: session.connectHealthTitle,
-                        connectAppleHealth: performAppleHealthConnect,
-                        routedHealthGuidanceKind: $nestedHealthGuidanceKind,
-                        onUseAdjustedTargets: {
-                            readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
-                        },
-                        onUsePlannedTargets: {
-                            readinessOverlayStore.revert(dayKey: session.dayKey)
-                        },
-                        onDismiss: { showReadinessWhySheet = false }
-                    )
-                } else {
-                    HomeReadinessWhyUnavailableSheet {
-                        showReadinessWhySheet = false
+                Group {
+                    if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
+                        live: liveReadinessWhySession(),
+                        snapshot: readinessWhySession
+                    ) {
+                        HomeReadinessWhySheet(
+                            presentation: session.presentation,
+                            adjustment: session.adjustment,
+                            plannedExercises: session.plannedExercises,
+                            dayKey: session.dayKey,
+                            showsConnectHealth: session.showsConnectHealth,
+                            connectHealthTitle: session.connectHealthTitle,
+                            connectAppleHealth: performAppleHealthConnect,
+                            routedHealthGuidanceKind: $nestedHealthGuidanceKind,
+                            onUseAdjustedTargets: {
+                                readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
+                            },
+                            onUsePlannedTargets: {
+                                readinessOverlayStore.revert(dayKey: session.dayKey)
+                            },
+                            onDismiss: { showReadinessWhySheet = false }
+                        )
+                    } else {
+                        HomeReadinessWhyUnavailableSheet {
+                            showReadinessWhySheet = false
+                        }
                     }
                 }
                 .carbideInactiveEditMode()
@@ -1171,7 +1175,6 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
-                    .carbideInactiveEditMode()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogPresentNewWorkout)) { output in
                 if let hint = output.object as? NewWorkoutLaunchHint {
@@ -1199,14 +1202,12 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
-                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showActiveProgramDetail) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
-                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(
@@ -1447,7 +1448,6 @@ struct HomeView: View {
                         WorkoutPlanView(workout: binding, currentVM: currentVM)
                             .environment(dataVM)
                             .environmentObject(aiService)
-                            .carbideInactiveEditMode()
                     } else {
                         Text("Workout not found")
                             .foregroundStyle(.red)
