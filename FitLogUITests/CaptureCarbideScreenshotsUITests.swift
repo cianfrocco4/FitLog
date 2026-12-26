@@ -219,7 +219,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         }
         XCTAssertTrue(
             app.staticTexts["Push A"].waitForExistence(timeout: 8)
-                || app.descendants(matching: .any)["fitlog.libraryWorkout.Push A"].waitForExistence(timeout: 4)
+                || FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.libraryWorkout.Push A")
+                    .waitForExistence(timeout: 4)
                 || FitLogUITestSupport.identifiedElement(app, identifier: "fitlog.home.todayStart")
                     .waitForExistence(timeout: 4),
             "premiumLifter Home should show today's Push A workout or the today Start CTA"
@@ -230,7 +231,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     @MainActor
     private func assertPopulatedHomeHero(in app: XCUIApplication) {
         XCTAssertTrue(
-            app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 8)
+            FitLogUITestSupport.todayHero(in: app).waitForExistence(timeout: 8)
                 || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
                     .waitForExistence(timeout: 2),
             "01-readiness should show the today hero at the top of Home"
@@ -260,7 +261,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     private func scrollHomeToTop(in app: XCUIApplication) {
         FitLogUITestSupport.tapTab("Home", in: app)
         for _ in 0..<4 {
-            let todayHero = app.descendants(matching: .any)["fitlog.home.todayHero"]
+            let todayHero = FitLogUITestSupport.todayHero(in: app)
             if todayHero.exists, FitLogUITestSupport.hasOnScreenFrame(todayHero, in: app) {
                 return
             }
