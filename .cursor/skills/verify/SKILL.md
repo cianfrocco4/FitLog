@@ -89,6 +89,17 @@ node --test scripts/<area>/*.test.mjs
 
 Examples: `scripts/kpi-report/*.test.mjs`, `scripts/asc/*.test.mjs`, `scripts/asc-release/*.test.mjs`, `scripts/asc-provision/*.test.mjs`, `scripts/asc-testflight/*.test.mjs`. `backend/package.json` uses `node --test --test-concurrency=1`. Install proxy deps with `npm ci` in `backend/` when `cbor-x` is missing.
 
+## Design-token drift (SwiftUI PRs)
+
+SwiftUI pull requests must run the added-line drift guard. It compares the working tree against `origin/main` (or `--base`) and never flags untouched legacy lines.
+
+```bash
+scripts/check-design-drift.sh --self-test
+scripts/check-design-drift.sh
+```
+
+`--files path.swift` scans whole files. `--strict` also flags numeric `RoundedRectangle(cornerRadius:)` and `.font(.system(size:))`. Exit `0` is clean, `1` is a violation, `2` is a usage error. Token and theme files (`CarbideDesignTokens.swift`, `CarbideChrome.swift`, `FitlogPalette.swift`, `Theme*.swift`, `AppTheme*.swift`, `*Colors*.swift`, `*Palette*.swift`) may still construct raw colors. See the script header and [`docs/DESIGN.md`](../../../docs/DESIGN.md).
+
 ## Guardrails
 
 - `DataManagerCouplingGuardrailTests` must not regress. If a PR lowers a coupling count on purpose, lower `FitLogTests/Fixtures/datamanager-coupling-baseline.json` in the same PR.
@@ -110,6 +121,7 @@ Include a short block in the PR body:
 - Environment: <Mac / Linux cloud agent>
 - Commands run: <exact commands, or "Linux agent; relied on CI">
 - Result: <pass/fail per command or check>
+- Design drift: <`scripts/check-design-drift.sh --self-test` and default scan; n/a if the PR has no SwiftUI>
 - Screenshots: <required for UI changes; otherwise n/a>
 - Workflows: ios-ci "Build & Unit Tests" <green / skipped by path filter / pending>; other touched workflows <names>
 ```

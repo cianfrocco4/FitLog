@@ -1,6 +1,6 @@
 # Carbide design principles
 
-Dark-first visual language, tokens, and UI evidence rules for this repository. Implementation sources: [`FitLog/FitlogPalette.swift`](../FitLog/FitlogPalette.swift) and [`FitLog/Shared/Styles/CarbideChrome.swift`](../FitLog/Shared/Styles/CarbideChrome.swift).
+Dark-first visual language, tokens, and UI evidence rules for this repository. Implementation sources: [`FitLog/FitlogPalette.swift`](../FitLog/FitlogPalette.swift), [`FitLog/CarbideDesignTokens.swift`](../FitLog/CarbideDesignTokens.swift), and [`FitLog/Shared/Styles/CarbideChrome.swift`](../FitLog/Shared/Styles/CarbideChrome.swift).
 
 ## Visual language
 
@@ -58,6 +58,78 @@ From [`CarbideChrome.swift`](../FitLog/Shared/Styles/CarbideChrome.swift) and [`
 
 Prefer these surfaces over one-off card chrome.
 
+## Layout tokens
+
+[`FitLog/CarbideDesignTokens.swift`](../FitLog/CarbideDesignTokens.swift) is the source of truth for spacing, typography, corner radii, and tap targets. Color stays in `FitlogPalette`. Surfaces stay in `CarbideChrome`. New SwiftUI work uses these tokens. Existing screens adopt them in follow-up changes.
+
+### `CarbideSpacing`
+
+Locked 4-point scale. `xs`, `md`, `xl`, and `xxl` also sit on the 8-point rhythm.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `xxs` | 4 | Tight inline gaps, hairline-adjacent padding |
+| `xs` | 8 | Compact stacks, pill vertical padding |
+| `sm` | 12 | Row vertical padding, pill horizontal padding |
+| `md` | 16 | Card padding, screen horizontal margin |
+| `lg` | 20 | Loose inset inside large chrome |
+| `xl` | 24 | Section gap |
+| `xxl` | 32 | Major block separation |
+| `screenHorizontalMargin` | 16 | Leading/trailing screen inset |
+| `sectionGap` | 24 | Space between stacked sections |
+| `cardPadding` | 16 | Inner padding for cards and grouped containers |
+| `rowVerticalPadding` | 12 | Vertical padding for list and grouped rows |
+| `pillHorizontalPadding` | 12 | Horizontal padding inside numeric and status pills |
+| `pillVerticalPadding` | 8 | Vertical padding inside numeric and status pills |
+| `hairlineDividerHeight` | 1 | Layout hairline matching existing card chrome |
+| `hairlineDividerHeight(displayScale:)` | `1 / displayScale` | True device-pixel divider |
+
+### `CarbideTypography`
+
+Named Dynamic Type styles. Numeric styles use tabular figures (`.monospacedDigit()`).
+
+| Token | Style | Role |
+| --- | --- | --- |
+| `heroMetric` | Large title, rounded, bold, tabular | Readiness score, session volume, rest timer |
+| `screenTitle` | Large title, bold | Top-of-screen title |
+| `sectionHeader` | Headline | Header above a group of rows or cards |
+| `rowTitle` | Body, semibold | Primary label on a list or settings row |
+| `body` | Body | Default reading text |
+| `caption` | Caption | Secondary supporting text |
+| `tabularNumericPill` | Body, semibold, tabular | Weights, reps, timers, percentages |
+
+View helpers: `.carbideHeroMetric()`, `.carbideScreenTitle()`, `.carbideSectionHeader()`, `.carbideRowTitle()`, `.carbideBody()`, `.carbideCaption()`, `.carbideTabularNumericPill()`.
+
+### `CarbideRadius`
+
+Continuous corners. Prefer `RoundedRectangle(cornerRadius:style: .continuous)` or the matching chrome helper.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `badge` | 8 | Compact status and count badges |
+| `input` | 12 | Text fields and compact inputs |
+| `cardCompact` | 12 | Nested or dense cards |
+| `button` | 14 | Filled primary buttons (`.carbideProminent`) |
+| `card` | 16 | Standard cards (`carbideCardChrome` default) |
+| `sheet` | 20 | Sheets and large grouped containers |
+| `pill` | 20 | Numeric fallback for pill-shaped chrome. Prefer `Capsule()` for true pills |
+
+### `CarbideHitTarget`
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `minimum` | 44 | Apple HIG minimum tap target, in points |
+
+Apply `.carbideMinHitTarget()` or `.carbideTapTarget()` so the hit area is at least 44×44pt with `.contentShape(Rectangle())`. Visual chrome may stay smaller than the hit area.
+
+## Layout and whitespace rhythm
+
+- Standard screen horizontal margin is **16pt** (`CarbideSpacing.screenHorizontalMargin`). Section gap is **24pt** (`CarbideSpacing.sectionGap`).
+- Inside a grouped container, separate rows with hairline dividers (`FitlogPalette.cardBorder`, `CarbideSpacing.hairlineDividerHeight` or the display-scale helper). Keep the group as one card.
+- Use separate cards when the groups are independent destinations or have their own chrome. Do not nest a card inside another card.
+- Dark-glass toolbar, capsule, and body text stay at **4.5:1** contrast or better. Use `FitlogPalette.primaryText` / `secondaryText`, never raw `Color.gray`.
+- Interactive controls keep a **44×44pt** tap target even when the drawn icon or label is smaller.
+
 ## UI standards
 
 Follow [`.cursor/rules/02-swiftui-ui.mdc`](../.cursor/rules/02-swiftui-ui.mdc):
@@ -80,6 +152,7 @@ Standing iOS UX rules for Carbide:
 3. Secondary detail disclosures open in native half-sheets (`.medium` / `.large` detents) so hero content and primary CTAs stay put.
 4. **Dark-glass toolbar and capsule text contrast.** Navigation bar, toolbar, and capsule text buttons (`Edit`, `Done`, `Today`, `Cancel`, `Save`, and siblings) use high-contrast foreground styling of at least **4.5:1**. On dark glass that is `FitlogPalette.primaryText` / crisp titanium-white; in Light Mode the same token stays crisp obsidian. Apply `carbideToolbarTextButton()` or an equivalent explicit foreground. Enabled labels never fall back to dim default gray on dark glass. Disabled labels may use `FitlogPalette.secondaryText`, and must stay readable.
 5. **No orphan or stacked `•••` overflow menus.** Never render a standalone overflow button on its own row in empty vertical space, and never stack duplicate `•••` menus in adjacent hero zones. Keep one overflow beside the primary CTA, or fold leftover secondary actions into an existing menu or inline affordance.
+6. **Design-token drift.** New SwiftUI lines use `FitlogPalette`, `CarbideSpacing`, `CarbideTypography`, `CarbideRadius`, and `CarbideHitTarget`. Run [`scripts/check-design-drift.sh`](../scripts/check-design-drift.sh) on the PR diff. The check inspects added lines only, so legacy screens stay untouched until they are migrated.
 
 ## Visual evidence for UI PRs
 
