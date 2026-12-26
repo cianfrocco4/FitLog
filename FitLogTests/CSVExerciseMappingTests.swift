@@ -192,6 +192,53 @@ struct CSVExerciseMappingTests {
         #expect(reusedRow.group == .matched)
     }
 
+    @Test func rememberedCustomMappingReusesTheExistingLibraryExercise() throws {
+        let dm = try makeDataManager()
+        let store = isolatedStore()
+        dm.dataTransferService.useRemapStore(store)
+
+        let firstCSV = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Zercher Carry Special,0,normal,95,6,
+        """
+        _ = try dm.dataTransferService.importData(
+            Data(firstCSV.utf8),
+            format: .csv,
+            sourceOverride: .hevy
+        )
+        let created = try #require(dm.globalExercises.first { $0.name == "Zercher Carry Special" })
+        let customCount = dm.globalExercises.filter { $0.name == "Zercher Carry Special" }.count
+        #expect(customCount == 1)
+
+        let secondCSV = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Pull,"19 Dec 2026, 07:30","19 Dec 2026, 08:00",Zercher Carry Special,0,normal,105,5,
+        """
+        let preview = try CompetitorCSVImportService.preview(
+            data: Data(secondCSV.utf8),
+            library: dm.globalExercises,
+            existingSessionKeys: [],
+            defaultUnit: .pounds,
+            sourceOverride: .hevy,
+            remapStore: store
+        )
+        let row = try #require(preview.mappingRows.first)
+        #expect(row.isRemembered)
+        #expect(row.decision == CSVExerciseMappingDecision.link(exerciseID: created.id, displayName: created.name))
+        #expect(sessionExerciseIDs(preview.summary) == [created.id])
+
+        _ = try dm.dataTransferService.importData(
+            Data(secondCSV.utf8),
+            format: .csv,
+            sourceOverride: .hevy
+        )
+        #expect(dm.globalExercises.filter { $0.name == "Zercher Carry Special" }.count == 1)
+        let importedIDs = Set(
+            dm.completedSessions.flatMap(\.exerciseLogs).compactMap(\.workoutExercise.exerciseId)
+        )
+        #expect(importedIDs.contains(created.id))
+    }
+
     @Test func cancelingPreviewWritesNeitherHistoryNorRemapMemory() throws {
         let dm = try makeDataManager()
         let store = isolatedStore()
@@ -329,6 +376,10 @@ struct CSVExerciseMappingTests {
 
     private func sessionExerciseNames(_ summary: ThirdPartyCSVImportSummary) -> [String] {
         summary.sessions.flatMap(\.exerciseLogs).compactMap { $0.workoutExercise.snapshot?.nameAtTimeOfLog }
+    }
+
+    private func sessionExerciseIDs(_ summary: ThirdPartyCSVImportSummary) -> [UUID] {
+        summary.sessions.flatMap(\.exerciseLogs).compactMap(\.workoutExercise.exerciseId)
     }
 
     private func isolatedStore() -> UserDefaultsCSVExerciseRemapStore {

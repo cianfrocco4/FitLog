@@ -144,13 +144,14 @@ enum CSVExerciseMappingService {
 
         if let store = remapStore, let record = store.record(forImportedName: trimmed) {
             if record.kind == .custom, let decision = record.decision {
+                let reused = reusedCustomDecision(decision, library: library)
                 return CSVExerciseMappingRow(
                     importedName: trimmed,
                     importedNameKey: key,
                     group: .matched,
                     suggestedExerciseID: suggestion?.id,
                     suggestedExerciseName: suggestion?.name,
-                    decision: decision,
+                    decision: reused,
                     isRemembered: true,
                     isUserOverride: false
                 )
@@ -216,7 +217,7 @@ enum CSVExerciseMappingService {
         case .createCustom(let displayName):
             let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
-            return .createCustom(displayName: trimmed)
+            return reusedCustomDecision(.createCustom(displayName: trimmed), library: library)
         case .link(let exerciseID, let displayName):
             if let match = library.first(where: { $0.id == exerciseID }) {
                 return .link(exerciseID: match.id, displayName: match.name)
@@ -227,6 +228,18 @@ enum CSVExerciseMappingService {
             }
             return nil
         }
+    }
+
+    /// Reuse an existing library row when a remembered or chosen custom name already exists.
+    static func reusedCustomDecision(
+        _ decision: CSVExerciseMappingDecision,
+        library: [Exercise]
+    ) -> CSVExerciseMappingDecision {
+        guard case .createCustom(let displayName) = decision else { return decision }
+        if let existing = exactLibraryMatch(for: displayName, library: library) {
+            return .link(exerciseID: existing.id, displayName: existing.name)
+        }
+        return decision
     }
 
     private static func exactLibraryMatch(for importedName: String, library: [Exercise]) -> Exercise? {

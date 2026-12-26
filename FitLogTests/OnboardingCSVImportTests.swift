@@ -157,6 +157,44 @@ struct OnboardingCSVImportTests {
         #expect(coordinator.staysOnOnboarding)
     }
 
+    @Test func failedSourceSwitchKeepsPendingMappingOverrides() throws {
+        let dm = try makeDataManager()
+        let coordinator = OnboardingCSVImportCoordinator()
+        coordinator.bindRemapStore(UserDefaultsCSVExerciseRemapStore(defaults: UserDefaults(suiteName: "fitlog.tests.onboarding.remap.\(UUID().uuidString)")!))
+        coordinator.handlePickedData(
+            Data(hevyCSV().utf8),
+            format: .csv,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm),
+            defaultUnit: .pounds
+        )
+        let preview = try #require(coordinator.presentedPreview?.preview)
+        let row = try #require(preview.mappingRows.first)
+        let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
+        coordinator.remapImportedExercise(
+            row,
+            to: bench,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+        #expect(coordinator.pendingMappingOverrides.count == 1)
+
+        coordinator.changePreviewSource(
+            .fitbod,
+            library: dm.globalExercises,
+            existingSessionKeys: sessionKeys(dm)
+        )
+
+        #expect(coordinator.presentedPreview?.preview.source == .hevy)
+        #expect(coordinator.previewErrorMessage != nil)
+        #expect(coordinator.pendingMappingOverrides.count == 1)
+        #expect(coordinator.pendingMappingOverrides.first?.decision == CSVExerciseMappingDecision.link(
+            exerciseID: bench.id,
+            displayName: bench.name
+        ))
+        #expect(dm.completedSessions.isEmpty)
+    }
+
     @Test func unsupportedAndInvalidFiles_reuseExistingImportMessaging() throws {
         let dm = try makeDataManager()
         let coordinator = OnboardingCSVImportCoordinator()

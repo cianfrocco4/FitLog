@@ -109,8 +109,11 @@ struct DataAndIntegrationsView: View {
                 errorMessage: previewErrorMessage,
                 selectionEpoch: previewSelectionEpoch,
                 onChangeSource: { source in
-                    mappingOverrides = []
-                    rebuildPreview(sourceOverride: source, unit: presented.preview.selectedWeightUnit)
+                    rebuildPreview(
+                        sourceOverride: source,
+                        unit: presented.preview.selectedWeightUnit,
+                        resetMappingOverridesOnSuccess: true
+                    )
                 },
                 onChangeWeightUnit: { unit in
                     rebuildPreview(sourceOverride: presented.preview.source, unit: unit)
@@ -626,13 +629,18 @@ struct DataAndIntegrationsView: View {
         rebuildPreview(sourceOverride: preview.source, unit: preview.selectedWeightUnit)
     }
 
-    private func rebuildPreview(sourceOverride: CSVWorkoutLogSource?, unit: WeightDisplayUnit) {
+    private func rebuildPreview(
+        sourceOverride: CSVWorkoutLogSource?,
+        unit: WeightDisplayUnit,
+        resetMappingOverridesOnSuccess: Bool = false
+    ) {
         guard let pending = pendingImport else { return }
         let existingKeys = Set(
             dataVM.completedSessions.map {
                 DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
             }
         )
+        let overridesForPreview = resetMappingOverridesOnSuccess ? [] : mappingOverrides
         do {
             let preview = try CompetitorCSVImportService.preview(
                 data: pending.data,
@@ -640,9 +648,12 @@ struct DataAndIntegrationsView: View {
                 existingSessionKeys: existingKeys,
                 defaultUnit: unit,
                 sourceOverride: sourceOverride,
-                mappingOverrides: mappingOverrides,
+                mappingOverrides: overridesForPreview,
                 remapStore: dataVM.dataTransferService.remapStore
             )
+            if resetMappingOverridesOnSuccess {
+                mappingOverrides = []
+            }
             pendingImport?.sourceOverride = preview.source
             pendingImport?.weightUnit = unit
             previewErrorMessage = nil

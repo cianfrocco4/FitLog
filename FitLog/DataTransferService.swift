@@ -205,7 +205,7 @@ final class DataTransferServiceClient {
                 dm.mergeImportedSessions(summary.sessions)
                 persistConfirmedMappings(
                     importedNames: summary.importedExerciseNames,
-                    library: libraryBeforeMerge,
+                    library: dm.globalExercises,
                     mappingOverrides: mappingOverrides
                 )
                 return .thirdParty(summary)

@@ -166,12 +166,12 @@ final class OnboardingCSVImportCoordinator {
         library: [Exercise],
         existingSessionKeys: Set<String>
     ) {
-        mappingOverrides = []
         rebuildPreview(
             sourceOverride: source,
             unit: unitForSourceChange(to: source),
             library: library,
-            existingSessionKeys: existingSessionKeys
+            existingSessionKeys: existingSessionKeys,
+            resetMappingOverridesOnSuccess: true
         )
     }
 
@@ -287,9 +287,11 @@ final class OnboardingCSVImportCoordinator {
         sourceOverride: CSVWorkoutLogSource?,
         unit: WeightDisplayUnit,
         library: [Exercise],
-        existingSessionKeys: Set<String>
+        existingSessionKeys: Set<String>,
+        resetMappingOverridesOnSuccess: Bool = false
     ) {
         guard let pending else { return }
+        let overridesForPreview = resetMappingOverridesOnSuccess ? [] : mappingOverrides
         do {
             let preview = try CompetitorCSVImportService.preview(
                 data: pending.data,
@@ -297,9 +299,12 @@ final class OnboardingCSVImportCoordinator {
                 existingSessionKeys: existingSessionKeys,
                 defaultUnit: unit,
                 sourceOverride: sourceOverride,
-                mappingOverrides: mappingOverrides,
+                mappingOverrides: overridesForPreview,
                 remapStore: remapStore
             )
+            if resetMappingOverridesOnSuccess {
+                mappingOverrides = []
+            }
             self.pending?.sourceOverride = preview.source
             self.pending?.weightUnit = unit
             previewErrorMessage = nil

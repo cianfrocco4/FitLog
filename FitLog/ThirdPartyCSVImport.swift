@@ -419,13 +419,25 @@ extension DataTransferService {
         )
         let decisions = CSVExerciseMappingService.decisionsByKey(from: mappingRows)
         let libraryByID = Dictionary(uniqueKeysWithValues: library.map { ($0.id, $0) })
+        var libraryByName: [String: Exercise] = [:]
+        for exercise in library {
+            let nameKey = ExerciseNameResolution.normalizationKey(exercise.name)
+            if libraryByName[nameKey] == nil {
+                libraryByName[nameKey] = exercise
+            }
+        }
 
         func resolveExercise(_ importedName: String) -> ResolvedImportExercise {
             let key = ExerciseNameResolution.normalizationKey(importedName)
             if let cached = resolvedByName[key] { return cached }
             let resolved: ResolvedImportExercise
             if let decision = decisions[key] {
-                resolved = resolve(decision: decision, importedName: importedName, libraryByID: libraryByID)
+                resolved = resolve(
+                    decision: decision,
+                    importedName: importedName,
+                    libraryByID: libraryByID,
+                    libraryByName: libraryByName
+                )
             } else {
                 let outcome = ImportedExerciseLinking.resolve(importedName: importedName, library: library)
                     ?? .createCustom(displayName: importedName)
@@ -493,7 +505,8 @@ extension DataTransferService {
     private static func resolve(
         decision: CSVExerciseMappingDecision,
         importedName: String,
-        libraryByID: [UUID: Exercise]
+        libraryByID: [UUID: Exercise],
+        libraryByName: [String: Exercise]
     ) -> ResolvedImportExercise {
         switch decision {
         case .link(let exerciseID, _):
@@ -511,6 +524,10 @@ extension DataTransferService {
                 linkedToLibrary: false
             )
         case .createCustom(let displayName):
+            let nameKey = ExerciseNameResolution.normalizationKey(displayName)
+            if let existing = libraryByName[nameKey] {
+                return ResolvedImportExercise(exercise: existing, linkedToLibrary: true)
+            }
             return ResolvedImportExercise(
                 exercise: Exercise(
                     id: UUID(),
