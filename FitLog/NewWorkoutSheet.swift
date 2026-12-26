@@ -57,6 +57,7 @@ struct NewWorkoutSheet: View {
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Close") { dismiss() }
+                                    .carbideToolbarTextButton()
                             }
                         }
                 } else if let id = createdWorkoutId, let binding = $dm.userWorkouts[id] {
@@ -125,6 +126,7 @@ struct NewWorkoutSheet: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Cancel") { dismiss() }
+                    .carbideToolbarTextButton()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 if kindTab == .strength {
@@ -364,6 +366,7 @@ struct NewWorkoutSheet: View {
                     }
                     pendingStarterReview = nil
                 }
+                    .carbideToolbarTextButton()
             }
         }
     }

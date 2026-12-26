@@ -60,6 +60,7 @@ struct CardioSlotDetailEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
@@ -70,6 +71,7 @@ struct CardioSlotDetailEditorView: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                 }
             }
             .onAppear {

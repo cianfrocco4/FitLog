@@ -54,6 +54,7 @@ struct AIChatView: View {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { dismissCoachKeyboard() }
+                        .carbideKeyboardToolbarTextButton()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     overflowMenu

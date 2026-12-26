@@ -64,6 +64,7 @@ struct HomeReadinessWhySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(HomeReadinessWhyPresentation.doneTitle, action: onDismiss)
                         .accessibilityHint("Closes why today is adjusted")
+                        .carbideToolbarTextButton()
                 }
             }
         }
@@ -120,6 +121,7 @@ struct HomeReadinessWhyUnavailableSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(HomeReadinessWhyPresentation.doneTitle, action: onDismiss)
+                            .carbideToolbarTextButton()
                     }
                 }
         }

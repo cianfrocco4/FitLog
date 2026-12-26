@@ -65,6 +65,7 @@ struct CoachContextSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showTrainingLimitations) {

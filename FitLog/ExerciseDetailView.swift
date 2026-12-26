@@ -129,6 +129,7 @@ struct ExerciseDetailView: View {
                             Button("Edit") {
                                 showEditSheet = true
                             }
+                                .carbideToolbarTextButton()
                         } else {
                             Menu {
                                 Button("Rename locally") {

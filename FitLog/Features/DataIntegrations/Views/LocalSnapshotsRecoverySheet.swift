@@ -35,6 +35,7 @@ struct LocalSnapshotsRecoverySheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                         .accessibilityHint("Closes local snapshots")
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button(LocalDataSnapshotPresentation.createSnapshotTitle) {
@@ -44,6 +45,7 @@ struct LocalSnapshotsRecoverySheet: View {
                     .accessibilityLabel(LocalDataSnapshotPresentation.createSnapshotTitle)
                     .accessibilityHint(LocalDataSnapshotPresentation.createSnapshotHint)
                     .accessibilityAddTraits(.isButton)
+                        .carbideToolbarTextButton()
                 }
             }
             .safeAreaInset(edge: .bottom) {

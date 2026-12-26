@@ -157,6 +157,7 @@ struct DailyAdjustSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showFreeWhyPaywall) {

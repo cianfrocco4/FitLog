@@ -20,6 +20,21 @@ struct HomeTodayHeroOverflowActions: Equatable, Sendable {
     var adjustTitle: String?
 }
 
+/// Where Home keeps Ask Coach after the hero drops standalone overflow rows.
+enum HomeAskCoachPlacement: Equatable, Sendable {
+    case workoutOverflow
+    case catchUpOverflow
+    case catchUpOverflowAndAddMenu
+    case addMenu
+}
+
+/// Hero layout flags for the today block. Overflow never occupies its own row.
+struct HomeTodayHeroChrome: Equatable, Sendable {
+    var showsStandaloneOverflowRow: Bool
+    var showsCatchUpCard: Bool
+    var askCoachPlacement: HomeAskCoachPlacement
+}
+
 struct HomeTodayHeroPresentation: Equatable, Sendable {
     let eyebrow: String
     let title: String
@@ -128,6 +143,61 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
                 primaryActionTitle: nil,
                 overflow: nil
             )
+        }
+    }
+
+    /// Rest, unscheduled, and missing-workout heroes never render a lone `•••` row.
+    static func showsStandaloneHeroOverflow(for plan: HomeTodayHeroPlanKind) -> Bool {
+        switch plan {
+        case .workout, .rest, .unscheduled, .missingWorkout:
+            return false
+        }
+    }
+
+    static func chrome(
+        plan: HomeTodayHeroPlanKind,
+        hasCatchUpMakeup: Bool
+    ) -> HomeTodayHeroChrome {
+        HomeTodayHeroChrome(
+            showsStandaloneOverflowRow: showsStandaloneHeroOverflow(for: plan),
+            showsCatchUpCard: hasCatchUpMakeup && allowsCatchUpCard(for: plan),
+            askCoachPlacement: askCoachPlacement(plan: plan, hasCatchUpMakeup: hasCatchUpMakeup)
+        )
+    }
+
+    static func askCoachPlacement(
+        plan: HomeTodayHeroPlanKind,
+        hasCatchUpMakeup: Bool
+    ) -> HomeAskCoachPlacement {
+        switch plan {
+        case .workout:
+            return .workoutOverflow
+        case .rest, .unscheduled, .missingWorkout:
+            if hasCatchUpMakeup {
+                return .catchUpOverflowAndAddMenu
+            }
+            return .addMenu
+        }
+    }
+
+    static func showsAskCoachInAddMenu(
+        plan: HomeTodayHeroPlanKind,
+        hasCatchUpMakeup: Bool
+    ) -> Bool {
+        switch askCoachPlacement(plan: plan, hasCatchUpMakeup: hasCatchUpMakeup) {
+        case .addMenu, .catchUpOverflowAndAddMenu:
+            return true
+        case .workoutOverflow, .catchUpOverflow:
+            return false
+        }
+    }
+
+    private static func allowsCatchUpCard(for plan: HomeTodayHeroPlanKind) -> Bool {
+        switch plan {
+        case .rest, .unscheduled:
+            return true
+        case .workout, .missingWorkout:
+            return false
         }
     }
 

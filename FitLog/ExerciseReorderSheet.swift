@@ -45,6 +45,7 @@ struct ExerciseReorderSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

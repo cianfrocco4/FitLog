@@ -240,6 +240,7 @@ struct InlineSwapSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showCreateCustom) {
@@ -481,6 +482,7 @@ private struct InlineSwapCreateExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create & swap") {
@@ -495,6 +497,7 @@ private struct InlineSwapCreateExerciseSheet: View {
                         dismiss()
                     }
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedMuscles.isEmpty)
+                        .carbideToolbarTextButton()
                 }
             }
             .onAppear {

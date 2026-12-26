@@ -29,6 +29,7 @@ struct CardioRowPrescriptionEditorSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
+                            .carbideToolbarTextButton()
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
@@ -40,6 +41,7 @@ struct CardioRowPrescriptionEditorSheet: View {
                             dismiss()
                         }
                         .fontWeight(.semibold)
+                            .carbideToolbarTextButton()
                     }
                 }
                 .keyboardDismissToolbar()

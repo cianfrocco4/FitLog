@@ -208,6 +208,7 @@ struct SessionQuickAddExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {

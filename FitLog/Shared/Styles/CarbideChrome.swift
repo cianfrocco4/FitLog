@@ -57,6 +57,42 @@ extension ButtonStyle where Self == CarbideProminentButtonStyle {
     static var carbideProminent: CarbideProminentButtonStyle { CarbideProminentButtonStyle() }
 }
 
+/// Dark-glass toolbar and capsule text contrast. Enabled labels use primary
+/// foreground (titanium on dark glass, obsidian on light canvas). Disabled
+/// labels stay on secondary text so they remain intentional and readable.
+enum CarbideToolbarContrast {
+    static let minimumContrastRatio: Double = 4.5
+    static let enabledForegroundToken = "primaryText"
+    static let disabledForegroundToken = "secondaryText"
+
+    static var enabledForeground: Color { FitlogPalette.primaryText }
+    static var disabledForeground: Color { FitlogPalette.secondaryText }
+}
+
+/// High-contrast Edit / Done control for dark-glass navigation bars.
+/// Replaces `EditButton()` so enabled text never falls back to dim gray.
+struct CarbideToolbarEditButton: View {
+    @Environment(\.editMode) private var editMode
+    var isEnabled: Bool = true
+
+    private var isEditing: Bool {
+        editMode?.wrappedValue.isEditing == true
+    }
+
+    var body: some View {
+        Button(isEditing ? "Done" : "Edit") {
+            withAnimation {
+                editMode?.wrappedValue = isEditing ? .inactive : .active
+            }
+        }
+        .disabled(!isEnabled)
+        .carbideToolbarTextButton(isEnabled: isEnabled)
+        .accessibilityLabel(isEditing ? "Done" : "Edit")
+        .accessibilityHint(isEditing ? "Finishes editing" : "Edits the current list")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 extension View {
     func carbideScreen() -> some View {
         background(FitlogPalette.canvas.ignoresSafeArea())
@@ -68,5 +104,29 @@ extension View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
             )
+    }
+
+    /// Toolbar and capsule text on dark glass. Keep enabled labels at primary contrast.
+    func carbideToolbarTextButton(isEnabled: Bool = true) -> some View {
+        font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(CarbideToolbarContrast.enabledForeground)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// Keyboard accessory text. Same contrast rule without the 44pt nav-bar frame.
+    func carbideKeyboardToolbarTextButton(isEnabled: Bool = true) -> some View {
+        font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(CarbideToolbarContrast.enabledForeground)
     }
 }

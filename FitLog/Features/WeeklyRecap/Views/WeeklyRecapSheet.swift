@@ -60,6 +60,7 @@ struct WeeklyRecapSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", action: onDismiss)
                         .accessibilityHint("Closes the weekly recap")
+                        .carbideToolbarTextButton()
                 }
             }
         }

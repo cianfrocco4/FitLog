@@ -68,6 +68,7 @@ struct CardioExercisePickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

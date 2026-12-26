@@ -85,6 +85,7 @@ struct TrialRecapSheetView: View {
                     Button(model.dismissTitle, action: onDismiss)
                         .accessibilityLabel(model.dismissTitle)
                         .accessibilityHint("Closes the trial recap")
+                        .carbideToolbarTextButton()
                 }
             }
         }

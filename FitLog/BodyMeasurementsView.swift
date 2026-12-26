@@ -163,6 +163,7 @@ struct BodyMeasurementsView: View {
                         Button("Cancel") {
                             showEditor = false
                         }
+                            .carbideToolbarTextButton()
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
@@ -170,6 +171,7 @@ struct BodyMeasurementsView: View {
                             showEditor = false
                         }
                         .fontWeight(.semibold)
+                            .carbideToolbarTextButton()
                     }
                 }
                 .keyboardDismissToolbar()

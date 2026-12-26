@@ -128,6 +128,83 @@ import Testing
         #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
     }
 
+    @Test func unscheduledWithCatchUp_keepsHeroCopyAndDropsStandaloneOverflow() {
+        let presentation = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .unscheduled(hasCatchUpMakeup: true),
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Ready",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        let chrome = HomeTodayHeroPresentation.chrome(
+            plan: .unscheduled(hasCatchUpMakeup: true),
+            hasCatchUpMakeup: true
+        )
+
+        #expect(presentation.title == "Nothing scheduled")
+        #expect(presentation.metadataLine == "Catch up on a missed workout below. · Ready")
+        #expect(presentation.overflow == nil)
+        #expect(chrome.showsStandaloneOverflowRow == false)
+        #expect(chrome.showsCatchUpCard)
+        #expect(chrome.askCoachPlacement == .catchUpOverflowAndAddMenu)
+        #expect(
+            HomeTodayHeroPresentation.showsAskCoachInAddMenu(
+                plan: .unscheduled(hasCatchUpMakeup: true),
+                hasCatchUpMakeup: true
+            )
+        )
+    }
+
+    @Test func unscheduledWithoutCatchUp_neverShowsStandaloneOverflow() {
+        let presentation = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .unscheduled(hasCatchUpMakeup: false),
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Ready",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        let chrome = HomeTodayHeroPresentation.chrome(
+            plan: .unscheduled(hasCatchUpMakeup: false),
+            hasCatchUpMakeup: false
+        )
+
+        #expect(presentation.title == "Nothing scheduled")
+        #expect(presentation.overflow == nil)
+        #expect(chrome.showsStandaloneOverflowRow == false)
+        #expect(chrome.showsCatchUpCard == false)
+        #expect(chrome.askCoachPlacement == .addMenu)
+        #expect(
+            HomeTodayHeroPresentation.showsStandaloneHeroOverflow(
+                for: .unscheduled(hasCatchUpMakeup: false)
+            ) == false
+        )
+    }
+
+    @Test func restAndMissingWorkout_keepAskCoachOffAStandaloneOverflowRow() {
+        #expect(HomeTodayHeroPresentation.showsStandaloneHeroOverflow(for: .rest) == false)
+        #expect(HomeTodayHeroPresentation.showsStandaloneHeroOverflow(for: .missingWorkout) == false)
+        #expect(
+            HomeTodayHeroPresentation.chrome(plan: .rest, hasCatchUpMakeup: true).askCoachPlacement
+                == .catchUpOverflowAndAddMenu
+        )
+        #expect(
+            HomeTodayHeroPresentation.chrome(plan: .missingWorkout, hasCatchUpMakeup: false)
+                .askCoachPlacement == .addMenu
+        )
+        #expect(
+            HomeTodayHeroPresentation.chrome(
+                plan: .workout(name: "Upper A", isCompleted: false, isActive: false),
+                hasCatchUpMakeup: false
+            ).askCoachPlacement == .workoutOverflow
+        )
+    }
+
     @Test func completedPlan_keepsContinueSessionForIdleResume() {
         let completed = HomeTodayHeroPresentation.make(
             date: december23,

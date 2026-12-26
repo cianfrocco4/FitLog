@@ -161,6 +161,7 @@ struct OnboardingFlowView: View {
                     .accessibilityLabel("Skip")
                     .accessibilityHint("Skips setup and opens Home")
                     .accessibilityAddTraits(.isButton)
+                        .carbideToolbarTextButton()
                 }
             }
         }

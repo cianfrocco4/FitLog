@@ -58,6 +58,7 @@ struct HomeAppleHealthPermissionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(HomeAppleHealthConnectPolicy.dismissTitle, action: onDismiss)
+                        .carbideToolbarTextButton()
                 }
             }
         }

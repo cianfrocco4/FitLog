@@ -70,6 +70,7 @@ struct WorkoutSharePreviewSheet: View {
                     Button("Close") { dismiss() }
                         .accessibilityIdentifier(FitLogA11yID.shareClose)
                         .accessibilityHint("Closes the share preview")
+                        .carbideToolbarTextButton()
                 }
             }
             .sensoryFeedback(.selection, trigger: variant)

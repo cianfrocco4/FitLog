@@ -165,8 +165,9 @@ struct WorkoutPlanView: View {
                         }
                         onDone()
                     }
+                        .carbideToolbarTextButton()
                 }
-                EditButton()
+                CarbideToolbarEditButton()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(isThisLibrarySessionActive ? "Finish" : "Start") {
@@ -1172,6 +1173,7 @@ private struct PlanQuickAddExerciseSheet: View {
                             presentation = nil
                             dismiss()
                         }
+                            .carbideToolbarTextButton()
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -1393,6 +1395,7 @@ struct AddExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1443,6 +1446,7 @@ struct AddExerciseSheet: View {
                         }
                     }
                     .disabled(selectedExercise == nil)
+                        .carbideToolbarTextButton()
                 }
             }
             .keyboardDismissToolbar()
@@ -1530,6 +1534,7 @@ private struct AISuggestExercisesFillSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .task {

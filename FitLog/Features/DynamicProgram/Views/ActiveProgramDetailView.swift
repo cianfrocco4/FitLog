@@ -43,6 +43,7 @@ struct ActiveProgramDetailView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         .accessibilityHint("Closes this screen")
+                        .carbideToolbarTextButton()
                 }
             }
             .onAppear {

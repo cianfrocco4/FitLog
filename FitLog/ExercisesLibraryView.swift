@@ -191,6 +191,7 @@ struct ExercisesLibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Add New") { showAddSheet = true }
+                    .carbideToolbarTextButton()
             }
         }
         .sheet(isPresented: $showAddSheet) {

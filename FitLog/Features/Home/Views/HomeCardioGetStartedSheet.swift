@@ -86,6 +86,7 @@ struct HomeCardioGetStartedSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", action: onDismiss)
+                        .carbideToolbarTextButton()
                 }
             }
         }

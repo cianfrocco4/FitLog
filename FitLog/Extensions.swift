@@ -20,6 +20,7 @@ extension View {
                 Button("Done") {
                     fitlogDismissKeyboard()
                 }
+                .carbideKeyboardToolbarTextButton()
             }
         }
     }

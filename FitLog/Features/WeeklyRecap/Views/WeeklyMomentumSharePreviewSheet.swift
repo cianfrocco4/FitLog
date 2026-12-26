@@ -60,6 +60,7 @@ struct WeeklyMomentumSharePreviewSheet: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close") { dismiss() }
                         .accessibilityHint("Closes the momentum card preview")
+                        .carbideToolbarTextButton()
                 }
             }
         }

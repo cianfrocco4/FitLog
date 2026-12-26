@@ -443,6 +443,7 @@ struct ExerciseFormGuideSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .task(id: exercise.id) {
@@ -498,6 +499,7 @@ struct ExerciseFormGuideSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { showAlternativesPicker = false }
+                        .carbideToolbarTextButton()
                 }
             }
             .overlay {

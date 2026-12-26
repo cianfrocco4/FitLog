@@ -85,6 +85,7 @@ struct TrainingLimitationsView: View {
                     .accessibilityLabel(LimitationCopy.addLimitation)
                     .accessibilityHint("Opens the training limitation editor")
                     .accessibilityAddTraits(.isButton)
+                        .carbideToolbarTextButton()
                 }
             }
         }

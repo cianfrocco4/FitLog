@@ -84,6 +84,7 @@ struct PaywallView: View {
                     }
                     .accessibilityLabel("Close Premium")
                     .accessibilityHint("Returns without subscribing. Workout logging stays free.")
+                        .carbideToolbarTextButton()
                 }
             }
         }

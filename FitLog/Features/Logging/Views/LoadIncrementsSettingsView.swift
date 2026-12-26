@@ -363,11 +363,13 @@ private struct LoadIncrementEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .fontWeight(.semibold)
                         .accessibilityLabel("Save increment")
+                        .carbideToolbarTextButton()
                 }
             }
             .onAppear { text = initialText }
@@ -426,6 +428,7 @@ private struct LoadIncrementExercisePickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

@@ -60,6 +60,7 @@ struct ThirdPartyCSVImportSummarySheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { close() }
                         .accessibilityHint("Closes the import celebration")
+                        .carbideToolbarTextButton()
                 }
             }
             .safeAreaInset(edge: .bottom) {

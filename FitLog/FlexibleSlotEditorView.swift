@@ -196,6 +196,7 @@ struct FlexibleSlotEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { showMusclePicker = false }
+                        .carbideToolbarTextButton()
                 }
             }
         }
@@ -278,6 +279,7 @@ private struct DefaultExercisePickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

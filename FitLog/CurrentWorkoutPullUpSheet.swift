@@ -236,6 +236,7 @@ private struct ResolveSlotExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showTrainingLimitations) {
@@ -1014,6 +1015,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                 Button("Cancel", role: .cancel) {
                                     cancelEditingSet()
                                 }
+                                    .carbideKeyboardToolbarTextButton()
                                 Spacer()
                                 Button("Save") {
                                     fitlogDismissKeyboard()
@@ -1021,12 +1023,14 @@ struct CurrentWorkoutPullUpSheet: View {
                                     confirmEditingSet()
                                 }
                                 .disabled(editReps <= 0)
+                                    .carbideKeyboardToolbarTextButton()
                             } else {
                                 Spacer()
                                 Button("Done") {
                                     fitlogDismissKeyboard()
                                     numericFieldFocus = nil
                                 }
+                                    .carbideKeyboardToolbarTextButton()
                             }
                         }
                     }
@@ -1204,6 +1208,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .foregroundStyle(FitlogPalette.accent)
                     .accessibilityLabel("Finish workout")
                     .accessibilityHint("Starts finish checks; saves to history if you confirm")
+                        .carbideToolbarTextButton()
                 }
             }
         }

@@ -48,12 +48,14 @@ struct LocalExerciseRenameSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         dataVM.setLocalExerciseDisplayName(for: exercise.id, customName: editedName)
                         dismiss()
                     }
+                        .carbideToolbarTextButton()
                 }
             }
             .keyboardDismissToolbar()

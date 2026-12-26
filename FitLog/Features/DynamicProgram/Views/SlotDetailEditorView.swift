@@ -167,6 +167,7 @@ struct SlotDetailEditorView: View {
                     Button("Done") { dismiss() }
                         .fontWeight(.semibold)
                         .accessibilityHint("Closes slot details and keeps your edits.")
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showLibraryPicker) {

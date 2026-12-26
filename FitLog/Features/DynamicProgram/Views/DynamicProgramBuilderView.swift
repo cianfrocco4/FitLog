@@ -306,6 +306,7 @@ struct DynamicProgramBuilderView: View {
                             viewModel.commitFieldEdit()
                             showDayEditorSheet = false
                         }
+                            .carbideToolbarTextButton()
                     }
                 }
             }
@@ -376,6 +377,7 @@ struct DynamicProgramBuilderView: View {
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { showFullCalendarSheet = false }
+                                .carbideToolbarTextButton()
                         }
                     }
                 }
@@ -400,6 +402,7 @@ struct DynamicProgramBuilderView: View {
                             fitlogDismissKeyboard()
                             showPhaseGoalsSheet = false
                         }
+                            .carbideToolbarTextButton()
                     }
                 }
             }
@@ -416,6 +419,7 @@ struct DynamicProgramBuilderView: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { showManualToolsSheet = false }
+                            .carbideToolbarTextButton()
                     }
                 }
             }
