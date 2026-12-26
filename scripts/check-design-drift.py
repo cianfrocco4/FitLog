@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Carbide design-token drift guard.
 
-Inspects *added* lines in SwiftUI view files so pre-existing legacy code is
-never flagged. Default comparison is the working tree (and untracked files)
-against ``origin/main``. Pass ``--files`` to scan whole files, which is the
-mode used by ``--self-test``.
+Inspects *added* lines in FitLog app-target SwiftUI files so pre-existing
+legacy code is never flagged. Default comparison is the working tree (and
+untracked files) against the merge-base of ``HEAD`` and ``origin/main``.
+Pass ``--files`` to scan whole files, which is the mode used by ``--self-test``.
+
+Widget and Live Activity targets are out of scope: ``FitlogPalette`` and
+``CarbideDesignTokens`` compile only in the FitLog app target.
 
 Usage:
   scripts/check-design-drift.sh
@@ -45,10 +48,10 @@ from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Tokens live in the FitLog app target. Widget and Live Activity extensions
+# cannot import FitlogPalette / CarbideDesignTokens without a later share step.
 SWIFTUI_ROOTS = (
     "FitLog/",
-    "FitLogWidgets/",
-    "FitLogLiveActivityExtension/",
 )
 
 TOKEN_FILE_NAMES = {
@@ -221,6 +224,18 @@ def resolve_base(explicit: Optional[str], cwd: Path) -> str:
     )
 
 
+def resolve_merge_base(base_ref: str, cwd: Path) -> str:
+    """Return the commit where this branch diverged from ``base_ref``.
+
+    Diffing against the tip of ``origin/main`` would treat lines that landed
+    on main after the branch split as if this PR added or restored them.
+    """
+    merge = git(["merge-base", "HEAD", base_ref], cwd)
+    if merge.returncode == 0 and merge.stdout.strip():
+        return merge.stdout.strip()
+    return base_ref
+
+
 def parse_added_lines(diff_text: str) -> Iterator[Tuple[str, int, str]]:
     current_file: Optional[str] = None
     new_line = 0
@@ -252,7 +267,8 @@ def parse_added_lines(diff_text: str) -> Iterator[Tuple[str, int, str]]:
 
 
 def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violation]:
-    diff = git(["diff", "-U0", "--no-color", "--diff-filter=ACMR", base, "--", "*.swift"], cwd)
+    diff_base = resolve_merge_base(base, cwd)
+    diff = git(["diff", "-U0", "--no-color", "--diff-filter=ACMR", diff_base, "--", "*.swift"], cwd)
     if diff.returncode not in (0, 1):
         raise RuntimeError(diff.stderr.strip() or "git diff failed")
 
@@ -275,23 +291,34 @@ def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violatio
     for path in untracked.stdout.splitlines():
         if not path or path in seen_files:
             continue
-        findings.extend(scan_file(cwd / path, path, strict, cwd))
+        if not is_swiftui_candidate(path):
+            continue
+        findings.extend(scan_file(cwd / path, path, strict, cwd, enforce_roots=True))
     return findings
 
 
-def scan_file(abs_path: Path, display_path: str, strict: bool, cwd: Path) -> List[Violation]:
+def scan_file(
+    abs_path: Path,
+    display_path: str,
+    strict: bool,
+    cwd: Path,
+    enforce_roots: bool = False,
+) -> List[Violation]:
     rel = display_path
     try:
         rel = str(abs_path.resolve().relative_to(cwd.resolve()))
     except ValueError:
         rel = display_path.replace("\\", "/")
 
-    if not is_swiftui_candidate(rel) and not is_swiftui_candidate(display_path):
+    in_scope = is_swiftui_candidate(rel) or is_swiftui_candidate(display_path)
+    if enforce_roots and not in_scope:
+        return []
+    if not in_scope:
         # --files mode still scans explicit Swift files used by the self-test,
         # even when they live in a temp directory.
         if not str(abs_path).endswith(".swift"):
             return []
-        if abs_path.exists() and not file_imports_swiftui(abs_path) and "import SwiftUI" not in abs_path.read_text(encoding="utf-8", errors="ignore"):
+        if abs_path.exists() and not file_imports_swiftui(abs_path):
             return []
 
     if not abs_path.exists():
@@ -416,6 +443,34 @@ def run_self_test(cwd: Path) -> int:
         if "numeric-rounded-rect" not in strict_numeric or "hardcoded-font-size" not in strict_numeric:
             failures.append(f"--strict missed numeric chrome/font violations: {sorted(strict_numeric)}")
 
+        outside_root = tmp_path / "FitLogTests" / "SyntheticTokenTests.swift"
+        outside_root.parent.mkdir(parents=True, exist_ok=True)
+        outside_root.write_text(
+            "\n".join(
+                [
+                    "import SwiftUI",
+                    "struct SyntheticTokenTests {",
+                    "    let color = Color.gray",
+                    "}",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        rooted = scan_file(
+            outside_root,
+            "FitLogTests/SyntheticTokenTests.swift",
+            False,
+            tmp_path,
+            enforce_roots=True,
+        )
+        if rooted:
+            failures.append("enforce_roots scanned a FitLogTests file")
+
+    merge_base_failure = _self_test_merge_base()
+    if merge_base_failure:
+        failures.append(merge_base_failure)
+
     tokens_path = cwd / "FitLog" / "CarbideDesignTokens.swift"
     if tokens_path.exists():
         token_file_findings = scan_file(
@@ -450,6 +505,73 @@ def run_self_test(cwd: Path) -> int:
 
     print("check-design-drift --self-test: PASS")
     return 0
+
+
+def _self_test_merge_base() -> Optional[str]:
+    """Prove a moved main tip does not flag untouched legacy lines."""
+    with tempfile.TemporaryDirectory(prefix="carbide-drift-git-") as tmp:
+        repo = Path(tmp)
+        def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["git", *args],
+                cwd=repo,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+
+        if run(["init", "-b", "main"]).returncode != 0:
+            return "merge-base self-test could not git init"
+        run(["config", "user.email", "drift-self-test@example.com"])
+        run(["config", "user.name", "Drift Self Test"])
+        view = repo / "FitLog" / "LegacyView.swift"
+        view.parent.mkdir(parents=True, exist_ok=True)
+        view.write_text(
+            "import SwiftUI\nstruct LegacyView: View {\n    var body: some View {\n        Text(\"Hi\").cornerRadius(8)\n    }\n}\n",
+            encoding="utf-8",
+        )
+        run(["add", "FitLog/LegacyView.swift"])
+        if run(["commit", "-m", "legacy"]).returncode != 0:
+            return "merge-base self-test could not create the legacy commit"
+        run(["branch", "-M", "main"])
+        if run(["checkout", "-b", "feature"]).returncode != 0:
+            return "merge-base self-test could not create the feature branch"
+        feature_view = repo / "FitLog" / "FeatureView.swift"
+        feature_view.write_text(
+            "import SwiftUI\nstruct FeatureView: View {\n    var body: some View {\n        Text(\"Hi\").foregroundStyle(.primary)\n    }\n}\n",
+            encoding="utf-8",
+        )
+        run(["add", "FitLog/FeatureView.swift"])
+        if run(["commit", "-m", "feature"]).returncode != 0:
+            return "merge-base self-test could not create the feature commit"
+        if run(["checkout", "main"]).returncode != 0:
+            return "merge-base self-test could not check out main"
+        view.write_text(
+            "import SwiftUI\nstruct LegacyView: View {\n    var body: some View {\n        Text(\"Hi\")\n    }\n}\n",
+            encoding="utf-8",
+        )
+        run(["add", "FitLog/LegacyView.swift"])
+        if run(["commit", "-m", "main moved"]).returncode != 0:
+            return "merge-base self-test could not advance main"
+        if run(["checkout", "feature"]).returncode != 0:
+            return "merge-base self-test could not return to feature"
+
+        tip_diff = git(["diff", "-U0", "--no-color", "main", "--", "*.swift"], repo)
+        tip_added = [
+            line
+            for path, _line_no, line in parse_added_lines(tip_diff.stdout)
+            if path.endswith("LegacyView.swift") and ".cornerRadius(" in line
+        ]
+        if not tip_added:
+            return "merge-base self-test expected tip-of-main diff to resurface legacy cornerRadius"
+
+        findings = collect_diff_violations("main", repo, False)
+        if findings:
+            return (
+                "merge-base scan flagged untouched legacy lines: "
+                + "; ".join(f"{item[0]}:{item[1]}:{item[2]}" for item in findings)
+            )
+    return None
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:

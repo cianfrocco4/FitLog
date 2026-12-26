@@ -114,6 +114,7 @@ import Testing
         #expect(source.contains("enum CarbideHitTarget"))
         #expect(source.contains("func carbideMinHitTarget"))
         #expect(source.contains("func carbideTapTarget"))
+        #expect(source.contains("apply this to the label"))
         #expect(source.contains(".contentShape(Rectangle())"))
         #expect(source.contains("monospacedDigit()"))
         #expect(source.contains("design: .rounded"))

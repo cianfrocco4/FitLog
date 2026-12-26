@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Carbide design-token drift guard.
 #
-# Inspects added lines in SwiftUI view files so pre-existing legacy code is
-# never flagged. Default comparison is the working tree (and untracked files)
-# against origin/main. Pass --files to scan whole files.
+# Inspects added lines in FitLog app-target SwiftUI files so pre-existing
+# legacy code is never flagged. Default comparison is the working tree (and
+# untracked files) against the merge-base of HEAD and origin/main.
+# Pass --files to scan whole files.
+# Widget and Live Activity targets are out of scope until they can import
+# the FitLog token types.
 #
 # Usage:
 #   scripts/check-design-drift.sh

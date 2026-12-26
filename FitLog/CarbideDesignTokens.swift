@@ -108,11 +108,14 @@ private struct CarbideMinHitTargetModifier: ViewModifier {
 extension View {
     /// Expand the hit area to at least `minimum` × `minimum` points without
     /// changing the view's drawn chrome. Pair with the control's own padding.
+    /// For `Button`, apply this to the label so the action area grows with
+    /// the frame. A `Button` hit-tests its label, not chrome applied outside it.
     func carbideMinHitTarget(_ minimum: CGFloat = CarbideHitTarget.minimum) -> some View {
         modifier(CarbideMinHitTargetModifier(minimum: minimum))
     }
 
     /// Apple HIG 44×44pt tap target. Equivalent to `carbideMinHitTarget()`.
+    /// For `Button`, apply this to the label.
     func carbideTapTarget() -> some View {
         carbideMinHitTarget()
     }
