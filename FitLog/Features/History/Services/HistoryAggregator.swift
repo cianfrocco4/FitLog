@@ -6,6 +6,18 @@
 import Foundation
 import SwiftUI
 
+/// History analytics that need exercise resolution and historical PR kinds.
+@MainActor
+protocol HistoryExerciseResolving {
+    var globalExercises: [Exercise] { get }
+    func resolveExercise(for snapshot: ExerciseSnapshot) -> Exercise?
+    func personalRecordKindsForHistoricalSet(
+        set: LoggedSet,
+        log: ExerciseLog,
+        session: WorkoutSession
+    ) -> [PersonalRecordEvent.Kind]
+}
+
 enum HistoryAggregator {
     // MARK: - Session lists
 
@@ -88,12 +100,12 @@ enum HistoryAggregator {
     // MARK: - Session summary
 
     @MainActor
-    static func sessionSummary(session: WorkoutSession, dataVM: DataManager) -> HistorySessionSummary {
+    static func sessionSummary(session: WorkoutSession, resolver: any HistoryExerciseResolving) -> HistorySessionSummary {
         let sets = session.exerciseLogs.reduce(0) { $0 + $1.loggedSets.count }
         let volume = session.exerciseLogs.flatMap(\.loggedSets).reduce(0.0) { $0 + $1.totalVolumeLoad }
         let end = session.endTime ?? session.startTime
         let duration = max(0, Int(end.timeIntervalSince(session.startTime)))
-        let prKinds = personalRecordKindsForSession(session: session, dataVM: dataVM)
+        let prKinds = personalRecordKindsForSession(session: session, resolver: resolver)
         return HistorySessionSummary(
             setCount: sets,
             volume: volume,
@@ -103,11 +115,11 @@ enum HistoryAggregator {
     }
 
     @MainActor
-    static func personalRecordKindsForSession(session: WorkoutSession, dataVM: DataManager) -> [PersonalRecordEvent.Kind] {
+    static func personalRecordKindsForSession(session: WorkoutSession, resolver: any HistoryExerciseResolving) -> [PersonalRecordEvent.Kind] {
         var kinds = Set<PersonalRecordEvent.Kind>()
         for log in session.exerciseLogs {
             for set in log.loggedSets {
-                for kind in dataVM.personalRecordKindsForHistoricalSet(set: set, log: log, session: session) {
+                for kind in resolver.personalRecordKindsForHistoricalSet(set: set, log: log, session: session) {
                     kinds.insert(kind)
                 }
             }
@@ -343,12 +355,12 @@ enum HistoryAggregator {
     // MARK: - Muscle / exercise stats
 
     @MainActor
-    static func muscleGroupVolumeRows(in sessions: [WorkoutSession], dataVM: DataManager) -> [MuscleVolumeRow] {
+    static func muscleGroupVolumeRows(in sessions: [WorkoutSession], resolver: any HistoryExerciseResolving) -> [MuscleVolumeRow] {
         var byGroup: [String: Double] = [:]
         for session in sessions {
             for log in session.exerciseLogs {
                 guard let snap = log.workoutExercise.snapshot,
-                      let ex = dataVM.resolveExercise(for: snap) else { continue }
+                      let ex = resolver.resolveExercise(for: snap) else { continue }
                 let vol = log.loggedSets.reduce(0) { $0 + $1.totalVolumeLoad }
                 let muscles = ex.targetedMuscles
                 if muscles.isEmpty {
@@ -365,24 +377,24 @@ enum HistoryAggregator {
     }
 
     @MainActor
-    static func resolvedExerciseForHistoryAnalytics(log: ExerciseLog, dataVM: DataManager) -> Exercise? {
+    static func resolvedExerciseForHistoryAnalytics(log: ExerciseLog, resolver: any HistoryExerciseResolving) -> Exercise? {
         if let snap = log.workoutExercise.snapshot,
-           let ex = dataVM.resolveExercise(for: snap) {
+           let ex = resolver.resolveExercise(for: snap) {
             return ex
         }
         if let eid = log.workoutExercise.exerciseId,
-           let ex = dataVM.globalExercises.first(where: { $0.id == eid }) {
+           let ex = resolver.globalExercises.first(where: { $0.id == eid }) {
             return ex
         }
         return nil
     }
 
     @MainActor
-    static func exerciseStats(in sessions: [WorkoutSession], dataVM: DataManager) -> [ExerciseStat] {
+    static func exerciseStats(in sessions: [WorkoutSession], resolver: any HistoryExerciseResolving) -> [ExerciseStat] {
         var byId: [UUID: (sample: Exercise, sessions: Set<UUID>, sets: Int, volume: Double)] = [:]
         for session in sessions {
             for log in session.exerciseLogs {
-                guard let ex = resolvedExerciseForHistoryAnalytics(log: log, dataVM: dataVM) else { continue }
+                guard let ex = resolvedExerciseForHistoryAnalytics(log: log, resolver: resolver) else { continue }
                 var entry = byId[ex.id] ?? (sample: ex, sessions: [], sets: 0, volume: 0)
                 entry.sessions.insert(session.id)
                 entry.sets += log.loggedSets.count
@@ -402,11 +414,11 @@ enum HistoryAggregator {
     }
 
     @MainActor
-    static func muscleGroupStats(in sessions: [WorkoutSession], dataVM: DataManager) -> [MuscleGroupStat] {
+    static func muscleGroupStats(in sessions: [WorkoutSession], resolver: any HistoryExerciseResolving) -> [MuscleGroupStat] {
         var byGroup: [String: (sessions: Set<UUID>, exercises: Set<UUID>)] = [:]
         for session in sessions {
             for log in session.exerciseLogs {
-                guard let ex = resolvedExerciseForHistoryAnalytics(log: log, dataVM: dataVM) else { continue }
+                guard let ex = resolvedExerciseForHistoryAnalytics(log: log, resolver: resolver) else { continue }
                 let muscles = ex.targetedMuscles
                 if muscles.isEmpty {
                     let g = MuscleGroup.other.rawValue

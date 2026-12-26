@@ -19,7 +19,7 @@ enum HomeGreeting {
     /// card body can show either catch-up guidance or the empty-state heading without repeating it.
     static func contextualSubtitle(
         plan: ResolvedScheduleDay,
-        weekGlance: DataManager.WeekAtAGlance?,
+        weekGlance: WorkoutAnalyticsCalculator.WeekAtAGlance?,
         scheduledWorkoutName: String?,
         hasCatchUpMakeup: Bool = false
     ) -> String {
@@ -64,7 +64,7 @@ enum HomeGreeting {
     }
 
     private static func unscheduledSubtitle(
-        weekGlance: DataManager.WeekAtAGlance?,
+        weekGlance: WorkoutAnalyticsCalculator.WeekAtAGlance?,
         hasCatchUpMakeup: Bool
     ) -> String {
         let weekSuffix: String = {

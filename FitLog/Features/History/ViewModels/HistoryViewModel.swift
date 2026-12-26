@@ -99,7 +99,7 @@ final class HistoryViewModel {
         if let cached = sessionSummaries[session.id] {
             return cached
         }
-        let summary = HistoryAggregator.sessionSummary(session: session, dataVM: dataVM)
+        let summary = HistoryAggregator.sessionSummary(session: session, resolver: dataVM)
         sessionSummaries[session.id] = summary
         return summary
     }
@@ -125,7 +125,7 @@ final class HistoryViewModel {
         recomputeCore(dataVM: dataVM)
     }
 
-    func ensureSessionsData(dataVM _: DataManager) {
+    func ensureSessionsData() {
         guard sessionsDataRevision != lastDataRevision else { return }
         let calendar = Calendar.current
         sessionSections = HistoryAggregator.groupedSessionSections(sessionsForSessionsTab, calendar: calendar)
@@ -134,8 +134,8 @@ final class HistoryViewModel {
 
     func ensureExploreData(dataVM: DataManager) {
         guard exploreDataRevision != lastDataRevision else { return }
-        exerciseStats = HistoryAggregator.exerciseStats(in: sessionsInDateRange, dataVM: dataVM)
-        muscleGroupStats = HistoryAggregator.muscleGroupStats(in: sessionsInDateRange, dataVM: dataVM)
+        exerciseStats = HistoryAggregator.exerciseStats(in: sessionsInDateRange, resolver: dataVM)
+        muscleGroupStats = HistoryAggregator.muscleGroupStats(in: sessionsInDateRange, resolver: dataVM)
         exploreDataRevision = lastDataRevision
     }
 
@@ -209,7 +209,7 @@ final class HistoryViewModel {
             priorWeeklyCardio = []
         }
 
-        muscleVolumeRows = HistoryAggregator.muscleGroupVolumeRows(in: sessionsInDateRange, dataVM: dataVM)
+        muscleVolumeRows = HistoryAggregator.muscleGroupVolumeRows(in: sessionsInDateRange, resolver: dataVM)
         yearHeatmapDays = HistoryAggregator.yearHeatmapDays(from: all, calendar: calendar)
     }
 }

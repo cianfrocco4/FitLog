@@ -21,7 +21,7 @@ struct HistorySessionsListAccessTests {
         let viewModel = HistoryViewModel()
 
         viewModel.recompute(dataVM: dataVM)
-        viewModel.ensureSessionsData(dataVM: dataVM)
+        viewModel.ensureSessionsData()
 
         let listedIDs = Set(viewModel.filteredSessionsForSessionsTab.map(\.id))
         #expect(listedIDs.contains(recent.id))

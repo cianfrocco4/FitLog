@@ -66,7 +66,7 @@ struct ScheduleAdaptationService: Sendable {
         state.missedSessionDayKeys.formUnion(misses)
     }
 
-    /// Reconciles skipped rotation keys for missed **planned** training days (mirrors `DataManager.reconcileSkippedCycleTrainingDays` intent).
+    /// Reconciles skipped rotation keys for missed **planned** training days (mirrors skipped-cycle reconciliation).
     func mergeSkippedRotationKeysThroughYesterday(
         state: inout DynamicProgramState,
         completedSessions: [WorkoutSession],

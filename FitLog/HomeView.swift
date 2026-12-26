@@ -55,10 +55,10 @@ struct HomeView: View {
     @State private var pendingTodayPlanNavigateAfterReplace: TodayPlanDetailRoute?
 
     @State private var cachedTodayPlan: ResolvedScheduleDay = .unscheduled
-    @State private var cachedOutstandingMakeups: [DataManager.OutstandingMissedMakeup] = []
+    @State private var cachedOutstandingMakeups: [TrainingProgramService.OutstandingMissedMakeup] = []
     @State private var cachedTodayCompletedRefs: Set<String> = []
     @State private var cachedProgressSummary: HomeProgressSummary?
-    @State private var cachedWeeklyRecap: DataManager.WeeklyRecapSummary?
+    @State private var cachedWeeklyRecap: WorkoutAnalyticsCalculator.WeeklyRecapSummary?
     @State private var workoutSearch = HomeWorkoutSearchPresentation.collapsed
     @FocusState private var isWorkoutSearchFieldFocused: Bool
     @State private var isWorkoutLibraryExpanded = false
@@ -840,7 +840,7 @@ struct HomeView: View {
         }
     }
 
-    private func weekInReviewDetail(_ recap: DataManager.WeeklyRecapSummary) -> String {
+    private func weekInReviewDetail(_ recap: WorkoutAnalyticsCalculator.WeeklyRecapSummary) -> String {
         var parts = [WeightStoreConversion.formatVolumeLbRep(recap.volumeThisWeekLbRep, unit: userPreferences.weightDisplayUnit)]
         if let fr = recap.volumeChangeFraction, recap.sessionsPriorWeek > 0 {
             let pct = Int((fr * 100).rounded())
@@ -1844,7 +1844,7 @@ struct HomeView: View {
         )
     }
 
-    private func shouldShowCatchUpMakeupCard(_ makeup: DataManager.OutstandingMissedMakeup) -> Bool {
+    private func shouldShowCatchUpMakeupCard(_ makeup: TrainingProgramService.OutstandingMissedMakeup) -> Bool {
         switch cachedTodayPlan {
         case .rest, .unscheduled:
             // A missed-day reschedule marks the original day rest and moves the session later.
@@ -1858,7 +1858,7 @@ struct HomeView: View {
         }
     }
 
-    private func catchUpMakeupCard(_ makeup: DataManager.OutstandingMissedMakeup) -> some View {
+    private func catchUpMakeupCard(_ makeup: TrainingProgramService.OutstandingMissedMakeup) -> some View {
         let workout = makeup.workout
         let ref = makeup.planRef
         let sessionWorkout = workout.hasFlexibleSlots ? dataVM.sessionInstance(from: workout) : workout

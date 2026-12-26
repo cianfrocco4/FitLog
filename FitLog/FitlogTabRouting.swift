@@ -46,7 +46,7 @@ extension Notification.Name {
     static let fitlogPresentSplitBuilder = Notification.Name("fitlogPresentSplitBuilder")
     /// Posted when a first-run sheet dismisses so the tab shell can start the spotlight tour.
     static let fitlogStartPendingSpotlight = Notification.Name("fitlogStartPendingSpotlight")
-    /// Posted after `DataManager.eraseAllAppData` so first-run flags and spotlight can reset.
+    /// Posted after erase-all-app-data so first-run flags and spotlight can reset.
     static let fitlogDidEraseUserData = Notification.Name("fitlogDidEraseUserData")
     /// Posted after a JSON / `.fitlog` backup restore writes Training Limitations.
     static let fitlogDidRestoreUserBackup = Notification.Name("fitlogDidRestoreUserBackup")

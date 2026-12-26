@@ -3140,7 +3140,7 @@ struct CurrentWorkoutPullUpSheet: View {
     private var todayOverlayApplies: Bool {
         ReadinessDailyPlanTargets.appliesToSession(
             origin: currentVM.currentSession?.sessionPlanOrigin,
-            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(dataVM: dataVM)
+            plannedWorkoutID: ReadinessDailyPlanTargets.plannedWorkoutID(from: dataVM.resolvedScheduleDay(for: Date()))
         )
     }
 

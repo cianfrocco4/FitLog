@@ -174,7 +174,7 @@ struct ExerciseHistoryDetailView: View {
                         Text(HistoryView.formatDateStatic(item.session.endTime ?? item.session.startTime))
                             .foregroundStyle(.secondary)
                     }
-                    if let slotLabel = HistoryView.templateSlotCaption(for: item.log, session: item.session, dataVM: dataVM) {
+                    if let slotLabel = HistoryView.templateSlotCaption(for: item.log, session: item.session, libraryWorkouts: dataVM.userWorkouts) {
                         HStack {
                             Text("From plan")
                             Spacer()

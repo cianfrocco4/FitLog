@@ -3,7 +3,7 @@
 //  FitLog
 //
 //  Deterministic apply + one-tap Undo over value-type Coach action state.
-//  No SwiftData, DataManager, or MainActor UI dependency.
+//  No SwiftData, store façade, or MainActor UI dependency.
 //
 
 import Foundation

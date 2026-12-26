@@ -81,15 +81,22 @@ enum HistoryFormatters {
     }
 
     @MainActor
-    static func templateSlotCaption(for log: ExerciseLog, session: WorkoutSession, dataVM: DataManager) -> String? {
+    static func templateSlotCaption(for log: ExerciseLog, session: WorkoutSession, libraryWorkouts: [Workout]) -> String? {
         guard case .workout(let libraryId) = session.sessionPlanOrigin,
               let slotUUID = session.workout.templateSlotId(forWorkoutExerciseRow: log.workoutExercise.id),
-              let lib = dataVM.workout(id: libraryId),
+              let lib = libraryWorkouts.first(where: { $0.id == libraryId }),
               lib.hasFlexibleSlots,
-              let slot = dataVM.flexibleSlots(from: lib).first(where: { $0.id == slotUUID })
+              let slot = flexibleSlots(from: lib).first(where: { $0.id == slotUUID })
         else { return nil }
         let label = slot.label.trimmingCharacters(in: .whitespacesAndNewlines)
         return label.isEmpty ? nil : label
+    }
+
+    private static func flexibleSlots(from workout: Workout) -> [TemplateSlot] {
+        workout.exercises.compactMap { we in
+            guard case .flexible(let blueprint) = we.resolution else { return nil }
+            return blueprint.asTemplateSlot()
+        }
     }
 
     static func volumeUnitLabel(weightUnit: WeightDisplayUnit) -> String {
@@ -105,8 +112,8 @@ enum HistoryFormatters {
 // MARK: - HistoryView static forwarders (external callers)
 
 extension HistoryView {
-    static func templateSlotCaption(for log: ExerciseLog, session: WorkoutSession, dataVM: DataManager) -> String? {
-        HistoryFormatters.templateSlotCaption(for: log, session: session, dataVM: dataVM)
+    static func templateSlotCaption(for log: ExerciseLog, session: WorkoutSession, libraryWorkouts: [Workout]) -> String? {
+        HistoryFormatters.templateSlotCaption(for: log, session: session, libraryWorkouts: libraryWorkouts)
     }
 
     static func formatDateStatic(_ date: Date) -> String {
