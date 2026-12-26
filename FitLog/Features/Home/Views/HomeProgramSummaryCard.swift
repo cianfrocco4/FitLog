@@ -321,7 +321,7 @@ struct HomeProgramSummaryCard: View {
                 .lineLimit(1)
                 .padding(2)
         }
-        .carbideTapTarget()
+        .frame(width: CarbideHitTarget.minimum, height: CarbideHitTarget.minimum)
         .accessibilityLabel("\(completed) of \(planned) sessions completed in this block")
     }
 }
@@ -336,8 +336,8 @@ struct HomeBuildProgramCard: View {
                     Image(systemName: "rectangle.stack.badge.plus")
                         .font(.title2)
                         .foregroundStyle(.white)
-                        .carbideTapTarget()
-                        .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 10))
+                        .frame(width: CarbideHitTarget.minimum, height: CarbideHitTarget.minimum)
+                        .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text("Build your program")
                             .carbideSectionHeader()

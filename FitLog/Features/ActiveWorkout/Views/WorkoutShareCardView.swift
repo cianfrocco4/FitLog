@@ -349,7 +349,7 @@ struct WorkoutShareCardView: View {
                         .interpolation(.none)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 44, height: 44)
+                        .frame(width: CarbideHitTarget.minimum, height: CarbideHitTarget.minimum)
                         .accessibilityHidden(true)
                 }
             }
