@@ -29,6 +29,7 @@ struct DataAndIntegrationsView: View {
     @State private var pendingAlertAfterPreview: String?
     @State private var previewErrorMessage: String?
     @State private var previewSelectionEpoch = 0
+    @State private var mappingOverrides: [CSVExerciseMappingOverride] = []
     @State private var showRecoverySheet = false
     @State private var showUndoImportConfirm = false
     @State private var snapshotSummaries: [LocalDataSnapshotMetadata] = []
@@ -104,13 +105,37 @@ struct DataAndIntegrationsView: View {
         .sheet(item: $presentedPreview, onDismiss: presentDeferredImportResult) { presented in
             CompetitorCSVImportPreviewSheet(
                 preview: presented.preview,
+                library: dataVM.globalExercises,
                 errorMessage: previewErrorMessage,
                 selectionEpoch: previewSelectionEpoch,
                 onChangeSource: { source in
-                    rebuildPreview(sourceOverride: source, unit: presented.preview.selectedWeightUnit)
+                    rebuildPreview(
+                        sourceOverride: source,
+                        unit: presented.preview.selectedWeightUnit,
+                        resetMappingOverridesOnSuccess: true
+                    )
                 },
                 onChangeWeightUnit: { unit in
                     rebuildPreview(sourceOverride: presented.preview.source, unit: unit)
+                },
+                onAcceptSuggestion: { row in
+                    guard let id = row.suggestedExerciseID, let name = row.suggestedExerciseName else { return }
+                    applyMappingOverride(
+                        importedName: row.importedName,
+                        decision: .link(exerciseID: id, displayName: name)
+                    )
+                },
+                onRemap: { row, exercise in
+                    applyMappingOverride(
+                        importedName: row.importedName,
+                        decision: .link(exerciseID: exercise.id, displayName: exercise.name)
+                    )
+                },
+                onCreateCustom: { row, name in
+                    applyMappingOverride(
+                        importedName: row.importedName,
+                        decision: .createCustom(displayName: name)
+                    )
                 },
                 onImport: {
                     applyPendingImport(deferPresentation: true)
@@ -119,6 +144,7 @@ struct DataAndIntegrationsView: View {
                 onCancel: {
                     pendingImport = nil
                     previewErrorMessage = nil
+                    mappingOverrides = []
                     presentedPreview = nil
                 }
             )
@@ -473,7 +499,8 @@ struct DataAndIntegrationsView: View {
             // Present after the importer finishes dismissing so the dialog is not dropped.
             Task { @MainActor in
                 let detection = DataTransferService.inspectCSVSource(in: data)
-                if DataImportPresentation.isCompetitorCSV(thirdPartySource) || detection.isAmbiguous {
+                if DataImportPresentation.usesImportPreview(thirdPartySource) || detection.isAmbiguous {
+                    mappingOverrides = []
                     rebuildPreview(
                         sourceOverride: detection.isAmbiguous ? nil : thirdPartySource,
                         unit: pendingImport?.weightUnit ?? userPreferences.weightDisplayUnit
@@ -506,8 +533,10 @@ struct DataAndIntegrationsView: View {
                 pendingImport.data,
                 format: pendingImport.format,
                 strongPlainWeightUnit: unit,
-                sourceOverride: pendingImport.sourceOverride
+                sourceOverride: pendingImport.sourceOverride,
+                mappingOverrides: mappingOverrides
             )
+            mappingOverrides = []
             refreshSnapshots()
             switch result {
             case .fullRestore:
@@ -588,21 +617,43 @@ struct DataAndIntegrationsView: View {
         importSuccessTick += 1
     }
 
-    private func rebuildPreview(sourceOverride: CSVWorkoutLogSource?, unit: WeightDisplayUnit) {
+    private func applyMappingOverride(importedName: String, decision: CSVExerciseMappingDecision) {
+        let key = ExerciseNameResolution.normalizationKey(importedName)
+        mappingOverrides.removeAll {
+            ExerciseNameResolution.normalizationKey($0.importedName) == key
+        }
+        mappingOverrides.append(
+            CSVExerciseMappingOverride(importedName: importedName, decision: decision)
+        )
+        guard let preview = presentedPreview?.preview else { return }
+        rebuildPreview(sourceOverride: preview.source, unit: preview.selectedWeightUnit)
+    }
+
+    private func rebuildPreview(
+        sourceOverride: CSVWorkoutLogSource?,
+        unit: WeightDisplayUnit,
+        resetMappingOverridesOnSuccess: Bool = false
+    ) {
         guard let pending = pendingImport else { return }
         let existingKeys = Set(
             dataVM.completedSessions.map {
                 DataTransferService.importedSessionIdentity(start: $0.startTime, workoutName: $0.workout.name)
             }
         )
+        let overridesForPreview = resetMappingOverridesOnSuccess ? [] : mappingOverrides
         do {
             let preview = try CompetitorCSVImportService.preview(
                 data: pending.data,
                 library: dataVM.globalExercises,
                 existingSessionKeys: existingKeys,
                 defaultUnit: unit,
-                sourceOverride: sourceOverride
+                sourceOverride: sourceOverride,
+                mappingOverrides: overridesForPreview,
+                remapStore: dataVM.dataTransferService.remapStore
             )
+            if resetMappingOverridesOnSuccess {
+                mappingOverrides = []
+            }
             pendingImport?.sourceOverride = preview.source
             pendingImport?.weightUnit = unit
             previewErrorMessage = nil

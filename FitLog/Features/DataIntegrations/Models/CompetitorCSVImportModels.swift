@@ -38,6 +38,7 @@ struct CompetitorCSVImportPreview: Equatable, Sendable {
     var warnings: [CSVImportWarning]
     var needsWeightUnitChoice: Bool
     var selectedWeightUnit: WeightDisplayUnit
+    var mappingRows: [CSVExerciseMappingRow] = []
 
     var sourceName: String {
         DataImportPresentation.sourceDisplayName(source)
@@ -45,6 +46,12 @@ struct CompetitorCSVImportPreview: Equatable, Sendable {
 
     var canImport: Bool {
         workoutsToImport > 0
+    }
+
+    var mappingOverrides: [CSVExerciseMappingOverride] {
+        mappingRows.filter(\.isUserOverride).map {
+            CSVExerciseMappingOverride(importedName: $0.importedName, decision: $0.decision)
+        }
     }
 }
 
@@ -56,6 +63,7 @@ extension ThirdPartyCSVImportSummary: Equatable {
             && lhs.custom == rhs.custom
             && lhs.skippedRows == rhs.skippedRows
             && lhs.unmatchedExerciseNames == rhs.unmatchedExerciseNames
+            && lhs.importedExerciseNames == rhs.importedExerciseNames
             && lhs.dateRange == rhs.dateRange
             && lhs.sessions.map(\.id) == rhs.sessions.map(\.id)
     }

@@ -38,6 +38,16 @@ struct EraseAllAppDataTests {
         UserDefaults.standard.set(["favorite-id"], forKey: ExercisePickerPersistence.favoritesKey)
         UserDefaults.standard.set(Data([0x7B, 0x7D]), forKey: FunnelAnalyticsStore.storageKey)
         UserDefaultsWeeklyRecapStore().markDismissed(weekKey: "2026-W52")
+        UserDefaultsCSVExerciseRemapStore().save([
+            CSVExerciseRemapRecord(
+                importedNameKey: "zercher carry special",
+                importedDisplayName: "Zercher Carry Special",
+                kind: .custom,
+                libraryExerciseID: nil,
+                libraryExerciseName: nil,
+                customDisplayName: "Zercher Carry Special"
+            )
+        ])
         dm.eraseAllAppData()
 
         #expect(dm.coachChatStore.loadConversations().isEmpty)
@@ -48,6 +58,7 @@ struct EraseAllAppDataTests {
         #expect(UserDefaults.standard.stringArray(forKey: ExercisePickerPersistence.favoritesKey) == nil)
         #expect(UserDefaults.standard.object(forKey: FunnelAnalyticsStore.storageKey) == nil)
         #expect(UserDefaults.standard.data(forKey: UserDefaultsWeeklyRecapStore.storageKey) == nil)
+        #expect(UserDefaults.standard.data(forKey: UserDefaultsCSVExerciseRemapStore.storageKey) == nil)
         #expect(!dm.globalExercises.isEmpty)
     }
 
