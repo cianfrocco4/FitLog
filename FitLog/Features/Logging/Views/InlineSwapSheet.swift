@@ -496,8 +496,8 @@ private struct InlineSwapCreateExerciseSheet: View {
                         onCreated(created)
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedMuscles.isEmpty)
                         .carbideToolbarTextButton()
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedMuscles.isEmpty)
                 }
             }
             .onAppear {

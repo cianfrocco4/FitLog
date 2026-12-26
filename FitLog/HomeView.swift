@@ -1075,7 +1075,11 @@ struct HomeView: View {
                         Label("Add", systemImage: "plus.circle")
                     }
                     .accessibilityLabel("Add")
-                    .accessibilityHint("New workout, program, exercise, or Ask Coach")
+                    .accessibilityHint(
+                        homeShowsAskCoachInAddMenu
+                            ? "New workout, program, exercise, or Ask Coach"
+                            : "New workout, program, or exercise"
+                    )
                 }
             }
     }

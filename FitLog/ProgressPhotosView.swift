@@ -51,8 +51,8 @@ struct ProgressPhotosView: View {
                 Button("Compare") {
                     showCompare = true
                 }
-                .disabled(dataVM.progressPhotoRecords.count < 2)
                     .carbideToolbarTextButton()
+                .disabled(dataVM.progressPhotoRecords.count < 2)
             }
         }
         .onChange(of: pickerItem) { _, newItem in

@@ -685,9 +685,9 @@ struct LogSetView: View {
                         }
                     }
                     .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                     .disabled(!canSaveSet)
                     .accessibilityHint(saveAccessibilityHint)
-                        .carbideToolbarTextButton()
                 }
             }
             .sensoryFeedback(.success, trigger: saveSuccessTick)

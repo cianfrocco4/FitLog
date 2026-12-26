@@ -41,11 +41,11 @@ struct LocalSnapshotsRecoverySheet: View {
                     Button(LocalDataSnapshotPresentation.createSnapshotTitle) {
                         createSnapshot()
                     }
+                        .carbideToolbarTextButton()
                     .disabled(isWorking)
                     .accessibilityLabel(LocalDataSnapshotPresentation.createSnapshotTitle)
                     .accessibilityHint(LocalDataSnapshotPresentation.createSnapshotHint)
                     .accessibilityAddTraits(.isButton)
-                        .carbideToolbarTextButton()
                 }
             }
             .safeAreaInset(edge: .bottom) {

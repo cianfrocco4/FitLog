@@ -1296,8 +1296,8 @@ struct DayPlanSheet: View {
                     Button("Move") {
                         requestMoveWorkout(to: moveTargetDate, sourceStart: sourceStart)
                     }
-                    .disabled(calendar.isDate(moveTargetDate, inSameDayAs: sourceStart))
                         .carbideToolbarTextButton()
+                    .disabled(calendar.isDate(moveTargetDate, inSameDayAs: sourceStart))
                 }
             }
         }

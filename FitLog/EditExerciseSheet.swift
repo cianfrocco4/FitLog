@@ -58,8 +58,8 @@ struct EditExerciseSheet: View {
                     Button("Save") {
                         saveAndDismiss()
                     }
-                    .disabled(!isBuiltIn && (name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                         .carbideToolbarTextButton()
+                    .disabled(!isBuiltIn && (name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
             .keyboardDismissToolbar()

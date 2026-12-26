@@ -70,26 +70,55 @@ enum CarbideToolbarContrast {
 }
 
 /// High-contrast Edit / Done control for dark-glass navigation bars.
-/// Replaces `EditButton()` so enabled text never falls back to dim gray.
+/// Wraps `EditButton()` so list editing still toggles, including when the
+/// toolbar sits on a parent container rather than the editable `List`.
 struct CarbideToolbarEditButton: View {
-    @Environment(\.editMode) private var editMode
     var isEnabled: Bool = true
 
-    private var isEditing: Bool {
-        editMode?.wrappedValue.isEditing == true
-    }
-
     var body: some View {
-        Button(isEditing ? "Done" : "Edit") {
-            withAnimation {
-                editMode?.wrappedValue = isEditing ? .inactive : .active
-            }
-        }
-        .disabled(!isEnabled)
-        .carbideToolbarTextButton(isEnabled: isEnabled)
-        .accessibilityLabel(isEditing ? "Done" : "Edit")
-        .accessibilityHint(isEditing ? "Finishes editing" : "Edits the current list")
-        .accessibilityAddTraits(.isButton)
+        EditButton()
+            .carbideToolbarTextButton()
+            .disabled(!isEnabled)
+    }
+}
+
+private struct CarbideToolbarTextButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct CarbideKeyboardToolbarTextButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
     }
 }
 
@@ -107,26 +136,14 @@ extension View {
     }
 
     /// Toolbar and capsule text on dark glass. Keep enabled labels at primary contrast.
-    func carbideToolbarTextButton(isEnabled: Bool = true) -> some View {
-        font(.body.weight(.semibold))
-            .foregroundStyle(
-                isEnabled
-                    ? CarbideToolbarContrast.enabledForeground
-                    : CarbideToolbarContrast.disabledForeground
-            )
-            .tint(CarbideToolbarContrast.enabledForeground)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+    /// Apply this before `.disabled(...)` so unavailable actions pick up secondary text.
+    func carbideToolbarTextButton() -> some View {
+        modifier(CarbideToolbarTextButtonModifier())
     }
 
     /// Keyboard accessory text. Same contrast rule without the 44pt nav-bar frame.
-    func carbideKeyboardToolbarTextButton(isEnabled: Bool = true) -> some View {
-        font(.body.weight(.semibold))
-            .foregroundStyle(
-                isEnabled
-                    ? CarbideToolbarContrast.enabledForeground
-                    : CarbideToolbarContrast.disabledForeground
-            )
-            .tint(CarbideToolbarContrast.enabledForeground)
+    /// Apply this before `.disabled(...)` so unavailable actions pick up secondary text.
+    func carbideKeyboardToolbarTextButton() -> some View {
+        modifier(CarbideKeyboardToolbarTextButtonModifier())
     }
 }

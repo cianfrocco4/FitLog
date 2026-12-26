@@ -138,8 +138,8 @@ struct NewExerciseSheet: View {
                         ProgressView()
                     } else {
                         Button("Save", action: saveTapped)
-                            .disabled(trimmedDisplayName(name).isEmpty)
                             .carbideToolbarTextButton()
+                            .disabled(trimmedDisplayName(name).isEmpty)
                     }
                 }
             }
@@ -278,8 +278,8 @@ struct NewExerciseSheet: View {
                         commitAfterReview()
                     }
                     .fontWeight(.semibold)
-                    .disabled(trimmedDisplayName(reviewEditedName).isEmpty)
                         .carbideToolbarTextButton()
+                    .disabled(trimmedDisplayName(reviewEditedName).isEmpty)
                 }
             }
             .keyboardDismissToolbar()

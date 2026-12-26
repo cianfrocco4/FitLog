@@ -38,6 +38,20 @@ import Testing
         #expect(!home.contains("homeAskCoachOverflowButton"))
         #expect(home.contains("FitLogA11yID.homeAskCoach"))
         #expect(home.contains("homeShowsAskCoachInAddMenu"))
+        #expect(home.contains("New workout, program, or exercise"))
+        #expect(home.contains("New workout, program, exercise, or Ask Coach"))
+    }
+
+    @Test func chromeSource_wrapsNativeEditButtonAndHonorsDisabledState() throws {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let chromeURL = root.appending(path: "FitLog/Shared/Styles/CarbideChrome.swift")
+        guard FileManager.default.fileExists(atPath: chromeURL.path) else { return }
+
+        let chrome = try String(contentsOf: chromeURL, encoding: .utf8)
+        #expect(chrome.contains("EditButton()"))
+        #expect(chrome.contains("@Environment(\\.isEnabled)"))
+        #expect(chrome.contains("disabledForeground"))
     }
 }
 

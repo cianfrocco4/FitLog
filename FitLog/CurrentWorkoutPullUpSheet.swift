@@ -1022,8 +1022,8 @@ struct CurrentWorkoutPullUpSheet: View {
                                     numericFieldFocus = nil
                                     confirmEditingSet()
                                 }
-                                .disabled(editReps <= 0)
                                     .carbideKeyboardToolbarTextButton()
+                                .disabled(editReps <= 0)
                             } else {
                                 Spacer()
                                 Button("Done") {

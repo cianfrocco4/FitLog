@@ -1445,8 +1445,8 @@ struct AddExerciseSheet: View {
                             dismiss()
                         }
                     }
-                    .disabled(selectedExercise == nil)
                         .carbideToolbarTextButton()
+                    .disabled(selectedExercise == nil)
                 }
             }
             .keyboardDismissToolbar()
