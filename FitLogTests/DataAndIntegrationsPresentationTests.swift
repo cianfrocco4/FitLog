@@ -29,4 +29,11 @@ struct DataAndIntegrationsPresentationTests {
         #expect(DataAndIntegrationsPresentation.healthReadCaption.localizedCaseInsensitiveContains("reads"))
         #expect(DataAndIntegrationsPresentation.resetCaption.contains("Account"))
     }
+
+    @Test func aiAnalysisExportCopyIsFreeAndLocal() {
+        #expect(BYOAIAnalysisExportPresentation.rowTitle == "AI Analysis Export")
+        #expect(BYOAIAnalysisExportPresentation.localCaption.localizedCaseInsensitiveContains("iphone"))
+        #expect(!BYOAIAnalysisExportPresentation.rowTitle.contains("Workout Log AI"))
+        #expect(!BYOAIAnalysisExportPresentation.rowDetail.contains("FitLog"))
+    }
 }

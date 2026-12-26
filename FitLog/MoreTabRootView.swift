@@ -154,6 +154,7 @@ struct MoreTabRootView: View {
                             .environmentObject(userPreferences)
                             .environmentObject(authVM)
                             .environment(entitlementStore)
+                            .environment(trainingLimitationsModel)
                     } label: {
                         MoreHairlineRow(
                             title: MoreTabPresentation.dataAndIntegrations,

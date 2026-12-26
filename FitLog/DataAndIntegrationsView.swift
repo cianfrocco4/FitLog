@@ -14,6 +14,7 @@ struct DataAndIntegrationsView: View {
     @EnvironmentObject private var userPreferences: UserPreferences
     @EnvironmentObject private var authVM: AuthViewModel
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
 
     @State private var showArchiveImporter = false
     @State private var showMergeConfirm = false
@@ -37,6 +38,7 @@ struct DataAndIntegrationsView: View {
     @State private var priorSessionsForImport: [WorkoutSession] = []
     @State private var importSuccessTick = 0
     @State private var backupSuccessTick = 0
+    @State private var showBYOAIExport = false
 
     var body: some View {
         ScrollView {
@@ -163,6 +165,14 @@ struct DataAndIntegrationsView: View {
                 refreshSnapshots()
             }
         }
+        .sheet(isPresented: $showBYOAIExport) {
+            BYOAIAnalysisExportSheet(
+                sessions: dataVM.completedSessions.filter(\.isCompleted),
+                exercises: dataVM.globalExercises,
+                displayUnit: userPreferences.weightDisplayUnit,
+                activeLimitations: trainingLimitationsModel.active
+            )
+        }
         .sheet(isPresented: $showRecoverySheet, onDismiss: refreshSnapshots) {
             LocalSnapshotsRecoverySheet(service: dataVM.dataTransferService.localSnapshots) {
                 refreshSnapshots()
@@ -236,6 +246,21 @@ struct DataAndIntegrationsView: View {
                 WorkoutCSVExportSettingsRow()
                     .environment(dataVM)
                     .environmentObject(userPreferences)
+            }
+
+            DataIntegrationsHairlineRow {
+                DataIntegrationsHairlineButton(
+                    title: BYOAIAnalysisExportPresentation.rowTitle,
+                    detail: BYOAIAnalysisExportPresentation.rowDetail,
+                    systemImage: "doc.richtext"
+                ) {
+                    dataVM.refreshCompletedSessions()
+                    showBYOAIExport = true
+                }
+                .accessibilityIdentifier(FitLogA11yID.byoaiExportRow)
+                .accessibilityLabel(BYOAIAnalysisExportPresentation.rowTitle)
+                .accessibilityHint(BYOAIAnalysisExportPresentation.rowHint)
+                .accessibilityAddTraits(.isButton)
             }
 
             if entitlementStore.hasAccess(to: .dataExport) {
