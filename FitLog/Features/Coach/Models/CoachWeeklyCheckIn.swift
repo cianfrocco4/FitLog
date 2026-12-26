@@ -131,10 +131,13 @@ struct CoachWeeklyCheckInSummary: Equatable, Sendable {
     var limitationLine: String?
     var consistencyLockLine: String?
     var pauseAware: Bool
+    /// Inclusive local dates for `reviewedWeekKey`, e.g. `Dec 14–20`.
+    var weekRangeLine: String = ""
 
     var accessibilitySummary: String {
         [
             headline,
+            weekRangeLine.isEmpty ? nil : weekRangeLine,
             adherenceLine,
             prLine,
             volumeLine,

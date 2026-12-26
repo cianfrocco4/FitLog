@@ -59,7 +59,9 @@ struct CoachWeeklyCheckInCard: View {
                 .font(.headline)
                 .foregroundStyle(FitlogPalette.primaryText)
                 .accessibilityAddTraits(.isHeader)
-            Text("Last week at a glance. Nothing changes until you tap Apply.")
+            Text(checkIn.summary.weekRangeLine.isEmpty
+                 ? "Last week at a glance. Nothing changes until you tap Apply."
+                 : "\(checkIn.summary.weekRangeLine) at a glance. Nothing changes until you tap Apply.")
                 .font(.caption)
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -303,7 +305,8 @@ private var previewCheckIn: CoachWeeklyCheckIn {
             readinessLine: "Readiness: averaged 68 last week, steady versus the week before.",
             limitationLine: "Limitations: Shoulder (avoid)",
             consistencyLockLine: nil,
-            pauseAware: false
+            pauseAware: false,
+            weekRangeLine: "Dec 14–20"
         ),
         proposals: [
             CoachWeeklyCheckInProposal(

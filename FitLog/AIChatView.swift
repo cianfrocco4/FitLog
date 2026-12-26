@@ -445,15 +445,20 @@ struct AIChatView: View {
     private func refreshWeeklyCheckIn() {
         let calendar = Calendar.current
         let now = Date()
-        let weekKey = TrainingProgramState.isoWeekKey(for: now, calendar: calendar)
+        let lastWeekDate = CoachWeeklyCheckInWeekWindow.reviewedWeekContaining(
+            now: now,
+            calendar: calendar
+        )
+        let priorWeekDate = CoachWeeklyCheckInWeekWindow.priorWeekContaining(
+            now: now,
+            calendar: calendar
+        )
+        let weekKey = CoachWeeklyCheckInWeekWindow.weekKey(for: lastWeekDate, calendar: calendar)
         if weeklyCheckInStore.isSettled(weekKey: weekKey) {
             weeklyCheckIn = nil
             skippedWeeklyProposalIDs = []
             return
         }
-
-        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
-        let priorWeekDate = calendar.date(byAdding: .weekOfYear, value: -2, to: now) ?? now
         let completed = dataVM.completedSessions
         let lock = ConsistencyLockRuntime.reconciledWindows(
             completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: completed),
@@ -500,30 +505,47 @@ struct AIChatView: View {
     }
 
     private func weekDayKeys(containing date: Date, calendar: Calendar) -> [String] {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        let iso = CoachWeeklyCheckInWeekWindow.isoCalendar(from: calendar)
+        guard let interval = CoachWeeklyCheckInWeekWindow.interval(
+            containing: date,
+            calendar: calendar
+        ) else { return [] }
         var keys: [String] = []
         var day = interval.start
         while day < interval.end {
             keys.append(TrainingProgramState.dayKey(for: day, calendar: calendar))
-            day = calendar.date(byAdding: .day, value: 1, to: day) ?? interval.end
+            day = iso.date(byAdding: .day, value: 1, to: day) ?? interval.end
         }
         return keys
     }
 
     private func weeklyCheckInPlanDays(now: Date, calendar: Calendar) -> [CoachWeeklyCheckInPlanDay] {
-        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
+        let iso = CoachWeeklyCheckInWeekWindow.isoCalendar(from: calendar)
+        let lastWeekDate = CoachWeeklyCheckInWeekWindow.reviewedWeekContaining(
+            now: now,
+            calendar: calendar
+        )
         var days: [CoachWeeklyCheckInPlanDay] = []
-        if let lastWeek = calendar.dateInterval(of: .weekOfYear, for: lastWeekDate) {
+        var seenDayKeys = Set<String>()
+        func appendPlanDay(on date: Date) {
+            let resolved = planDay(for: date, calendar: calendar)
+            guard seenDayKeys.insert(resolved.dayKey).inserted else { return }
+            days.append(resolved)
+        }
+        if let lastWeek = CoachWeeklyCheckInWeekWindow.interval(
+            containing: lastWeekDate,
+            calendar: calendar
+        ) {
             var day = lastWeek.start
             while day < lastWeek.end {
-                days.append(planDay(for: day, calendar: calendar))
-                day = calendar.date(byAdding: .day, value: 1, to: day) ?? lastWeek.end
+                appendPlanDay(on: day)
+                day = iso.date(byAdding: .day, value: 1, to: day) ?? lastWeek.end
             }
         }
         if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now) {
             var day = calendar.startOfDay(for: now)
             while day < thisWeek.end {
-                days.append(planDay(for: day, calendar: calendar))
+                appendPlanDay(on: day)
                 day = calendar.date(byAdding: .day, value: 1, to: day) ?? thisWeek.end
             }
         }

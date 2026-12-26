@@ -26,10 +26,21 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         calendar: Calendar = .current
     ) -> CoachWeeklyCheckInInput {
         let completed = completedSessions.filter(\.isCompleted)
-        let weekKey = TrainingProgramState.isoWeekKey(for: now, calendar: calendar)
-        let lastWeekDate = calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
-        let priorWeekDate = calendar.date(byAdding: .weekOfYear, value: -2, to: now) ?? now
-        let reviewedWeekKey = TrainingProgramState.isoWeekKey(for: lastWeekDate, calendar: calendar)
+        let lastWeekDate = CoachWeeklyCheckInWeekWindow.reviewedWeekContaining(
+            now: now,
+            calendar: calendar
+        )
+        let priorWeekDate = CoachWeeklyCheckInWeekWindow.priorWeekContaining(
+            now: now,
+            calendar: calendar
+        )
+        let reviewedWeekKey = CoachWeeklyCheckInWeekWindow.weekKey(
+            for: lastWeekDate,
+            calendar: calendar
+        )
+        // Settle dismiss/apply on the reviewed ISO week so Sunday and Monday
+        // of the same recap do not show the card twice.
+        let weekKey = reviewedWeekKey
 
         let lastWeekSessions = sessions(completed, inWeekContaining: lastWeekDate, calendar: calendar)
         let priorWeekSessions = sessions(completed, inWeekContaining: priorWeekDate, calendar: calendar)
@@ -120,7 +131,10 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         inWeekContaining date: Date,
         calendar: Calendar
     ) -> [WorkoutSession] {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
+        guard let interval = CoachWeeklyCheckInWeekWindow.interval(
+            containing: date,
+            calendar: calendar
+        ) else { return [] }
         return sessions.filter { session in
             guard let end = session.endTime else { return false }
             return end >= interval.start && end < interval.end
@@ -134,7 +148,11 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         calendar: Calendar,
         planDays: [CoachWeeklyCheckInPlanDay] = []
     ) -> Int {
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return 0 }
+        let iso = CoachWeeklyCheckInWeekWindow.isoCalendar(from: calendar)
+        guard let interval = CoachWeeklyCheckInWeekWindow.interval(
+            containing: date,
+            calendar: calendar
+        ) else { return 0 }
         if !planDays.isEmpty {
             return planDays.filter { day in
                 day.date >= interval.start
@@ -155,7 +173,7 @@ enum CoachWeeklyCheckInSnapshotBuilder {
             case .rest, .unscheduled:
                 break
             }
-            day = calendar.date(byAdding: .day, value: 1, to: day) ?? interval.end
+            day = iso.date(byAdding: .day, value: 1, to: day) ?? interval.end
         }
         return count
     }
@@ -166,7 +184,10 @@ enum CoachWeeklyCheckInSnapshotBuilder {
         calendar: Calendar
     ) -> Bool {
         if planDays.isEmpty { return true }
-        guard let interval = calendar.dateInterval(of: .weekOfYear, for: date) else { return false }
+        guard let interval = CoachWeeklyCheckInWeekWindow.interval(
+            containing: date,
+            calendar: calendar
+        ) else { return false }
         let lastWeekDays = planDays.filter { $0.date >= interval.start && $0.date < interval.end }
         return lastWeekDays.count >= 7 && lastWeekDays.allSatisfy(\.hasRecordedAssignment)
     }

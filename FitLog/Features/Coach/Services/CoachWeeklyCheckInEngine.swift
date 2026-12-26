@@ -38,7 +38,14 @@ enum CoachWeeklyCheckInEngine {
             readinessLine: readinessLine(input),
             limitationLine: limitationLine(input),
             consistencyLockLine: consistencyLockLine(input),
-            pauseAware: pauseAware
+            pauseAware: pauseAware,
+            weekRangeLine: CoachWeeklyCheckInWeekWindow.rangeLine(
+                weekContaining: CoachWeeklyCheckInWeekWindow.reviewedWeekContaining(
+                    now: input.now,
+                    calendar: input.calendar
+                ),
+                calendar: input.calendar
+            )
         )
     }
 

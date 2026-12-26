@@ -311,6 +311,8 @@ struct CoachWeeklyCheckInEngineTests {
             calendar: calendar
         )
 
+        #expect(input.weekKey == "2026-W51")
+        #expect(input.reviewedWeekKey == "2026-W51")
         #expect(input.completedSessionsLastWeek == 1)
         #expect(input.plannedSessionsLastWeek == 3)
         #expect(input.prCountLastWeek == 1)
