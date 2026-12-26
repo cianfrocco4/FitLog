@@ -62,6 +62,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         var app = launchCarbideApp(persona: "premiumLifter")
         waitForPopulatedReadiness(in: app)
         dismissTransientChrome(in: app)
+        dismissSkipReasonSheetIfNeeded(in: app)
+        dismissEaseBackInOfferIfNeeded(in: app)
         scrollHomeToTop(in: app)
         assertPopulatedHomeHero(in: app)
         capture("01-readiness.png", in: app)
@@ -85,7 +87,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         capture("04-coach.png", in: app)
 
         FitLogUITestSupport.tapTab("Home", in: app)
+        dismissEaseBackInOfferIfNeeded(in: app)
         startPushAWorkout(in: app)
+        dismissSkipReasonSheetIfNeeded(in: app)
         logWorkingSets(in: app, count: 3, weight: "225", reps: "5")
         waitForPROverlayToClear(in: app)
         skipRestTimerIfNeeded(in: app)
@@ -526,6 +530,7 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         for index in 0..<count {
             dismissPRBannerIfNeeded(in: app)
             skipRestTimerIfNeeded(in: app)
+            dismissSkipReasonSheetIfNeeded(in: app)
             fillInlineDraft(in: app, weight: weight, reps: reps)
             var logSet = hittableLogSetButton(in: app)
             if !logSet.waitForExistence(timeout: 4) {
@@ -613,26 +618,27 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     /// Clears any prefilled last-session load before typing. After a set is logged the
     /// next draft is prefilled with that same load (`85` after Incline `85 lb × 8`), so
-    /// an already-correct field must short-circuit. A center `tap()` leaves the caret
-    /// inside the string; backspace then only deletes the prefix and the next type
-    /// concatenates (`85` + `85` → `8585`, or `225225225`).
+    /// an already-correct field must short-circuit. Focus the pill at center, wait for
+    /// keyboard focus, then Select All / delete so `typeText` never runs unfocused.
     @MainActor
     private func replaceText(in field: XCUIElement, with value: String) {
         if fieldShows(field, value: value) {
             return
         }
+        let app = XCUIApplication()
         for _ in 0..<4 {
-            focusFieldAtTrailingEdge(field)
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else {
+                continue
+            }
             if fieldShows(field, value: value) {
                 return
             }
-            clearFieldFromTrailingEdge(field)
+            FitLogUITestSupport.clearFocusedNumericField(field, in: app)
             if fieldHasEditableText(field) {
-                selectAllAndDelete(in: field)
+                FitLogUITestSupport.clearFocusedNumericField(field, in: app)
             }
-            if fieldHasEditableText(field) {
-                focusFieldAtTrailingEdge(field)
-                clearFieldFromTrailingEdge(field)
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else {
+                continue
             }
             field.typeText(value)
             if fieldShows(field, value: value) {
@@ -643,32 +649,6 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             fieldShows(field, value: value),
             "Failed to replace field text with \(value); field showed '\(normalizedFieldValue(field))'"
         )
-    }
-
-    @MainActor
-    private func focusFieldAtTrailingEdge(_ field: XCUIElement) {
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-    }
-
-    @MainActor
-    private func clearFieldFromTrailingEdge(_ field: XCUIElement) {
-        focusFieldAtTrailingEdge(field)
-        let current = normalizedFieldValue(field)
-        let deleteCount = max(current.count + 8, 16)
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleteCount))
-    }
-
-    @MainActor
-    private func selectAllAndDelete(in field: XCUIElement) {
-        field.press(forDuration: 1.0)
-        let selectAll = XCUIApplication().menuItems["Select All"].firstMatch
-        if selectAll.waitForExistence(timeout: 1.0) {
-            selectAll.tap()
-            field.typeText(XCUIKeyboardKey.delete.rawValue)
-            return
-        }
-        field.doubleTap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16))
     }
 
     private func fieldHasEditableText(_ field: XCUIElement) -> Bool {
@@ -1198,8 +1178,40 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         return focusedExerciseVisible(named: name, in: app)
     }
 
+    /// Skip / early-end now presents a reason sheet. The screenshot path never
+    /// skips an exercise, but Cancel keeps the logger intact if the sheet appears.
+    @MainActor
+    private func dismissSkipReasonSheetIfNeeded(in app: XCUIApplication) {
+        let sheet = FitLogUITestSupport.identifiedElement(
+            app,
+            identifier: "fitlog.workout.skipReason"
+        )
+        let titled = app.navigationBars["Why skip or end early?"]
+        guard sheet.exists || titled.exists else { return }
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists, FitLogUITestSupport.isSafelyHittable(cancel, in: app) {
+            cancel.tap()
+            settle(0.3)
+        }
+    }
+
+    @MainActor
+    private func dismissEaseBackInOfferIfNeeded(in app: XCUIApplication) {
+        let sheet = FitLogUITestSupport.identifiedElement(
+            app,
+            identifier: "fitlog.easeBackIn.offer"
+        )
+        guard sheet.exists else { return }
+        let notNow = app.buttons["Not now"].firstMatch
+        if notNow.exists, FitLogUITestSupport.isSafelyHittable(notNow, in: app) {
+            notNow.tap()
+            settle(0.3)
+        }
+    }
+
     @MainActor
     private func finishWorkoutAndOpenShareCard(in app: XCUIApplication) {
+        dismissSkipReasonSheetIfNeeded(in: app)
         tapFinishWorkout(in: app)
 
         _ = tapFirstHittableIfPresent(

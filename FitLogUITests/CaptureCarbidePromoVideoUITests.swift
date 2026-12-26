@@ -680,14 +680,18 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
         if fieldShows(field, value: value) {
             return
         }
+        let app = XCUIApplication()
         for _ in 0..<4 {
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else {
+                continue
+            }
             if fieldShows(field, value: value) {
                 return
             }
-            let current = normalizedFieldValue(field)
-            let deleteCount = max(current.count + 8, 16)
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: deleteCount))
+            FitLogUITestSupport.clearFocusedNumericField(field, in: app)
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else {
+                continue
+            }
             field.typeText(value)
             if fieldShows(field, value: value) {
                 return
