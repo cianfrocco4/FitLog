@@ -426,6 +426,7 @@ extension DataTransferService {
                 libraryByName[nameKey] = exercise
             }
         }
+        var createdCustomByName: [String: Exercise] = [:]
 
         func resolveExercise(_ importedName: String) -> ResolvedImportExercise {
             let key = ExerciseNameResolution.normalizationKey(importedName)
@@ -436,7 +437,8 @@ extension DataTransferService {
                     decision: decision,
                     importedName: importedName,
                     libraryByID: libraryByID,
-                    libraryByName: libraryByName
+                    libraryByName: libraryByName,
+                    createdCustomByName: &createdCustomByName
                 )
             } else {
                 let outcome = ImportedExerciseLinking.resolve(importedName: importedName, library: library)
@@ -445,15 +447,12 @@ extension DataTransferService {
                 case .linked(let exercise):
                     resolved = ResolvedImportExercise(exercise: exercise, linkedToLibrary: true)
                 case .createCustom(let displayName):
-                    resolved = ResolvedImportExercise(
-                        exercise: Exercise(
-                            id: UUID(),
-                            name: displayName,
-                            description: "",
-                            targetedMuscles: [.other],
-                            isCustom: true
-                        ),
-                        linkedToLibrary: false
+                    resolved = resolve(
+                        decision: .createCustom(displayName: displayName),
+                        importedName: importedName,
+                        libraryByID: libraryByID,
+                        libraryByName: libraryByName,
+                        createdCustomByName: &createdCustomByName
                     )
                 }
             }
@@ -506,38 +505,38 @@ extension DataTransferService {
         decision: CSVExerciseMappingDecision,
         importedName: String,
         libraryByID: [UUID: Exercise],
-        libraryByName: [String: Exercise]
+        libraryByName: [String: Exercise],
+        createdCustomByName: inout [String: Exercise]
     ) -> ResolvedImportExercise {
         switch decision {
         case .link(let exerciseID, _):
             if let exercise = libraryByID[exerciseID] {
                 return ResolvedImportExercise(exercise: exercise, linkedToLibrary: true)
             }
-            return ResolvedImportExercise(
-                exercise: Exercise(
-                    id: UUID(),
-                    name: importedName,
-                    description: "",
-                    targetedMuscles: [.other],
-                    isCustom: true
-                ),
-                linkedToLibrary: false
+            return resolve(
+                decision: .createCustom(displayName: importedName),
+                importedName: importedName,
+                libraryByID: libraryByID,
+                libraryByName: libraryByName,
+                createdCustomByName: &createdCustomByName
             )
         case .createCustom(let displayName):
             let nameKey = ExerciseNameResolution.normalizationKey(displayName)
             if let existing = libraryByName[nameKey] {
                 return ResolvedImportExercise(exercise: existing, linkedToLibrary: true)
             }
-            return ResolvedImportExercise(
-                exercise: Exercise(
-                    id: UUID(),
-                    name: displayName,
-                    description: "",
-                    targetedMuscles: [.other],
-                    isCustom: true
-                ),
-                linkedToLibrary: false
+            if let created = createdCustomByName[nameKey] {
+                return ResolvedImportExercise(exercise: created, linkedToLibrary: false)
+            }
+            let exercise = Exercise(
+                id: UUID(),
+                name: displayName,
+                description: "",
+                targetedMuscles: [.other],
+                isCustom: true
             )
+            createdCustomByName[nameKey] = exercise
+            return ResolvedImportExercise(exercise: exercise, linkedToLibrary: false)
         }
     }
 
