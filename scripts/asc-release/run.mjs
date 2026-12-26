@@ -48,6 +48,12 @@ import {
   selectEditableAppInfo,
   selectSyncVersion,
 } from "./logic.mjs";
+import {
+  applyMetadataSync,
+  fetchAppInfoLocalizations,
+  fetchVersionLocalizations,
+  upsertWhatsNew,
+} from "./sync.mjs";
 
 function required(name) {
   const value = process.env[name];
@@ -145,12 +151,12 @@ async function fetchVersions(token, appId) {
   );
 }
 
+function requestFor(token) {
+  return (path, options) => ascRequest(token, path, options);
+}
+
 async function readVersionLocalizations(token, versionId) {
-  const body = await ascRequest(
-    token,
-    `/v1/appStoreVersions/${encodeURIComponent(versionId)}/appStoreVersionLocalizations?limit=200`
-  );
-  return body?.data || [];
+  return fetchVersionLocalizations(requestFor(token), versionId);
 }
 
 async function readWhatsNew(token, versionId, locale) {
@@ -169,12 +175,8 @@ async function fetchAppInfos(token, appId) {
   return page.data;
 }
 
-async function fetchAppInfoLocalizations(token, appInfoId) {
-  const body = await ascRequest(
-    token,
-    `/v1/appInfos/${encodeURIComponent(appInfoId)}/appInfoLocalizations?limit=50`
-  );
-  return body?.data || [];
+async function readAppInfoLocalizations(token, appInfoId) {
+  return fetchAppInfoLocalizations(requestFor(token), appInfoId);
 }
 
 async function readOpenSubmissions(token, appId) {
@@ -331,45 +333,8 @@ async function addVersionItem(token, submissionId, versionId) {
   }
 }
 
-async function upsertWhatsNew(token, versionId, locale, text) {
-  const body = await ascRequest(
-    token,
-    `/v1/appStoreVersions/${encodeURIComponent(versionId)}/appStoreVersionLocalizations?limit=200`
-  );
-  const localizations = body?.data || [];
-  const existing = localizations.find((item) => item.attributes?.locale === locale)
-    || localizations.find((item) => item.attributes?.locale?.toLowerCase() === locale.toLowerCase());
-  if (existing) {
-    if ((existing.attributes?.whatsNew || "") === text) {
-      return { action: "unchanged", id: existing.id };
-    }
-    await ascRequest(token, `/v1/appStoreVersionLocalizations/${encodeURIComponent(existing.id)}`, {
-      method: "PATCH",
-      body: {
-        data: {
-          type: "appStoreVersionLocalizations",
-          id: existing.id,
-          attributes: { whatsNew: text },
-        },
-      },
-    });
-    return { action: "updated", id: existing.id };
-  }
-  const created = await ascRequest(token, "/v1/appStoreVersionLocalizations", {
-    method: "POST",
-    body: {
-      data: {
-        type: "appStoreVersionLocalizations",
-        attributes: { locale, whatsNew: text },
-        relationships: {
-          appStoreVersion: { data: { type: "appStoreVersions", id: versionId } },
-        },
-      },
-    },
-  });
-  const id = created?.data?.id;
-  if (!id) throw new Error(`App Store Connect did not return a localization id for ${locale}.`);
-  return { action: "created", id };
+async function writeWhatsNew(token, versionId, locale, text) {
+  return upsertWhatsNew(requestFor(token), versionId, locale, text);
 }
 
 function desiredMetadata(options, marketingVersion, locale = options.locale, {
@@ -458,7 +423,7 @@ async function loadMetadataContext(token, appId, versionId, locale, { allowMissi
       versionLocalization: versionId ? findLocalization(versionLocalizations, locale) : null,
     };
   }
-  const appInfoLocalizations = await fetchAppInfoLocalizations(token, selected.appInfo.id);
+  const appInfoLocalizations = await readAppInfoLocalizations(token, selected.appInfo.id);
   const versionLocalizations = versionId ? await readVersionLocalizations(token, versionId) : [];
   return {
     ok: true,
@@ -470,92 +435,8 @@ async function loadMetadataContext(token, appId, versionId, locale, { allowMissi
   };
 }
 
-function attributesForCreate(fields, keys) {
-  const attributes = {};
-  for (const key of keys) {
-    if (fields[key] != null && fields[key] !== "") attributes[key] = fields[key];
-  }
-  return attributes;
-}
-
-function attributesForPatch(changes) {
-  const attributes = {};
-  for (const change of changes) attributes[change.field] = change.to;
-  return attributes;
-}
-
-async function applyMetadataSync(token, { appInfoId, versionId, locale, desired, plan, appInfoLocalization, versionLocalization }) {
-  const results = { appInfo: null, versionLocalization: null };
-
-  if (plan.appInfo.action === "create") {
-    const created = await ascRequest(token, "/v1/appInfoLocalizations", {
-      method: "POST",
-      body: {
-        data: {
-          type: "appInfoLocalizations",
-          attributes: { locale, ...attributesForCreate(desired, APP_INFO_FIELDS) },
-          relationships: {
-            appInfo: { data: { type: "appInfos", id: appInfoId } },
-          },
-        },
-      },
-    });
-    const id = created?.data?.id;
-    if (!id) throw new Error(`App Store Connect did not return an appInfoLocalization id for ${locale}.`);
-    results.appInfo = { action: "created", id };
-    console.log(`created ${locale} appInfoLocalization (${id})`);
-  } else if (plan.appInfo.action === "update") {
-    await ascRequest(token, `/v1/appInfoLocalizations/${encodeURIComponent(appInfoLocalization.id)}`, {
-      method: "PATCH",
-      body: {
-        data: {
-          type: "appInfoLocalizations",
-          id: appInfoLocalization.id,
-          attributes: attributesForPatch(plan.appInfo.changes),
-        },
-      },
-    });
-    results.appInfo = { action: "updated", id: appInfoLocalization.id };
-    console.log(`updated ${locale} appInfoLocalization (${appInfoLocalization.id})`);
-  } else {
-    results.appInfo = { action: "unchanged", id: appInfoLocalization?.id || null };
-  }
-
-  if (plan.versionLocalization.action === "create") {
-    const created = await ascRequest(token, "/v1/appStoreVersionLocalizations", {
-      method: "POST",
-      body: {
-        data: {
-          type: "appStoreVersionLocalizations",
-          attributes: { locale, ...attributesForCreate(desired, VERSION_LOCALIZATION_FIELDS) },
-          relationships: {
-            appStoreVersion: { data: { type: "appStoreVersions", id: versionId } },
-          },
-        },
-      },
-    });
-    const id = created?.data?.id;
-    if (!id) throw new Error(`App Store Connect did not return a localization id for ${locale}.`);
-    results.versionLocalization = { action: "created", id };
-    console.log(`created ${locale} appStoreVersionLocalization (${id})`);
-  } else if (plan.versionLocalization.action === "update") {
-    await ascRequest(token, `/v1/appStoreVersionLocalizations/${encodeURIComponent(versionLocalization.id)}`, {
-      method: "PATCH",
-      body: {
-        data: {
-          type: "appStoreVersionLocalizations",
-          id: versionLocalization.id,
-          attributes: attributesForPatch(plan.versionLocalization.changes),
-        },
-      },
-    });
-    results.versionLocalization = { action: "updated", id: versionLocalization.id };
-    console.log(`updated ${locale} appStoreVersionLocalization (${versionLocalization.id})`);
-  } else {
-    results.versionLocalization = { action: "unchanged", id: versionLocalization?.id || null };
-  }
-
-  return results;
+async function writeMetadataSync(token, args) {
+  return applyMetadataSync(requestFor(token), args);
 }
 
 async function prepareMetadataPlan(token, appId, { versionId, locale, desired, includeWhatsNew, allowMissingAppInfo = false }) {
@@ -810,12 +691,12 @@ async function executeSubmit(token, appId, plan, options = {}) {
       if (!prepared.context.appInfo?.id) {
         throw new Error("No editable appInfo is available to sync name, subtitle, and privacy policy URL.");
       }
-      const applied = await applyMetadataSync(token, {
+      const applied = await writeMetadataSync(token, {
         appInfoId: prepared.context.appInfo.id,
         versionId,
         locale,
         desired: desired.fields,
-        plan: prepared.plan,
+        includeWhatsNew,
         appInfoLocalization: prepared.context.appInfoLocalization,
         versionLocalization: prepared.context.versionLocalization,
       });
@@ -826,7 +707,7 @@ async function executeSubmit(token, appId, plan, options = {}) {
       ? metadataResult.find((item) => item.locale === plan.locale)?.versionLocalization || metadataResult[0]?.versionLocalization
       : metadataResult.versionLocalization;
   } else if (canEdit && plan.whatsNew.text && plan.whatsNew.source !== "existing") {
-    whatsNewResult = await upsertWhatsNew(token, versionId, plan.locale, plan.whatsNew.text);
+    whatsNewResult = await writeWhatsNew(token, versionId, plan.locale, plan.whatsNew.text);
     console.log(`${whatsNewResult.action} ${plan.locale} whatsNew (${whatsNewResult.id})`);
   }
 
@@ -1065,12 +946,12 @@ async function commandSync(token, appId, options) {
       failResult({ ok: false, errors: prepared.errors, warnings: [] });
       return;
     }
-    const metadata = await applyMetadataSync(token, {
+    const metadata = await writeMetadataSync(token, {
       appInfoId: prepared.context.appInfo.id,
       versionId: selected.version.id,
       locale,
       desired: desired.fields,
-      plan: prepared.plan,
+      includeWhatsNew: true,
       appInfoLocalization: prepared.context.appInfoLocalization,
       versionLocalization: prepared.context.versionLocalization,
     });

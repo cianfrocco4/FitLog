@@ -31,10 +31,17 @@ import {
   readPngDimensions,
   resolveScreenshotDisplayType,
   interpretScreenshotDeliveryState,
+  findLocalization,
+  isDuplicateLocaleConflict,
   selectBuild,
   selectEditableAppInfo,
   validateMetadataLimits,
 } from "./logic.mjs";
+import {
+  applyMetadataSync,
+  fetchVersionLocalizations,
+  upsertWhatsNew,
+} from "./sync.mjs";
 
 function build(overrides = {}) {
   return {
@@ -1101,5 +1108,458 @@ describe("screenshot planning", () => {
     assert.equal(failed.done, true);
     assert.equal(failed.ok, false);
     assert.match(failed.reason, /dimensions are invalid/);
+  });
+});
+
+function ascConflict({ status = 409, method = "POST", path, code, detail }) {
+  const err = new Error(`ASC ${status} ${method} ${path}: ${code}: ${detail}`);
+  err.status = status;
+  err.method = method;
+  err.url = path;
+  err.body = { errors: [{ code, detail }] };
+  return err;
+}
+
+const ES_MX_DESIRED = {
+  name: "Carbide: Diario de Pesas",
+  subtitle: "Rutinas, fuerza y series",
+  privacyPolicyUrl: "https://cianfrocco4.github.io/FitLog/privacy-policy.html",
+  description: "Carbide es el registro de entrenamientos",
+  keywords: "planner,bodybuilding",
+  promotionalText: "Nuevo: Inicio más tranquilo",
+  supportUrl: "https://cianfrocco4.github.io/FitLog/support.html",
+  marketingUrl: "https://cianfrocco4.github.io/FitLog/",
+  whatsNew: "Carbide 1.5",
+};
+
+function localeOf(resource) {
+  return String(resource?.attributes?.locale || "");
+}
+
+function createMockAsc({
+  appInfoLocalizations = [],
+  versionLocalizations = [],
+  autoCreateVersionLocalization = false,
+  hideAutoCreatedUntilDuplicatePost = false,
+  versionPostError = null,
+  appInfoPostError = null,
+  paginateVersionLocalizations = false,
+} = {}) {
+  const state = {
+    appInfoLocalizations: appInfoLocalizations.map((item) => ({ ...item, attributes: { ...item.attributes } })),
+    versionLocalizations: versionLocalizations.map((item) => ({
+      ...item,
+      attributes: { ...item.attributes },
+      hidden: Boolean(item.hidden),
+    })),
+    calls: [],
+  };
+
+  function visibleVersionLocalizations() {
+    return state.versionLocalizations.filter((item) => !item.hidden);
+  }
+
+  function page(items, path) {
+    if (!paginateVersionLocalizations || !path.includes("appStoreVersionLocalizations") || path.includes("cursor=")) {
+      const start = path.includes("cursor=") ? 1 : 0;
+      if (paginateVersionLocalizations && path.includes("appStoreVersionLocalizations")) {
+        return {
+          data: items.slice(start, start + 1),
+          links: start + 1 < items.length
+            ? { next: "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations?limit=200&cursor=2" }
+            : {},
+        };
+      }
+      return { data: items, links: {} };
+    }
+    return {
+      data: items.slice(0, 1),
+      links: items.length > 1
+        ? { next: "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations?limit=200&cursor=2" }
+        : {},
+    };
+  }
+
+  async function request(path, options = {}) {
+    const method = options.method || "GET";
+    state.calls.push({ method, path, attributes: options.body?.data?.attributes || null });
+
+    if (method === "GET" && path.includes("/appInfoLocalizations")) {
+      return { data: state.appInfoLocalizations, links: {} };
+    }
+    if (method === "GET" && path.includes("/appStoreVersionLocalizations") && !path.includes("/appScreenshotSets")) {
+      return page(visibleVersionLocalizations(), path);
+    }
+    if (method === "POST" && path === "/v1/appInfoLocalizations") {
+      if (appInfoPostError) throw appInfoPostError;
+      const locale = options.body.data.attributes.locale;
+      const duplicate = state.appInfoLocalizations.find(
+        (item) => localeOf(item).toLowerCase() === locale.toLowerCase()
+      );
+      if (duplicate) {
+        throw ascConflict({
+          path,
+          code: "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE",
+          detail: `Entity with locale: ${locale} already exists. Try updating.`,
+        });
+      }
+      const created = {
+        id: `ail-${locale}`,
+        type: "appInfoLocalizations",
+        attributes: { ...options.body.data.attributes },
+      };
+      state.appInfoLocalizations.push(created);
+      if (autoCreateVersionLocalization) {
+        state.versionLocalizations.push({
+          id: `avl-${locale}`,
+          type: "appStoreVersionLocalizations",
+          hidden: hideAutoCreatedUntilDuplicatePost,
+          attributes: {
+            locale,
+            description: null,
+            keywords: null,
+            promotionalText: null,
+            supportUrl: null,
+            marketingUrl: null,
+            whatsNew: null,
+          },
+        });
+      }
+      return { data: created };
+    }
+    if (method === "POST" && path === "/v1/appStoreVersionLocalizations") {
+      if (versionPostError) throw versionPostError;
+      const locale = options.body.data.attributes.locale;
+      const duplicate = state.versionLocalizations.find(
+        (item) => localeOf(item).toLowerCase() === locale.toLowerCase()
+      );
+      if (duplicate) {
+        duplicate.hidden = false;
+        throw ascConflict({
+          path,
+          code: "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE",
+          detail: `Entity with locale: ${locale} already exists. Try updating.`,
+        });
+      }
+      const created = {
+        id: `avl-${locale}`,
+        type: "appStoreVersionLocalizations",
+        attributes: { ...options.body.data.attributes },
+      };
+      state.versionLocalizations.push(created);
+      return { data: created };
+    }
+    if (method === "PATCH" && path.startsWith("/v1/appInfoLocalizations/")) {
+      const id = decodeURIComponent(path.slice("/v1/appInfoLocalizations/".length));
+      const current = state.appInfoLocalizations.find((item) => item.id === id);
+      if (!current) throw new Error(`missing appInfoLocalization ${id}`);
+      Object.assign(current.attributes, options.body.data.attributes);
+      return { data: current };
+    }
+    if (method === "PATCH" && path.startsWith("/v1/appStoreVersionLocalizations/")) {
+      const id = decodeURIComponent(path.slice("/v1/appStoreVersionLocalizations/".length));
+      const current = state.versionLocalizations.find((item) => item.id === id);
+      if (!current) throw new Error(`missing appStoreVersionLocalization ${id}`);
+      current.hidden = false;
+      Object.assign(current.attributes, options.body.data.attributes);
+      return { data: current };
+    }
+    throw new Error(`unexpected ${method} ${path}`);
+  }
+
+  return { request, state };
+}
+
+function mutationCalls(state, method, path) {
+  return state.calls.filter((call) => call.method === method && call.path === path);
+}
+
+describe("findLocalization", () => {
+  it("matches locales case-insensitively", () => {
+    const found = findLocalization(
+      [{ id: "avl-es", attributes: { locale: "es-mx" } }],
+      "es-MX"
+    );
+    assert.equal(found.id, "avl-es");
+  });
+});
+
+describe("isDuplicateLocaleConflict", () => {
+  it("recognizes the App Store Connect duplicate-locale 409", () => {
+    assert.equal(isDuplicateLocaleConflict(ascConflict({
+      path: "/v1/appStoreVersionLocalizations",
+      code: "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE",
+      detail: "Entity with locale: es-MX already exists. Try updating.",
+    })), true);
+  });
+
+  it("rejects a non-duplicate 409 and other status codes", () => {
+    assert.equal(isDuplicateLocaleConflict(ascConflict({
+      path: "/v1/appStoreVersionLocalizations",
+      code: "ENTITY_ERROR.RELATIONSHIP.INVALID",
+      detail: "The version is not in an editable state.",
+    })), false);
+    assert.equal(isDuplicateLocaleConflict(ascConflict({
+      status: 500,
+      path: "/v1/appStoreVersionLocalizations",
+      code: "UNEXPECTED_ERROR",
+      detail: "Internal Server Error",
+    })), false);
+  });
+});
+
+describe("idempotent multi-locale metadata sync", () => {
+  it("re-fetches and patches an appStoreVersionLocalization auto-created by POST appInfoLocalizations", async () => {
+    const mock = createMockAsc({
+      appInfoLocalizations: [{
+        id: "ail-en",
+        attributes: { locale: "en-US", name: "Carbide: AI Workout & Gym Log" },
+      }],
+      versionLocalizations: [{
+        id: "avl-en",
+        attributes: { locale: "en-US", description: "English description" },
+      }],
+      autoCreateVersionLocalization: true,
+    });
+
+    const result = await applyMetadataSync(mock.request, {
+      appInfoId: "info-1",
+      versionId: "ver-1",
+      locale: "es-MX",
+      desired: ES_MX_DESIRED,
+      includeWhatsNew: true,
+      log() {},
+    });
+
+    assert.equal(result.appInfo.action, "created");
+    assert.equal(result.versionLocalization.action, "updated");
+    assert.equal(result.versionLocalization.id, "avl-es-MX");
+    assert.equal(mutationCalls(mock.state, "POST", "/v1/appStoreVersionLocalizations").length, 0);
+    const patch = mutationCalls(mock.state, "PATCH", "/v1/appStoreVersionLocalizations/avl-es-MX")[0];
+    assert.ok(patch);
+    assert.equal(patch.attributes.description, ES_MX_DESIRED.description);
+    assert.equal(patch.attributes.whatsNew, ES_MX_DESIRED.whatsNew);
+    const stored = mock.state.versionLocalizations.find((item) => item.id === "avl-es-MX");
+    assert.equal(stored.attributes.keywords, ES_MX_DESIRED.keywords);
+  });
+
+  it("falls back to re-fetch and PATCH when POST appStoreVersionLocalizations returns a duplicate 409", async () => {
+    const mock = createMockAsc({
+      appInfoLocalizations: [{
+        id: "ail-es",
+        attributes: {
+          locale: "es-MX",
+          name: ES_MX_DESIRED.name,
+          subtitle: ES_MX_DESIRED.subtitle,
+          privacyPolicyUrl: ES_MX_DESIRED.privacyPolicyUrl,
+        },
+      }],
+      versionLocalizations: [{
+        id: "avl-es-MX",
+        hidden: true,
+        attributes: {
+          locale: "es-MX",
+          description: null,
+          keywords: null,
+          promotionalText: null,
+          supportUrl: null,
+          marketingUrl: null,
+          whatsNew: null,
+        },
+      }],
+      hideAutoCreatedUntilDuplicatePost: true,
+    });
+
+    const result = await applyMetadataSync(mock.request, {
+      appInfoId: "info-1",
+      versionId: "ver-1",
+      locale: "es-MX",
+      desired: ES_MX_DESIRED,
+      includeWhatsNew: true,
+      appInfoLocalization: mock.state.appInfoLocalizations[0],
+      versionLocalization: null,
+      log() {},
+    });
+
+    assert.equal(result.versionLocalization.action, "updated");
+    assert.equal(result.versionLocalization.id, "avl-es-MX");
+    assert.equal(mutationCalls(mock.state, "POST", "/v1/appStoreVersionLocalizations").length, 1);
+    const patch = mutationCalls(mock.state, "PATCH", "/v1/appStoreVersionLocalizations/avl-es-MX")[0];
+    assert.ok(patch);
+    assert.equal(patch.attributes.description, ES_MX_DESIRED.description);
+    assert.equal(
+      mock.state.versionLocalizations.find((item) => item.id === "avl-es-MX").attributes.whatsNew,
+      ES_MX_DESIRED.whatsNew
+    );
+  });
+
+  it("still throws a non-duplicate 409 from POST appStoreVersionLocalizations", async () => {
+    const conflict = ascConflict({
+      path: "/v1/appStoreVersionLocalizations",
+      code: "ENTITY_ERROR.RELATIONSHIP.INVALID",
+      detail: "The version is not in an editable state.",
+    });
+    const mock = createMockAsc({
+      appInfoLocalizations: [{
+        id: "ail-es",
+        attributes: {
+          locale: "es-MX",
+          name: ES_MX_DESIRED.name,
+          subtitle: ES_MX_DESIRED.subtitle,
+          privacyPolicyUrl: ES_MX_DESIRED.privacyPolicyUrl,
+        },
+      }],
+      versionPostError: conflict,
+    });
+
+    await assert.rejects(
+      () => applyMetadataSync(mock.request, {
+        appInfoId: "info-1",
+        versionId: "ver-1",
+        locale: "es-MX",
+        desired: ES_MX_DESIRED,
+        includeWhatsNew: true,
+        log() {},
+      }),
+      (err) => {
+        assert.equal(err, conflict);
+        assert.equal(err.status, 409);
+        assert.match(err.message, /ENTITY_ERROR.RELATIONSHIP.INVALID/);
+        return true;
+      }
+    );
+    assert.equal(
+      mock.state.calls.some((call) => call.method === "PATCH" && call.path.startsWith("/v1/appStoreVersionLocalizations/")),
+      false
+    );
+  });
+
+  it("still throws a 5xx from POST appStoreVersionLocalizations", async () => {
+    const serverError = ascConflict({
+      status: 500,
+      path: "/v1/appStoreVersionLocalizations",
+      code: "UNEXPECTED_ERROR",
+      detail: "Internal Server Error",
+    });
+    const mock = createMockAsc({
+      appInfoLocalizations: [{
+        id: "ail-es",
+        attributes: {
+          locale: "es-MX",
+          name: ES_MX_DESIRED.name,
+          subtitle: ES_MX_DESIRED.subtitle,
+          privacyPolicyUrl: ES_MX_DESIRED.privacyPolicyUrl,
+        },
+      }],
+      versionPostError: serverError,
+    });
+
+    await assert.rejects(
+      () => applyMetadataSync(mock.request, {
+        appInfoId: "info-1",
+        versionId: "ver-1",
+        locale: "es-MX",
+        desired: ES_MX_DESIRED,
+        log() {},
+      }),
+      (err) => err === serverError
+    );
+  });
+
+  it("fails clearly when a duplicate 409 is not followed by the locale on re-fetch", async () => {
+    const mock = createMockAsc({
+      appInfoLocalizations: [{
+        id: "ail-es",
+        attributes: {
+          locale: "es-MX",
+          name: ES_MX_DESIRED.name,
+          subtitle: ES_MX_DESIRED.subtitle,
+          privacyPolicyUrl: ES_MX_DESIRED.privacyPolicyUrl,
+        },
+      }],
+    });
+    const original = mock.request;
+    mock.request = async (path, options = {}) => {
+      if ((options.method || "GET") === "POST" && path === "/v1/appStoreVersionLocalizations") {
+        throw ascConflict({
+          path,
+          code: "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE",
+          detail: "Entity with locale: es-MX already exists. Try updating.",
+        });
+      }
+      return original(path, options);
+    };
+
+    await assert.rejects(
+      () => applyMetadataSync(mock.request, {
+        appInfoId: "info-1",
+        versionId: "ver-1",
+        locale: "es-MX",
+        desired: ES_MX_DESIRED,
+        log() {},
+      }),
+      /duplicate es-MX appStoreVersionLocalization, but a re-fetch did not return that locale/
+    );
+  });
+
+  it("recovers a duplicate appInfoLocalization 409 by re-fetching and patching", async () => {
+    const mock = createMockAsc({
+      appInfoLocalizations: [],
+      versionLocalizations: [],
+    });
+    const original = mock.request;
+    let hideAppInfo = true;
+    mock.request = async (path, options = {}) => {
+      const method = options.method || "GET";
+      if (method === "GET" && path.includes("/appInfoLocalizations") && hideAppInfo) {
+        mock.state.calls.push({ method, path, attributes: null });
+        return { data: [], links: {} };
+      }
+      if (method === "POST" && path === "/v1/appInfoLocalizations") {
+        hideAppInfo = false;
+        mock.state.appInfoLocalizations.push({
+          id: "ail-es-MX",
+          attributes: { locale: "es-MX", name: "Old name", subtitle: "Old subtitle", privacyPolicyUrl: null },
+        });
+        mock.state.calls.push({ method, path, attributes: options.body.data.attributes });
+        throw ascConflict({
+          path,
+          code: "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE",
+          detail: "Entity with locale: es-MX already exists. Try updating.",
+        });
+      }
+      return original(path, options);
+    };
+
+    const result = await applyMetadataSync(mock.request, {
+      appInfoId: "info-1",
+      versionId: "ver-1",
+      locale: "es-MX",
+      desired: ES_MX_DESIRED,
+      log() {},
+    });
+    assert.equal(result.appInfo.action, "updated");
+    assert.equal(result.appInfo.id, "ail-es-MX");
+    assert.equal(
+      mock.state.appInfoLocalizations[0].attributes.name,
+      ES_MX_DESIRED.name
+    );
+  });
+
+  it("follows localization pagination so a later-page locale is patched", async () => {
+    const mock = createMockAsc({
+      versionLocalizations: [
+        { id: "avl-en", attributes: { locale: "en-US", whatsNew: "Old English" } },
+        { id: "avl-es", attributes: { locale: "es-MX", whatsNew: "Notas viejas" } },
+      ],
+      paginateVersionLocalizations: true,
+    });
+    const listed = await fetchVersionLocalizations(mock.request, "ver-1");
+    assert.deepEqual(listed.map((item) => item.id), ["avl-en", "avl-es"]);
+
+    const result = await upsertWhatsNew(mock.request, "ver-1", "es-MX", "Carbide 1.5", { log() {} });
+    assert.equal(result.action, "updated");
+    assert.equal(result.id, "avl-es");
+    assert.equal(mutationCalls(mock.state, "POST", "/v1/appStoreVersionLocalizations").length, 0);
   });
 });
