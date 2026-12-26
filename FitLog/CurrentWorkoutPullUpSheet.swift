@@ -626,6 +626,8 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var showTrainingLimitations = false
     @State private var skipReasonPresentation: ExerciseSkipReasonPresentation?
     @State private var pendingSkipFinishLogId: UUID?
+    @State private var pendingPainSkipConfirmation = false
+    @State private var pendingShowLimitationsAfterSkip = false
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
@@ -1274,7 +1276,7 @@ struct CurrentWorkoutPullUpSheet: View {
             }) {
                 trainingLimitationsSheet
             }
-            .sheet(item: $skipReasonPresentation) { presentation in
+            .sheet(item: $skipReasonPresentation, onDismiss: handleSkipReasonSheetDismissed) { presentation in
                 skipReasonSheet(presentation)
             }
             .sheet(item: swapSheetItem, onDismiss: {
@@ -1456,30 +1458,49 @@ struct CurrentWorkoutPullUpSheet: View {
         .environment(trainingLimitationsModel)
         .environment(easeBackInRampModel)
         .environment(dataVM)
-        .easeBackInOfferPresentation()
     }
 
     private func skipReasonSheet(_ presentation: ExerciseSkipReasonPresentation) -> some View {
         ExerciseSkipReasonSheet(
             presentation: presentation,
             onSelect: { reason in
-                recordSkipReason(reason, presentation: presentation)
-                if reason != .painLimitation {
+                if reason == .painLimitation {
+                    pendingPainSkipConfirmation = true
+                } else {
+                    recordSkipReason(reason, presentation: presentation)
                     completePendingSkip()
                 }
             },
             onSkipWithoutReason: {
+                if pendingPainSkipConfirmation {
+                    recordSkipReason(.painLimitation, presentation: presentation)
+                    pendingPainSkipConfirmation = false
+                }
                 completePendingSkip()
             },
             onAddOrUpdateLimitation: {
+                recordSkipReason(.painLimitation, presentation: presentation)
+                pendingPainSkipConfirmation = false
+                pendingShowLimitationsAfterSkip = true
                 completePendingSkip()
-                showTrainingLimitations = true
             },
             onCancel: {
+                pendingPainSkipConfirmation = false
                 pendingSkipFinishLogId = nil
                 skipReasonPresentation = nil
             }
         )
+    }
+
+    private func handleSkipReasonSheetDismissed() {
+        if pendingShowLimitationsAfterSkip {
+            pendingShowLimitationsAfterSkip = false
+            pendingPainSkipConfirmation = false
+            showTrainingLimitations = true
+            return
+        }
+        pendingPainSkipConfirmation = false
+        pendingSkipFinishLogId = nil
     }
 
     @ViewBuilder
@@ -1939,6 +1960,7 @@ struct CurrentWorkoutPullUpSheet: View {
             return
         }
         pendingSkipFinishLogId = log.id
+        pendingPainSkipConfirmation = false
         skipReasonPresentation = ExerciseSkipReasonPresentation(
             id: log.id,
             exerciseIndex: index,
