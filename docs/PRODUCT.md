@@ -101,4 +101,14 @@ Weekly conversion, retention, and App Store numbers come from [`docs/KPI_REPORT.
 
 Unavailable data is reported as missing (`null` / `missing_sources`), never as zero. The only intentional zero is `paid_acquisition_spend`, the no-paid-spend guardrail.
 
+## Growth Milestones
+
+These three user-population growth milestones are Carbide's approved targets. A milestone is met when every listed target for that row is reached. Judge the numbers from [`docs/KPI_REPORT.md`](KPI_REPORT.md) and the **KPI report** workflow. Keep missing sources as missing; do not treat them as zero.
+
+| Milestone | MAU | App Store ratings | Paid / revenue |
+| --- | --- | --- | --- |
+| 1 | `250` | `15+` | `5+` paid subscribers |
+| 2 | `1,000` | `50+` | `$200+` MRR |
+| 3 | `5,000` | — | `$1k+` MRR |
+
 Related operator docs: [`docs/SHIP_CHECKLIST.md`](SHIP_CHECKLIST.md), [`docs/APP_STORE_COMPLIANCE.md`](APP_STORE_COMPLIANCE.md), [`docs/V1_1_SCREENSHOT_PLAN.md`](V1_1_SCREENSHOT_PLAN.md).
