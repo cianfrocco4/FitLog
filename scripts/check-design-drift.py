@@ -5,7 +5,7 @@ Inspects *added* lines in FitLog app-target SwiftUI files so pre-existing
 legacy code is never flagged. Default comparison is the working tree (and
 untracked files) against the merge-base of ``HEAD`` and ``origin/main``.
 If the clone is shallow and the merge-base is missing, the scan deepens
-history with a non-interactive, time-bounded fetch, then falls back to a
+history with a prompt-disabled, time-bounded fetch, then falls back to a
 direct diff against the base ref.
 Pass ``--files`` to scan whole files, which is the mode used by ``--self-test``.
 
@@ -220,14 +220,10 @@ FETCH_TIMEOUT_SECONDS = 20
 
 
 def noninteractive_git_env() -> dict[str, str]:
+    """Disable terminal prompts without replacing existing SSH or askpass config."""
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GIT_ASKPASS"] = "true"
-    env["SSH_ASKPASS"] = "true"
     env["GCM_INTERACTIVE"] = "never"
-    ssh_command = env.get("GIT_SSH_COMMAND", "ssh")
-    if "BatchMode" not in ssh_command:
-        env["GIT_SSH_COMMAND"] = f"{ssh_command} -o BatchMode=yes"
     return env
 
 

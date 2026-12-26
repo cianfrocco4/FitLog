@@ -91,7 +91,7 @@ Examples: `scripts/kpi-report/*.test.mjs`, `scripts/asc/*.test.mjs`, `scripts/as
 
 ## Design-token drift (SwiftUI PRs)
 
-SwiftUI pull requests must run the added-line drift guard. It compares the working tree against the merge-base of `HEAD` and `origin/main` (or `--base`) and never flags untouched legacy lines. Shallow clones deepen history with a non-interactive, time-bounded fetch, then fall back to a direct diff against the base ref. The scan covers the FitLog app target, where the tokens compile.
+SwiftUI pull requests must run the added-line drift guard. It compares the working tree against the merge-base of `HEAD` and `origin/main` (or `--base`) and never flags untouched legacy lines. Shallow clones deepen history with a prompt-disabled, time-bounded fetch, then fall back to a direct diff against the base ref. The scan covers the FitLog app target, where the tokens compile.
 
 ```bash
 scripts/check-design-drift.sh --self-test
