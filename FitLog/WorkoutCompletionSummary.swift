@@ -491,7 +491,8 @@ struct WorkoutCompletionSummaryView: View {
     /// Opens Coach with a contextual prompt about this session.
     var onAskCoach: (() -> Void)? = nil
     /// Asks for the in-app review once sharing is not on screen.
-    var onConsiderReview: (() -> Void)? = nil
+    /// Returns true when StoreKit (or the UI-test probe) actually requested a review.
+    var onConsiderReview: (() -> Bool)? = nil
     @EnvironmentObject var userPreferences: UserPreferences
     @State private var appearHapticTick = 0
     @State private var reviewGate = CompletionShareReviewGate()
@@ -828,7 +829,11 @@ struct WorkoutCompletionSummaryView: View {
 
     private func deliverReview(_ action: CompletionShareReviewGate.Action) {
         guard action == .request else { return }
-        onConsiderReview?()
+        let requested = onConsiderReview?() ?? false
+        if !requested {
+            // Paywall collision or an ineligible moment must not burn this completion's gate.
+            reviewGate.releaseUnfulfilledRequest()
+        }
     }
 
     #if canImport(UIKit)

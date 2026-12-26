@@ -38,6 +38,44 @@ enum PremiumUpgradeEntry {
     static func showsPersistentUpgrade(isPremium: Bool, entitlementsResolved: Bool) -> Bool {
         entitlementsResolved && !isPremium
     }
+
+    /// Trial header copy when the user is free and not known to be intro-ineligible
+    /// on every auto-renewable plan. Unknown eligibility still surfaces the catalog trial.
+    static func showsTrialHeaderCopy(
+        isPremium: Bool,
+        introEligibilityByProductID: [String: Bool]
+    ) -> Bool {
+        guard !isPremium else { return false }
+        let annual = introEligibilityByProductID[RevenueCatConfig.annualProductID]
+        let monthly = introEligibilityByProductID[RevenueCatConfig.monthlyProductID]
+        if annual == false && monthly == false {
+            return false
+        }
+        return true
+    }
+
+    /// Home header pill. Trial-eligible free users see the 14-day offer.
+    static func homeHeaderTitle(
+        isPremium: Bool,
+        introEligibilityByProductID: [String: Bool]
+    ) -> String {
+        showsTrialHeaderCopy(
+            isPremium: isPremium,
+            introEligibilityByProductID: introEligibilityByProductID
+        ) ? PaywallUpgradeCopy.headerTrialTitle : PaywallUpgradeCopy.headerTitle
+    }
+
+    /// Plan header pill. Trial-eligible free users see the 14-day offer.
+    /// Known-ineligible users keep the compact sparkles control (`nil` title).
+    static func planHeaderTitle(
+        isPremium: Bool,
+        introEligibilityByProductID: [String: Bool]
+    ) -> String? {
+        showsTrialHeaderCopy(
+            isPremium: isPremium,
+            introEligibilityByProductID: introEligibilityByProductID
+        ) ? PaywallUpgradeCopy.headerTrialTitle : nil
+    }
 }
 
 /// Last paywall source, so a trial that confirms after purchase still attributes.

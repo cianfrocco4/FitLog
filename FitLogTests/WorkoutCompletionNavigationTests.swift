@@ -33,12 +33,18 @@ struct WorkoutCompletionNavigationTests {
         #expect(WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .done))
     }
 
-    @Test func viewInHistoryDismissSkipsPostWorkoutPaywall() {
-        #expect(!WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .viewInHistory))
+    @Test func viewInHistoryDismissOffersPostWorkoutPaywall() {
+        #expect(WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .viewInHistory))
+        #expect(WorkoutCompletionNavigation.shouldDeferReviewForUpcomingPaywall(after: .viewInHistory))
     }
 
     @Test func askCoachDismissSkipsPostWorkoutPaywall() {
         #expect(!WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: .askCoach))
+        #expect(!WorkoutCompletionNavigation.shouldDeferReviewForUpcomingPaywall(after: .askCoach))
+    }
+
+    @Test func doneDismissDefersReviewWhenPaywallFollows() {
+        #expect(WorkoutCompletionNavigation.shouldDeferReviewForUpcomingPaywall(after: .done))
     }
 
     @Test func viewInHistoryHintNamesWorkout() {

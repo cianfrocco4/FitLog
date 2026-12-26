@@ -363,6 +363,21 @@ struct PaywallView: View {
                     : "Available after App Store plans finish loading"
             )
 
+            Button {
+                trackDismissIfNeeded()
+                dismiss()
+            } label: {
+                Text(PaywallUpgradeCopy.paywallNotNow)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .frame(maxWidth: .infinity)
+                    .carbideTapTarget()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(PaywallUpgradeCopy.paywallNotNow)
+            .accessibilityHint("Returns without subscribing. Workout logging stays free.")
+            .accessibilityAddTraits(.isButton)
+
             if selectedPlanShowsTrial {
                 Text(PaywallUpgradeCopy.trialCancelAnytime)
                     .font(.footnote)

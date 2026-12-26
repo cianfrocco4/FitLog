@@ -9,12 +9,12 @@ import Foundation
 
 enum PremiumPromptPolicy {
     /// Completed workouts required before the one-time post-workout paywall.
-    static let postWorkoutMinimumCompletedSessions = 3
+    static let postWorkoutMinimumCompletedSessions = 1
 
     /// Days to hide the Home Premium card after “Remind me later”.
     static let homeCardSnoozeDays = 14
 
-    /// Once-ever sheet after workout completion summary (not first-session spam).
+    /// Once-ever sheet after the first completed workout summary.
     static func shouldPresentPostWorkoutPaywall(
         isPremium: Bool,
         hasSeen: Bool,

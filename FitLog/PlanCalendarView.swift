@@ -174,8 +174,15 @@ struct PlanCalendarView: View {
                         entitlementsResolved: entitlementStore.hasResolvedEntitlements
                     ) {
                         PremiumUpgradeHeaderButton(
-                            title: nil,
-                            accessibilityIdentifier: FitLogA11yID.planPremiumUpgrade
+                            title: PremiumUpgradeEntry.planHeaderTitle(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            ),
+                            accessibilityIdentifier: FitLogA11yID.planPremiumUpgrade,
+                            showsTrialOffer: PremiumUpgradeEntry.showsTrialHeaderCopy(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            )
                         ) {
                             showPremiumPaywall = true
                         }

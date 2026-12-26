@@ -1034,7 +1034,16 @@ struct HomeView: View {
                         isPremium: entitlementStore.isPremium,
                         entitlementsResolved: entitlementStore.hasResolvedEntitlements
                     ) {
-                        PremiumUpgradeHeaderButton {
+                        PremiumUpgradeHeaderButton(
+                            title: PremiumUpgradeEntry.homeHeaderTitle(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            ),
+                            showsTrialOffer: PremiumUpgradeEntry.showsTrialHeaderCopy(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            )
+                        ) {
                             paywallTrigger = nil
                             paywallAnalyticsSource = PaywallSource.homeHeader.rawValue
                             showPaywall = true
