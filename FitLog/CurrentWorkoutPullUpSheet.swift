@@ -4342,18 +4342,16 @@ struct CurrentWorkoutPullUpSheet: View {
                         let rpeVal = Double(n)
                         let displayVal = userPreferences.effortInputStyle.displayValue(fromRPE: rpeVal)
                         let selected = draftStore.rpeByLogId[logId] == rpeVal
-                        Button {
+                        Button("\(Int(displayVal))") {
                             var next = draftStore.rpeByLogId
                             if selected { next.removeValue(forKey: logId) } else { next[logId] = rpeVal }
                             draftStore.rpeByLogId = next
-                        } label: {
-                            Text("\(Int(displayVal))")
-                                .carbideTapTarget()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(selected ? .blue : .secondary)
                         .font(.caption.weight(.semibold))
+                        .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                         .accessibilityLabel("\(effortLabel) \(Int(displayVal))")
                         .accessibilityHint(selected ? "Selected. Double tap to clear." : "Sets effort for the next logged set")
                     }
