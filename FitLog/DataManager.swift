@@ -2317,6 +2317,7 @@ final class DataManager {
         UserDefaultsConsistencyLockStore().clear()
         UserDefaultsConsistencyLockPromptStore().clear()
         UserDefaultsWeeklyRecapStore().clear()
+        UserDefaultsCSVExerciseRemapStore().clear()
         Task {
             await WeeklyRecapNotificationScheduler.cancel()
         }
@@ -2354,6 +2355,7 @@ final class DataManager {
         defaults.removeObject(forKey: UserDefaultsConsistencyLockStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsConsistencyLockPromptStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsWeeklyRecapStore.storageKey)
+        defaults.removeObject(forKey: UserDefaultsCSVExerciseRemapStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }

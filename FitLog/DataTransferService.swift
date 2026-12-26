@@ -68,6 +68,8 @@ struct ThirdPartyCSVImportSummary {
     var skippedRows: Int
     /// Imported titles that became custom exercises, first-seen order.
     var unmatchedExerciseNames: [String]
+    /// Distinct imported CSV exercise titles, first-seen order, before library linking.
+    var importedExerciseNames: [String] = []
     /// Earliest session start through latest session end, when the file produced sessions.
     var dateRange: ClosedRange<Date>?
 
@@ -109,20 +111,27 @@ enum DataTransferError: LocalizedError {
 final class DataTransferServiceClient {
     private weak var dataManager: DataManager?
     let localSnapshots: LocalDataSnapshotService
+    private(set) var remapStore: any CSVExerciseRemapStoring
 
     init(
         dataManagerProvider: @escaping () -> DataManager?,
-        localSnapshots: LocalDataSnapshotService? = nil
+        localSnapshots: LocalDataSnapshotService? = nil,
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) {
         self.dataManager = dataManagerProvider()
         // Default arguments are evaluated in a nonisolated context, so construct
         // the MainActor snapshot service inside this initializer.
         self.localSnapshots = localSnapshots ?? LocalDataSnapshotService()
+        self.remapStore = remapStore ?? UserDefaultsCSVExerciseRemapStore()
     }
 
     func attachDataManager(_ dataManager: DataManager) {
         self.dataManager = dataManager
         bindLocalSnapshots()
+    }
+
+    func useRemapStore(_ store: any CSVExerciseRemapStoring) {
+        remapStore = store
     }
 
     func useLocalSnapshotDirectory(_ directoryURL: URL, retentionLimit: Int = LocalDataSnapshotStore.defaultRetentionLimit) {
@@ -167,7 +176,8 @@ final class DataTransferServiceClient {
         _ data: Data,
         format: DataTransferFormat,
         strongPlainWeightUnit: WeightDisplayUnit = .pounds,
-        sourceOverride: CSVWorkoutLogSource? = nil
+        sourceOverride: CSVWorkoutLogSource? = nil,
+        mappingOverrides: [CSVExerciseMappingOverride] = []
     ) throws -> DataImportApplyResult {
         guard let dm = dataManager else { throw DataTransferError.unreadableFile }
         switch format {
@@ -180,16 +190,24 @@ final class DataTransferServiceClient {
         case .csv:
             let detected = sourceOverride ?? DataTransferService.detectCSVSource(in: data)
             if let source = detected, source != .fitlog {
+                let libraryBeforeMerge = dm.globalExercises
                 let summary = try DataTransferService.importThirdPartyCSV(
                     data,
-                    library: dm.globalExercises,
+                    library: libraryBeforeMerge,
                     strongPlainWeightUnit: strongPlainWeightUnit,
-                    sourceOverride: source
+                    sourceOverride: source,
+                    mappingOverrides: mappingOverrides,
+                    remapStore: remapStore
                 )
                 localSnapshots.captureBestEffort(
                     reason: .preImport(sourceName: DataImportPresentation.sourceDisplayName(source))
                 )
                 dm.mergeImportedSessions(summary.sessions)
+                persistConfirmedMappings(
+                    importedNames: summary.importedExerciseNames,
+                    library: libraryBeforeMerge,
+                    mappingOverrides: mappingOverrides
+                )
                 return .thirdParty(summary)
             }
             let snapshot = try DataTransferService.importSnapshot(from: data, format: .csv)
@@ -198,6 +216,20 @@ final class DataTransferServiceClient {
             localSnapshots.clearUndoLastImport()
             return .fullRestore
         }
+    }
+
+    private func persistConfirmedMappings(
+        importedNames: [String],
+        library: [Exercise],
+        mappingOverrides: [CSVExerciseMappingOverride]
+    ) {
+        let rows = CSVExerciseMappingService.classify(
+            importedNames: importedNames,
+            library: library,
+            remapStore: remapStore,
+            overrides: mappingOverrides
+        )
+        CSVExerciseMappingService.persistConfirmedMappings(from: rows, store: remapStore)
     }
 
     func writeArchiveExportFile() throws -> URL {

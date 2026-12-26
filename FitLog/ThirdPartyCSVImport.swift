@@ -14,7 +14,9 @@ extension DataTransferService {
         _ data: Data,
         library: [Exercise],
         strongPlainWeightUnit: WeightDisplayUnit = .pounds,
-        sourceOverride: CSVWorkoutLogSource? = nil
+        sourceOverride: CSVWorkoutLogSource? = nil,
+        mappingOverrides: [CSVExerciseMappingOverride] = [],
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) throws -> ThirdPartyCSVImportSummary {
         guard let source = sourceOverride ?? detectCSVSource(in: data), source != .fitlog else {
             throw DataTransferError.invalidCSV
@@ -25,11 +27,39 @@ extension DataTransferService {
                 data: data,
                 library: library,
                 defaultUnit: strongPlainWeightUnit,
-                sourceOverride: source
+                sourceOverride: source,
+                mappingOverrides: mappingOverrides,
+                remapStore: remapStore
             )
         case .hevy, .strong:
             break
         case .fitlog:
+            throw DataTransferError.invalidCSV
+        }
+        let parsed = try parseHevyOrStrongRows(
+            data,
+            source: source,
+            strongPlainWeightUnit: strongPlainWeightUnit
+        )
+        let summary = assembleImportedSessions(
+            source: source,
+            rows: parsed.rows,
+            skippedRows: parsed.skippedRows,
+            library: library,
+            mappingOverrides: mappingOverrides,
+            remapStore: remapStore
+        )
+        guard !summary.sessions.isEmpty else { throw DataTransferError.emptyImport }
+        return summary
+    }
+
+    /// Hevy / Strong rows without assembling sessions, so preview mapping can run first.
+    static func parseHevyOrStrongRows(
+        _ data: Data,
+        source: CSVWorkoutLogSource,
+        strongPlainWeightUnit: WeightDisplayUnit
+    ) throws -> (rows: [ImportedSetRow], skippedRows: Int) {
+        guard source == .hevy || source == .strong else {
             throw DataTransferError.invalidCSV
         }
         guard let table = csvTable(from: data), table.rows.count > 1 else {
@@ -56,10 +86,7 @@ extension DataTransferService {
                 skippedRows += 1
             }
         }
-
-        let summary = makeSummary(source: source, rows: parsed, skippedRows: skippedRows, library: library)
-        guard !summary.sessions.isEmpty else { throw DataTransferError.emptyImport }
-        return summary
+        return (parsed, skippedRows)
     }
 
     /// Identity used to group rows and to dedupe a re-import: start timestamp + workout name.
@@ -349,6 +376,7 @@ extension DataTransferService {
 
     private struct ResolvedImportExercise {
         var exercise: Exercise
+        var linkedToLibrary: Bool
     }
 
     /// Groups normalized rows into completed sessions and links exercise names.
@@ -356,43 +384,72 @@ extension DataTransferService {
         source: CSVWorkoutLogSource,
         rows: [ImportedSetRow],
         skippedRows: Int,
-        library: [Exercise]
+        library: [Exercise],
+        mappingOverrides: [CSVExerciseMappingOverride] = [],
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) -> ThirdPartyCSVImportSummary {
-        makeSummary(source: source, rows: rows, skippedRows: skippedRows, library: library)
+        makeSummary(
+            source: source,
+            rows: rows,
+            skippedRows: skippedRows,
+            library: library,
+            mappingOverrides: mappingOverrides,
+            remapStore: remapStore
+        )
     }
 
     private static func makeSummary(
         source: CSVWorkoutLogSource,
         rows: [ImportedSetRow],
         skippedRows: Int,
-        library: [Exercise]
+        library: [Exercise],
+        mappingOverrides: [CSVExerciseMappingOverride] = [],
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) -> ThirdPartyCSVImportSummary {
         var resolvedByName: [String: ResolvedImportExercise] = [:]
         var linkedIDs = Set<UUID>()
         var customIDs = Set<UUID>()
         var unmatched: [String] = []
+        let importedNames = CSVExerciseMappingService.uniqueImportedNames(from: rows)
+        let mappingRows = CSVExerciseMappingService.classify(
+            importedNames: importedNames,
+            library: library,
+            remapStore: remapStore,
+            overrides: mappingOverrides
+        )
+        let decisions = CSVExerciseMappingService.decisionsByKey(from: mappingRows)
+        let libraryByID = Dictionary(uniqueKeysWithValues: library.map { ($0.id, $0) })
 
         func resolveExercise(_ importedName: String) -> ResolvedImportExercise {
             let key = ExerciseNameResolution.normalizationKey(importedName)
             if let cached = resolvedByName[key] { return cached }
-            let outcome = ImportedExerciseLinking.resolve(importedName: importedName, library: library)
-                ?? .createCustom(displayName: importedName)
             let resolved: ResolvedImportExercise
-            switch outcome {
-            case .linked(let exercise):
-                linkedIDs.insert(exercise.id)
-                resolved = ResolvedImportExercise(exercise: exercise)
-            case .createCustom(let displayName):
-                let exercise = Exercise(
-                    id: UUID(),
-                    name: displayName,
-                    description: "",
-                    targetedMuscles: [.other],
-                    isCustom: true
-                )
-                customIDs.insert(exercise.id)
-                unmatched.append(displayName)
-                resolved = ResolvedImportExercise(exercise: exercise)
+            if let decision = decisions[key] {
+                resolved = resolve(decision: decision, importedName: importedName, libraryByID: libraryByID)
+            } else {
+                let outcome = ImportedExerciseLinking.resolve(importedName: importedName, library: library)
+                    ?? .createCustom(displayName: importedName)
+                switch outcome {
+                case .linked(let exercise):
+                    resolved = ResolvedImportExercise(exercise: exercise, linkedToLibrary: true)
+                case .createCustom(let displayName):
+                    resolved = ResolvedImportExercise(
+                        exercise: Exercise(
+                            id: UUID(),
+                            name: displayName,
+                            description: "",
+                            targetedMuscles: [.other],
+                            isCustom: true
+                        ),
+                        linkedToLibrary: false
+                    )
+                }
+            }
+            if resolved.linkedToLibrary {
+                linkedIDs.insert(resolved.exercise.id)
+            } else {
+                customIDs.insert(resolved.exercise.id)
+                unmatched.append(resolved.exercise.name)
             }
             resolvedByName[key] = resolved
             return resolved
@@ -428,8 +485,43 @@ extension DataTransferService {
             custom: customIDs.count,
             skippedRows: skippedRows,
             unmatchedExerciseNames: unmatched,
+            importedExerciseNames: importedNames,
             dateRange: dateRange
         )
+    }
+
+    private static func resolve(
+        decision: CSVExerciseMappingDecision,
+        importedName: String,
+        libraryByID: [UUID: Exercise]
+    ) -> ResolvedImportExercise {
+        switch decision {
+        case .link(let exerciseID, _):
+            if let exercise = libraryByID[exerciseID] {
+                return ResolvedImportExercise(exercise: exercise, linkedToLibrary: true)
+            }
+            return ResolvedImportExercise(
+                exercise: Exercise(
+                    id: UUID(),
+                    name: importedName,
+                    description: "",
+                    targetedMuscles: [.other],
+                    isCustom: true
+                ),
+                linkedToLibrary: false
+            )
+        case .createCustom(let displayName):
+            return ResolvedImportExercise(
+                exercise: Exercise(
+                    id: UUID(),
+                    name: displayName,
+                    description: "",
+                    targetedMuscles: [.other],
+                    isCustom: true
+                ),
+                linkedToLibrary: false
+            )
+        }
     }
 
     private static func makeSession(

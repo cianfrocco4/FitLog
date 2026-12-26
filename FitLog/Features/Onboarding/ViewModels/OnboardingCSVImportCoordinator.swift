@@ -34,6 +34,8 @@ final class OnboardingCSVImportCoordinator {
     private var preferredUnit: WeightDisplayUnit = .pounds
     private var confirmedUnit: WeightDisplayUnit?
     private var pendingAlertAfterPreview: String?
+    private var mappingOverrides: [CSVExerciseMappingOverride] = []
+    private var remapStore: any CSVExerciseRemapStoring = UserDefaultsCSVExerciseRemapStore()
 
     var staysOnOnboarding: Bool { !didFinishImport }
 
@@ -48,6 +50,7 @@ final class OnboardingCSVImportCoordinator {
         previewErrorMessage = nil
         pendingAlertAfterPreview = nil
         confirmedUnit = nil
+        mappingOverrides = []
         isFileImporterPresented = true
     }
 
@@ -125,6 +128,7 @@ final class OnboardingCSVImportCoordinator {
 
         preferredUnit = defaultUnit
         confirmedUnit = nil
+        mappingOverrides = []
         let initialSource = detection.isAmbiguous ? nil : thirdPartySource
         let unit = previewUnit(for: initialSource)
 
@@ -162,9 +166,78 @@ final class OnboardingCSVImportCoordinator {
         library: [Exercise],
         existingSessionKeys: Set<String>
     ) {
+        mappingOverrides = []
         rebuildPreview(
             sourceOverride: source,
             unit: unitForSourceChange(to: source),
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    func bindRemapStore(_ store: any CSVExerciseRemapStoring) {
+        remapStore = store
+    }
+
+    func acceptSuggestedMapping(
+        _ row: CSVExerciseMappingRow,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        guard let id = row.suggestedExerciseID, let name = row.suggestedExerciseName else { return }
+        applyMappingOverride(
+            importedName: row.importedName,
+            decision: .link(exerciseID: id, displayName: name),
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    func remapImportedExercise(
+        _ row: CSVExerciseMappingRow,
+        to exercise: Exercise,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        applyMappingOverride(
+            importedName: row.importedName,
+            decision: .link(exerciseID: exercise.id, displayName: exercise.name),
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    func createCustomMapping(
+        _ row: CSVExerciseMappingRow,
+        name: String,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        applyMappingOverride(
+            importedName: row.importedName,
+            decision: .createCustom(displayName: name),
+            library: library,
+            existingSessionKeys: existingSessionKeys
+        )
+    }
+
+    private func applyMappingOverride(
+        importedName: String,
+        decision: CSVExerciseMappingDecision,
+        library: [Exercise],
+        existingSessionKeys: Set<String>
+    ) {
+        let key = ExerciseNameResolution.normalizationKey(importedName)
+        mappingOverrides.removeAll {
+            ExerciseNameResolution.normalizationKey($0.importedName) == key
+        }
+        mappingOverrides.append(
+            CSVExerciseMappingOverride(importedName: importedName, decision: decision)
+        )
+        guard let preview = presentedPreview?.preview else { return }
+        rebuildPreview(
+            sourceOverride: preview.source,
+            unit: preview.selectedWeightUnit,
             library: library,
             existingSessionKeys: existingSessionKeys
         )
@@ -223,7 +296,9 @@ final class OnboardingCSVImportCoordinator {
                 library: library,
                 existingSessionKeys: existingSessionKeys,
                 defaultUnit: unit,
-                sourceOverride: sourceOverride
+                sourceOverride: sourceOverride,
+                mappingOverrides: mappingOverrides,
+                remapStore: remapStore
             )
             self.pending?.sourceOverride = preview.source
             self.pending?.weightUnit = unit
@@ -249,7 +324,8 @@ final class OnboardingCSVImportCoordinator {
         discardPendingPreview()
     }
 
-    @discardableResult
+    var pendingMappingOverrides: [CSVExerciseMappingOverride] { mappingOverrides }
+
     func confirmImport(
         apply: (Data, DataTransferFormat, WeightDisplayUnit, CSVWorkoutLogSource?) throws -> DataImportApplyResult
     ) -> Bool {
@@ -260,6 +336,7 @@ final class OnboardingCSVImportCoordinator {
         do {
             let unit = pending.weightUnit
             let result = try apply(pending.data, pending.format, unit, pending.sourceOverride)
+            mappingOverrides = []
             switch result {
             case .fullRestore:
                 queueFailureAfterPreview(DataTransferError.unsupportedFormat.localizedDescription)
@@ -287,6 +364,7 @@ final class OnboardingCSVImportCoordinator {
         pending = nil
         presentedPreview = nil
         previewErrorMessage = nil
+        mappingOverrides = []
     }
 
     private func presentFailure(_ description: String) {
