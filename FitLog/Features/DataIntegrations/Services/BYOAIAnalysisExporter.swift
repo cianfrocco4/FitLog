@@ -153,6 +153,7 @@ struct BYOAIAnalysisExporter: Sendable {
                 setType: set.setType == .working ? nil : set.setType.logPickerLabel,
                 rpe: set.rpe,
                 detail: set.cardioDisplaySummary,
+                drops: [],
                 countsTowardVolume: false,
                 countsTowardPR: false,
                 storedWeightPounds: 0
@@ -166,6 +167,7 @@ struct BYOAIAnalysisExporter: Sendable {
                 setType: ExerciseSetType.timed.logPickerLabel,
                 rpe: set.rpe,
                 detail: timedDetail(set, unit: unit),
+                drops: [],
                 countsTowardVolume: false,
                 countsTowardPR: false,
                 storedWeightPounds: set.weight
@@ -174,13 +176,30 @@ struct BYOAIAnalysisExporter: Sendable {
         guard set.reps > 0 || set.unilateral != nil else { return nil }
         let stored = set.unilateral?.representativeWeight ?? set.weight
         let reps = set.unilateral?.representativeReps ?? set.reps
+        let drops = set.dropSegments.compactMap { segment -> DropSnapshot? in
+            guard segment.reps > 0 else { return nil }
+            return DropSnapshot(
+                reps: segment.reps,
+                weightDisplay: displayWeight(segment.weight, unit: unit),
+                unitLabel: unit.shortLabel
+            )
+        }
+        let setType: String?
+        if set.setType == .working, drops.isEmpty {
+            setType = nil
+        } else if !drops.isEmpty, set.setType == .working {
+            setType = ExerciseSetType.dropSet.logPickerLabel
+        } else {
+            setType = set.setType.logPickerLabel
+        }
         return SetSnapshot(
             reps: reps,
             weightDisplay: displayWeight(stored, unit: unit),
             unitLabel: unit.shortLabel,
-            setType: set.setType == .working ? nil : set.setType.logPickerLabel,
+            setType: setType,
             rpe: set.rpe,
             detail: unilateralDetail(set, unit: unit),
+            drops: drops,
             countsTowardVolume: set.countsTowardVolumeTotals,
             countsTowardPR: set.countsTowardLoadPRMetrics,
             storedWeightPounds: stored
@@ -378,6 +397,9 @@ struct BYOAIAnalysisExporter: Sendable {
         if let detail = set.detail, !detail.isEmpty {
             text += " [\(detail)]"
         }
+        for drop in set.drops {
+            text += " → \(drop.reps) × \(formatNumber(drop.weightDisplay)) \(drop.unitLabel)"
+        }
         if let setType = set.setType {
             text += " (\(setType))"
         }
@@ -444,7 +466,14 @@ struct BYOAIAnalysisExporter: Sendable {
                                     unit: set.unitLabel,
                                     setType: set.setType,
                                     rpe: set.rpe,
-                                    detail: set.detail
+                                    detail: set.detail,
+                                    drops: set.drops.isEmpty ? nil : set.drops.map {
+                                        BYOAIAnalysisDropDocument(
+                                            reps: $0.reps,
+                                            weight: rounded($0.weightDisplay),
+                                            unit: $0.unitLabel
+                                        )
+                                    }
                                 )
                             }
                         )
@@ -574,9 +603,16 @@ struct BYOAIAnalysisExporter: Sendable {
         var setType: String?
         var rpe: Double?
         var detail: String?
+        var drops: [DropSnapshot]
         var countsTowardVolume: Bool
         var countsTowardPR: Bool
         var storedWeightPounds: Double
+    }
+
+    private struct DropSnapshot {
+        var reps: Int
+        var weightDisplay: Double
+        var unitLabel: String
     }
 
     private struct SummarySnapshot {

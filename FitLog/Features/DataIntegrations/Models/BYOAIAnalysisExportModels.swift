@@ -127,6 +127,13 @@ struct BYOAIAnalysisSetDocument: Codable, Equatable, Sendable {
     var setType: String?
     var rpe: Double?
     var detail: String?
+    var drops: [BYOAIAnalysisDropDocument]?
+}
+
+struct BYOAIAnalysisDropDocument: Codable, Equatable, Sendable {
+    var reps: Int
+    var weight: Double
+    var unit: String
 }
 
 struct BYOAIAnalysisLimitationDocument: Codable, Equatable, Sendable {

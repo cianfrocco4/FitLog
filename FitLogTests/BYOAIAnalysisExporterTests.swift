@@ -230,6 +230,43 @@ struct BYOAIAnalysisExporterTests {
         #expect(document.activeLimitations == nil)
     }
 
+    @Test func dropSetSegmentsAppearInMarkdownAndJSON() throws {
+        var session = sampleSession(daysAgo: 1, workoutName: "Push A", weight: 185, reps: 6, rpe: 9)
+        session.exerciseLogs[0].loggedSets[1].setType = .dropSet
+        session.exerciseLogs[0].loggedSets[1].dropSegments = [
+            DropSetSegment(weight: 155, reps: 6),
+            DropSetSegment(weight: 135, reps: 8),
+        ]
+
+        let markdown = exporter.export(
+            sessions: [session],
+            exercises: library(),
+            displayUnit: .pounds,
+            limitations: [],
+            options: BYOAIAnalysisExportOptions(format: .markdown, window: .fourWeeks, includeActiveLimitations: false),
+            now: now
+        )
+        #expect(markdown.text.contains("6 × 185 lb → 6 × 155 lb → 8 × 135 lb (Drop set)"))
+        #expect(markdown.text.contains("lb·rep"))
+
+        let json = exporter.export(
+            sessions: [session],
+            exercises: library(),
+            displayUnit: .kilograms,
+            limitations: [],
+            options: BYOAIAnalysisExportOptions(format: .json, window: .fourWeeks, includeActiveLimitations: false),
+            now: now
+        )
+        let document = try exporter.decodeJSON(json.text)
+        let dropSet = document.sessions.first?.exercises.first?.sets.first { $0.setType == "Drop set" }
+        #expect(dropSet?.drops?.count == 2)
+        let expectedFirstDrop = (WeightStoreConversion.displayValue(storedPounds: 155, unit: .kilograms) * 100).rounded() / 100
+        #expect(abs((dropSet?.drops?.first?.weight ?? 0) - expectedFirstDrop) < 0.001)
+        #expect(dropSet?.drops?.first?.reps == 6)
+        #expect(dropSet?.drops?.last?.reps == 8)
+        #expect(dropSet?.drops?.allSatisfy { $0.unit == "kg" } == true)
+    }
+
     @Test func presentationCopyUsesCarbideAndDefaultWindow() {
         #expect(BYOAIAnalysisExportPresentation.rowTitle == "AI Analysis Export")
         #expect(BYOAIAnalysisExportPresentation.copyTitle == "Copy for AI")
