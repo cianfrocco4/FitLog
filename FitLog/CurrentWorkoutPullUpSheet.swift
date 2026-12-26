@@ -44,6 +44,7 @@ private struct ResolveSlotExerciseSheet: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
