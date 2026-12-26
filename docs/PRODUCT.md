@@ -65,13 +65,13 @@ Verified from [`FitLog/Features/`](../FitLog/Features/) plus the matching root v
 | Consistency Lock | Streak / lock progression | `Features/ConsistencyLock/` |
 | Injury / training limitations | Limitation profile used by planning and Coach cards | `Features/InjuryLimitations/`, `Features/TrainingLimitations/` |
 | Missed-day rescheduling | One-tap reschedule of a missed planned day | `Features/MissedDayReschedule/` |
-| CSV import / export | Competitor CSV import with preview; free workout CSV export from History and More (`WorkoutCSVExportSettingsRow`). Data & Integrations archive / sessions CSV share path is gated by `PremiumFeature.dataExport` | `Features/DataIntegrations/`, `Features/History/Views/WorkoutCSVExportControls.swift`, `FitLog/DataAndIntegrationsView.swift` |
+| CSV import / export | Competitor CSV import with preview; free workout CSV export from History and More (`WorkoutCSVExportSettingsRow`). Free on-device AI Analysis Export (Markdown / JSON) lives on Data & Integrations. Data & Integrations archive / sessions CSV share path is gated by `PremiumFeature.dataExport` | `Features/DataIntegrations/`, `Features/History/Views/WorkoutCSVExportControls.swift`, `FitLog/DataAndIntegrationsView.swift` |
 | Share cards | Summary, PR, and milestone cards | `Features/ActiveWorkout/Views/WorkoutShareCardView.swift` |
 | Onboarding | First-run welcome, path choice, weekly rhythm | `Features/Onboarding/` |
 | Account | Optional Sign in with Apple, Delete Account, Erase all app data | `Features/Account/` |
 | Subscription | RevenueCat entitlement `premium`, StoreKit paywall | `Features/Subscription/` |
 
-Free vs Premium split is summarized in [`README.md`](../README.md) and gated in `PremiumFeature`. CSV workout export stays free (`PremiumFeature.paywallHighlights` comment: "CSV export stays free in History and More").
+Free vs Premium split is summarized in [`README.md`](../README.md) and gated in `PremiumFeature`. CSV workout export stays free (`PremiumFeature.paywallHighlights` comment: "CSV export stays free in History and More"). Bring-your-own-AI structured analysis export is also free: it is generated on device with no AI proxy cost. Carbide's interactive Coach remains Premium.
 
 ## Pricing and tiers
 
