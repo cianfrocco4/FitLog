@@ -967,7 +967,6 @@ struct HomeView: View {
         NavigationStack {
             homeStackWithPresentation
         }
-        .carbideOwnedEditMode()
         .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenReadinessDetail)) { _ in
             showReadinessDetail = true
         }
@@ -1083,6 +1082,7 @@ struct HomeView: View {
                     )
                 }
             }
+            .carbideOwnedEditMode()
     }
 
     private var homeStackWithSheets: some View {
@@ -1110,12 +1110,14 @@ struct HomeView: View {
                         onDismiss: { showMissedDayRescheduleSheet = false }
                     )
                 }
+                .carbideInactiveEditMode()
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
             .sheet(item: $healthGuidanceKind) { kind in
                 HomeAppleHealthPermissionSheet(kind: kind) {
                     healthGuidanceKind = nil
                 }
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showWeeklyRecapSheet, onDismiss: {
                 markHomeWeeklyRecapSeen()
@@ -1126,6 +1128,7 @@ struct HomeView: View {
                         displayUnit: userPreferences.weightDisplayUnit,
                         onDismiss: { showWeeklyRecapSheet = false }
                     )
+                    .carbideInactiveEditMode()
                 }
             }
             .sheet(isPresented: $showReadinessWhySheet, onDismiss: {
@@ -1158,6 +1161,7 @@ struct HomeView: View {
                         showReadinessWhySheet = false
                     }
                 }
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
@@ -1167,6 +1171,7 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogPresentNewWorkout)) { output in
                 if let hint = output.object as? NewWorkoutLaunchHint {
@@ -1194,12 +1199,14 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showActiveProgramDetail) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(
@@ -1207,6 +1214,7 @@ struct HomeView: View {
                     analyticsSource: paywallAnalyticsSource
                 )
                 .environment(entitlementStore)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showDailyAdjust, onDismiss: {
                 nestedHealthGuidanceKind = nil
@@ -1232,6 +1240,7 @@ struct HomeView: View {
                 .environmentObject(aiService)
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showAthleteStatus) {
                 AthleteStatusSummarySheet(
@@ -1244,6 +1253,7 @@ struct HomeView: View {
                 )
                 .environment(trainingLimitationsModel)
                 .environment(consistencyLockModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
@@ -1254,6 +1264,7 @@ struct HomeView: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showConsistencyLock, onDismiss: {
                 consistencyLockModel.reload()
@@ -1263,6 +1274,7 @@ struct HomeView: View {
                     ConsistencyLockView()
                 }
                 .environment(consistencyLockModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showProgressDetail, onDismiss: runPendingProgressSheetFollowUp) {
                 if let progress = cachedProgressSummary {
@@ -1286,6 +1298,7 @@ struct HomeView: View {
                         },
                         onDismiss: { showProgressDetail = false }
                     )
+                    .carbideInactiveEditMode()
                 }
             }
             .sheet(isPresented: $showCardioGetStartedSheet, onDismiss: runPendingCardioSheetFollowUp) {
@@ -1305,15 +1318,18 @@ struct HomeView: View {
                     },
                     onDismiss: { showCardioGetStartedSheet = false }
                 )
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showLimitationCheckInSheet) {
                 HomeLimitationCheckInSheet(onDismiss: { showLimitationCheckInSheet = false })
                     .environment(trainingLimitationsModel)
+                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showNewExercise) {
                 NewExerciseSheet()
                     .environment(dataVM)
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
             }
     }
 
@@ -1408,6 +1424,7 @@ struct HomeView: View {
                         dataVM: dataVM
                     )
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
                 }
             }
             .onChange(of: showHomeFinisherQuickAdd) { _, isPresented in
@@ -1430,6 +1447,7 @@ struct HomeView: View {
                         WorkoutPlanView(workout: binding, currentVM: currentVM)
                             .environment(dataVM)
                             .environmentObject(aiService)
+                            .carbideInactiveEditMode()
                     } else {
                         Text("Workout not found")
                             .foregroundStyle(.red)
@@ -1446,6 +1464,7 @@ struct HomeView: View {
             }
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
+                    .carbideInactiveEditMode()
             }
             .task {
                 try? await Task.sleep(nanoseconds: 280_000_000)

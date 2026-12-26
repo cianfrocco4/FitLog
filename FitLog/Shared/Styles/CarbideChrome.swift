@@ -158,8 +158,15 @@ extension View {
     }
 
     /// Inject a writable edit-mode binding shared by the toolbar Edit control and lists.
+    /// Apply this on the list screen itself, not on a parent `NavigationStack`, so
+    /// pushed destinations and sheets do not inherit an active editing session.
     func carbideOwnedEditMode() -> some View {
         modifier(CarbideOwnedEditModeModifier())
+    }
+
+    /// Keep presented sheets and destinations out of a parent list's edit mode.
+    func carbideInactiveEditMode() -> some View {
+        environment(\.editMode, .constant(.inactive))
     }
 
     /// Toolbar and capsule text on dark glass. Keep enabled labels at primary contrast.
