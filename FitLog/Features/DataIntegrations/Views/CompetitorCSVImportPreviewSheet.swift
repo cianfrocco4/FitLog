@@ -2,18 +2,22 @@
 //  CompetitorCSVImportPreviewSheet.swift
 //  FitLog
 //
-//  Import Preview & Validation for Fitbod, JEFIT, and Boostcamp CSVs.
-//  Dark canvas, 1pt hairline cards, one-tap Import CTA.
+//  Import Preview & Validation for Hevy, Strong, Fitbod, JEFIT, and Boostcamp CSVs.
+//  Dark canvas, 1pt hairline cards, exercise mapping, one-tap Import CTA.
 //
 
 import SwiftUI
 
 struct CompetitorCSVImportPreviewSheet: View {
     let preview: CompetitorCSVImportPreview
+    var library: [Exercise] = []
     var errorMessage: String? = nil
     var selectionEpoch: Int = 0
     var onChangeSource: (CSVWorkoutLogSource) -> Void = { _ in }
     var onChangeWeightUnit: (WeightDisplayUnit) -> Void = { _ in }
+    var onAcceptSuggestion: (CSVExerciseMappingRow) -> Void = { _ in }
+    var onRemap: (CSVExerciseMappingRow, Exercise) -> Void = { _, _ in }
+    var onCreateCustom: (CSVExerciseMappingRow, String) -> Void = { _, _ in }
     var onImport: () -> Void
     var onCancel: () -> Void = {}
 
@@ -22,21 +26,31 @@ struct CompetitorCSVImportPreviewSheet: View {
     @State private var selectedSource: CSVWorkoutLogSource
     @State private var selectedUnit: WeightDisplayUnit
     @State private var didImport = false
+    @State private var remapTarget: CSVExerciseMappingRow?
+    @State private var customTarget: CSVExerciseMappingRow?
 
     init(
         preview: CompetitorCSVImportPreview,
+        library: [Exercise] = [],
         errorMessage: String? = nil,
         selectionEpoch: Int = 0,
         onChangeSource: @escaping (CSVWorkoutLogSource) -> Void = { _ in },
         onChangeWeightUnit: @escaping (WeightDisplayUnit) -> Void = { _ in },
+        onAcceptSuggestion: @escaping (CSVExerciseMappingRow) -> Void = { _ in },
+        onRemap: @escaping (CSVExerciseMappingRow, Exercise) -> Void = { _, _ in },
+        onCreateCustom: @escaping (CSVExerciseMappingRow, String) -> Void = { _, _ in },
         onImport: @escaping () -> Void,
         onCancel: @escaping () -> Void = {}
     ) {
         self.preview = preview
+        self.library = library
         self.errorMessage = errorMessage
         self.selectionEpoch = selectionEpoch
         self.onChangeSource = onChangeSource
         self.onChangeWeightUnit = onChangeWeightUnit
+        self.onAcceptSuggestion = onAcceptSuggestion
+        self.onRemap = onRemap
+        self.onCreateCustom = onCreateCustom
         self.onImport = onImport
         self.onCancel = onCancel
         _selectedSource = State(initialValue: preview.source)
@@ -62,6 +76,9 @@ struct CompetitorCSVImportPreviewSheet: View {
                         unitPicker
                     }
                     statsCard
+                    if presentation.showsMapping {
+                        mappingSection
+                    }
                     if presentation.showsDuplicates {
                         duplicateCard
                     }
@@ -88,6 +105,23 @@ struct CompetitorCSVImportPreviewSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sheet(item: $remapTarget) { row in
+            CSVExerciseRemapPickerSheet(
+                importedName: row.importedName,
+                library: library,
+                onSelect: { exercise in
+                    onRemap(row, exercise)
+                }
+            )
+        }
+        .sheet(item: $customTarget) { row in
+            CSVExerciseCreateCustomSheet(
+                importedName: row.decision.isCustom ? row.resolvedDisplayName : row.importedName,
+                onCreate: { name in
+                    onCreateCustom(row, name)
+                }
+            )
+        }
         .onChange(of: preview.source) { _, newValue in
             selectedSource = newValue
         }
@@ -127,7 +161,7 @@ struct CompetitorCSVImportPreviewSheet: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(FitlogPalette.accent)
                 .accessibilityAddTraits(.isHeader)
-            Text("Review the detected source, matched exercises, and skipped duplicates before merging history into \(AppBrand.name).")
+            Text("Review the detected source, exercise mapping, and skipped duplicates before merging history into \(AppBrand.name).")
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -198,6 +232,98 @@ struct CompetitorCSVImportPreviewSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .carbideCardChrome()
         .accessibilityElement(children: .contain)
+    }
+
+    private var mappingSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            mappingGroup(title: "Matched", rows: presentation.matchedMappingRows)
+            mappingGroup(title: "Suggested", rows: presentation.suggestedMappingRows)
+            mappingGroup(title: "Unmatched", rows: presentation.unmatchedMappingRows)
+        }
+    }
+
+    @ViewBuilder
+    private func mappingGroup(title: String, rows: [CSVExerciseMappingRow]) -> some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(rows) { row in
+                    mappingRow(row)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .carbideCardChrome()
+        }
+    }
+
+    private func mappingRow(_ row: CSVExerciseMappingRow) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.importedName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.primaryText)
+            Text(mappingCaption(for: row))
+                .font(.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                if row.canAcceptSuggestion {
+                    mappingAction("Accept") {
+                        onAcceptSuggestion(row)
+                    }
+                    .accessibilityHint("Uses the suggested library exercise for this import")
+                }
+                mappingAction("Remap") {
+                    remapTarget = row
+                }
+                .accessibilityHint("Opens a searchable library picker")
+                mappingAction("Create custom") {
+                    customTarget = row
+                }
+                .accessibilityHint("Creates a custom exercise when you confirm Import")
+            }
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: 1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(row.importedName), \(mappingCaption(for: row))")
+    }
+
+    private func mappingAction(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FitlogPalette.accent)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func mappingCaption(for row: CSVExerciseMappingRow) -> String {
+        if row.isRemembered {
+            return "Remembered as \(row.resolvedDisplayName)"
+        }
+        switch row.decision {
+        case .link(_, let displayName):
+            if row.group == .suggested, row.suggestedExerciseName == displayName {
+                return "Suggested match: \(displayName)"
+            }
+            return "Maps to \(displayName)"
+        case .createCustom(let displayName):
+            if row.group == .suggested, let suggestion = row.suggestedExerciseName {
+                return "Will create \(displayName). Suggested match: \(suggestion)"
+            }
+            return "Will create custom exercise \(displayName)"
+        }
     }
 
     private var duplicateCard: some View {

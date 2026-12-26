@@ -34,6 +34,11 @@ struct CompetitorCSVImportPreviewPresentation: Equatable {
     var showsSourcePicker: Bool
     var candidateSources: [CSVWorkoutLogSource]
     var warnings: [CSVImportWarning]
+    var mappingRows: [CSVExerciseMappingRow]
+    var matchedMappingRows: [CSVExerciseMappingRow]
+    var suggestedMappingRows: [CSVExerciseMappingRow]
+    var unmatchedMappingRows: [CSVExerciseMappingRow]
+    var showsMapping: Bool
 
     init(
         preview: CompetitorCSVImportPreview,
@@ -70,5 +75,10 @@ struct CompetitorCSVImportPreviewPresentation: Equatable {
         showsSourcePicker = preview.detection.isAmbiguous || preview.detection.candidates.count > 1
         candidateSources = preview.detection.candidates.filter { $0 != .fitlog }
         warnings = preview.warnings
+        mappingRows = preview.mappingRows
+        matchedMappingRows = preview.mappingRows.filter { $0.group == .matched }
+        suggestedMappingRows = preview.mappingRows.filter { $0.group == .suggested }
+        unmatchedMappingRows = preview.mappingRows.filter { $0.group == .unmatched }
+        showsMapping = !preview.mappingRows.isEmpty
     }
 }

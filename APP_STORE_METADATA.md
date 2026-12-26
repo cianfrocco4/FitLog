@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.3` is the current Carbide listing, and `1.4` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.4` is the current Carbide listing, and `1.5` is the upcoming Carbide release.**
 
-The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.4` What’s New for the upcoming **1.4** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.5` What’s New for the upcoming **1.5** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -60,17 +60,17 @@ Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `t
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **133 characters.** For the 1.4 version.
+Updates anytime without a new binary. **140 characters.** For the 1.5 version.
 
 ```
-New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.4** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.5** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -188,7 +188,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.4**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.5**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -211,7 +211,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, and the `1.4` block when the marketing version is `1.4`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, the `1.4` block when the marketing version is `1.4`, and the `1.5` block when the marketing version is `1.5`.
 
 ```
 Carbide 1.1
@@ -266,11 +266,32 @@ New ways to train around limitations, bring your history with you, and protect y
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.5
+
+Staged draft for marketing version **1.5** only. `scripts/asc-release` selects this block when the marketing version is `1.5`.
+
+```
+Carbide 1.5
+
+A calmer Home, faster set logging, and a clearer view of your week.
+
+• Calmer Home screen with a Weekly Rhythm strip for your training week
+• Inline set logging with progression cues, right on the set row
+• Plan now has two sections, Schedule and Programs & Routines, plus drag-to-reschedule
+• Interactive History charts you can scrub to see any point's date and value
+• Weekly Coach check-in with suggested adjustments you apply only if you choose
+• Interactive first-win onboarding with a Day-1 preview and CSV workout import
+• Sunday weekly recap of your sessions, volume, and personal records
+• Dark-mode contrast polish
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ---
 
 ## App Review notes (paste into ASC)
 
-Paste into App Review Information → Notes for the **1.4** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+Paste into App Review Information → Notes for the **1.5** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
 
 ```
 Carbide — Review Notes (1.3)
@@ -346,10 +367,10 @@ planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,
 
 ## Promotional text (es-MX)
 
-**147 characters.**
+**152 characters.**
 
 ```
-Nuevo: perfil de lesiones y limitaciones, importación de entrenamientos en CSV con vista previa y deshacer, Consistency Lock y copias JSON locales.
+Nuevo: Inicio más tranquilo con Ritmo semanal, registro de series en línea, arrastrar para reprogramar en Plan, gráficas interactivas y resumen semanal.
 ```
 
 ## Description (es-MX)
@@ -406,6 +427,25 @@ Nuevas formas de entrenar con limitaciones, llevar tu historial contigo y proteg
 La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
 ```
 
+## What’s new (release notes) – 1.5 (es-MX)
+
+```
+Carbide 1.5
+
+Un Inicio más tranquilo, registro de series más rápido y una vista más clara de tu semana.
+
+• Pantalla de Inicio más tranquila con una tira de Ritmo semanal de tu semana de entrenamiento
+• Registro de series en línea con indicaciones de progresión, directo en la fila de la serie
+• Plan ahora tiene dos secciones, Calendario y Programas y rutinas, y puedes arrastrar un entrenamiento a otro día
+• Gráficas interactivas en Historial que puedes recorrer para ver la fecha y el valor de cada punto
+• Revisión semanal de Coach con ajustes sugeridos que aplicas solo si tú lo decides
+• Configuración inicial interactiva con vista previa de tu entrenamiento del día 1 e importación de entrenamientos en CSV
+• Resumen semanal del domingo con tus sesiones, volumen y récords personales
+• Mejor contraste en modo oscuro
+
+La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
+```
+
 ### en-GB
 
 United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling and add `barbell`, `programme`, `weights`, `sets`, and `planner`.
@@ -436,10 +476,10 @@ tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overlo
 
 ## Promotional text (en-GB)
 
-**133 characters.**
+**140 characters.**
 
 ```
-New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
 ```
 
 ## Description (en-GB)
@@ -498,6 +538,25 @@ New ways to train around limitations, bring your history with you, and protect y
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.5 (en-GB)
+
+```
+Carbide 1.5
+
+A calmer Home, faster set logging, and a clearer view of your week.
+
+• Calmer Home screen with a Weekly Rhythm strip for your training week
+• Inline set logging with progression cues, right on the set row
+• Plan now has two sections, Schedule and Programs & Routines, plus drag-to-reschedule
+• Interactive History charts you can scrub to see any point's date and value
+• Weekly Coach check-in with suggested adjustments you apply only if you choose
+• Interactive first-win onboarding with a Day-1 preview and CSV workout import
+• Sunday weekly recap of your sessions, volume, and personal records
+• Dark-mode contrast polish
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ### en-CA
 
 Canada. Identical to the proven `en-US` set. Canadian English uses the same spelling.
@@ -528,10 +587,10 @@ tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,pr
 
 ## Promotional text (en-CA)
 
-**133 characters.**
+**140 characters.**
 
 ```
-New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
 ```
 
 ## Description (en-CA)
@@ -588,6 +647,25 @@ New ways to train around limitations, bring your history with you, and protect y
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.5 (en-CA)
+
+```
+Carbide 1.5
+
+A calmer Home, faster set logging, and a clearer view of your week.
+
+• Calmer Home screen with a Weekly Rhythm strip for your training week
+• Inline set logging with progression cues, right on the set row
+• Plan now has two sections, Schedule and Programs & Routines, plus drag-to-reschedule
+• Interactive History charts you can scrub to see any point's date and value
+• Weekly Coach check-in with suggested adjustments you apply only if you choose
+• Interactive first-win onboarding with a Day-1 preview and CSV workout import
+• Sunday weekly recap of your sessions, volume, and personal records
+• Dark-mode contrast polish
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ### en-AU
 
 Australia. Subtitle keeps "program". Keywords add `barbell`, `weights`, `sets`, and `planner`. Description uses "programme builder", matching the approved draft.
@@ -618,10 +696,10 @@ tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overlo
 
 ## Promotional text (en-AU)
 
-**133 characters.**
+**140 characters.**
 
 ```
-New: Injury & Limitation Profile, workout CSV import with preview and undo, Consistency Lock, and local JSON snapshots. Free logging.
+New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
 ```
 
 ## Description (en-AU)
@@ -676,6 +754,25 @@ New ways to train around limitations, bring your history with you, and protect y
 • Consistency Lock pauses your streak and holds progression during travel or recovery
 • Local JSON snapshots and recovery tools to restore your data
 • Privacy and polish improvements
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+## What’s new (release notes) – 1.5 (en-AU)
+
+```
+Carbide 1.5
+
+A calmer Home, faster set logging, and a clearer view of your week.
+
+• Calmer Home screen with a Weekly Rhythm strip for your training week
+• Inline set logging with progression cues, right on the set row
+• Plan now has two sections, Schedule and Programs & Routines, plus drag-to-reschedule
+• Interactive History charts you can scrub to see any point's date and value
+• Weekly Coach check-in with suggested adjustments you apply only if you choose
+• Interactive first-win onboarding with a Day-1 preview and CSV workout import
+• Sunday weekly recap of your sessions, volume, and personal records
+• Dark-mode contrast polish
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```

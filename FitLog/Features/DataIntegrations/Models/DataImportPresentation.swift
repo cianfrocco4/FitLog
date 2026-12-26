@@ -109,6 +109,16 @@ enum DataImportPresentation {
         }
     }
 
+    /// Hevy, Strong, Fitbod, JEFIT, and Boostcamp all use the pre-commit preview.
+    static func usesImportPreview(_ source: CSVWorkoutLogSource?) -> Bool {
+        switch source {
+        case .hevy, .strong, .fitbod, .jefit, .boostcamp:
+            return true
+        case .fitlog, nil:
+            return false
+        }
+    }
+
     static func previewTitle(for source: CSVWorkoutLogSource) -> String {
         "Import from \(sourceDisplayName(source))"
     }

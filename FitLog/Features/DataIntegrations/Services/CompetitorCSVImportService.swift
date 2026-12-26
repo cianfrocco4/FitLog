@@ -31,7 +31,9 @@ enum CompetitorCSVImportService {
         library: [Exercise],
         existingSessionKeys: Set<String>,
         defaultUnit: WeightDisplayUnit,
-        sourceOverride: CSVWorkoutLogSource? = nil
+        sourceOverride: CSVWorkoutLogSource? = nil,
+        mappingOverrides: [CSVExerciseMappingOverride] = [],
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) throws -> CompetitorCSVImportPreview {
         let detection = CompetitorCSVFormatDetector.inspect(in: data)
         let parsedSource: CSVWorkoutLogSource
@@ -39,13 +41,22 @@ enum CompetitorCSVImportService {
         if let sourceOverride {
             guard sourceOverride != .fitlog else { throw CompetitorCSVImportError.unrecognizedFormat }
             parsedSource = sourceOverride
-            parsed = try parse(data: data, source: sourceOverride, library: library, defaultUnit: defaultUnit)
+            parsed = try parse(
+                data: data,
+                source: sourceOverride,
+                library: library,
+                defaultUnit: defaultUnit,
+                mappingOverrides: mappingOverrides,
+                remapStore: remapStore
+            )
         } else {
             let resolved = try resolveParsedFile(
                 data: data,
                 detection: detection,
                 library: library,
-                defaultUnit: defaultUnit
+                defaultUnit: defaultUnit,
+                mappingOverrides: mappingOverrides,
+                remapStore: remapStore
             )
             parsedSource = resolved.source
             parsed = resolved.file
@@ -71,7 +82,8 @@ enum CompetitorCSVImportService {
             duplicateWorkoutsSkipped: duplicateCount,
             warnings: parsed.warnings,
             needsWeightUnitChoice: source == .jefit && parsed.needsWeightUnitChoice,
-            selectedWeightUnit: defaultUnit
+            selectedWeightUnit: defaultUnit,
+            mappingRows: parsed.mappingRows
         )
     }
 
@@ -79,14 +91,23 @@ enum CompetitorCSVImportService {
         data: Data,
         library: [Exercise],
         defaultUnit: WeightDisplayUnit,
-        sourceOverride: CSVWorkoutLogSource? = nil
+        sourceOverride: CSVWorkoutLogSource? = nil,
+        mappingOverrides: [CSVExerciseMappingOverride] = [],
+        remapStore: (any CSVExerciseRemapStoring)? = nil
     ) throws -> ThirdPartyCSVImportSummary {
         do {
             if let sourceOverride {
                 guard sourceOverride == .fitbod || sourceOverride == .jefit || sourceOverride == .boostcamp else {
                     throw CompetitorCSVImportError.unrecognizedFormat
                 }
-                let parsed = try parse(data: data, source: sourceOverride, library: library, defaultUnit: defaultUnit)
+                let parsed = try parse(
+                    data: data,
+                    source: sourceOverride,
+                    library: library,
+                    defaultUnit: defaultUnit,
+                    mappingOverrides: mappingOverrides,
+                    remapStore: remapStore
+                )
                 guard !parsed.summary.sessions.isEmpty else { throw DataTransferError.emptyImport }
                 return parsed.summary
             }
@@ -95,7 +116,9 @@ enum CompetitorCSVImportService {
                 data: data,
                 detection: detection,
                 library: library,
-                defaultUnit: defaultUnit
+                defaultUnit: defaultUnit,
+                mappingOverrides: mappingOverrides,
+                remapStore: remapStore
             )
             guard resolved.source == .fitbod || resolved.source == .jefit || resolved.source == .boostcamp else {
                 throw CompetitorCSVImportError.unrecognizedFormat
@@ -119,6 +142,7 @@ enum CompetitorCSVImportService {
         var summary: ThirdPartyCSVImportSummary
         var warnings: [CSVImportWarning]
         var needsWeightUnitChoice: Bool
+        var mappingRows: [CSVExerciseMappingRow]
     }
 
     /// When headers match more than one app, try each candidate until one produces sessions.
@@ -126,7 +150,9 @@ enum CompetitorCSVImportService {
         data: Data,
         detection: CSVSourceDetection,
         library: [Exercise],
-        defaultUnit: WeightDisplayUnit
+        defaultUnit: WeightDisplayUnit,
+        mappingOverrides: [CSVExerciseMappingOverride],
+        remapStore: (any CSVExerciseRemapStoring)?
     ) throws -> (source: CSVWorkoutLogSource, file: ParsedFile) {
         var order: [CSVWorkoutLogSource] = []
         if let preferred = detection.source, preferred != .fitlog {
@@ -140,7 +166,14 @@ enum CompetitorCSVImportService {
         var lastError: Error = CompetitorCSVImportError.emptyImport
         for source in order {
             do {
-                let file = try parse(data: data, source: source, library: library, defaultUnit: defaultUnit)
+                let file = try parse(
+                    data: data,
+                    source: source,
+                    library: library,
+                    defaultUnit: defaultUnit,
+                    mappingOverrides: mappingOverrides,
+                    remapStore: remapStore
+                )
                 return (source, file)
             } catch {
                 lastError = error
@@ -153,7 +186,9 @@ enum CompetitorCSVImportService {
         data: Data,
         source: CSVWorkoutLogSource,
         library: [Exercise],
-        defaultUnit: WeightDisplayUnit
+        defaultUnit: WeightDisplayUnit,
+        mappingOverrides: [CSVExerciseMappingOverride],
+        remapStore: (any CSVExerciseRemapStoring)?
     ) throws -> ParsedFile {
         guard var text = String(data: data, encoding: .utf8) else {
             throw CompetitorCSVImportError.unreadableFile
@@ -186,13 +221,14 @@ enum CompetitorCSVImportService {
             warnings = result.warnings
         case .hevy, .strong:
             do {
-                let summary = try DataTransferService.importThirdPartyCSV(
+                let parsed = try DataTransferService.parseHevyOrStrongRows(
                     data,
-                    library: library,
-                    strongPlainWeightUnit: defaultUnit,
-                    sourceOverride: source
+                    source: source,
+                    strongPlainWeightUnit: defaultUnit
                 )
-                return ParsedFile(summary: summary, warnings: [], needsWeightUnitChoice: false)
+                rows = parsed.rows
+                skipped = parsed.skippedRows
+                warnings = []
             } catch {
                 throw CompetitorCSVImportError.emptyImport
             }
@@ -200,15 +236,28 @@ enum CompetitorCSVImportService {
             throw CompetitorCSVImportError.unrecognizedFormat
         }
 
+        let mappingRows = CSVExerciseMappingService.classify(
+            importedNames: CSVExerciseMappingService.uniqueImportedNames(from: rows),
+            library: library,
+            remapStore: remapStore,
+            overrides: mappingOverrides
+        )
         let summary = DataTransferService.assembleImportedSessions(
             source: source,
             rows: rows,
             skippedRows: skipped,
-            library: library
+            library: library,
+            mappingOverrides: mappingOverrides,
+            remapStore: remapStore
         )
         if summary.sessions.isEmpty {
             throw CompetitorCSVImportError.emptyImport
         }
-        return ParsedFile(summary: summary, warnings: warnings, needsWeightUnitChoice: needsUnit)
+        return ParsedFile(
+            summary: summary,
+            warnings: warnings,
+            needsWeightUnitChoice: needsUnit,
+            mappingRows: mappingRows
+        )
     }
 }

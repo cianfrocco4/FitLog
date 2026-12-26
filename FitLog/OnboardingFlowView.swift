@@ -192,6 +192,7 @@ struct OnboardingFlowView: View {
         }) { presented in
             CompetitorCSVImportPreviewSheet(
                 preview: presented.preview,
+                library: dataVM.globalExercises,
                 errorMessage: csvImport.previewErrorMessage,
                 selectionEpoch: csvImport.previewSelectionEpoch,
                 onChangeSource: { source in
@@ -208,13 +209,38 @@ struct OnboardingFlowView: View {
                         existingSessionKeys: existingImportedSessionKeys
                     )
                 },
+                onAcceptSuggestion: { row in
+                    csvImport.acceptSuggestedMapping(
+                        row,
+                        library: dataVM.globalExercises,
+                        existingSessionKeys: existingImportedSessionKeys
+                    )
+                },
+                onRemap: { row, exercise in
+                    csvImport.remapImportedExercise(
+                        row,
+                        to: exercise,
+                        library: dataVM.globalExercises,
+                        existingSessionKeys: existingImportedSessionKeys
+                    )
+                },
+                onCreateCustom: { row, name in
+                    csvImport.createCustomMapping(
+                        row,
+                        name: name,
+                        library: dataVM.globalExercises,
+                        existingSessionKeys: existingImportedSessionKeys
+                    )
+                },
                 onImport: {
+                    let overrides = csvImport.pendingMappingOverrides
                     let imported = csvImport.confirmImport { data, format, unit, source in
                         try dataVM.dataTransferService.importData(
                             data,
                             format: format,
                             strongPlainWeightUnit: unit,
-                            sourceOverride: source
+                            sourceOverride: source,
+                            mappingOverrides: overrides
                         )
                     }
                     if imported {
@@ -239,6 +265,7 @@ struct OnboardingFlowView: View {
             Text(csvImport.alertMessage ?? "")
         }
         .onAppear {
+            csvImport.bindRemapStore(dataVM.dataTransferService.remapStore)
             let current = dataVM.trainingProgram.sessionsPerWeek
             sessionsPerWeek = min(max(1, current), 7)
             if telemetry.markStarted(now: Date()) {
