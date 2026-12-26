@@ -5,7 +5,8 @@ Inspects *added* lines in FitLog app-target SwiftUI files so pre-existing
 legacy code is never flagged. Default comparison is the working tree (and
 untracked files) against the merge-base of ``HEAD`` and ``origin/main``.
 If the clone is shallow and the merge-base is missing, the scan deepens
-history when it can, then falls back to a direct diff against the base ref.
+history with a non-interactive, time-bounded fetch, then falls back to a
+direct diff against the base ref.
 Pass ``--files`` to scan whole files, which is the mode used by ``--self-test``.
 
 Widget and Live Activity targets are out of scope: ``FitlogPalette`` and
@@ -215,14 +216,44 @@ def check_line(path: str, line_no: int, raw_line: str, strict: bool) -> List[Vio
     return findings
 
 
-def git(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+FETCH_TIMEOUT_SECONDS = 20
+
+
+def noninteractive_git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_ASKPASS"] = "true"
+    env["SSH_ASKPASS"] = "true"
+    env["GCM_INTERACTIVE"] = "never"
+    ssh_command = env.get("GIT_SSH_COMMAND", "ssh")
+    if "BatchMode" not in ssh_command:
+        env["GIT_SSH_COMMAND"] = f"{ssh_command} -o BatchMode=yes"
+    return env
+
+
+def git(
+    args: Sequence[str],
+    cwd: Path,
+    timeout: Optional[float] = None,
+    env: Optional[dict[str, str]] = None,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            args=["git", *args],
+            returncode=124,
+            stdout="",
+            stderr=f"git {' '.join(args)} timed out after {timeout}s",
+        )
 
 
 def resolve_base(explicit: Optional[str], cwd: Path) -> str:
@@ -275,8 +306,19 @@ def is_shallow_repository(cwd: Path) -> bool:
 
 def deepen_shallow_history(base: str, cwd: Path) -> None:
     remote_branch = base.split("/", 1)[1] if base.startswith("origin/") else base
-    git(["fetch", "--deepen=200", "origin", remote_branch], cwd)
-    git(["fetch", "--deepen=200", "origin"], cwd)
+    env = noninteractive_git_env()
+    git(
+        ["fetch", "--deepen=200", "origin", remote_branch],
+        cwd,
+        timeout=FETCH_TIMEOUT_SECONDS,
+        env=env,
+    )
+    git(
+        ["fetch", "--deepen=200", "origin"],
+        cwd,
+        timeout=FETCH_TIMEOUT_SECONDS,
+        env=env,
+    )
 
 
 def resolve_merge_base(base: str, cwd: Path) -> str:

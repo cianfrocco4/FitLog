@@ -4,8 +4,9 @@
 # Inspects added lines in FitLog app-target SwiftUI files so pre-existing
 # legacy code is never flagged. Default comparison is the working tree (and
 # untracked files) against the merge-base of HEAD and origin/main.
-# Shallow clones deepen history when possible, then fall back to a direct
-# diff against the base ref. Pass --files to scan whole files.
+# Shallow clones deepen history with a non-interactive, time-bounded fetch,
+# then fall back to a direct diff against the base ref.
+# Pass --files to scan whole files.
 # Widget and Live Activity targets are out of scope until they can import
 # the FitLog token types.
 #
