@@ -30,7 +30,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
         XCTAssertTrue(
             app.staticTexts["No workouts yet"].waitForExistence(timeout: 8)
-                || app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 2)
+                || FitLogUITestSupport.todayHero(in: app).waitForExistence(timeout: 2)
                 || app.staticTexts["Create something to train"].waitForExistence(timeout: 2)
                 || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
                     .waitForExistence(timeout: 2),
@@ -43,7 +43,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         let app = FitLogUITestSupport.launchConfiguredApp(persona: "returningFree")
         FitLogUITestSupport.tapTab("Home", in: app)
 
-        let todayHero = app.descendants(matching: .any)["fitlog.home.todayHero"]
+        let todayHero = FitLogUITestSupport.todayHero(in: app)
         let todayEyebrow = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "TODAY ·")).firstMatch
         let firstRunHero = app.staticTexts["Create something to train"]
         XCTAssertTrue(
@@ -79,7 +79,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         FitLogUITestSupport.tapTab("Home", in: app)
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["fitlog.home.todayHero"].waitForExistence(timeout: 10),
+            FitLogUITestSupport.todayHero(in: app).waitForExistence(timeout: 10),
             "Returning Home should show the today hero"
         )
         XCTAssertFalse(app.searchFields["Search workouts"].exists, "Search workouts should not sit at the top of Home")

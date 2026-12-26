@@ -96,9 +96,17 @@ enum FitLogUITestSupport {
 
     /// Element with this accessibility identifier, whatever control type the OS exposes.
     /// Card chrome and plain buttons on iOS 26 are often a generic node, not `XCUIElement.Button`.
+    /// Always `firstMatch` so a container identifier that leaked onto children cannot
+    /// fail XCTest's unique-element snapshot (`Multiple matching elements found`).
     @MainActor
     static func identifiedElement(_ app: XCUIApplication, identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    /// Home today hero container. Prefer this over a bare identifier query.
+    @MainActor
+    static func todayHero(in app: XCUIApplication) -> XCUIElement {
+        identifiedElement(app, identifier: "fitlog.home.todayHero")
     }
 
     /// Start control in the workout-plan toolbar.
@@ -284,14 +292,14 @@ enum FitLogUITestSupport {
         identifier: String,
         label: String
     ) -> XCUIElement {
-        let buttonByID = app.buttons[identifier]
+        let buttonByID = app.buttons[identifier].firstMatch
         if buttonByID.waitForExistence(timeout: 2) {
             return buttonByID
         }
-        let anyByID = app.descendants(matching: .any)[identifier]
+        let anyByID = identifiedElement(app, identifier: identifier)
         if anyByID.waitForExistence(timeout: 1) {
             return anyByID
         }
-        return app.buttons[label]
+        return app.buttons[label].firstMatch
     }
 }

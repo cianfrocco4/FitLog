@@ -379,7 +379,7 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     private func scrollHomeToTop(in app: XCUIApplication) {
         FitLogUITestSupport.tapTab("Home", in: app)
         for _ in 0..<4 {
-            if app.descendants(matching: .any)["fitlog.home.todayHero"].exists {
+            if FitLogUITestSupport.todayHero(in: app).exists {
                 return
             }
             app.swipeDown()

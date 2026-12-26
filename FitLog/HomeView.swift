@@ -707,6 +707,10 @@ struct HomeView: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .spotlightAnchor(.todayPlan)
+                        // Keep the hero identifier on this container. Without
+                        // `.contain`, SwiftUI copies it onto Start, overflow,
+                        // and the readiness pill, and XCTest unique queries fail.
+                        .accessibilityElement(children: .contain)
                         .accessibilityIdentifier(FitLogA11yID.homeTodayHero)
                         .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
