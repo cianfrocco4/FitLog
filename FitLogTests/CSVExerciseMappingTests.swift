@@ -19,7 +19,7 @@ struct CSVExerciseMappingTests {
     func previewGroupsImportedNamesAsMatchedSuggestedOrUnmatched(source: CSVWorkoutLogSource) throws {
         let dm = try makeDataManager()
         let store = isolatedStore()
-        let preview = try preview(for: source, library: dm.globalExercises, store: store)
+        let preview = try makePreview(for: source, library: dm.globalExercises, store: store)
 
         #expect(preview.source == source)
         #expect(!preview.mappingRows.isEmpty)
@@ -48,11 +48,11 @@ struct CSVExerciseMappingTests {
         let dm = try makeDataManager()
         let store = isolatedStore()
         let libraryCount = dm.globalExercises.count
-        let preview = try preview(for: source, library: dm.globalExercises, store: store)
+        let preview = try makePreview(for: source, library: dm.globalExercises, store: store)
         let unmatched = try #require(preview.mappingRows.first { $0.group == .unmatched })
         let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
 
-        let remapped = try preview(
+        let remapped = try makePreview(
             for: source,
             library: dm.globalExercises,
             store: store,
@@ -65,14 +65,14 @@ struct CSVExerciseMappingTests {
         )
         let remappedRow = try #require(remapped.mappingRows.first { $0.importedNameKey == unmatched.importedNameKey })
         #expect(remappedRow.isUserOverride)
-        #expect(remappedRow.decision == .link(exerciseID: bench.id, displayName: bench.name))
+        #expect(remappedRow.decision == CSVExerciseMappingDecision.link(exerciseID: bench.id, displayName: bench.name))
         #expect(sessionExerciseNames(remapped.summary).contains("Barbell Bench Press"))
         #expect(remapped.summary.unmatchedExerciseNames.contains(unmatched.importedName) == false)
         #expect(dm.globalExercises.count == libraryCount)
         #expect(dm.completedSessions.isEmpty)
         #expect(store.allRecords().isEmpty)
 
-        let custom = try preview(
+        let custom = try makePreview(
             for: source,
             library: dm.globalExercises,
             store: store,
@@ -94,7 +94,7 @@ struct CSVExerciseMappingTests {
     func remapMemoryPersistsReusesOverridesAndClearsOnErase(source: CSVWorkoutLogSource) throws {
         let dm = try makeDataManager()
         let store = isolatedStore()
-        let first = try preview(for: source, library: dm.globalExercises, store: store)
+        let first = try makePreview(for: source, library: dm.globalExercises, store: store)
         let unmatched = try #require(first.mappingRows.first { $0.group == .unmatched })
         let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
         let squat = try #require(dm.globalExercises.first { $0.name == "Back Squat (High Bar)" })
@@ -110,14 +110,14 @@ struct CSVExerciseMappingTests {
             )
         ])
 
-        let remembered = try preview(for: source, library: dm.globalExercises, store: store)
+        let remembered = try makePreview(for: source, library: dm.globalExercises, store: store)
         let rememberedRow = try #require(remembered.mappingRows.first { $0.importedNameKey == unmatched.importedNameKey })
         #expect(rememberedRow.group == .matched)
         #expect(rememberedRow.isRemembered)
-        #expect(rememberedRow.decision == .link(exerciseID: bench.id, displayName: bench.name))
+        #expect(rememberedRow.decision == CSVExerciseMappingDecision.link(exerciseID: bench.id, displayName: bench.name))
         #expect(sessionExerciseNames(remembered.summary).contains("Barbell Bench Press"))
 
-        let overridden = try preview(
+        let overridden = try makePreview(
             for: source,
             library: dm.globalExercises,
             store: store,
@@ -130,12 +130,12 @@ struct CSVExerciseMappingTests {
         )
         let overriddenRow = try #require(overridden.mappingRows.first { $0.importedNameKey == unmatched.importedNameKey })
         #expect(overriddenRow.isUserOverride)
-        #expect(overriddenRow.decision == .link(exerciseID: squat.id, displayName: squat.name))
+        #expect(overriddenRow.decision == CSVExerciseMappingDecision.link(exerciseID: squat.id, displayName: squat.name))
         #expect(sessionExerciseNames(overridden.summary).contains("Back Squat (High Bar)"))
 
         store.clear()
         #expect(store.allRecords().isEmpty)
-        let afterClear = try preview(for: source, library: dm.globalExercises, store: store)
+        let afterClear = try makePreview(for: source, library: dm.globalExercises, store: store)
         let clearedRow = try #require(afterClear.mappingRows.first { $0.importedNameKey == unmatched.importedNameKey })
         #expect(clearedRow.group == .unmatched)
         #expect(clearedRow.isRemembered == false)
@@ -147,7 +147,7 @@ struct CSVExerciseMappingTests {
         let store = isolatedStore()
         dm.dataTransferService.useRemapStore(store)
 
-        let preview = try preview(for: source, library: dm.globalExercises, store: store)
+        let preview = try makePreview(for: source, library: dm.globalExercises, store: store)
         let unmatched = try #require(preview.mappingRows.first { $0.group == .unmatched })
         let bench = try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" })
         let overrides = [
@@ -186,7 +186,7 @@ struct CSVExerciseMappingTests {
             #expect(celebration.prCallouts.allSatisfy { $0.exerciseName != unmatched.importedName })
         }
 
-        let reused = try self.preview(for: source, library: dm.globalExercises, store: store)
+        let reused = try makePreview(for: source, library: dm.globalExercises, store: store)
         let reusedRow = try #require(reused.mappingRows.first { $0.importedNameKey == unmatched.importedNameKey })
         #expect(reusedRow.isRemembered)
         #expect(reusedRow.group == .matched)
@@ -195,7 +195,7 @@ struct CSVExerciseMappingTests {
     @Test func cancelingPreviewWritesNeitherHistoryNorRemapMemory() throws {
         let dm = try makeDataManager()
         let store = isolatedStore()
-        let preview = try preview(for: .hevy, library: dm.globalExercises, store: store)
+        let preview = try makePreview(for: .hevy, library: dm.globalExercises, store: store)
         #expect(!preview.mappingRows.isEmpty)
         #expect(dm.completedSessions.isEmpty)
         #expect(store.allRecords().isEmpty)
@@ -205,15 +205,15 @@ struct CSVExerciseMappingTests {
     @Test func exactLibraryNameIsMatchedAndHevyAliasIsSuggested() throws {
         let dm = try makeDataManager()
         let store = isolatedStore()
-        let fitbod = try preview(for: .fitbod, library: dm.globalExercises, store: store)
+        let fitbod = try makePreview(for: .fitbod, library: dm.globalExercises, store: store)
         let bench = try #require(fitbod.mappingRows.first { $0.importedName == "Barbell Bench Press" })
         #expect(bench.group == .matched)
 
-        let hevy = try preview(for: .hevy, library: dm.globalExercises, store: store)
+        let hevy = try makePreview(for: .hevy, library: dm.globalExercises, store: store)
         let alias = try #require(hevy.mappingRows.first { $0.importedName == "Bench Press (Barbell)" })
         #expect(alias.group == .suggested)
         #expect(alias.suggestedExerciseName == "Barbell Bench Press")
-        #expect(alias.decision == .link(
+        #expect(alias.decision == CSVExerciseMappingDecision.link(
             exerciseID: try #require(dm.globalExercises.first { $0.name == "Barbell Bench Press" }).id,
             displayName: "Barbell Bench Press"
         ))
@@ -264,7 +264,7 @@ struct CSVExerciseMappingTests {
 
     // MARK: - Fixtures
 
-    private func preview(
+    private func makePreview(
         for source: CSVWorkoutLogSource,
         library: [Exercise],
         store: UserDefaultsCSVExerciseRemapStore,
