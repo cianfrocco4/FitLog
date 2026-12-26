@@ -63,10 +63,24 @@ enum CSVExerciseMappingService {
         return map
     }
 
-    static func recordsToPersist(from rows: [CSVExerciseMappingRow]) -> [CSVExerciseRemapRecord] {
+    static func recordsToPersist(
+        from rows: [CSVExerciseMappingRow],
+        library: [Exercise] = []
+    ) -> [CSVExerciseRemapRecord] {
         rows.map { row in
             switch row.decision {
             case .link(let exerciseID, let displayName):
+                let linked = library.first { $0.id == exerciseID }
+                if linked?.isCustom == true {
+                    return CSVExerciseRemapRecord(
+                        importedNameKey: row.importedNameKey,
+                        importedDisplayName: row.importedName,
+                        kind: .custom,
+                        libraryExerciseID: nil,
+                        libraryExerciseName: nil,
+                        customDisplayName: displayName
+                    )
+                }
                 return CSVExerciseRemapRecord(
                     importedNameKey: row.importedNameKey,
                     importedDisplayName: row.importedName,
@@ -90,9 +104,10 @@ enum CSVExerciseMappingService {
 
     static func persistConfirmedMappings(
         from rows: [CSVExerciseMappingRow],
-        store: any CSVExerciseRemapStoring
+        store: any CSVExerciseRemapStoring,
+        library: [Exercise] = []
     ) {
-        store.save(recordsToPersist(from: rows))
+        store.save(recordsToPersist(from: rows, library: library))
     }
 
     /// Library exercise for a saved remap, preferring the stored id then the stored name.

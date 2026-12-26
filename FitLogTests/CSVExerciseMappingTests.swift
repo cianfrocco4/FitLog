@@ -239,6 +239,46 @@ struct CSVExerciseMappingTests {
         #expect(importedIDs.contains(created.id))
     }
 
+    @Test func customRemapMemorySurvivesUndoLastImport() throws {
+        let dm = try makeDataManager()
+        let store = isolatedStore()
+        dm.dataTransferService.useRemapStore(store)
+        let csv = """
+        title,start_time,end_time,exercise_title,set_index,set_type,weight_lbs,reps,rpe
+        Push,"18 Dec 2026, 07:30","18 Dec 2026, 08:00",Zercher Carry Special,0,normal,95,6,
+        """
+        _ = try dm.dataTransferService.importData(
+            Data(csv.utf8),
+            format: .csv,
+            sourceOverride: .hevy,
+            mappingOverrides: [
+                CSVExerciseMappingOverride(
+                    importedName: "Zercher Carry Special",
+                    decision: .createCustom(displayName: "Mapped Custom Carry")
+                )
+            ]
+        )
+        let saved = try #require(store.record(forImportedName: "Zercher Carry Special"))
+        #expect(saved.kind == .custom)
+        #expect(saved.customDisplayName == "Mapped Custom Carry")
+
+        try dm.dataTransferService.localSnapshots.undoLastImport()
+        #expect(dm.globalExercises.contains { $0.name == "Mapped Custom Carry" } == false)
+
+        let preview = try CompetitorCSVImportService.preview(
+            data: Data(csv.utf8),
+            library: dm.globalExercises,
+            existingSessionKeys: [],
+            defaultUnit: .pounds,
+            sourceOverride: .hevy,
+            remapStore: store
+        )
+        let row = try #require(preview.mappingRows.first)
+        #expect(row.isRemembered)
+        #expect(row.decision == CSVExerciseMappingDecision.createCustom(displayName: "Mapped Custom Carry"))
+        #expect(sessionExerciseNames(preview.summary).contains("Mapped Custom Carry"))
+    }
+
     @Test func cancelingPreviewWritesNeitherHistoryNorRemapMemory() throws {
         let dm = try makeDataManager()
         let store = isolatedStore()

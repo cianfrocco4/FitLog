@@ -229,7 +229,7 @@ final class DataTransferServiceClient {
             remapStore: remapStore,
             overrides: mappingOverrides
         )
-        CSVExerciseMappingService.persistConfirmedMappings(from: rows, store: remapStore)
+        CSVExerciseMappingService.persistConfirmedMappings(from: rows, store: remapStore, library: library)
     }
 
     func writeArchiveExportFile() throws -> URL {
