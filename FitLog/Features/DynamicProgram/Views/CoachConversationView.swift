@@ -311,6 +311,7 @@ struct CoachConversationView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { coachVM.endDiscuss(topic: topic) }
+                        .carbideToolbarTextButton()
                 }
             }
         }

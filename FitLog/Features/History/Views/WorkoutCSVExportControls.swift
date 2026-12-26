@@ -53,6 +53,7 @@ struct WorkoutCSVExportSettingsRow: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Done") { showShare = false }
+                                .carbideToolbarTextButton()
                         }
                     }
                 }
@@ -171,6 +172,7 @@ struct WorkoutCSVExportToolbarButton: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Done") { showShare = false }
+                                .carbideToolbarTextButton()
                         }
                     }
                 }

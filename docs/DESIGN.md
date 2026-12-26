@@ -78,6 +78,8 @@ Standing iOS UX rules for Carbide:
 1. Tapping an explicit search icon expands the field, auto-focuses it, and raises the keyboard in **1 tap**. Scrolling results dismisses the keyboard interactively. The **X** control clears the query and dismisses search and the keyboard in 1 tap.
 2. Prefer plain text labels over ambiguous icons (for example **Today**, not a sun icon). Hide navigation or jump buttons when the user is already on the target so a tap always produces a visible change.
 3. Secondary detail disclosures open in native half-sheets (`.medium` / `.large` detents) so hero content and primary CTAs stay put.
+4. **Dark-glass toolbar and capsule text contrast.** Navigation bar, toolbar, and capsule text buttons (`Edit`, `Done`, `Today`, `Cancel`, `Save`, and siblings) use high-contrast foreground styling of at least **4.5:1**. On dark glass that is `FitlogPalette.primaryText` / crisp titanium-white; in Light Mode the same token stays crisp obsidian. Apply `carbideToolbarTextButton()` or an equivalent explicit foreground. Enabled labels never fall back to dim default gray on dark glass. Disabled labels may use `FitlogPalette.secondaryText`, and must stay readable.
+5. **No orphan or stacked `•••` overflow menus.** Never render a standalone overflow button on its own row in empty vertical space, and never stack duplicate `•••` menus in adjacent hero zones. Keep one overflow beside the primary CTA, or fold leftover secondary actions into an existing menu or inline affordance.
 
 ## Visual evidence for UI PRs
 

@@ -88,9 +88,11 @@ struct CoachConversationHistorySheet: View {
                         onNewChat()
                         dismiss()
                     }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .alert("Rename chat", isPresented: Binding(

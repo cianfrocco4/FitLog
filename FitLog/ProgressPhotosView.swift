@@ -51,6 +51,7 @@ struct ProgressPhotosView: View {
                 Button("Compare") {
                     showCompare = true
                 }
+                    .carbideToolbarTextButton()
                 .disabled(dataVM.progressPhotoRecords.count < 2)
             }
         }
@@ -183,6 +184,7 @@ private struct ProgressPhotoCompareSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

@@ -105,6 +105,7 @@ struct ImportRotationFromWorkoutSheet: View {
                         dismiss()
                     }
                     .accessibilityHint("Dismisses without importing.")
+                        .carbideToolbarTextButton()
                 }
             }
         }

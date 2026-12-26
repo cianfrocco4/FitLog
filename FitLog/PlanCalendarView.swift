@@ -164,6 +164,7 @@ struct PlanCalendarView: View {
                     } label: {
                         Label(PlanCalendarPresentation.programActionTitle, systemImage: "rectangle.grid.1x2")
                     }
+                    .carbideToolbarTextButton()
                     .accessibilityLabel(PlanCalendarPresentation.programActionTitle)
                     .accessibilityHint(PlanCalendarPresentation.programActionHint)
                 }
@@ -184,10 +185,7 @@ struct PlanCalendarView: View {
                             jumpToTodayMonth()
                         } label: {
                             Text(PlanTodayButtonPresentation.title)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(FitlogPalette.accent)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
+                                .carbideToolbarTextButton()
                         }
                         .accessibilityLabel(PlanTodayButtonPresentation.title)
                         .accessibilityHint(PlanTodayButtonPresentation.accessibilityHint)
@@ -284,6 +282,7 @@ struct PlanCalendarView: View {
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Done") { editingTemplateWorkoutId = nil }
+                                    .carbideToolbarTextButton()
                             }
                         }
                 }
@@ -1218,6 +1217,7 @@ struct DayPlanSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .workoutReplaceConflictConfirmation(
@@ -1290,11 +1290,13 @@ struct DayPlanSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { showMoveWorkoutPicker = false }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move") {
                         requestMoveWorkout(to: moveTargetDate, sourceStart: sourceStart)
                     }
+                        .carbideToolbarTextButton()
                     .disabled(calendar.isDate(moveTargetDate, inSameDayAs: sourceStart))
                 }
             }
@@ -1457,6 +1459,7 @@ struct WeekOverrideSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }
@@ -1735,6 +1738,7 @@ struct ProgramBuilderSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .onAppear {

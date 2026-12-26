@@ -29,6 +29,7 @@ struct SplitPresetBrowser: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { dismiss() }
+                                .carbideToolbarTextButton()
                         }
                     }
             } else if presets.isEmpty {
@@ -44,14 +45,16 @@ struct SplitPresetBrowser: View {
                     }
                     .onDelete(perform: deletePresets)
                 }
+                .carbideOwnedEditMode()
                 .navigationTitle("Saved Presets")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { dismiss() }
+                            .carbideToolbarTextButton()
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        EditButton()
+                        CarbideToolbarEditButton()
                     }
                 }
             }

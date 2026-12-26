@@ -57,6 +57,93 @@ extension ButtonStyle where Self == CarbideProminentButtonStyle {
     static var carbideProminent: CarbideProminentButtonStyle { CarbideProminentButtonStyle() }
 }
 
+/// Dark-glass toolbar and capsule text contrast. Enabled labels use primary
+/// foreground (titanium on dark glass, obsidian on light canvas). Disabled
+/// labels stay on secondary text so they remain intentional and readable.
+enum CarbideToolbarContrast {
+    static let minimumContrastRatio: Double = 4.5
+    static let enabledForegroundToken = "primaryText"
+    static let disabledForegroundToken = "secondaryText"
+
+    static var enabledForeground: Color { FitlogPalette.primaryText }
+    static var disabledForeground: Color { FitlogPalette.secondaryText }
+}
+
+/// Owns list edit mode for a screen whose toolbar and editable `List` share
+/// one ancestor. Pair with `CarbideToolbarEditButton`.
+private struct CarbideOwnedEditModeModifier: ViewModifier {
+    @State private var editMode: EditMode = .inactive
+
+    func body(content: Content) -> some View {
+        content.environment(\.editMode, $editMode)
+    }
+}
+
+/// High-contrast Edit / Done control for dark-glass navigation bars.
+/// Uses an explicit `Text` label so toolbar contrast does not depend on
+/// `EditButton()`, which can ignore foreground overrides on dark glass.
+struct CarbideToolbarEditButton: View {
+    @Environment(\.editMode) private var editMode
+    var isEnabled: Bool = true
+
+    private var isEditing: Bool {
+        editMode?.wrappedValue.isEditing == true
+    }
+
+    var body: some View {
+        Button(isEditing ? "Done" : "Edit") {
+            withAnimation {
+                editMode?.wrappedValue = isEditing ? .inactive : .active
+            }
+        }
+        .carbideToolbarTextButton()
+        .disabled(!isEnabled)
+        .accessibilityLabel(isEditing ? "Done" : "Edit")
+        .accessibilityHint(isEditing ? "Finishes editing" : "Edits the current list")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+private struct CarbideToolbarTextButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct CarbideKeyboardToolbarTextButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(.body.weight(.semibold))
+            .foregroundStyle(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+            .tint(
+                isEnabled
+                    ? CarbideToolbarContrast.enabledForeground
+                    : CarbideToolbarContrast.disabledForeground
+            )
+    }
+}
+
 extension View {
     func carbideScreen() -> some View {
         background(FitlogPalette.canvas.ignoresSafeArea())
@@ -68,5 +155,29 @@ extension View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
             )
+    }
+
+    /// Inject a writable edit-mode binding shared by the toolbar Edit control and lists.
+    /// Apply this on the list screen itself, not on a parent `NavigationStack`, so
+    /// pushed destinations and sheets do not inherit an active editing session.
+    func carbideOwnedEditMode() -> some View {
+        modifier(CarbideOwnedEditModeModifier())
+    }
+
+    /// Keep presented sheets and destinations out of a parent list's edit mode.
+    func carbideInactiveEditMode() -> some View {
+        environment(\.editMode, .constant(.inactive))
+    }
+
+    /// Toolbar and capsule text on dark glass. Keep enabled labels at primary contrast.
+    /// Apply this before `.disabled(...)` so unavailable actions pick up secondary text.
+    func carbideToolbarTextButton() -> some View {
+        modifier(CarbideToolbarTextButtonModifier())
+    }
+
+    /// Keyboard accessory text. Same contrast rule without the 44pt nav-bar frame.
+    /// Apply this before `.disabled(...)` so unavailable actions pick up secondary text.
+    func carbideKeyboardToolbarTextButton() -> some View {
+        modifier(CarbideKeyboardToolbarTextButtonModifier())
     }
 }

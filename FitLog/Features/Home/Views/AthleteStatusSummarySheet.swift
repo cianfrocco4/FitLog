@@ -55,6 +55,7 @@ struct AthleteStatusSummarySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", action: onDismiss)
                         .accessibilityHint("Closes Athlete Status")
+                        .carbideToolbarTextButton()
                 }
             }
         }

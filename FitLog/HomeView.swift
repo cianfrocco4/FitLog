@@ -122,6 +122,36 @@ struct HomeView: View {
         return ref
     }
 
+    private var homeEditButtonEnabled: Bool {
+        !isFirstRunHome
+            && workoutSearchTrimmed.isEmpty
+            && !homeShowsWorkoutPreviewOnly
+            && !dataVM.userWorkouts.isEmpty
+    }
+
+    private var homeTodayHeroPlanKind: HomeTodayHeroPlanKind {
+        switch cachedTodayPlan {
+        case .rest:
+            return .rest
+        case .unscheduled:
+            return .unscheduled(
+                hasCatchUpMakeup: cachedOutstandingMakeups.contains(where: shouldShowCatchUpMakeupCard)
+            )
+        case .workout:
+            if let name = scheduledWorkoutForToday?.name, !name.isEmpty {
+                return .workout(name: name, isCompleted: false, isActive: false)
+            }
+            return .missingWorkout
+        }
+    }
+
+    private var homeShowsAskCoachInAddMenu: Bool {
+        HomeTodayHeroPresentation.showsAskCoachInAddMenu(
+            plan: homeTodayHeroPlanKind,
+            hasCatchUpMakeup: cachedOutstandingMakeups.contains(where: shouldShowCatchUpMakeupCard)
+        )
+    }
+
     private var homeFlaggedPlannedExercises: [FlaggedPlannedExercise] {
         DailyAdjustViewModel().buildContext(
             dataVM: dataVM,
@@ -990,13 +1020,7 @@ struct HomeView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    EditButton()
-                        .disabled(
-                            isFirstRunHome
-                                || !workoutSearchTrimmed.isEmpty
-                                || homeShowsWorkoutPreviewOnly
-                                || dataVM.userWorkouts.isEmpty
-                        )
+                    CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)
                         .opacity(isFirstRunHome ? 0 : 1)
                         .accessibilityHidden(isFirstRunHome)
                 }
@@ -1035,46 +1059,67 @@ struct HomeView: View {
                                 showCardioGetStartedSheet = true
                             }
                         }
+                        if homeShowsAskCoachInAddMenu {
+                            Button("Ask Coach", systemImage: "bubble.left.and.bubble.right") {
+                                openAskCoachFromHome(
+                                    todayWorkoutName: nil,
+                                    isRestDay: {
+                                        if case .rest = cachedTodayPlan { return true }
+                                        return false
+                                    }()
+                                )
+                            }
+                            .accessibilityIdentifier(FitLogA11yID.homeAskCoach)
+                        }
                     } label: {
                         Label("Add", systemImage: "plus.circle")
                     }
                     .accessibilityLabel("Add")
-                    .accessibilityHint("New workout, program, or exercise")
+                    .accessibilityHint(
+                        homeShowsAskCoachInAddMenu
+                            ? "New workout, program, exercise, or Ask Coach"
+                            : "New workout, program, or exercise"
+                    )
                 }
             }
+            .carbideOwnedEditMode()
     }
 
     private var homeStackWithSheets: some View {
         homeRootList
             .sheet(isPresented: $showMissedDayRescheduleSheet) {
-                if let proposal = homeMissedDayEvaluation.recommended {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayReschedulePresentation.diff(from: proposal),
-                        onApply: applyHomeMissedDayReschedule,
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
-                } else {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayRescheduleDiffPresentation(
-                            title: MissedDayReschedulePresentation.sheetTitle,
-                            summary: "No missed sessions to reschedule.",
-                            kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
-                            rows: [],
-                            applyTitle: MissedDayReschedulePresentation.applyTitle,
-                            canApply: false,
-                            emptyMessage: "No missed sessions to reschedule.",
-                            accessibilityLabel: "No missed sessions to reschedule."
-                        ),
-                        onApply: {},
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
+                Group {
+                    if let proposal = homeMissedDayEvaluation.recommended {
+                        MissedDayRescheduleDiffSheet(
+                            presentation: MissedDayReschedulePresentation.diff(from: proposal),
+                            onApply: applyHomeMissedDayReschedule,
+                            onDismiss: { showMissedDayRescheduleSheet = false }
+                        )
+                    } else {
+                        MissedDayRescheduleDiffSheet(
+                            presentation: MissedDayRescheduleDiffPresentation(
+                                title: MissedDayReschedulePresentation.sheetTitle,
+                                summary: "No missed sessions to reschedule.",
+                                kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
+                                rows: [],
+                                applyTitle: MissedDayReschedulePresentation.applyTitle,
+                                canApply: false,
+                                emptyMessage: "No missed sessions to reschedule.",
+                                accessibilityLabel: "No missed sessions to reschedule."
+                            ),
+                            onApply: {},
+                            onDismiss: { showMissedDayRescheduleSheet = false }
+                        )
+                    }
                 }
+                .carbideInactiveEditMode()
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
             .sheet(item: $healthGuidanceKind) { kind in
                 HomeAppleHealthPermissionSheet(kind: kind) {
                     healthGuidanceKind = nil
                 }
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showWeeklyRecapSheet, onDismiss: {
                 markHomeWeeklyRecapSeen()
@@ -1085,38 +1130,42 @@ struct HomeView: View {
                         displayUnit: userPreferences.weightDisplayUnit,
                         onDismiss: { showWeeklyRecapSheet = false }
                     )
+                    .carbideInactiveEditMode()
                 }
             }
             .sheet(isPresented: $showReadinessWhySheet, onDismiss: {
                 readinessWhySession = nil
                 nestedHealthGuidanceKind = nil
             }) {
-                if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
-                    live: liveReadinessWhySession(),
-                    snapshot: readinessWhySession
-                ) {
-                    HomeReadinessWhySheet(
-                        presentation: session.presentation,
-                        adjustment: session.adjustment,
-                        plannedExercises: session.plannedExercises,
-                        dayKey: session.dayKey,
-                        showsConnectHealth: session.showsConnectHealth,
-                        connectHealthTitle: session.connectHealthTitle,
-                        connectAppleHealth: performAppleHealthConnect,
-                        routedHealthGuidanceKind: $nestedHealthGuidanceKind,
-                        onUseAdjustedTargets: {
-                            readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
-                        },
-                        onUsePlannedTargets: {
-                            readinessOverlayStore.revert(dayKey: session.dayKey)
-                        },
-                        onDismiss: { showReadinessWhySheet = false }
-                    )
-                } else {
-                    HomeReadinessWhyUnavailableSheet {
-                        showReadinessWhySheet = false
+                Group {
+                    if let session = HomeReadinessWhyPresentation.resolvedSheetSession(
+                        live: liveReadinessWhySession(),
+                        snapshot: readinessWhySession
+                    ) {
+                        HomeReadinessWhySheet(
+                            presentation: session.presentation,
+                            adjustment: session.adjustment,
+                            plannedExercises: session.plannedExercises,
+                            dayKey: session.dayKey,
+                            showsConnectHealth: session.showsConnectHealth,
+                            connectHealthTitle: session.connectHealthTitle,
+                            connectAppleHealth: performAppleHealthConnect,
+                            routedHealthGuidanceKind: $nestedHealthGuidanceKind,
+                            onUseAdjustedTargets: {
+                                readinessOverlayStore.accept(session.adjustment, dayKey: session.dayKey)
+                            },
+                            onUsePlannedTargets: {
+                                readinessOverlayStore.revert(dayKey: session.dayKey)
+                            },
+                            onDismiss: { showReadinessWhySheet = false }
+                        )
+                    } else {
+                        HomeReadinessWhyUnavailableSheet {
+                            showReadinessWhySheet = false
+                        }
                     }
                 }
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
@@ -1166,6 +1215,7 @@ struct HomeView: View {
                     analyticsSource: paywallAnalyticsSource
                 )
                 .environment(entitlementStore)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showDailyAdjust, onDismiss: {
                 nestedHealthGuidanceKind = nil
@@ -1191,6 +1241,7 @@ struct HomeView: View {
                 .environmentObject(aiService)
                 .environment(entitlementStore)
                 .environment(trainingLimitationsModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showAthleteStatus) {
                 AthleteStatusSummarySheet(
@@ -1203,6 +1254,7 @@ struct HomeView: View {
                 )
                 .environment(trainingLimitationsModel)
                 .environment(consistencyLockModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showTrainingLimitations) {
                 NavigationStack {
@@ -1213,6 +1265,7 @@ struct HomeView: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(dataVM)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showConsistencyLock, onDismiss: {
                 consistencyLockModel.reload()
@@ -1222,6 +1275,7 @@ struct HomeView: View {
                     ConsistencyLockView()
                 }
                 .environment(consistencyLockModel)
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showProgressDetail, onDismiss: runPendingProgressSheetFollowUp) {
                 if let progress = cachedProgressSummary {
@@ -1245,6 +1299,7 @@ struct HomeView: View {
                         },
                         onDismiss: { showProgressDetail = false }
                     )
+                    .carbideInactiveEditMode()
                 }
             }
             .sheet(isPresented: $showCardioGetStartedSheet, onDismiss: runPendingCardioSheetFollowUp) {
@@ -1264,15 +1319,18 @@ struct HomeView: View {
                     },
                     onDismiss: { showCardioGetStartedSheet = false }
                 )
+                .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showLimitationCheckInSheet) {
                 HomeLimitationCheckInSheet(onDismiss: { showLimitationCheckInSheet = false })
                     .environment(trainingLimitationsModel)
+                    .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showNewExercise) {
                 NewExerciseSheet()
                     .environment(dataVM)
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
             }
     }
 
@@ -1367,6 +1425,7 @@ struct HomeView: View {
                         dataVM: dataVM
                     )
                     .environmentObject(aiService)
+                    .carbideInactiveEditMode()
                 }
             }
             .onChange(of: showHomeFinisherQuickAdd) { _, isPresented in
@@ -1405,6 +1464,7 @@ struct HomeView: View {
             }
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
+                    .carbideInactiveEditMode()
             }
             .task {
                 try? await Task.sleep(nanoseconds: 280_000_000)
@@ -1585,72 +1645,59 @@ struct HomeView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("\(hero.eyebrow). \(hero.title). \(hero.metadataLine)")
 
-            switch plan {
-            case .rest, .unscheduled:
-                homeAskCoachOverflowButton(
-                    todayWorkoutName: nil,
-                    isRestDay: {
-                        if case .rest = plan { return true }
-                        return false
-                    }()
-                )
-            case .workout(let ref):
+            if case .workout(let ref) = plan, let workout = scheduledWorkout {
                 let id = ref.libraryWorkoutId
-                if let workout = scheduledWorkout {
-                    let readinessBanner = todayReadinessBanner(for: workout)
-                    TodayWorkoutCard(
-                        title: workout.name,
-                        subtitle: hero.metadataLine,
-                        showsEmbeddedTitle: false,
-                        primaryStartTitle: HomeTodayHeroPresentation.startTitle(for: workout.name),
-                        isCompleted: completedToday,
-                        isThisPlanActive: thisPlanActive,
-                        isAnotherWorkoutActive: currentVM.isInProgress && !thisPlanActive,
-                        onStartPlanWorkout: { startWorkoutFromTodayPlan(workout) },
-                        onResumeCompletedToday: { resumeTodayPlanFromLastCompletedSession(workout) },
-                        openActiveWorkout: { openCurrentWorkoutSheet?() },
-                        onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(id) },
-                        detailLabel: "Preview exercises",
-                        skipTitle: hero.overflow?.swapTitle,
-                        onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
-                        onAdjustPlan: { showDailyAdjust = true },
-                        onAskCoach: { openAskCoachFromHome(todayWorkoutName: workout.name, isRestDay: false) },
-                        onShowReadinessWhy: presentReadinessWhySheet,
-                        readinessBanner: readinessBanner,
-                        flaggedPlannedExercises: homeFlaggedPlannedExercises,
-                        onSwapFlaggedExercise: { item in
-                            openLimitationSwap(for: item)
-                        },
-                        canSwapFlaggedExercise: { item in
-                            canOpenLimitationSwap(for: item)
-                        },
-                        unavailableSwapMessage: { item in
-                            LimitationSwapHandoff.unavailableSwapMessage(
-                                for: item,
-                                currentVM: currentVM,
-                                displayName: { dataVM.displayName(for: $0) },
-                                plannedWorkout: scheduledWorkoutForToday,
-                                planRef: scheduledPlanRefForToday
-                            )
-                        },
-                        onManageLimitations: { showTrainingLimitations = true }
-                    )
-                    .confirmationDialog(
-                        "Skip \(workout.name)?",
-                        isPresented: $showSkipRotationConfirm,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Swap to \(skip?.nextName ?? "the next workout")", role: .destructive) {
-                            dataVM.skipPlannedWorkoutAndAdvanceRotation()
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        if let skip {
-                            Text("\(skip.currentName) comes out of today's plan. \(skip.nextName) becomes today's workout, and the rest of your rotation moves up with it.")
-                        }
+                let readinessBanner = todayReadinessBanner(for: workout)
+                TodayWorkoutCard(
+                    title: workout.name,
+                    subtitle: hero.metadataLine,
+                    showsEmbeddedTitle: false,
+                    primaryStartTitle: HomeTodayHeroPresentation.startTitle(for: workout.name),
+                    isCompleted: completedToday,
+                    isThisPlanActive: thisPlanActive,
+                    isAnotherWorkoutActive: currentVM.isInProgress && !thisPlanActive,
+                    onStartPlanWorkout: { startWorkoutFromTodayPlan(workout) },
+                    onResumeCompletedToday: { resumeTodayPlanFromLastCompletedSession(workout) },
+                    openActiveWorkout: { openCurrentWorkoutSheet?() },
+                    onViewWorkoutDetail: { todayPlanDetailRoute = .plannedWorkout(id) },
+                    detailLabel: "Preview exercises",
+                    skipTitle: hero.overflow?.swapTitle,
+                    onSkipToNext: skip == nil ? nil : { showSkipRotationConfirm = true },
+                    onAdjustPlan: { showDailyAdjust = true },
+                    onAskCoach: { openAskCoachFromHome(todayWorkoutName: workout.name, isRestDay: false) },
+                    onShowReadinessWhy: presentReadinessWhySheet,
+                    readinessBanner: readinessBanner,
+                    flaggedPlannedExercises: homeFlaggedPlannedExercises,
+                    onSwapFlaggedExercise: { item in
+                        openLimitationSwap(for: item)
+                    },
+                    canSwapFlaggedExercise: { item in
+                        canOpenLimitationSwap(for: item)
+                    },
+                    unavailableSwapMessage: { item in
+                        LimitationSwapHandoff.unavailableSwapMessage(
+                            for: item,
+                            currentVM: currentVM,
+                            displayName: { dataVM.displayName(for: $0) },
+                            plannedWorkout: scheduledWorkoutForToday,
+                            planRef: scheduledPlanRefForToday
+                        )
+                    },
+                    onManageLimitations: { showTrainingLimitations = true }
+                )
+                .confirmationDialog(
+                    "Skip \(workout.name)?",
+                    isPresented: $showSkipRotationConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Swap to \(skip?.nextName ?? "the next workout")", role: .destructive) {
+                        dataVM.skipPlannedWorkoutAndAdvanceRotation()
                     }
-                } else {
-                    homeAskCoachOverflowButton(todayWorkoutName: nil, isRestDay: false)
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    if let skip {
+                        Text("\(skip.currentName) comes out of today's plan. \(skip.nextName) becomes today's workout, and the rest of your rotation moves up with it.")
+                    }
                 }
             }
 
@@ -1738,26 +1785,6 @@ struct HomeView: View {
             tabSelection: rootTabSelection,
             coachDeepLink: coachDeepLink
         )
-    }
-
-    private func homeAskCoachOverflowButton(todayWorkoutName: String?, isRestDay: Bool) -> some View {
-        HStack {
-            Spacer(minLength: 0)
-            Menu {
-                Button("Ask Coach", systemImage: "bubble.left.and.bubble.right") {
-                    openAskCoachFromHome(todayWorkoutName: todayWorkoutName, isRestDay: isRestDay)
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.bordered)
-            .accessibilityLabel("More workout actions")
-            .accessibilityHint("Ask Coach")
-            .accessibilityIdentifier(FitLogA11yID.homeAskCoach)
-        }
     }
 
     private func scheduleBlockTransitionToastDismissIfVisible() {
@@ -2254,13 +2281,13 @@ private struct HomeWorkoutLibraryView: View {
             }
         }
         .listStyle(.plain)
+        .carbideOwnedEditMode()
         .navigationTitle("Workouts")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $workoutSearchText, prompt: "Search workouts")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-                    .disabled(!searchTrimmed.isEmpty)
+                CarbideToolbarEditButton(isEnabled: searchTrimmed.isEmpty)
             }
         }
         .alert("Rename Workout", isPresented: Binding(

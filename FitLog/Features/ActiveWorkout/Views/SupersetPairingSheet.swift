@@ -82,6 +82,7 @@ struct SupersetPairingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
         }

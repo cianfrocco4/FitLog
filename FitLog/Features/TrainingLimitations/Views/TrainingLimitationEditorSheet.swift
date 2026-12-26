@@ -123,6 +123,7 @@ struct TrainingLimitationEditorSheet: View {
                         .accessibilityLabel("Cancel")
                         .accessibilityHint("Closes without saving")
                         .accessibilityAddTraits(.isButton)
+                        .carbideToolbarTextButton()
                 }
                 if canSave {
                     ToolbarItem(placement: .confirmationAction) {
@@ -130,6 +131,7 @@ struct TrainingLimitationEditorSheet: View {
                             .accessibilityLabel("Save")
                             .accessibilityHint(saveHint)
                             .accessibilityAddTraits(.isButton)
+                            .carbideToolbarTextButton()
                     }
                 }
             }
@@ -566,6 +568,7 @@ private struct LimitationExercisePickerSheet: View {
                     Button("Done") { dismiss() }
                         .accessibilityLabel("Done")
                         .accessibilityAddTraits(.isButton)
+                        .carbideToolbarTextButton()
                 }
             }
         }

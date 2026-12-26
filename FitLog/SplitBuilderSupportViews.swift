@@ -48,6 +48,7 @@ struct SplitMuscleMultiPickerView: View {
                     onCancel()
                     dismiss()
                 }
+                    .carbideToolbarTextButton()
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
@@ -55,6 +56,7 @@ struct SplitMuscleMultiPickerView: View {
                     onDone(arr.isEmpty ? [.other] : arr)
                     dismiss()
                 }
+                    .carbideToolbarTextButton()
             }
         }
         .onAppear {
@@ -103,6 +105,7 @@ struct SplitExerciseSuggestSheet: View {
                     onCancel()
                     dismiss()
                 }
+                    .carbideToolbarTextButton()
             }
         }
         .onAppear {
@@ -143,6 +146,7 @@ struct SplitLibraryPickerView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
+                    .carbideToolbarTextButton()
             }
         }
     }

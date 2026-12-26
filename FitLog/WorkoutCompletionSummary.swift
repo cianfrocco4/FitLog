@@ -625,6 +625,7 @@ struct WorkoutCompletionSummaryView: View {
                     Button("Done", action: onDone)
                         .fontWeight(.semibold)
                         .accessibilityHint("Dismisses the workout summary")
+                        .carbideToolbarTextButton()
                 }
             }
             .sensoryFeedback(.success, trigger: appearHapticTick)

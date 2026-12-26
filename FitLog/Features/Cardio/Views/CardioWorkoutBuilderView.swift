@@ -67,6 +67,7 @@ struct CardioWorkoutBuilderView: View {
                 Text("Exercises")
             }
         }
+        .carbideOwnedEditMode()
         .navigationTitle("Cardio Builder")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -75,9 +76,10 @@ struct CardioWorkoutBuilderView: View {
                     viewModel.renameWorkout()
                     dismiss()
                 }
+                    .carbideToolbarTextButton()
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                EditButton()
+                CarbideToolbarEditButton()
                 Menu {
                     Button {
                         showTemplatePicker = true

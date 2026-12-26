@@ -74,6 +74,7 @@ struct MissedDayRescheduleDiffSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onDismiss)
                         .accessibilityHint("Dismisses the reschedule preview")
+                        .carbideToolbarTextButton()
                 }
             }
             .accessibilityElement(children: .contain)

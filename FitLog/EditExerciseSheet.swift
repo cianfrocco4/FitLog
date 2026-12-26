@@ -52,11 +52,13 @@ struct EditExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Save") {
                         saveAndDismiss()
                     }
+                        .carbideToolbarTextButton()
                     .disabled(!isBuiltIn && (name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
@@ -168,6 +170,7 @@ struct EditExerciseSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { showMusclePicker = false }
+                        .carbideToolbarTextButton()
                 }
             }
         }

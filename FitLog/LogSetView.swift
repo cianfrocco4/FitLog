@@ -317,6 +317,7 @@ struct LogSetView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Close") { dismiss() }
+                                .carbideToolbarTextButton()
                         }
                     }
             }
@@ -635,6 +636,7 @@ struct LogSetView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -683,6 +685,7 @@ struct LogSetView: View {
                         }
                     }
                     .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                     .disabled(!canSaveSet)
                     .accessibilityHint(saveAccessibilityHint)
                 }

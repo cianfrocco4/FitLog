@@ -190,6 +190,7 @@ struct ProgramTemplateGalleryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { customizingTemplate = nil }
+                        .carbideToolbarTextButton()
                 }
             }
         }

@@ -443,6 +443,7 @@ struct CoachPlanPreviewView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { activeSheet = nil }
+                        .carbideToolbarTextButton()
                 }
             }
         }
@@ -481,6 +482,7 @@ struct CoachPlanPreviewView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { activeSheet = nil }
+                        .carbideToolbarTextButton()
                 }
             }
         }
@@ -509,6 +511,7 @@ struct CoachPlanPreviewView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { activeSheet = nil }
+                        .carbideToolbarTextButton()
                 }
             }
         }

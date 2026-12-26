@@ -122,6 +122,7 @@ struct SlotLibraryPickerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
             }
             .sheet(isPresented: $showNewExercise) {

@@ -50,6 +50,7 @@ struct PlanCalendarTipSheet: View {
                     Button("Done") { dismiss() }
                         .accessibilityLabel("Done")
                         .accessibilityHint("Closes calendar tips")
+                        .carbideToolbarTextButton()
                 }
             }
         }

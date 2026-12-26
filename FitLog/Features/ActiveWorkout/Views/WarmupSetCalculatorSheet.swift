@@ -75,6 +75,7 @@ struct WarmupSetCalculatorSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                         .accessibilityLabel("Close warm-up calculator")
+                        .carbideToolbarTextButton()
                 }
             }
         }

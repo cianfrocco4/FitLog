@@ -131,6 +131,7 @@ struct PlateCalculatorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Use \(WeightStoreConversion.formatDisplay(achievedTotal)) \(unitLabel)") {
@@ -138,6 +139,7 @@ struct PlateCalculatorSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                 }
             }
             .keyboardDismissToolbar()

@@ -138,6 +138,7 @@ struct NewExerciseSheet: View {
                         ProgressView()
                     } else {
                         Button("Save", action: saveTapped)
+                            .carbideToolbarTextButton()
                             .disabled(trimmedDisplayName(name).isEmpty)
                     }
                 }
@@ -156,6 +157,7 @@ struct NewExerciseSheet: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Cancel") { showMusclePicker = false }
+                                .carbideToolbarTextButton()
                         }
                     }
                 }
@@ -269,12 +271,14 @@ struct NewExerciseSheet: View {
                         muscleSuggestionWasAppliedInReview = false
                         reviewPayload = nil
                     }
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Save exercise") {
                         commitAfterReview()
                     }
                     .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                     .disabled(trimmedDisplayName(reviewEditedName).isEmpty)
                 }
             }

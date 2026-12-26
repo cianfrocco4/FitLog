@@ -55,6 +55,7 @@ struct SplitBuilderView: View {
                             dismissBuilderSheet()
                         }
                     }
+                    .carbideToolbarTextButton()
                     .accessibilityHint(
                         viewModel.hasUnsavedProgramChanges
                             ? "Asks before discarding unsaved program changes"

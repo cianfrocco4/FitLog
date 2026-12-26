@@ -82,6 +82,7 @@ struct CompetitorCSVImportPreviewSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(DataImportPresentation.previewCancelAction) { cancel() }
                         .accessibilityHint("Closes the import preview without changing history")
+                        .carbideToolbarTextButton()
                 }
             }
         }

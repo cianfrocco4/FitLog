@@ -37,6 +37,7 @@ struct QuickLogRepeatYesterdaySheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                         .accessibilityHint("Closes quick log without starting a workout")
+                        .carbideToolbarTextButton()
                 }
             }
         }

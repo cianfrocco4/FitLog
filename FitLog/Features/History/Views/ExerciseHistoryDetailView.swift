@@ -228,6 +228,7 @@ struct ExerciseHistoryDetailView: View {
                 .accessibilityLabel("Ask Coach")
                 .accessibilityHint("Opens Coach with a prompt about this exercise")
                 .accessibilityIdentifier(FitLogA11yID.exerciseAskCoach)
+                    .carbideToolbarTextButton()
             }
         }
         .sheet(isPresented: $showPaywall) {

@@ -44,16 +44,19 @@ struct SplitApplyConfirmationView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onCancel)
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Save preset") {
                         showSavePresetAlert = true
                     }
                     .accessibilityLabel("Save split as preset")
+                        .carbideToolbarTextButton()
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply", action: confirmApply)
                         .fontWeight(.semibold)
+                        .carbideToolbarTextButton()
                 }
             }
             .alert("Save preset", isPresented: $showSavePresetAlert) {
