@@ -120,7 +120,7 @@ Continuous corners. Prefer `RoundedRectangle(cornerRadius:style: .continuous)` o
 | --- | --- | --- |
 | `minimum` | 44 | Apple HIG minimum tap target, in points |
 
-Apply `.carbideMinHitTarget()` or `.carbideTapTarget()` to the tappable content so the hit area is at least 44×44pt with `.contentShape(Rectangle())`. Put the modifier on the `Button` or `Menu` **label**, or on a view that owns the gesture. A `Button` hit-tests its label, so the same modifier on the `Button` itself can enlarge layout without enlarging the action area. For a `Button` that does not already use another custom style, `.buttonStyle(.carbideHitTarget)` expands the label in place. Visual chrome may stay smaller than the hit area.
+Apply `.carbideMinHitTarget()` or `.carbideTapTarget()` to the tappable content so the hit area is at least 44×44pt with `.contentShape(Rectangle())`. Put the modifier on the `Button` or `Menu` **label**, or on a view that owns the gesture. A `Button` hit-tests its label, so the same modifier on the `Button` itself can enlarge layout without enlarging the action area. Keep the button’s existing style; the hit-target helpers do not replace `.automatic`, `.plain`, `.bordered`, or `.carbideProminent`. Visual chrome may stay smaller than the hit area.
 
 ## Layout and whitespace rhythm
 
@@ -152,7 +152,7 @@ Standing iOS UX rules for Carbide:
 3. Secondary detail disclosures open in native half-sheets (`.medium` / `.large` detents) so hero content and primary CTAs stay put.
 4. **Dark-glass toolbar and capsule text contrast.** Navigation bar, toolbar, and capsule text buttons (`Edit`, `Done`, `Today`, `Cancel`, `Save`, and siblings) use high-contrast foreground styling of at least **4.5:1**. On dark glass that is `FitlogPalette.primaryText` / crisp titanium-white; in Light Mode the same token stays crisp obsidian. Apply `carbideToolbarTextButton()` or an equivalent explicit foreground. Enabled labels never fall back to dim default gray on dark glass. Disabled labels may use `FitlogPalette.secondaryText`, and must stay readable.
 5. **No orphan or stacked `•••` overflow menus.** Never render a standalone overflow button on its own row in empty vertical space, and never stack duplicate `•••` menus in adjacent hero zones. Keep one overflow beside the primary CTA, or fold leftover secondary actions into an existing menu or inline affordance.
-6. **Design-token drift.** New SwiftUI lines in the app, widgets, and Live Activity use `FitlogPalette`, `CarbideSpacing`, `CarbideTypography`, `CarbideRadius`, and `CarbideHitTarget`. Those token files compile into the `FitLog`, `FitLogWidgets`, and `FitLogLiveActivityExtension` targets. Run [`scripts/check-design-drift.sh`](../scripts/check-design-drift.sh) on the PR diff. The check inspects added lines against the merge base with `origin/main` (or `--base`), so later base-branch edits and untouched legacy screens stay unflagged until they are migrated.
+6. **Design-token drift.** New SwiftUI lines in the FitLog app target use `FitlogPalette`, `CarbideSpacing`, `CarbideTypography`, `CarbideRadius`, and `CarbideHitTarget`. Run [`scripts/check-design-drift.sh`](../scripts/check-design-drift.sh) on the PR diff. The check inspects added lines against the merge-base, so legacy screens stay untouched until they are migrated. Widget and Live Activity targets do not compile those app tokens yet.
 
 ## Visual evidence for UI PRs
 

@@ -13,10 +13,6 @@
 		A1B2C3D12F4DEC20006BE004 /* RestTimerActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE001 /* RestTimerActivityAttributes.swift */; };
 		D4E5F6A72F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */; };
 		D4E5F6A92F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */; };
-		C4B1D7E12F4DEC20006BE103 /* FitlogPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B1D7E12F4DEC20006BE101 /* FitlogPalette.swift */; };
-		C4B1D7E12F4DEC20006BE104 /* FitlogPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B1D7E12F4DEC20006BE101 /* FitlogPalette.swift */; };
-		C4B1D7E12F4DEC20006BE105 /* CarbideDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B1D7E12F4DEC20006BE102 /* CarbideDesignTokens.swift */; };
-		C4B1D7E12F4DEC20006BE106 /* CarbideDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4B1D7E12F4DEC20006BE102 /* CarbideDesignTokens.swift */; };
 		A1B2C3D12F4DEC20006BE00B /* FitLogLiveActivityExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D12F4DEC20006BE005 /* FitLogLiveActivityExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D4E5F6AF2F4DEC20006BE04D /* FitLogWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D4E5F6A52F4DEC20006BE041 /* FitLogWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -77,8 +73,6 @@
 		B2C3D4E72F4DEC20006BE030 /* Configuration.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Configuration.storekit; sourceTree = SOURCE_ROOT; };
 		D4E5F6A52F4DEC20006BE041 /* FitLogWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FitLogWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
-		C4B1D7E12F4DEC20006BE101 /* FitlogPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FitlogPalette.swift; path = FitLog/FitlogPalette.swift; sourceTree = SOURCE_ROOT; };
-		C4B1D7E12F4DEC20006BE102 /* CarbideDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CarbideDesignTokens.swift; path = FitLog/CarbideDesignTokens.swift; sourceTree = SOURCE_ROOT; };
 		E1A77E562F4DEC20006BE0A1 /* DeviceCheck.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceCheck.framework; path = System/Library/Frameworks/DeviceCheck.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -190,8 +184,6 @@
 				B2C3D4E62F4DEC20006BE021 /* Config */,
 				B2C3D4E72F4DEC20006BE030 /* Configuration.storekit */,
 				A1B2C3D12F4DEC20006BE002 /* Shared */,
-				C4B1D7E12F4DEC20006BE101 /* FitlogPalette.swift */,
-				C4B1D7E12F4DEC20006BE102 /* CarbideDesignTokens.swift */,
 				9226B5A22F4DEC1D006B04FE /* FitLog */,
 				A1B2C3D12F4DEC20006BE00F /* FitLogLiveActivityExtension */,
 				D4E5F6A42F4DEC20006BE044 /* FitLogWidgets */,
@@ -471,8 +463,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D12F4DEC20006BE004 /* RestTimerActivityAttributes.swift in Sources */,
-				C4B1D7E12F4DEC20006BE104 /* FitlogPalette.swift in Sources */,
-				C4B1D7E12F4DEC20006BE106 /* CarbideDesignTokens.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -481,8 +471,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				D4E5F6A92F4DEC20006BE040 /* WidgetSnapshot.swift in Sources */,
-				C4B1D7E12F4DEC20006BE103 /* FitlogPalette.swift in Sources */,
-				C4B1D7E12F4DEC20006BE105 /* CarbideDesignTokens.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

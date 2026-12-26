@@ -110,23 +110,6 @@ private struct CarbideMinHitTargetModifier: ViewModifier {
     }
 }
 
-/// Expands `configuration.label` to the 44pt hit target. Use this when the
-/// button has no other custom style. If the button already uses `.plain`,
-/// `.bordered`, or `.carbideProminent`, apply `.carbideTapTarget()` inside
-/// the label so that style stays intact.
-struct CarbideHitTargetButtonStyle: ButtonStyle {
-    var minimum: CGFloat = CarbideHitTarget.minimum
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .modifier(CarbideMinHitTargetModifier(minimum: minimum))
-    }
-}
-
-extension ButtonStyle where Self == CarbideHitTargetButtonStyle {
-    static var carbideHitTarget: CarbideHitTargetButtonStyle { CarbideHitTargetButtonStyle() }
-}
-
 extension View {
     /// Expand the hit area to at least `minimum` × `minimum` points without
     /// changing the view's drawn chrome. Apply this to the `Button` or

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Carbide design-token drift guard.
 
-Inspects *added* lines in SwiftUI view files so pre-existing legacy code is
-never flagged. Default comparison is the working tree (and untracked files)
-against the merge base of ``HEAD`` and ``origin/main``. Pass ``--files`` to
-scan whole files, which is the mode used by ``--self-test``.
+Inspects *added* lines in FitLog app-target SwiftUI files so pre-existing
+legacy code is never flagged. Default comparison is the working tree (and
+untracked files) against the merge-base of ``HEAD`` and ``origin/main``.
+If the clone is shallow and the merge-base is missing, the scan deepens
+history when it can, then falls back to a direct diff against the base ref.
+Pass ``--files`` to scan whole files, which is the mode used by ``--self-test``.
+
+Widget and Live Activity targets are out of scope: ``FitlogPalette`` and
+``CarbideDesignTokens`` compile only in the FitLog app target.
 
 Usage:
   scripts/check-design-drift.sh
@@ -45,10 +50,10 @@ from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Tokens live in the FitLog app target. Widget and Live Activity extensions
+# cannot import FitlogPalette / CarbideDesignTokens without a later share step.
 SWIFTUI_ROOTS = (
     "FitLog/",
-    "FitLogWidgets/",
-    "FitLogLiveActivityExtension/",
 )
 
 TOKEN_FILE_NAMES = {
@@ -263,14 +268,39 @@ def parse_added_lines(diff_text: str) -> Iterator[Tuple[str, int, str]]:
             new_line += 1
 
 
+def is_shallow_repository(cwd: Path) -> bool:
+    probed = git(["rev-parse", "--is-shallow-repository"], cwd)
+    return probed.returncode == 0 and probed.stdout.strip() == "true"
+
+
+def deepen_shallow_history(base: str, cwd: Path) -> None:
+    remote_branch = base.split("/", 1)[1] if base.startswith("origin/") else base
+    git(["fetch", "--deepen=200", "origin", remote_branch], cwd)
+    git(["fetch", "--deepen=200", "origin"], cwd)
+
+
 def resolve_merge_base(base: str, cwd: Path) -> str:
     merge = git(["merge-base", "HEAD", base], cwd)
     sha = merge.stdout.strip()
-    if merge.returncode != 0 or not sha:
-        raise RuntimeError(
-            merge.stderr.strip() or f"Could not find merge base between HEAD and {base}."
+    if merge.returncode == 0 and sha:
+        return sha
+
+    if is_shallow_repository(cwd):
+        deepen_shallow_history(base, cwd)
+        merge = git(["merge-base", "HEAD", base], cwd)
+        sha = merge.stdout.strip()
+        if merge.returncode == 0 and sha:
+            return sha
+        print(
+            "check-design-drift: shallow clone has no merge-base with "
+            f"{base}; falling back to a direct diff against {base}.",
+            file=sys.stderr,
         )
-    return sha
+        return base
+
+    raise RuntimeError(
+        merge.stderr.strip() or f"Could not find merge base between HEAD and {base}."
+    )
 
 
 def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violation]:
@@ -513,19 +543,37 @@ def _self_test_merge_base() -> Optional[str]:
     """Prove a moved main tip does not flag untouched legacy lines."""
     with tempfile.TemporaryDirectory(prefix="carbide-drift-git-") as tmp:
         repo = Path(tmp)
+        isolated_env = os.environ.copy()
+        isolated_env["GIT_CONFIG_GLOBAL"] = os.devnull
+        isolated_env["GIT_CONFIG_SYSTEM"] = os.devnull
+        isolated_env["GIT_CONFIG_NOSYSTEM"] = "1"
+        isolated_env["GIT_TERMINAL_PROMPT"] = "0"
+
         def run(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                ["git", *args],
+                [
+                    "git",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "tag.gpgSign=false",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    *args,
+                ],
                 cwd=repo,
                 check=False,
                 capture_output=True,
                 text=True,
+                env=isolated_env,
             )
 
         if run(["init", "-b", "main"]).returncode != 0:
             return "merge-base self-test could not git init"
         run(["config", "user.email", "drift-self-test@example.com"])
         run(["config", "user.name", "Drift Self Test"])
+        run(["config", "commit.gpgsign", "false"])
+        run(["config", "core.hooksPath", "/dev/null"])
         view = repo / "FitLog" / "LegacyView.swift"
         view.parent.mkdir(parents=True, exist_ok=True)
         view.write_text(
