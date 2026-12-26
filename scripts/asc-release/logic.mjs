@@ -1538,9 +1538,36 @@ export function selectEditableAppInfo(appInfos = []) {
 
 export function findLocalization(localizations, locale) {
   const list = Array.isArray(localizations) ? localizations : [];
-  return list.find((item) => item.attributes?.locale === locale)
-    || list.find((item) => item.attributes?.locale?.toLowerCase() === String(locale).toLowerCase())
+  const wanted = String(locale ?? "").trim().toLowerCase();
+  if (!wanted) return null;
+  return list.find((item) => String(item.attributes?.locale ?? "").trim().toLowerCase() === wanted)
     || null;
+}
+
+function localizationErrorText(err) {
+  if (!err) return "";
+  const errors = err.body?.errors;
+  if (Array.isArray(errors) && errors.length > 0) {
+    return errors
+      .map((item) => [item?.code, item?.title, item?.detail].filter(Boolean).join(" "))
+      .filter(Boolean)
+      .join(" ");
+  }
+  return String(err.message || err);
+}
+
+/**
+ * App Store Connect returns 409 ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE when a
+ * locale already exists. Other 409s (state conflicts, relationship errors) must
+ * still fail the sync.
+ */
+export function isDuplicateLocaleConflict(err) {
+  if (err?.status !== 409) return false;
+  const text = localizationErrorText(err);
+  if (/\bENTITY_ERROR\.ATTRIBUTE\.INVALID\.DUPLICATE\b/i.test(text)) return true;
+  if (/\bduplicate\b/i.test(text) && /\blocale\b/i.test(text)) return true;
+  return /\blocale\b[\s\S]{0,80}\balready exists\b/i.test(text)
+    || /\balready exists\b[\s\S]{0,80}\blocale\b/i.test(text);
 }
 
 export function localizationAttributes(resource, keys) {
