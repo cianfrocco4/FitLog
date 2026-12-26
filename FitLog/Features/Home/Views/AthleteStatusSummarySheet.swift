@@ -18,6 +18,7 @@ struct AthleteStatusSummarySheet: View {
 
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
 
     var body: some View {
         NavigationStack {
@@ -98,6 +99,7 @@ struct AthleteStatusSummarySheet: View {
             NavigationLink {
                 TrainingLimitationsView(exerciseLibrary: exerciseLibrary, displayName: displayName)
                     .environment(trainingLimitationsModel)
+                    .environment(easeBackInRampModel)
             } label: {
                 Text(LimitationCopy.manageLimitations)
                     .font(.body.weight(.semibold))
@@ -175,6 +177,7 @@ struct AthleteStatusSummarySheet: View {
     )
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
+    .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
 }
 
 #Preview("Athlete Status combined dark") {
@@ -190,6 +193,7 @@ struct AthleteStatusSummarySheet: View {
     )
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
+    .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     .preferredColorScheme(.dark)
 }
 #endif

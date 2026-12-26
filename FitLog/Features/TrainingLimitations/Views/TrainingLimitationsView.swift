@@ -13,6 +13,7 @@ struct TrainingLimitationsView: View {
     var displayName: (Exercise) -> String = { $0.name }
 
     @Environment(TrainingLimitationsModel.self) private var model
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editorItem: EditorItem?
     @State private var pendingDelete: TrainingLimitation?
@@ -49,6 +50,13 @@ struct TrainingLimitationsView: View {
 
                 if !model.dueForReview().isEmpty {
                     checkInSection
+                }
+
+                if let ramp = easeBackInRampModel.primaryActiveRamp {
+                    EaseBackInActiveBanner(ramp: ramp) {
+                        easeBackInRampModel.dismissRamp(id: ramp.id)
+                    }
+                    hairline
                 }
 
                 if showsLegacyBanner {
@@ -122,6 +130,14 @@ struct TrainingLimitationsView: View {
         .sensoryFeedback(.selection, trigger: model.limitations.count)
         .onAppear(perform: seedPreviewFromActiveLimitation)
         .accessibilityIdentifier(FitLogA11yID.trainingLimitationsView)
+        .easeBackInOfferPresentation()
+    }
+
+    private func resolveLimitation(_ limitation: TrainingLimitation) {
+        model.resolve(id: limitation.id)
+        if let resolved = model.limitations.first(where: { $0.id == limitation.id }) {
+            easeBackInRampModel.offerAfterResolving(resolved)
+        }
     }
 
     private var showsLegacyBanner: Bool {
@@ -157,7 +173,7 @@ struct TrainingLimitationsView: View {
                         model.keepAndReschedule(id: limitation.id, weeks: weeks)
                     },
                     onPause: { model.pause(id: limitation.id) },
-                    onResolve: { model.resolve(id: limitation.id) },
+                    onResolve: { resolveLimitation(limitation) },
                     onLater: { model.snoozeReview(id: limitation.id, days: 7) }
                 )
                 .padding(.vertical, 8)
@@ -324,7 +340,7 @@ struct TrainingLimitationsView: View {
                         .accessibilityLabel("Resume \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                 }
                 if limitation.status != .resolved {
-                    textAction("Resolve") { model.resolve(id: limitation.id) }
+                    textAction("Resolve") { resolveLimitation(limitation) }
                         .accessibilityLabel("Resolve \(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side)) limitation")
                 }
                 textAction("Delete", destructive: true) { pendingDelete = limitation }
@@ -397,6 +413,7 @@ private struct EditorItem: Identifiable {
     NavigationStack {
         TrainingLimitationsView(exerciseLibrary: StrengthExerciseSeed.allExercises())
             .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
+            .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     }
 }
 
@@ -416,6 +433,7 @@ private struct EditorItem: Identifiable {
                     )
                 )
             )
+            .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     }
     .preferredColorScheme(.dark)
 }
@@ -424,6 +442,7 @@ private struct EditorItem: Identifiable {
     NavigationStack {
         TrainingLimitationsView(exerciseLibrary: StrengthExerciseSeed.allExercises())
             .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
+            .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     }
     .environment(\.dynamicTypeSize, .accessibility2)
 }

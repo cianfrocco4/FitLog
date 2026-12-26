@@ -23,6 +23,7 @@ struct InlineSwapSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DataManager.self) private var dataVM
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var pendingSwapExercise: Exercise?
@@ -260,6 +261,7 @@ struct InlineSwapSheet: View {
                     )
                 }
                 .environment(trainingLimitationsModel)
+                .environment(easeBackInRampModel)
                 .environment(dataVM)
             }
         }

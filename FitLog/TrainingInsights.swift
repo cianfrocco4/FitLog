@@ -669,11 +669,19 @@ extension DataManager {
             }
         }()
 
+        let skipRecords = ExerciseSkipReasonLookup.records()
         let recentLogs: [(Date, ExerciseLog)] = completedSessions
             .compactMap { session in
                 guard let date = session.endTime,
                       let log = session.exerciseLogs.first(where: { $0.workoutExercise.exerciseId == exerciseId })
                 else { return nil }
+                if ExerciseSkipProgressionFilter.excludesFromProgression(
+                    sessionID: session.id,
+                    exerciseID: exerciseId,
+                    records: skipRecords
+                ) {
+                    return nil
+                }
                 return (date, log)
             }
             .sorted { $0.0 > $1.0 }

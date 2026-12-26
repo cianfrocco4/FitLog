@@ -172,6 +172,10 @@ final class CurrentWorkoutSessionViewModel {
 
         // Persist first so the streak counters include the session that just finished.
         dataManager.appendCompletedSession(session)
+        EaseBackInRampRuntime.recordCompletedSession(
+            session,
+            library: dataManager.globalExercises
+        )
         try? UserDefaultsConsistencyLockStore().reconcile(
             completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: dataManager.completedSessions),
             now: finishedAt,

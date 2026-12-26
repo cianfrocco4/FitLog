@@ -14,6 +14,7 @@ struct ReadinessDetailView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
     @State private var showTrainingLimitations = false
@@ -278,6 +279,7 @@ struct ReadinessDetailView: View {
                 )
             }
             .environment(trainingLimitationsModel)
+            .environment(easeBackInRampModel)
             .environment(dataVM)
         }
     }

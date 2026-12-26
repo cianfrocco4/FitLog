@@ -10,6 +10,7 @@ import SwiftUI
 
 struct LimitationReviewHomeSection: View {
     @Environment(TrainingLimitationsModel.self) private var model
+    @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
 
     var body: some View {
         let due = model.dueForReview()
@@ -25,7 +26,12 @@ struct LimitationReviewHomeSection: View {
                             model.keepAndReschedule(id: limitation.id, weeks: weeks)
                         },
                         onPause: { model.pause(id: limitation.id) },
-                        onResolve: { model.resolve(id: limitation.id) },
+                        onResolve: {
+                            model.resolve(id: limitation.id)
+                            if let resolved = model.limitations.first(where: { $0.id == limitation.id }) {
+                                easeBackInRampModel.offerAfterResolving(resolved)
+                            }
+                        },
                         onLater: { model.snoozeReview(id: limitation.id, days: 7) }
                     )
                 }
@@ -54,6 +60,7 @@ struct LimitationReviewHomeSection: View {
                 )
             )
         )
+        .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
         .padding()
 }
 #endif

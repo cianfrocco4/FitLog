@@ -14,7 +14,8 @@ enum AdaptiveOverloadSessionLookup {
         exerciseId: UUID,
         completedSessions: [WorkoutSession],
         currentSession: WorkoutSession? = nil,
-        limit: Int = 4
+        limit: Int = 4,
+        skipRecords: [ExerciseSkipRecord] = ExerciseSkipReasonLookup.records()
     ) -> [ExerciseSessionSnapshot] {
         var snapshots: [ExerciseSessionSnapshot] = []
 
@@ -29,6 +30,13 @@ enum AdaptiveOverloadSessionLookup {
 
         for session in completed {
             if session.id == currentSession?.id { continue }
+            if ExerciseSkipProgressionFilter.excludesFromProgression(
+                sessionID: session.id,
+                exerciseID: exerciseId,
+                records: skipRecords
+            ) {
+                continue
+            }
             guard let snap = snapshot(for: exerciseId, in: session) else { continue }
             snapshots.append(snap)
             if snapshots.count >= limit { break }
