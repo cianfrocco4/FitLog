@@ -56,7 +56,7 @@ import Testing
         #expect(CarbideSpacing.pillVerticalPadding == 8)
         #expect(CarbideSpacing.hairlineDividerHeight == 1)
         #expect(CarbideSpacing.hairlineDividerHeight(displayScale: 2) == 0.5)
-        #expect(CarbideSpacing.hairlineDividerHeight(displayScale: 3) == 1.0 / 3.0)
+        #expect(abs(CarbideSpacing.hairlineDividerHeight(displayScale: 3) - (1.0 / 3.0)) < 0.0001)
         #expect(CarbideSpacing.hairlineDividerHeight(displayScale: 0) == 1)
     }
 
