@@ -95,12 +95,12 @@ struct MuscleGroupHistoryDetailView: View {
                     ForEach(item.logs) { log in
                         DisclosureGroup {
                             ForEach(log.loggedSets) { set in
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                                     HStack {
                                         Text(set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit))
                                         if let badge = set.setTypeBadgeLabel {
                                             Text(badge)
-                                                .font(.caption)
+                                                .carbideCaption()
                                                 .foregroundStyle(.secondary)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
@@ -111,7 +111,7 @@ struct MuscleGroupHistoryDetailView: View {
                                     let summary = set.configurationSummary(fieldNames: log.workoutExercise.configurationFields)
                                     if !summary.isEmpty {
                                         Text(summary)
-                                            .font(.caption)
+                                            .carbideCaption()
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -121,7 +121,7 @@ struct MuscleGroupHistoryDetailView: View {
                                 Text(dataVM.displayName(for: log.workoutExercise))
                                 if let slotLabel = HistoryView.templateSlotCaption(for: log, session: item.session, libraryWorkouts: dataVM.userWorkouts) {
                                     Text("From plan: \(slotLabel)")
-                                        .font(.caption)
+                                        .carbideCaption()
                                         .foregroundStyle(.secondary)
                                 }
                             }

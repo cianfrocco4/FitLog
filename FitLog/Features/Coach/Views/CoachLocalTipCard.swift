@@ -9,20 +9,21 @@ import SwiftUI
 
 struct CoachLocalTipCard: View {
     let tip: CoachLocalTip
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
                 Text("TODAY'S TIP")
                     .font(.caption.weight(.semibold))
                     .tracking(1.1)
                     .foregroundStyle(FitlogPalette.secondaryText)
                 Label(tip.title, systemImage: tip.systemImage)
-                    .font(.headline)
+                    .carbideSectionHeader()
                     .foregroundStyle(FitlogPalette.primaryText)
                     .accessibilityAddTraits(.isHeader)
 
@@ -36,12 +37,12 @@ struct CoachLocalTipCard: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityIdentifier(FitLogA11yID.coachLocalTipCaption)
             }
-            .padding(.vertical, 14)
+            .padding(.vertical, CarbideSpacing.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachLocalTip)

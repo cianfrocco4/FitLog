@@ -12,13 +12,13 @@ struct CoachChatActionCardView: View {
     let onApply: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Label(action.title, systemImage: iconName)
                 .font(.subheadline.weight(.semibold))
 
             if let detail = action.detail, !detail.isEmpty {
                 Text(detail)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
 
@@ -36,10 +36,10 @@ struct CoachChatActionCardView: View {
                     .accessibilityAddTraits(.isButton)
             }
         }
-        .padding(12)
+        .padding(CarbideSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
         )
         .accessibilityElement(children: .combine)

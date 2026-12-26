@@ -29,13 +29,13 @@ struct HomeStartWorkoutSheet: View {
                             dismiss()
                             onStartScheduled()
                         }) {
-                            HStack(spacing: 12) {
+                            HStack(spacing: CarbideSpacing.sm) {
                                 Image(systemName: "sun.max.fill")
                                     .font(.title3)
                                     .foregroundStyle(.tint)
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                                     Text("Today's plan")
-                                        .font(.headline)
+                                        .carbideSectionHeader()
                                     Text(scheduled.name)
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
@@ -56,16 +56,16 @@ struct HomeStartWorkoutSheet: View {
                                 dismiss()
                                 onStartLibrary(workout)
                             } label: {
-                                HStack(spacing: 12) {
+                                HStack(spacing: CarbideSpacing.sm) {
                                     Image(systemName: workout.workoutKind.homeSystemImage)
                                         .foregroundStyle(workout.workoutKind.homeAccentColor)
                                         .frame(width: 28)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(workout.name)
-                                            .font(.headline)
+                                            .carbideSectionHeader()
                                             .foregroundStyle(.primary)
                                         Text(HomeWorkoutFormatting.lastDoneLabel(for: lastCompletedDates[workout.id]))
-                                            .font(.caption)
+                                            .carbideCaption()
                                             .foregroundStyle(.secondary)
                                     }
                                 }

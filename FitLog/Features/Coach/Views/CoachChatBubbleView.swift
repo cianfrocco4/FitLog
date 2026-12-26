@@ -15,7 +15,7 @@ struct CoachChatBubbleView: View {
 
     var body: some View {
         VStack(alignment: message.isUser ? .trailing : .leading, spacing: 6) {
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: CarbideSpacing.xs) {
                 if message.isUser { Spacer(minLength: 48) }
 
                 if !message.isUser {
@@ -72,7 +72,7 @@ struct CoachChatBubbleView: View {
 
     @ViewBuilder
     private var assistantFooter: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CarbideSpacing.sm) {
             Button {
                 onFeedback(message.feedback == .up ? nil : .up)
             } label: {
@@ -89,7 +89,7 @@ struct CoachChatBubbleView: View {
 
             Spacer()
         }
-        .font(.caption)
+        .carbideCaption()
         .foregroundStyle(.secondary)
         .padding(.leading, 36)
     }

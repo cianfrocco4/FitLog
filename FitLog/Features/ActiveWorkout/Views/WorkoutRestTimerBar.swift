@@ -40,8 +40,7 @@ struct WorkoutRestTimerBar: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.linear(duration: 0.35), value: progress)
                 Text("\(remainingSeconds)")
-                    .font(.system(.title3, weight: .bold))
-                    .monospacedDigit()
+                    .carbideTabularNumericPill()
                     .foregroundStyle(ringColor)
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -62,14 +61,14 @@ struct WorkoutRestTimerBar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Button {
                     onAdjust(-15)
                     buttonAdjustTrigger += 1
                 } label: {
                     Text("−15")
                         .font(.caption.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.bordered)
                 .tint(FitlogPalette.ice)
@@ -82,7 +81,7 @@ struct WorkoutRestTimerBar: View {
                 } label: {
                     Text("+15")
                         .font(.caption.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.bordered)
                 .tint(FitlogPalette.ice)
@@ -97,7 +96,8 @@ struct WorkoutRestTimerBar: View {
                 } label: {
                     Label("Skip", systemImage: "forward.fill")
                         .font(.caption.weight(.semibold))
-                        .frame(minWidth: 56, minHeight: 44)
+                        .frame(minWidth: 56)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.bordered)
                 .tint(FitlogPalette.destructive)
@@ -105,12 +105,12 @@ struct WorkoutRestTimerBar: View {
                 .accessibilityHint("Ends the rest timer immediately")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
         }
         .contentShape(Rectangle())
         .gesture(

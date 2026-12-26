@@ -21,7 +21,7 @@ struct HomeProgressDetailSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                     HStack(spacing: 10) {
                         statTile(
                             title: "Strength",
@@ -86,7 +86,7 @@ struct HomeProgressDetailSheet: View {
                             .accessibilityHint("Opens the History tab for more analytics")
                     }
                 }
-                .padding(20)
+                .padding(CarbideSpacing.lg)
             }
             .background(FitlogPalette.canvas)
             .navigationTitle("Progress")

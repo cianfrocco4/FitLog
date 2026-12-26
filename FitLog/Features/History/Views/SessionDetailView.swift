@@ -209,7 +209,7 @@ struct SessionDetailView: View {
     @ViewBuilder
     private func historyExerciseHeader(log: ExerciseLog, letter: String?, accent: Color?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 if let accent {
                     Capsule()
                         .fill(accent)
@@ -228,12 +228,12 @@ struct SessionDetailView: View {
             }
             if let slotLabel = HistoryView.templateSlotCaption(for: log, session: session, libraryWorkouts: dataVM.userWorkouts) {
                 Text("From plan: \(slotLabel)")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
             if !log.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(log.notes)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
         }
@@ -245,7 +245,7 @@ struct SessionDetailView: View {
             && log.loggedSets.allSatisfy { $0.isCardioEntry || $0.countsTowardCardioTotals }
         if showCardioTimeline {
             CardioIntervalTimelineView(loggedSets: log.loggedSets)
-                .padding(.vertical, 4)
+                .padding(.vertical, CarbideSpacing.xxs)
         }
         let listedSets = showCardioTimeline
             ? log.loggedSets.filter { !$0.isCardioEntry }
@@ -257,7 +257,7 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func historyLoggedSetRow(set: LoggedSet, log: ExerciseLog, accent: Color?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
             HStack {
                 if let accent {
                     Capsule()
@@ -279,7 +279,7 @@ struct SessionDetailView: View {
                 }
                 if let rpe = set.rpe {
                     Text(HistoryFormatters.rpeLabel(rpe))
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -300,7 +300,7 @@ struct SessionDetailView: View {
             let summary = set.configurationSummary(fieldNames: log.workoutExercise.configurationFields)
             if !summary.isEmpty {
                 Text(summary)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
             if !set.dropSegments.isEmpty {

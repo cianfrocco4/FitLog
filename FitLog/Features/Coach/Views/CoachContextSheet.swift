@@ -51,13 +51,13 @@ struct CoachContextSheet: View {
                 if summary.wasTruncated {
                     Section {
                         Label("Some details were shortened to fit the coach context limit.", systemImage: "exclamationmark.triangle")
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                     }
                 }
                 Section {
                     Text("The coach only uses this \(AppBrand.name) data. It does not browse the web or access data outside your app.")
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                 }
             }

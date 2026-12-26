@@ -16,8 +16,8 @@ struct HomeWeekStripView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                 Text("This week")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.secondaryText)
@@ -76,7 +76,7 @@ private struct HomeWeeklyRhythmDayColumn: View {
             .frame(width: 28, height: 28)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: day.state)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: CarbideHitTarget.minimum)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.accessibilityLabel)
         .accessibilityAddTraits(day.state == .completed || day.state == .todayCompleted ? .isSelected : [])
@@ -88,7 +88,7 @@ private struct HomeWeeklyRhythmDayColumn: View {
         switch day.state {
         case .completed, .todayCompleted:
             Image(systemName: "checkmark.circle.fill")
-                .font(.body)
+                .carbideBody()
                 .foregroundStyle(FitlogPalette.success)
                 .accessibilityHidden(true)
         case .planned:
@@ -103,7 +103,7 @@ private struct HomeWeeklyRhythmDayColumn: View {
                 .accessibilityHidden(true)
         case .paused, .todayPaused:
             Image(systemName: "pause.circle.fill")
-                .font(.body)
+                .carbideBody()
                 .foregroundStyle(FitlogPalette.caution)
                 .accessibilityHidden(true)
         case .todayRest:

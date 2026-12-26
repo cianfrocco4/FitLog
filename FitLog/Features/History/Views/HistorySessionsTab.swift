@@ -55,7 +55,7 @@ struct HistorySessionsTab: View {
     private var emptySessionsContent: some View {
         let isSearchEmpty = viewModel.sessionsSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if isSearchEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
                 Text("No workouts completed yet")
                     .foregroundStyle(.secondary)
                 Text("Start a workout from Home to build your history.")
@@ -70,7 +70,7 @@ struct HistorySessionsTab: View {
                     .accessibilityHint("Switches to Home so you can begin a workout")
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, CarbideSpacing.xxs)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             Text("No sessions match your search")

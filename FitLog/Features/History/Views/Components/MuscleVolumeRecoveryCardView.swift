@@ -14,7 +14,7 @@ struct MuscleVolumeRecoveryCardView: View {
         HistoryChartCard(title: presentation.title) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(presentation.windowLabel)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
 
                 if presentation.isEmpty {
@@ -38,11 +38,11 @@ struct MuscleVolumeRecoveryCardView: View {
             Text(presentation.emptyTitle)
                 .font(.subheadline.weight(.semibold))
             Text(presentation.emptyMessage)
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(presentation.emptyTitle). \(presentation.emptyMessage)")
     }
@@ -52,11 +52,11 @@ private struct MuscleVolumeRecoveryRowView: View {
     let row: MuscleVolumeRecoveryRowPresentation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: CarbideSpacing.xs) {
                 Text(row.name)
                     .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Text("\(row.setsText) sets")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -67,9 +67,9 @@ private struct MuscleVolumeRecoveryRowView: View {
                     .background(zoneColor.opacity(0.16), in: Capsule())
                     .foregroundStyle(zoneColor)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Text(row.recoveryLabel)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(recoveryColor)
                 if let hours = row.hoursSinceText {
                     Text(hours)

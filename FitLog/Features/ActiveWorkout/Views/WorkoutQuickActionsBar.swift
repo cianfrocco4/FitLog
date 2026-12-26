@@ -87,7 +87,7 @@ struct WorkoutQuickActionsBar: View {
         accessibilityHint: String
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: CarbideSpacing.xxs) {
                 Image(systemName: systemImage)
                     .font(.caption.weight(.semibold))
                 Text(title)
@@ -95,9 +95,9 @@ struct WorkoutQuickActionsBar: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 8)
-            .frame(minHeight: 44)
+            .padding(.horizontal, CarbideSpacing.xs)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+            .frame(minHeight: CarbideHitTarget.minimum)
             .fixedSize(horizontal: true, vertical: false)
             .background(
                 Capsule()

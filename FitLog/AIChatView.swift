@@ -220,7 +220,7 @@ struct AIChatView: View {
     }
 
     private var coachTranscript: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             if !trainingLimitationsModel.active.isEmpty, !coachLimitationsCardDismissed {
                 coachLimitationsCard
             }
@@ -320,7 +320,7 @@ struct AIChatView: View {
 
     @ViewBuilder
     private func messageRow(_ msg: CoachChatMessage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             CoachChatBubbleView(
                 message: msg,
                 onCopy: { UIPasteboard.general.string = msg.text },
@@ -394,7 +394,7 @@ struct AIChatView: View {
     // MARK: - Empty state
 
     private var freeCoachCards: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             if let localTip {
                 CoachLocalTipCard(tip: localTip)
             }
@@ -654,11 +654,11 @@ struct AIChatView: View {
     }
 
     private var coachLimitationsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text("Training Limitations")
                 .font(.subheadline.weight(.semibold))
             Text("Coach can see your saved training limitations and will suggest alternatives. This is general fitness guidance, not medical advice.")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -677,9 +677,9 @@ struct AIChatView: View {
                 .accessibilityAddTraits(.isButton)
             }
         }
-        .padding(12)
+        .padding(CarbideSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FitlogPalette.amber.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(FitlogPalette.amber.opacity(0.10), in: RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -708,7 +708,7 @@ struct AIChatView: View {
     }
 
     private var emptyStateHero: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text("Your training coach")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(FitlogPalette.primaryText)
@@ -717,7 +717,7 @@ struct AIChatView: View {
                 .foregroundStyle(.secondary)
             if viewModel.contextSummary.sessionsThisWeek > 0 {
                 Text("You've logged \(viewModel.contextSummary.sessionsThisWeek) session\(viewModel.contextSummary.sessionsThisWeek == 1 ? "" : "s") in the last 7 days.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.tertiary)
             }
         }
@@ -743,7 +743,7 @@ struct AIChatView: View {
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
-            .padding(.top, 4)
+            .padding(.top, CarbideSpacing.xxs)
             .accessibilityLabel("Disclaimer. Not medical advice. AI can be wrong. Verify important changes.")
     }
 
@@ -754,7 +754,7 @@ struct AIChatView: View {
             Label("AI not configured", systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))
             Text("Add an API key or proxy URL in your scheme (see project docs) to use the coach.")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -765,7 +765,7 @@ struct AIChatView: View {
     private func errorBannerView(_ message: String) -> some View {
         HStack {
             Text(message)
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.red)
             Spacer()
             if viewModel.showRetry {
@@ -781,7 +781,7 @@ struct AIChatView: View {
     }
 
     private var typingIndicator: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: CarbideSpacing.xs) {
             Image(systemName: "figure.strengthtraining.traditional")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(FitlogPalette.chartPrimary)
@@ -793,7 +793,7 @@ struct AIChatView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                         .fill(FitlogPalette.subtleFill)
                 )
             Spacer(minLength: 48)
@@ -804,7 +804,7 @@ struct AIChatView: View {
     // MARK: - Composer
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: CarbideSpacing.xs) {
             TextField("Ask about your training…", text: $viewModel.draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
@@ -823,7 +823,8 @@ struct AIChatView: View {
                 } label: {
                     Image(systemName: "stop.circle.fill")
                         .font(.title)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(FitlogPalette.destructive)
+                        .carbideTapTarget()
                 }
                 .accessibilityLabel("Stop")
                 .accessibilityHint("Stop the current response")
@@ -835,6 +836,7 @@ struct AIChatView: View {
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title)
+                        .carbideTapTarget()
                 }
                 .disabled(!viewModel.canSend || !entitlementStore.isPremium || !aiService.isConfigured)
                 .accessibilityLabel("Send")

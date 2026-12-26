@@ -78,7 +78,8 @@ struct HistoryFilterMenu: View {
                 ? "line.3.horizontal.decrease.circle.fill"
                 : "line.3.horizontal.decrease.circle")
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(viewModel.hasActiveFilters ? Color.accentColor : .primary)
+                .foregroundStyle(viewModel.hasActiveFilters ? FitlogPalette.accent : FitlogPalette.primaryText)
+                .carbideTapTarget()
         }
         .accessibilityLabel("History filters")
         .accessibilityHint("Change time range or compare to prior period")

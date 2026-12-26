@@ -37,7 +37,7 @@ struct WorkoutSharePreviewSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                         cardPreview
                             .frame(maxWidth: .infinity)
                         variantChips
@@ -53,13 +53,13 @@ struct WorkoutSharePreviewSheet: View {
                             .accessibilityHint("Exports the story card without a solid background. Off keeps the obsidian card.")
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                    .padding(.bottom, CarbideSpacing.xs)
                 }
                 shareButton
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                    .padding(.top, CarbideSpacing.xs)
+                    .padding(.bottom, CarbideSpacing.sm)
             }
             .navigationTitle("Share workout")
             .navigationBarTitleDisplayMode(.inline)
@@ -100,7 +100,7 @@ struct WorkoutSharePreviewSheet: View {
             scaledCard(maxHeight: 220)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
     }
 
     private func scaledCard(maxHeight: CGFloat) -> some View {
@@ -134,7 +134,7 @@ struct WorkoutSharePreviewSheet: View {
                         ? "Adds today's readiness score to this card."
                         : "No readiness score is available for this workout."
                 )
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(FitlogPalette.secondaryText)
             }
         }
@@ -185,12 +185,12 @@ struct WorkoutSharePreviewSheet: View {
         items: [Item],
         @ViewBuilder chip: @escaping (Item) -> Chip
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: CarbideSpacing.xs) {
                     ForEach(items) { item in
                         chip(item)
                     }
@@ -219,8 +219,8 @@ struct WorkoutSharePreviewSheet: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                 .foregroundStyle(selected ? FitlogPalette.obsidian : FitlogPalette.primaryText)
                 .background(
                     Capsule().fill(selected ? FitlogPalette.ice : FitlogPalette.card)
@@ -241,9 +241,9 @@ struct WorkoutSharePreviewSheet: View {
             shareImage()
         } label: {
             Label("Share", systemImage: "square.and.arrow.up")
-                .font(.body.weight(.semibold))
+                .carbideRowTitle()
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .padding(.vertical, CarbideSpacing.rowVerticalPadding)
         }
         .buttonStyle(.carbideProminent)
         .controlSize(.large)

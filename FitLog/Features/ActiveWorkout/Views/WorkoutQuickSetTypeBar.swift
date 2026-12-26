@@ -16,7 +16,7 @@ struct WorkoutQuickSetTypeBar: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 ForEach(types, id: \.self) { type in
                     let isOn = selection == type
                     let isDropDisabled = type == .dropSet && !dropSetEnabled
@@ -26,9 +26,9 @@ struct WorkoutQuickSetTypeBar: View {
                     } label: {
                         Text(shortLabel(type))
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                             .padding(.vertical, 10)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: CarbideHitTarget.minimum)
                             .background(
                                 Capsule()
                                     .fill(isOn ? Color.accentColor.opacity(0.22) : Color(.systemGray5))

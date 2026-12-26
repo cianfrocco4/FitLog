@@ -15,7 +15,7 @@ struct CoachChatMutationActionCardView: View {
     let onUndo: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Label(card.title, systemImage: iconName)
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
@@ -33,7 +33,7 @@ struct CoachChatMutationActionCardView: View {
 
             if !detailText.isEmpty {
                 Text(detailText)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -44,10 +44,10 @@ struct CoachChatMutationActionCardView: View {
 
             footer
         }
-        .padding(12)
+        .padding(CarbideSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
         )
         .accessibilityElement(children: .contain)
@@ -64,7 +64,7 @@ struct CoachChatMutationActionCardView: View {
                 .accessibilityHint("Confirm and apply this training change")
                 .accessibilityAddTraits(.isButton)
         case .disabled(let reason):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 Button("Apply", action: {})
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -78,7 +78,7 @@ struct CoachChatMutationActionCardView: View {
                     .accessibilityLabel(reason)
             }
         case .applied:
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Label("Applied", systemImage: "checkmark.circle.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.success)
@@ -92,7 +92,7 @@ struct CoachChatMutationActionCardView: View {
                     .accessibilityAddTraits(.isButton)
             }
         case .undone:
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Text("Undone")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)

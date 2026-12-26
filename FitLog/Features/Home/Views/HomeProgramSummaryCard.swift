@@ -96,24 +96,24 @@ struct HomeProgramSummaryCard: View {
         let sessionProgress = dataVM.dynamicProgramBlockSessionProgress(calendar: cal)
         let sessions = weekSessions
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             Button(action: onOpenDetail) {
-                HStack(spacing: 12) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Image(systemName: "rectangle.stack.badge.checkmark")
                         .font(.title2)
                         .foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text(state.program.name)
-                            .font(.headline)
+                            .carbideSectionHeader()
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                         if let placement {
                             Text(blockWeekLine(placement: placement, blockCount: state.program.blocks.count))
-                                .font(.caption)
+                                .carbideCaption()
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Starts \(state.anchorDate.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.caption)
+                                .carbideCaption()
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -201,7 +201,7 @@ struct HomeProgramSummaryCard: View {
                 .accessibilityHint("Starts today's scheduled workout")
             } else if session.isRest {
                 Image(systemName: "moon.zzz")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.tertiary)
                     .accessibilityLabel("Rest day")
             }
@@ -231,7 +231,7 @@ struct HomeProgramSummaryCard: View {
         let sessions = scorecard.metrics.first(where: { $0.kind == .sessionsPerWeek })
         let hardSets = scorecard.metrics.first(where: { $0.kind == .weeklyHardSets })
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                 goalStatusBadge(scorecard.status)
                 VStack(alignment: .leading, spacing: 2) {
                     if let sessions, sessions.planned > 0 {
@@ -243,7 +243,7 @@ struct HomeProgramSummaryCard: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     Text(scorecard.statusSentence)
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -273,14 +273,14 @@ struct HomeProgramSummaryCard: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 Text(scorecard.statusSentence)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
         )
         .accessibilityElement(children: .combine)
@@ -291,7 +291,7 @@ struct HomeProgramSummaryCard: View {
         Text(status.plainLanguageLabel)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(status == .met || status == .onTrack ? Color.accentColor : Color.secondary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, CarbideSpacing.xs)
             .padding(.vertical, 3)
             .background(
                 Capsule().fill(Color.accentColor.opacity(status == .atRisk || status == .missed ? 0.08 : 0.14))
@@ -321,7 +321,7 @@ struct HomeProgramSummaryCard: View {
                 .lineLimit(1)
                 .padding(2)
         }
-        .frame(width: 44, height: 44)
+        .carbideTapTarget()
         .accessibilityLabel("\(completed) of \(planned) sessions completed in this block")
     }
 }
@@ -331,19 +331,19 @@ struct HomeBuildProgramCard: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Image(systemName: "rectangle.stack.badge.plus")
                         .font(.title2)
                         .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
+                        .carbideTapTarget()
                         .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text("Build your program")
-                            .font(.headline)
+                            .carbideSectionHeader()
                             .foregroundStyle(.primary)
                         Text("Goals, phases, and weekly schedule—then save to Plan")
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
                     }

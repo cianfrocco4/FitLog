@@ -26,9 +26,9 @@ struct ExerciseSkipReasonSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                     Text(presentation.exerciseName)
-                        .font(.headline)
+                        .carbideSectionHeader()
                         .foregroundStyle(FitlogPalette.primaryText)
 
                     Text(ExerciseSkipReasonCopy.sheetDetail)
@@ -48,7 +48,7 @@ struct ExerciseSkipReasonSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(ExerciseSkipReasonCopy.disclaimer)
                 }
-                .padding(20)
+                .padding(CarbideSpacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(FitlogPalette.canvas)
@@ -86,7 +86,7 @@ struct ExerciseSkipReasonSheet: View {
             }
 
             Button(ExerciseSkipReasonCopy.continueWithoutReason, action: onSkipWithoutReason)
-                .font(.body)
+                .carbideBody()
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityLabel(ExerciseSkipReasonCopy.continueWithoutReason)
@@ -96,9 +96,9 @@ struct ExerciseSkipReasonSheet: View {
     }
 
     private var painFollowUp: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             Text(ExerciseSkipReasonCopy.painFollowUpDetail)
-                .font(.body)
+                .carbideBody()
                 .foregroundStyle(FitlogPalette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -110,7 +110,7 @@ struct ExerciseSkipReasonSheet: View {
                 .accessibilityAddTraits(.isButton)
 
             Button(ExerciseSkipReasonCopy.done, action: onSkipWithoutReason)
-                .font(.body.weight(.semibold))
+                .carbideRowTitle()
                 .foregroundStyle(FitlogPalette.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityLabel(ExerciseSkipReasonCopy.done)

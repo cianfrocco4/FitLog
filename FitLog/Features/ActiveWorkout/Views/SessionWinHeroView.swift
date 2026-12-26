@@ -17,7 +17,7 @@ struct SessionWinHeroView: View {
     @State private var prHapticTick = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.lg) {
             heroBlock
             hairlineStats
             if let onShare {
@@ -47,7 +47,7 @@ struct SessionWinHeroView: View {
     }
 
     private var heroBlock: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text(eyebrow)
                 .font(.caption.weight(.semibold))
                 .tracking(1.2)
@@ -63,7 +63,7 @@ struct SessionWinHeroView: View {
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .accessibilityHidden(true)
             Text(presentation.deltaCaption(unit: displayUnit))
-                .font(.body.weight(.semibold))
+                .carbideRowTitle()
                 .foregroundStyle(deltaColor)
                 .accessibilityHidden(true)
         }
@@ -85,7 +85,7 @@ struct SessionWinHeroView: View {
                 value: presentation.prCallouts.isEmpty ? "—" : "\(presentation.prCallouts.count)"
             )
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "Duration \(presentation.durationFormatted), \(presentation.workingSetCount) working sets, \(presentation.prCallouts.count) personal records"
@@ -95,9 +95,9 @@ struct SessionWinHeroView: View {
     private func shareButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label("Share this win", systemImage: "square.and.arrow.up")
-                .font(.body.weight(.semibold))
+                .carbideRowTitle()
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .padding(.vertical, CarbideSpacing.rowVerticalPadding)
         }
         .buttonStyle(.carbideProminent)
         .accessibilityIdentifier(FitLogA11yID.completionShareWin)
@@ -127,11 +127,11 @@ struct SessionWinHeroView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
         }
         .scaleEffect(prScale)
         .opacity(prOpacity)
@@ -148,7 +148,7 @@ struct SessionWinHeroView: View {
                     Text(win.exerciseName)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(FitlogPalette.primaryText)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Text(win.side.map { "\($0.shortLabel) · \(win.detail(unit: displayUnit))" } ?? win.detail(unit: displayUnit))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(FitlogPalette.success)
@@ -158,7 +158,7 @@ struct SessionWinHeroView: View {
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(FitlogPalette.cardBorder)
-                        .frame(height: 1)
+                        .frame(height: CarbideSpacing.hairlineDividerHeight)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Progression win, \(win.displayLine(unit: displayUnit))")
@@ -174,7 +174,7 @@ struct SessionWinHeroView: View {
                     Text(row.muscle.rawValue)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(FitlogPalette.primaryText)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Text(presentation.muscleLine(row, unit: displayUnit))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(FitlogPalette.secondaryText)
@@ -183,7 +183,7 @@ struct SessionWinHeroView: View {
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(FitlogPalette.cardBorder)
-                        .frame(height: 1)
+                        .frame(height: CarbideSpacing.hairlineDividerHeight)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
@@ -217,12 +217,12 @@ struct SessionWinHeroView: View {
     }
 
     private func statColumn(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: CarbideSpacing.xxs) {
             Text(value)
                 .font(.title3.weight(.semibold).monospacedDigit())
                 .foregroundStyle(FitlogPalette.primaryText)
             Text(title)
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(FitlogPalette.secondaryText)
         }
         .frame(maxWidth: .infinity)
