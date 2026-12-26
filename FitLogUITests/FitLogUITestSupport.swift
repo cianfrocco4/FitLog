@@ -354,32 +354,28 @@ enum FitLogUITestSupport {
     ) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if numericFieldHasKeyboardFocus(field) {
-                return true
-            }
-            if keyboardFocusBelongs(to: field, in: app) {
+            if numericFieldOwnsKeyboard(field, in: app) {
                 return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         }
-        return numericFieldHasKeyboardFocus(field) || keyboardFocusBelongs(to: field, in: app)
+        return numericFieldOwnsKeyboard(field, in: app)
     }
 
-    /// Keyboard-up fallback when `hasKeyboardFocus` is missing from the snapshot.
-    /// Requires the focused text field to be this element, not a sibling pill.
+    /// True only when this field, not a sibling pill, reports keyboard focus.
+    /// A visible keyboard alone is not enough: Weight can leave the keyboard up
+    /// while Reps is still unfocused.
     @MainActor
-    private static func keyboardFocusBelongs(to field: XCUIElement, in app: XCUIApplication) -> Bool {
-        guard app.keyboards.firstMatch.exists, field.exists else { return false }
-        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch
-        if focused.exists {
-            let placeholder = field.placeholderValue ?? ""
-            let focusedPlaceholder = focused.placeholderValue ?? ""
-            if !placeholder.isEmpty, placeholder == focusedPlaceholder {
-                return true
-            }
-            return focused.label == field.label && focused.frame == field.frame
+    private static func numericFieldOwnsKeyboard(_ field: XCUIElement, in app: XCUIApplication) -> Bool {
+        if numericFieldHasKeyboardFocus(field) {
+            return true
         }
-        return true
+        guard field.exists else { return false }
+        let focused = app.textFields.matching(
+            NSPredicate(format: "hasKeyboardFocus == 1")
+        ).firstMatch
+        guard focused.exists else { return false }
+        return focused.frame == field.frame
     }
 
     /// Clears a focused numeric field. Center taps leave the caret mid-string,
