@@ -91,6 +91,11 @@ enum CarbideRadius {
 
 /// Apple HIG minimum tap target. Visual chrome may stay smaller; the hit
 /// area must still reach `minimum` × `minimum` points.
+///
+/// Apply hit-target helpers to the tappable content: a `Button` or `Menu`
+/// label, or a view that owns the gesture. A `Button` hit-tests its label,
+/// so wrapping the `Button` itself can enlarge layout without enlarging
+/// the action area.
 enum CarbideHitTarget {
     static let minimum: CGFloat = 44
 }
@@ -105,17 +110,35 @@ private struct CarbideMinHitTargetModifier: ViewModifier {
     }
 }
 
+/// Expands `configuration.label` to the 44pt hit target. Use this when the
+/// button has no other custom style. If the button already uses `.plain`,
+/// `.bordered`, or `.carbideProminent`, apply `.carbideTapTarget()` inside
+/// the label so that style stays intact.
+struct CarbideHitTargetButtonStyle: ButtonStyle {
+    var minimum: CGFloat = CarbideHitTarget.minimum
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(CarbideMinHitTargetModifier(minimum: minimum))
+    }
+}
+
+extension ButtonStyle where Self == CarbideHitTargetButtonStyle {
+    static var carbideHitTarget: CarbideHitTargetButtonStyle { CarbideHitTargetButtonStyle() }
+}
+
 extension View {
     /// Expand the hit area to at least `minimum` × `minimum` points without
-    /// changing the view's drawn chrome. Pair with the control's own padding.
-    /// For `Button`, apply this to the label so the action area grows with
-    /// the frame. A `Button` hit-tests its label, not chrome applied outside it.
+    /// changing the view's drawn chrome. Apply this to the `Button` or
+    /// `Menu` label, or to a gesture-owning view — not to the `Button`
+    /// wrapper. Pair with the control's own padding.
     func carbideMinHitTarget(_ minimum: CGFloat = CarbideHitTarget.minimum) -> some View {
         modifier(CarbideMinHitTargetModifier(minimum: minimum))
     }
 
     /// Apple HIG 44×44pt tap target. Equivalent to `carbideMinHitTarget()`.
-    /// For `Button`, apply this to the label.
+    /// Apply inside `Button` / `Menu` labels so the expanded area activates
+    /// the control.
     func carbideTapTarget() -> some View {
         carbideMinHitTarget()
     }

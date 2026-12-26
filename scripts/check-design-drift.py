@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Carbide design-token drift guard.
 
-Inspects *added* lines in FitLog app-target SwiftUI files so pre-existing
-legacy code is never flagged. Default comparison is the working tree (and
-untracked files) against the merge-base of ``HEAD`` and ``origin/main``.
-Pass ``--files`` to scan whole files, which is the mode used by ``--self-test``.
-
-Widget and Live Activity targets are out of scope: ``FitlogPalette`` and
-``CarbideDesignTokens`` compile only in the FitLog app target.
+Inspects *added* lines in SwiftUI view files so pre-existing legacy code is
+never flagged. Default comparison is the working tree (and untracked files)
+against the merge base of ``HEAD`` and ``origin/main``. Pass ``--files`` to
+scan whole files, which is the mode used by ``--self-test``.
 
 Usage:
   scripts/check-design-drift.sh
@@ -48,10 +45,10 @@ from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Tokens live in the FitLog app target. Widget and Live Activity extensions
-# cannot import FitlogPalette / CarbideDesignTokens without a later share step.
 SWIFTUI_ROOTS = (
     "FitLog/",
+    "FitLogWidgets/",
+    "FitLogLiveActivityExtension/",
 )
 
 TOKEN_FILE_NAMES = {
@@ -97,6 +94,18 @@ def is_swiftui_candidate(path: str) -> bool:
     if normalized.startswith("FitLogTests/") or normalized.startswith("FitLogUITests/"):
         return False
     return any(normalized.startswith(root) or f"/{root}" in f"/{normalized}" for root in SWIFTUI_ROOTS)
+
+
+def should_scan_added_swift_file(path: str, cwd: Path) -> bool:
+    """Same root and SwiftUI filters for tracked diffs and untracked files."""
+    if not is_swiftui_candidate(path):
+        return False
+    abs_path = cwd / path
+    if abs_path.exists() and not file_imports_swiftui(abs_path) and not is_token_file(path):
+        # Still scan token files even if a helper omitted import SwiftUI.
+        if "View" not in Path(path).name and "/Views/" not in path.replace("\\", "/"):
+            return False
+    return True
 
 
 def file_imports_swiftui(path: Path) -> bool:
@@ -224,18 +233,6 @@ def resolve_base(explicit: Optional[str], cwd: Path) -> str:
     )
 
 
-def resolve_merge_base(base_ref: str, cwd: Path) -> str:
-    """Return the commit where this branch diverged from ``base_ref``.
-
-    Diffing against the tip of ``origin/main`` would treat lines that landed
-    on main after the branch split as if this PR added or restored them.
-    """
-    merge = git(["merge-base", "HEAD", base_ref], cwd)
-    if merge.returncode == 0 and merge.stdout.strip():
-        return merge.stdout.strip()
-    return base_ref
-
-
 def parse_added_lines(diff_text: str) -> Iterator[Tuple[str, int, str]]:
     current_file: Optional[str] = None
     new_line = 0
@@ -266,6 +263,16 @@ def parse_added_lines(diff_text: str) -> Iterator[Tuple[str, int, str]]:
             new_line += 1
 
 
+def resolve_merge_base(base: str, cwd: Path) -> str:
+    merge = git(["merge-base", "HEAD", base], cwd)
+    sha = merge.stdout.strip()
+    if merge.returncode != 0 or not sha:
+        raise RuntimeError(
+            merge.stderr.strip() or f"Could not find merge base between HEAD and {base}."
+        )
+    return sha
+
+
 def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violation]:
     diff_base = resolve_merge_base(base, cwd)
     diff = git(["diff", "-U0", "--no-color", "--diff-filter=ACMR", diff_base, "--", "*.swift"], cwd)
@@ -275,13 +282,8 @@ def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violatio
     findings: List[Violation] = []
     seen_files = set()
     for path, line_no, line in parse_added_lines(diff.stdout):
-        if not is_swiftui_candidate(path):
+        if not should_scan_added_swift_file(path, cwd):
             continue
-        abs_path = cwd / path
-        if abs_path.exists() and not file_imports_swiftui(abs_path) and not is_token_file(path):
-            # Still scan token files even if a helper omitted import SwiftUI.
-            if "View" not in Path(path).name and "/Views/" not in path.replace("\\", "/"):
-                continue
         seen_files.add(path)
         findings.extend(check_line(path, line_no, line, strict))
 
@@ -291,9 +293,9 @@ def collect_diff_violations(base: str, cwd: Path, strict: bool) -> List[Violatio
     for path in untracked.stdout.splitlines():
         if not path or path in seen_files:
             continue
-        if not is_swiftui_candidate(path):
+        if not should_scan_added_swift_file(path, cwd):
             continue
-        findings.extend(scan_file(cwd / path, path, strict, cwd, enforce_roots=True))
+        findings.extend(scan_file(cwd / path, path, strict, cwd))
     return findings
 
 
@@ -489,7 +491,7 @@ def run_self_test(cwd: Path) -> int:
         diff_findings = collect_diff_violations(base, cwd, False)
         if diff_findings:
             failures.append(
-                "current diff against "
+                "current diff against merge base of "
                 + base
                 + " reported violations: "
                 + "; ".join(f"{item[0]}:{item[1]}:{item[2]}" for item in diff_findings)
