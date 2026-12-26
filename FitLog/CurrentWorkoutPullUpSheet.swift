@@ -4141,6 +4141,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .inlineNumericPillHitTarget {
+                            numericFieldFocus = .inlineReps(logId)
+                        }
                     Text("reps")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -4199,6 +4202,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .inlineNumericPillHitTarget {
+                            numericFieldFocus = .inlineAdded(logId)
+                        }
                     Text("−")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -4210,6 +4216,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .inlineNumericPillHitTarget {
+                            numericFieldFocus = .inlineAssisted(logId)
+                        }
                     Text(unitLabel)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -4244,6 +4253,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("Weight, \(unitLabel)")
+                        .inlineNumericPillHitTarget {
+                            numericFieldFocus = .inlineWeight(logId)
+                        }
                     TextField("Reps", text: repsTextBinding)
                         .keyboardType(.numberPad)
                         .focused($numericFieldFocus, equals: .inlineReps(logId))
@@ -4252,6 +4264,10 @@ struct CurrentWorkoutPullUpSheet: View {
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Reps")
+                        .inlineNumericPillHitTarget {
+                            numericFieldFocus = .inlineReps(logId)
+                        }
                     Button {
                         fitlogDismissKeyboard()
                         numericFieldFocus = nil

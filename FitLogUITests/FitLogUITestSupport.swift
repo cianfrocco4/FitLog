@@ -302,4 +302,101 @@ enum FitLogUITestSupport {
         }
         return app.buttons[label].firstMatch
     }
+
+    /// True when XCTest reports keyboard focus on this field or a descendant.
+    @MainActor
+    static func numericFieldHasKeyboardFocus(_ field: XCUIElement) -> Bool {
+        guard field.exists else { return false }
+        if let focused = field.value(forKey: "hasKeyboardFocus") as? Bool {
+            return focused
+        }
+        if let focused = field.value(forKey: "hasKeyboardFocus") as? NSNumber {
+            return focused.boolValue
+        }
+        return field.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == 1"))
+            .firstMatch
+            .exists
+    }
+
+    /// Taps the field until it owns keyboard focus. Center first so padded
+    /// Weight / Reps pills are hit even when the trailing chrome sits outside
+    /// the inner `UITextField`.
+    @MainActor
+    @discardableResult
+    static func focusNumericField(_ field: XCUIElement, in app: XCUIApplication) -> Bool {
+        if numericFieldHasKeyboardFocus(field) {
+            return true
+        }
+        let offsets = [
+            CGVector(dx: 0.5, dy: 0.5),
+            CGVector(dx: 0.35, dy: 0.5),
+            CGVector(dx: 0.5, dy: 0.5)
+        ]
+        for offset in offsets {
+            guard field.exists else { return false }
+            field.coordinate(withNormalizedOffset: offset).tap()
+            if waitForNumericFieldFocus(field, in: app, timeout: 2) {
+                return true
+            }
+        }
+        if isSafelyHittable(field, in: app) {
+            field.tap()
+        }
+        return waitForNumericFieldFocus(field, in: app, timeout: 2)
+    }
+
+    @MainActor
+    static func waitForNumericFieldFocus(
+        _ field: XCUIElement,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if numericFieldHasKeyboardFocus(field) {
+                return true
+            }
+            if keyboardFocusBelongs(to: field, in: app) {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        return numericFieldHasKeyboardFocus(field) || keyboardFocusBelongs(to: field, in: app)
+    }
+
+    /// Keyboard-up fallback when `hasKeyboardFocus` is missing from the snapshot.
+    /// Requires the focused text field to be this element, not a sibling pill.
+    @MainActor
+    private static func keyboardFocusBelongs(to field: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard app.keyboards.firstMatch.exists, field.exists else { return false }
+        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == 1")).firstMatch
+        if focused.exists {
+            let placeholder = field.placeholderValue ?? ""
+            let focusedPlaceholder = focused.placeholderValue ?? ""
+            if !placeholder.isEmpty, placeholder == focusedPlaceholder {
+                return true
+            }
+            return focused.label == field.label && focused.frame == field.frame
+        }
+        return true
+    }
+
+    /// Clears a focused numeric field. Center taps leave the caret mid-string,
+    /// so Select All is preferred before sending deletes.
+    @MainActor
+    static func clearFocusedNumericField(_ field: XCUIElement, in app: XCUIApplication) {
+        guard focusNumericField(field, in: app) else { return }
+        field.press(forDuration: 0.8)
+        let selectAll = app.menuItems["Select All"].firstMatch
+        if selectAll.waitForExistence(timeout: 0.8) {
+            selectAll.tap()
+            guard waitForNumericFieldFocus(field, in: app, timeout: 1) else { return }
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
+            return
+        }
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        guard waitForNumericFieldFocus(field, in: app, timeout: 1) else { return }
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16))
+    }
 }
