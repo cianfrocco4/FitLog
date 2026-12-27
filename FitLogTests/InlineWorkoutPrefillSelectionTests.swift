@@ -266,6 +266,45 @@ import Testing
         #expect(second?.reps == 8)
     }
 
+    @Test func loggedCardioRow_keepsFirstTimeWarmupFallbackOnFirstPriorSet() {
+        let prior = [
+            makeSet(weight: 185, reps: 8, secondsFromNow: 1),
+            makeSet(weight: 185, reps: 7, secondsFromNow: 2),
+        ]
+        let current = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 3, type: .steadyState),
+        ]
+
+        let warmup = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: prior,
+            currentSets: current,
+            upcomingSetType: .warmup
+        )
+        #expect(warmup?.weight == 185)
+        #expect(warmup?.reps == 8)
+    }
+
+    @Test func loggedCardioRow_keepsWorkingFallbackOnFirstPriorWarmupWhenNoWorkingSets() {
+        let prior = [
+            makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 65, reps: 8, secondsFromNow: 2, type: .warmup),
+        ]
+        let current = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 3, type: .steadyState),
+        ]
+
+        let working = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: prior,
+            currentSets: current,
+            upcomingSetType: .working
+        )
+        #expect(working?.weight == 45)
+        #expect(working?.reps == 10)
+        #expect(working?.setType == .warmup)
+    }
+
     @Test func bodyweightWorkingSet_stillMatchesAfterLeadingCardio() {
         let prior = [
             makeSet(weight: 0, reps: 0, secondsFromNow: 1, type: .steadyState),

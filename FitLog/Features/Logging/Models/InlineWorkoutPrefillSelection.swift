@@ -53,8 +53,12 @@ enum InlineWorkoutPrefillSelection {
         }
 
         let strengthCurrentSets = currentSets.filter(isStrengthPrefillCandidate)
+        // `upcomingSetIndex` still counts cardio rows. The lookup fallback uses
+        // this index when last session never used the upcoming set class, so it
+        // must be the upcoming slot in the strength-only current list.
+        let lookupIndex = strengthCurrentSets.count
         if let matched = PreviousSetColumnLookup.matchingPreviousSet(
-            setIndex: upcomingSetIndex,
+            setIndex: lookupIndex,
             currentSets: strengthCurrentSets,
             previousSets: strengthSets,
             upcomingSetType: upcomingSetType
