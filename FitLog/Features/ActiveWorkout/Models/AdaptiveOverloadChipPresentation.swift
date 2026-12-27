@@ -23,7 +23,7 @@ struct AdaptiveOverloadChipModel: Equatable, Sendable {
 
 enum AdaptiveOverloadChipPresentation {
     /// Actionable kinds the logger should surface. `.maintain` stays hidden so the
-    /// existing progression chip and "Log suggested set now" keep their layout.
+    /// quiet one-line target cue keeps its layout.
     static func isActionable(_ kind: AdaptiveOverloadKind) -> Bool {
         switch kind {
         case .increaseLoad, .increaseReps, .holdOrReduce, .deload, .proactiveDeload, .techniqueReset:
