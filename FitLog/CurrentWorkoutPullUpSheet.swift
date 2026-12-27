@@ -2509,14 +2509,17 @@ struct CurrentWorkoutPullUpSheet: View {
             seedInlineText(for: logId)
         } else {
             let (weight, reps) = prefillInlineWeightReps(for: log)
-            draftStore.weightByLogId[logId] = weight
+            let keepBodyweight = draftStore.bodyweightModeLogIds.contains(logId)
             draftStore.repsByLogId[logId] = reps
-            if shouldSuggestBodyweightMode(for: log) {
+            if keepBodyweight || shouldSuggestBodyweightMode(for: log) {
                 draftStore.bodyweightModeLogIds.insert(logId)
-                draftStore.bodyweightAddedByLogId[logId] = weight
-                draftStore.bodyweightAssistedByLogId[logId] = 0
+                if !keepBodyweight {
+                    draftStore.bodyweightAddedByLogId[logId] = weight
+                    draftStore.bodyweightAssistedByLogId[logId] = 0
+                }
                 draftStore.weightByLogId[logId] = 0
             } else {
+                draftStore.weightByLogId[logId] = weight
                 draftStore.bodyweightModeLogIds.remove(logId)
                 draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
                 draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
@@ -2539,9 +2542,12 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Leaves the draft alone when there is no matching previous-session set, and
     /// does not reapply a repeat template that would overwrite the chosen type.
     private func resyncInlineDraftAfterSetTypeChange(logId: UUID) {
-        guard let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId }),
-              let prior = matchingPriorPrefillSet(for: log)
+        guard let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
         else { return }
+        if log.prefilledSetForUpcomingLog() != nil {
+            return
+        }
+        guard let prior = matchingPriorPrefillSet(for: log) else { return }
         applyLoggedSetToInlineDraft(prior, logId: logId)
         seedInlineText(for: logId)
     }
@@ -2625,7 +2631,7 @@ struct CurrentWorkoutPullUpSheet: View {
         if let entry = set.unilateral {
             applyUnilateralEntryToDraft(entry, logId: logId)
         } else if let log, UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
-            let display = clampDisplayWeightForUser(netDisplay)
+            let display = clampSignedNetDisplayForUser(netDisplay)
             draftStore.leftWeightByLogId[logId] = display
             draftStore.rightWeightByLogId[logId] = display
             draftStore.leftRepsByLogId[logId] = set.reps
@@ -2688,7 +2694,9 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func mirrorSharedLoadOntoUnilateralDraft(logId: UUID) {
-        let weight = draftStore.weightByLogId[logId] ?? 0
+        let weight = draftStore.bodyweightModeLogIds.contains(logId)
+            ? inlineNetDisplayWeight(for: logId)
+            : (draftStore.weightByLogId[logId] ?? 0)
         let reps = draftStore.repsByLogId[logId] ?? 0
         draftStore.leftWeightByLogId[logId] = weight
         draftStore.rightWeightByLogId[logId] = weight
