@@ -16,7 +16,7 @@ struct HistoryTimeframePills: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 ForEach(HistoryOverviewPresentation.pillRanges) { range in
                     pill(for: range)
                 }
@@ -34,7 +34,7 @@ struct HistoryTimeframePills: View {
         return Button {
             onTap(range)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: CarbideSpacing.xxs) {
                 Text(range.pillLabel)
                     .font(.subheadline.weight(isSelected ? .semibold : .medium))
                     .monospacedDigit()
@@ -45,9 +45,9 @@ struct HistoryTimeframePills: View {
                 }
             }
             .foregroundStyle(isSelected ? FitlogPalette.onBrightFill : FitlogPalette.secondaryText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minHeight: 44)
+            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+            .carbideTapTarget()
             .background(
                 Capsule(style: .continuous)
                     .fill(isSelected ? FitlogPalette.accent : FitlogPalette.subtleFill)

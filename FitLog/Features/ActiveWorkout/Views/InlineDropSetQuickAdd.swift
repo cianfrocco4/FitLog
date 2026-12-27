@@ -15,8 +15,9 @@ struct InlineDropSetQuickAddButton: View {
             Text("+ Drop")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.purple)
-                .frame(minWidth: 44, minHeight: 32)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                .carbideTapTarget()
                 .background(Color.purple.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -33,16 +34,18 @@ struct InlineDropSetMiniRow: View {
     let onCancel: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: CarbideSpacing.xs) {
             Text("↳ Drop")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.purple)
             TextField("Wt", value: $weightDisplay, format: .number.precision(.fractionLength(0...2)))
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
+                .carbideTabularNumericPill()
                 .frame(minWidth: 52, minHeight: 32)
-                .padding(6)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                .background(FitlogPalette.subtleFill, in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                 .accessibilityLabel("Drop weight")
             Text(unit.shortLabel)
                 .font(.caption2)
@@ -52,25 +55,27 @@ struct InlineDropSetMiniRow: View {
             TextField("Reps", value: $reps, format: .number)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
+                .carbideTabularNumericPill()
                 .frame(minWidth: 44, minHeight: 32)
-                .padding(6)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                .background(FitlogPalette.subtleFill, in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                 .accessibilityLabel("Drop reps")
             Button(action: onConfirm) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.title3)
                     .foregroundStyle(reps > 0 ? Color.purple : Color.secondary)
-                    .frame(minWidth: 44, minHeight: 32)
+                    .carbideTapTarget()
             }
             .buttonStyle(.plain)
             .disabled(reps <= 0)
             .accessibilityLabel("Confirm drop set")
             Button("Cancel", action: onCancel)
-                .font(.caption)
+                .carbideCaption()
                 .accessibilityLabel("Cancel drop set")
         }
-        .padding(8)
-        .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .padding(CarbideSpacing.xs)
+        .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous))
     }
 }
 
@@ -82,7 +87,7 @@ struct NestedDropSetSubRow: View {
     var body: some View {
         let displayW = WeightStoreConversion.displayValue(storedPounds: segment.weight, unit: unit)
         let summary = "\(WeightStoreConversion.formatPlateDisplay(displayW)) \(unit.shortLabel) × \(segment.reps)"
-        HStack(spacing: 8) {
+        HStack(spacing: CarbideSpacing.xs) {
             Text("↳ Drop")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.purple)
@@ -91,7 +96,7 @@ struct NestedDropSetSubRow: View {
                 .foregroundStyle(.secondary)
             Spacer()
         }
-        .padding(.leading, 12)
+        .padding(.leading, CarbideSpacing.sm)
         .accessibilityLabel("Drop \(dropIndex), \(summary)")
     }
 }

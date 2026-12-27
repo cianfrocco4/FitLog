@@ -61,7 +61,7 @@ struct WarmupSetCalculatorSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
                 targetWeightRow
                 equipmentChips
                 previewList
@@ -88,13 +88,13 @@ struct WarmupSetCalculatorSheet: View {
             Text(needsManualTarget ? "Target working weight" : "Working weight")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button {
                     adjustWorking(by: -WeightStoreConversion.stepperStep(unit: displayUnit))
                 } label: {
                     Image(systemName: "minus.circle.fill")
                         .font(.title2)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Decrease working weight")
@@ -110,7 +110,7 @@ struct WarmupSetCalculatorSheet: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Increase working weight")
@@ -120,7 +120,7 @@ struct WarmupSetCalculatorSheet: View {
     }
 
     private var equipmentChips: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: CarbideSpacing.xs) {
             equipmentChip(.barbell, title: "Barbell")
             equipmentChip(.dumbbellOrKettlebell, title: "DB / KB")
             equipmentChip(.machineOrCable, title: "Machine / Cable")
@@ -173,7 +173,7 @@ struct WarmupSetCalculatorSheet: View {
 
     private func warmupPreviewRow(_ set: WarmupSetPrescription) -> some View {
         let display = WeightStoreConversion.displayValue(storedPounds: set.weightLb, unit: displayUnit)
-        return HStack(spacing: 8) {
+        return HStack(spacing: CarbideSpacing.xs) {
             Text("W")
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(.orange)
@@ -200,7 +200,7 @@ struct WarmupSetCalculatorSheet: View {
             dismiss()
         } label: {
             Text(title)
-                .font(.headline)
+                .carbideSectionHeader()
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.borderedProminent)

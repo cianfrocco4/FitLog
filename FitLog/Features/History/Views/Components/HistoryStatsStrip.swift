@@ -25,25 +25,26 @@ struct HistoryStatsStrip: View {
             ? [GridItem(.flexible())]
             : [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
 
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: CarbideSpacing.md) {
             ForEach(items) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
+                    HStack(spacing: CarbideSpacing.xxs) {
                         Text(item.title)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                         if item.showsInfoButton, let onInfo = item.onInfo {
                             Button(action: onInfo) {
                                 Image(systemName: "info.circle")
                                     .font(.caption2)
                                     .foregroundStyle(.tertiary)
+                                    .carbideTapTarget()
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Volume calculation info")
                         }
                     }
                     Text(item.value)
-                        .font(.title3.weight(.semibold))
+                        .font(.title3.weight(.semibold).monospacedDigit())
                         .foregroundStyle(FitlogPalette.primaryText)
                         .minimumScaleFactor(0.7)
                         .lineLimit(2)
@@ -57,7 +58,7 @@ struct HistoryStatsStrip: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
     }
 }
 

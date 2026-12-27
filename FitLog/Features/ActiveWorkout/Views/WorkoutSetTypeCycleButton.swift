@@ -29,8 +29,8 @@ struct WorkoutSetTypeCycleButton: View {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.caption2.weight(.semibold))
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
+            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+            .frame(minHeight: CarbideHitTarget.minimum)
             .background(Color(.systemGray5), in: Capsule())
         }
         .buttonStyle(.plain)

@@ -10,6 +10,7 @@ import SwiftUI
 struct HomeActiveWorkoutCard: View {
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(DataManager.self) var dataVM
+    @Environment(\.displayScale) private var displayScale
 
     let onOpen: () -> Void
     let onFinish: () -> Void
@@ -83,7 +84,7 @@ struct HomeActiveWorkoutCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Circle()
                         .fill(FitlogPalette.success)
                         .frame(width: 8, height: 8)
@@ -92,11 +93,11 @@ struct HomeActiveWorkoutCard: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(session?.workout.name ?? "Workout in progress")
-                            .font(.headline)
+                            .carbideSectionHeader()
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Text(activeSessionSubtitle)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -105,6 +106,7 @@ struct HomeActiveWorkoutCard: View {
                         .font(.title3)
                         .foregroundStyle(.tertiary)
                 }
+                .carbideTapTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(activeWorkoutOpenAccessibilityLabel)
@@ -166,13 +168,13 @@ struct HomeActiveWorkoutCard: View {
                 .accessibilityLabel("Finish workout")
                 .accessibilityHint("Starts finish checks; saves to history if you confirm")
             }
-            .padding(.top, 4)
+            .padding(.top, CarbideSpacing.xxs)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.success.opacity(0.45))
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {

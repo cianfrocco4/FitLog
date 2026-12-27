@@ -21,12 +21,12 @@ struct RestTimerAlertSettingsView: View {
                     get: { model.dontInterruptAudio },
                     set: { model.setDontInterruptAudio($0) }
                 )) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text(RestTimerAlertSettingsPresentation.dontInterruptAudioTitle)
-                            .font(.body)
+                            .carbideBody()
                             .foregroundStyle(FitlogPalette.primaryText)
                         Text(RestTimerAlertSettingsPresentation.dontInterruptAudioHint)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                     }
                 }
@@ -45,16 +45,16 @@ struct RestTimerAlertSettingsView: View {
                     get: { model.hapticsOnly },
                     set: { model.setHapticsOnly($0) }
                 )) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text(RestTimerAlertSettingsPresentation.hapticsOnlyTitle)
-                            .font(.body)
+                            .carbideBody()
                             .foregroundStyle(FitlogPalette.primaryText)
                         Text(
                             model.hapticsOnly
                                 ? RestTimerAlertSettingsPresentation.hapticsOnlySoundMutedCaption
                                 : RestTimerAlertSettingsPresentation.hapticsOnlyHint
                         )
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(FitlogPalette.secondaryText)
                     }
                 }

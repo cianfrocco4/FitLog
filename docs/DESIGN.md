@@ -60,7 +60,7 @@ Prefer these surfaces over one-off card chrome.
 
 ## Layout tokens
 
-[`FitLog/CarbideDesignTokens.swift`](../FitLog/CarbideDesignTokens.swift) is the source of truth for spacing, typography, corner radii, and tap targets. Color stays in `FitlogPalette`. Surfaces stay in `CarbideChrome`. New SwiftUI work uses these tokens. Existing screens adopt them in follow-up changes.
+[`FitLog/CarbideDesignTokens.swift`](../FitLog/CarbideDesignTokens.swift) is the source of truth for spacing, typography, corner radii, and tap targets. Color stays in `FitlogPalette`. Surfaces stay in `CarbideChrome`. New SwiftUI work uses these tokens. Home, Active Workout, History, and Coach use them for spacing, type, radii, and tap targets.
 
 ### `CarbideSpacing`
 

@@ -15,12 +15,12 @@ struct CoachPremiumUpgradeCard: View {
     @State private var hapticTick = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             HStack(alignment: .top) {
                 Label("Go deeper with Premium", systemImage: "sparkles")
-                    .font(.headline)
+                    .carbideSectionHeader()
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Button(action: {
                     hapticTick += 1
                     onDismiss()
@@ -35,13 +35,13 @@ struct CoachPremiumUpgradeCard: View {
                 .accessibilityHint("Hides this card permanently")
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
                 ForEach(PremiumFeature.paywallHighlights) { feature in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(feature.displayTitle)
                             .font(.subheadline.weight(.semibold))
                         Text(feature.paywallBullet)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -50,7 +50,7 @@ struct CoachPremiumUpgradeCard: View {
                 }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button("See Premium") {
                     hapticTick += 1
                     onSeePremium()
@@ -68,7 +68,7 @@ struct CoachPremiumUpgradeCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachPremiumUpgrade)
         .sensoryFeedback(.selection, trigger: hapticTick)

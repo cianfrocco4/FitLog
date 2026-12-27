@@ -23,8 +23,8 @@ struct InlineSetTypeBadge: View {
             Text(WorkoutSetTypeCycle.rowBadge(for: selection))
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(badgeColor)
-                .padding(.horizontal, 8)
-                .frame(minWidth: 44, minHeight: 44)
+                .padding(.horizontal, CarbideSpacing.xs)
+                .carbideTapTarget()
                 .background(badgeColor.opacity(0.16), in: Capsule())
                 .contentShape(Capsule())
         }

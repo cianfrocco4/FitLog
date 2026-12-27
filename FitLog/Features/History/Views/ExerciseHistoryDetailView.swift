@@ -184,12 +184,12 @@ struct ExerciseHistoryDetailView: View {
                         }
                     }
                     ForEach(item.log.loggedSets) { set in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                             HStack {
                                 Text(set.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit))
                                 if let badge = set.setTypeBadgeLabel {
                                     Text(badge)
-                                        .font(.caption)
+                                        .carbideCaption()
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
@@ -200,7 +200,7 @@ struct ExerciseHistoryDetailView: View {
                             let summary = set.configurationSummary(fieldNames: item.log.workoutExercise.configurationFields)
                             if !summary.isEmpty {
                                 Text(summary)
-                                    .font(.caption)
+                                    .carbideCaption()
                                     .foregroundStyle(.secondary)
                             }
                         }

@@ -39,7 +39,7 @@ struct WorkoutCSVExportSettingsRow: View {
         .sheet(isPresented: $showShare) {
             if let shareURL {
                 NavigationStack {
-                    VStack(spacing: 16) {
+                    VStack(spacing: CarbideSpacing.md) {
                         ShareLink(item: shareURL) {
                             Label("Share Workouts CSV", systemImage: "square.and.arrow.up")
                         }
@@ -159,7 +159,7 @@ struct WorkoutCSVExportToolbarButton: View {
         .sheet(isPresented: $showShare) {
             if let shareURL {
                 NavigationStack {
-                    VStack(spacing: 16) {
+                    VStack(spacing: CarbideSpacing.md) {
                         ShareLink(item: shareURL) {
                             Label("Share Workouts CSV", systemImage: "square.and.arrow.up")
                         }

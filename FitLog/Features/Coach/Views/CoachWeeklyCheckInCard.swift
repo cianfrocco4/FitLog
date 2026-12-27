@@ -22,9 +22,9 @@ struct CoachWeeklyCheckInCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
                 header
                 summaryRows
                 proposalList
@@ -38,7 +38,7 @@ struct CoachWeeklyCheckInCard: View {
 
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachWeeklyCheckIn)
@@ -56,11 +56,11 @@ struct CoachWeeklyCheckInCard: View {
                 .tracking(1.1)
                 .foregroundStyle(FitlogPalette.secondaryText)
             Text(checkIn.summary.headline)
-                .font(.headline)
+                .carbideSectionHeader()
                 .foregroundStyle(FitlogPalette.primaryText)
                 .accessibilityAddTraits(.isHeader)
             Text("Last week at a glance. Nothing changes until you tap Apply.")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -91,10 +91,10 @@ struct CoachWeeklyCheckInCard: View {
     }
 
     private var proposalList: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             if visibleProposals.isEmpty {
                 Text("No plan change this week. Dismiss when you're ready.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
             } else {
                 ForEach(visibleProposals) { proposal in
@@ -110,20 +110,20 @@ struct CoachWeeklyCheckInCard: View {
     }
 
     private var footerActions: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CarbideSpacing.sm) {
             Button("Ask Coach why", action: onAskWeek)
                 .buttonStyle(.bordered)
-                .frame(minHeight: 44)
+                .frame(minHeight: CarbideHitTarget.minimum)
                 .accessibilityLabel("Ask Coach why")
                 .accessibilityHint("Opens a Premium Coach explanation of last week's check-in")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier(FitLogA11yID.coachWeeklyCheckInAskWeek)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: CarbideSpacing.xs)
 
             Button("Dismiss", action: onDismiss)
                 .buttonStyle(.bordered)
-                .frame(minHeight: 44)
+                .frame(minHeight: CarbideHitTarget.minimum)
                 .accessibilityLabel("Dismiss weekly check-in")
                 .accessibilityHint("Hides this check-in until next week")
                 .accessibilityAddTraits(.isButton)
@@ -136,14 +136,15 @@ struct CoachWeeklyCheckInCard: View {
             .font(.subheadline)
             .foregroundStyle(FitlogPalette.primaryText)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .carbideTapTarget()
             .accessibilityLabel(text)
     }
 
     private var hairline: some View {
         Rectangle()
             .fill(FitlogPalette.cardBorder)
-            .frame(height: 1)
+            .frame(height: CarbideSpacing.hairlineDividerHeight)
     }
 }
 
@@ -154,7 +155,7 @@ struct CoachWeeklyCheckInProposalCard: View {
     var onAskWhy: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text(proposal.card.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(FitlogPalette.primaryText)
@@ -169,23 +170,26 @@ struct CoachWeeklyCheckInProposalCard: View {
 
             if !proposal.card.detail.isEmpty {
                 Text(proposal.card.detail)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             applyRow
 
-            Button("Ask Coach why", action: onAskWhy)
-                .buttonStyle(.plain)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(FitlogPalette.accent)
-                .frame(minHeight: 44, alignment: .leading)
-                .accessibilityLabel("Ask Coach why")
-                .accessibilityHint("Asks Coach to explain this adjustment")
-                .accessibilityAddTraits(.isButton)
+            Button(action: onAskWhy) {
+                Text("Ask Coach why")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .carbideTapTarget()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ask Coach why")
+            .accessibilityHint("Asks Coach to explain this adjustment")
+            .accessibilityAddTraits(.isButton)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.coachWeeklyCheckInProposal(proposal.id.uuidString))
@@ -195,10 +199,10 @@ struct CoachWeeklyCheckInProposalCard: View {
     private var applyRow: some View {
         switch proposal.card.state {
         case .ready:
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button("Apply", action: onApply)
                     .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: CarbideHitTarget.minimum)
                     .accessibilityLabel("Apply")
                     .accessibilityHint("Confirm and apply this training change")
                     .accessibilityAddTraits(.isButton)
@@ -206,23 +210,23 @@ struct CoachWeeklyCheckInProposalCard: View {
 
                 Button("Skip", action: onSkip)
                     .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: CarbideHitTarget.minimum)
                     .accessibilityLabel("Skip")
                     .accessibilityHint("Skip this adjustment without changing your plan")
                     .accessibilityAddTraits(.isButton)
             }
         case .disabled(let reason):
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Button("Apply", action: {})
                         .buttonStyle(.borderedProminent)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: CarbideHitTarget.minimum)
                         .disabled(true)
                         .accessibilityLabel("Apply")
                         .accessibilityHint(reason)
                     Button("Skip", action: onSkip)
                         .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
+                        .frame(minHeight: CarbideHitTarget.minimum)
                         .accessibilityLabel("Skip")
                         .accessibilityHint("Skip this adjustment without changing your plan")
                 }

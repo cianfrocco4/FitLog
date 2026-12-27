@@ -112,24 +112,24 @@ struct HistoryOverviewTab: View {
             Button {
                 showWeeklyRecapSheet = true
             } label: {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Weekly recap")
-                            .font(.body.weight(.semibold))
+                            .carbideRowTitle()
                             .foregroundStyle(FitlogPalette.primaryText)
                         Text(historyWeeklyRecap.sessionsLine)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-                .padding(.vertical, 8)
-                .frame(minHeight: 44)
+                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                .frame(minHeight: CarbideHitTarget.minimum)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -246,7 +246,7 @@ struct HistoryOverviewTab: View {
                 isPremium: hasUnlimitedHistory,
                 onTap: handleTimeframeTap
             )
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xs, trailing: CarbideSpacing.screenHorizontalMargin))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         }
@@ -262,7 +262,7 @@ struct HistoryOverviewTab: View {
                     volumePerWeekChart
                     workoutsPerWeekChart
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, CarbideSpacing.xxs)
             }
         } header: {
             Text("Progress")
@@ -270,9 +270,9 @@ struct HistoryOverviewTab: View {
     }
 
     private var heroLowDataPrompt: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text(HistoryOverviewPresentation.lowDataTitle)
-                .font(.headline)
+                .carbideSectionHeader()
                 .foregroundStyle(FitlogPalette.primaryText)
             Text(HistoryOverviewPresentation.lowDataMessage)
                 .font(.subheadline)
@@ -280,7 +280,7 @@ struct HistoryOverviewTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(FitLogA11yID.historyHeroLowData)
     }
@@ -288,7 +288,7 @@ struct HistoryOverviewTab: View {
     private var muscleVolumeRecoverySection: some View {
         Section {
             MuscleVolumeRecoveryCardView(presentation: muscleVolumeRecoveryPresentation)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xs, trailing: CarbideSpacing.screenHorizontalMargin))
                 .listRowBackground(Color.clear)
         } header: {
             Text("Volume & recovery")
@@ -320,13 +320,13 @@ struct HistoryOverviewTab: View {
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
             Text("Nothing in this range yet")
-                .font(.headline)
+                .carbideSectionHeader()
             Text("Finish a workout from Home or follow your Plan to populate History.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             if let tab = rootTabSelection {
-                HStack(spacing: 12) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Button("Home") { tab.wrappedValue = .home }
                         .buttonStyle(.borderedProminent)
                     Button("Plan") { tab.wrappedValue = .plan }
@@ -335,18 +335,18 @@ struct HistoryOverviewTab: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
     }
 
     private var heatmapSection: some View {
         Section {
             if dataVM.completedSessions.isEmpty {
                 Text("Complete workouts to see your training density here.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             } else {
                 TrainingHeatmapView(days: viewModel.yearHeatmapDays)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, CarbideSpacing.xxs)
                     .padding(.bottom, 28)
             }
         } header: {
@@ -360,7 +360,7 @@ struct HistoryOverviewTab: View {
                 Text("Complete workouts to see trends")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                    .padding(.vertical, CarbideSpacing.xl)
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     cardioChart
@@ -526,7 +526,7 @@ struct HistoryOverviewTab: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(FitlogPalette.primaryText)
                 Text(HistoryOverviewPresentation.subtleUpsellMessage)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(HistoryOverviewPresentation.subtleUpsellButtonTitle) {
@@ -540,7 +540,7 @@ struct HistoryOverviewTab: View {
                 .accessibilityHint(HistoryPremiumUpsellAccessibility.unlockHint(for: .overviewPremium))
                 .accessibilityIdentifier(FitLogA11yID.historyOverviewPremiumUpsell)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, CarbideSpacing.xxs)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isPremium)
         }
     }

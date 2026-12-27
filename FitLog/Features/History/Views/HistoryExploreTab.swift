@@ -41,18 +41,18 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environment(currentVM)
                     ) {
-                        HStack(alignment: .center, spacing: 12) {
+                        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(name)
-                                    .font(.body.weight(.semibold))
+                                    .carbideRowTitle()
                                     .foregroundStyle(FitlogPalette.primaryText)
                                 if let last {
                                     Text("Last: \(HistoryFormatters.formatDateTime(last))")
-                                        .font(.caption)
+                                        .carbideCaption()
                                         .foregroundStyle(FitlogPalette.secondaryText)
                                 }
                             }
-                            Spacer(minLength: 8)
+                            Spacer(minLength: CarbideSpacing.xs)
                             Text("\(sessions.count) session\(sessions.count == 1 ? "" : "s")")
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(FitlogPalette.primaryText)
@@ -85,16 +85,16 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environmentObject(userPreferences)
                     ) {
-                        HStack(alignment: .center, spacing: 12) {
+                        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(dataVM.resolvedDisplayName(for: stat.sampleExercise))
-                                    .font(.body.weight(.semibold))
+                                    .carbideRowTitle()
                                     .foregroundStyle(FitlogPalette.primaryText)
                                 Text("\(stat.sessions) session\(stat.sessions == 1 ? "" : "s") · \(stat.totalSets) sets")
-                                    .font(.caption)
+                                    .carbideCaption()
                                     .foregroundStyle(FitlogPalette.secondaryText)
                             }
-                            Spacer(minLength: 8)
+                            Spacer(minLength: CarbideSpacing.xs)
                             if stat.volume > 0 {
                                 Text(WeightStoreConversion.formatVolumeLbRep(stat.volume, unit: userPreferences.weightDisplayUnit))
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -129,17 +129,17 @@ struct HistoryExploreTab: View {
                         .environment(dataVM)
                         .environmentObject(userPreferences)
                     ) {
-                        HStack(alignment: .center, spacing: 12) {
+                        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                             Text(stat.name)
-                                .font(.body.weight(.semibold))
+                                .carbideRowTitle()
                                 .foregroundStyle(FitlogPalette.primaryText)
-                            Spacer(minLength: 8)
+                            Spacer(minLength: CarbideSpacing.xs)
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(stat.sessions) session\(stat.sessions == 1 ? "" : "s")")
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(FitlogPalette.primaryText)
                                 Text("\(stat.exerciseCount) exercise\(stat.exerciseCount == 1 ? "" : "s")")
-                                    .font(.caption)
+                                    .carbideCaption()
                                     .foregroundStyle(FitlogPalette.secondaryText)
                             }
                         }

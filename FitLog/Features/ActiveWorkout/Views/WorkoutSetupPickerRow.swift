@@ -18,18 +18,18 @@ struct WorkoutSetupPickerRow: View {
                 Label("Setup", systemImage: "slider.horizontal.3")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Text("Applies to your next set")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: CarbideSpacing.xs) {
                     ForEach(fields) { field in
                         setupControl(for: field)
                     }
                 }
-                .padding(.trailing, 4)
+                .padding(.trailing, CarbideSpacing.xxs)
             }
         }
         .accessibilityElement(children: .contain)
@@ -74,7 +74,7 @@ struct WorkoutSetupPickerRow: View {
     }
 
     private func chipLabel(name: String, value: String, showsChevron: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: CarbideSpacing.xxs) {
             Text(name)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

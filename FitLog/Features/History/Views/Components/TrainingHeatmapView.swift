@@ -22,15 +22,15 @@ struct TrainingHeatmapView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Each square is a day; darker green means more sessions that day.")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.secondary)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         monthLabelRow
                         weekGrid
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, CarbideSpacing.xxs)
                     .padding(.trailing, 22)
                     .id(latestWeekAnchorID)
                 }
@@ -50,7 +50,7 @@ struct TrainingHeatmapView: View {
                     scrollToLatestWeeks(using: proxy)
                 }
             }
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Text("Less")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

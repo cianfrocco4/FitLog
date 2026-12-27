@@ -62,7 +62,7 @@ struct ExercisePerformanceChart: View {
                 }
                 .frame(height: 64)
             }
-            .padding(.top, 4)
+            .padding(.top, CarbideSpacing.xxs)
         }
     }
 

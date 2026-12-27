@@ -396,7 +396,7 @@ private struct ResolveSlotExerciseSheet: View {
             } footer: {
                 if templateSlot == nil {
                     Text("Suggestions below are ordered by movement pattern, role, and shared target muscles (strongest match first).")
-                        .font(.caption)
+                        .carbideCaption()
                 }
             }
         } else if let we = swappedWorkoutExercise, we.snapshot != nil {
@@ -406,7 +406,7 @@ private struct ResolveSlotExerciseSheet: View {
                         .multilineTextAlignment(.trailing)
                 }
                 Text("This exercise isn’t in your library anymore. Rankings use your template slot criteria.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             } header: {
                 Text("Exercise you’re swapping out")
@@ -439,10 +439,10 @@ private struct ResolveSlotExerciseSheet: View {
             } footer: {
                 if exerciseBeingSwapped != nil {
                     Text("Each suggestion is scored like the exercise you’re replacing, then gets a boost when it also fits this slot’s muscles.")
-                        .font(.caption)
+                        .carbideCaption()
                 } else {
                     Text("Suggestions are ordered to match this slot (pattern, role, muscles), strongest first.")
-                        .font(.caption)
+                        .carbideCaption()
                 }
             }
         }
@@ -457,7 +457,7 @@ private struct ResolveSlotExerciseSheet: View {
                 Text(dataVM.resolvedDisplayName(for: ex))
                 if !ex.targetedMuscles.isEmpty {
                     Text(ex.targetedMuscles.map(\.rawValue).joined(separator: ", "))
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                 }
             }
@@ -471,11 +471,11 @@ private struct ResolveSlotExerciseSheet: View {
             if let exercise = priorSubstitutionExercise {
                 swapSuggestionButton(exercise, showsLastSwap: true)
             } else {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                     Text(name)
                         .fontWeight(.medium)
                     Text("No longer in your library, so it cannot be swapped in again.")
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
@@ -498,7 +498,7 @@ private struct ResolveSlotExerciseSheet: View {
             dismiss()
         } label: {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                     Text(dataVM.resolvedDisplayName(for: ex))
                         .font(.body.weight(.medium))
                     Text(ExerciseSwapSimilarity.matchSummary(
@@ -507,7 +507,7 @@ private struct ResolveSlotExerciseSheet: View {
                         slot: templateSlot,
                         slotMuscleMatch: matchesSlot(ex)
                     ))
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     if !ex.targetedMuscles.isEmpty {
                         Text(ex.targetedMuscles.map(\.rawValue).joined(separator: ", "))
@@ -518,7 +518,7 @@ private struct ResolveSlotExerciseSheet: View {
                         LimitationBadge(model: resolvedBadge)
                     }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 if showsLastSwap {
                     LastSessionSwapBadge()
                 }
@@ -740,7 +740,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     Label("Superset", systemImage: "bolt.horizontal")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Button("End") {
                         currentVM.endSupersetRound()
                     }
@@ -752,7 +752,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .accessibilityHint("Keeps only the current exercise active and restores normal rest")
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: CarbideSpacing.xs) {
                         ForEach(indices, id: \.self) { idx in
                             let log = logs[idx]
                             let letter = supersetLetter(for: log) ?? "?"
@@ -773,7 +773,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                         .font(.caption.weight(isCurrent ? .semibold : .regular))
                                         .lineLimit(1)
                                 }
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                                 .frame(minHeight: 36)
                                 .background(isCurrent ? Color.accentColor : Color.blue.opacity(0.15))
                                 .foregroundStyle(isCurrent ? Color.white : Color.primary)
@@ -785,7 +785,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
                         }
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, CarbideSpacing.xxs)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -837,16 +837,16 @@ struct CurrentWorkoutPullUpSheet: View {
                                                         .foregroundStyle(.orange)
                                                     VStack(alignment: .leading, spacing: 2) {
                                                         Text(log.workoutExercise.slotLabel.isEmpty ? "Choose exercise" : log.workoutExercise.slotLabel)
-                                                            .font(.headline)
+                                                            .carbideSectionHeader()
                                                         Text("Tap to pick an exercise")
-                                                            .font(.caption)
+                                                            .carbideCaption()
                                                             .foregroundStyle(.orange)
                                                     }
                                                     Spacer()
                                                     Image(systemName: "chevron.right")
                                                         .foregroundStyle(.orange)
                                                 }
-                                                .padding(.vertical, 4)
+                                                .padding(.vertical, CarbideSpacing.xxs)
                                                 .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.plain)
@@ -862,26 +862,26 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     RoundedRectangle(cornerRadius: 2)
                                                         .fill(focusedExerciseAccent(for: log))
                                                         .frame(width: 4)
-                                                        .padding(.vertical, 4)
+                                                        .padding(.vertical, CarbideSpacing.xxs)
                                                         .offset(x: -12)
                                                 }
-                                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
 
                                             if isSupersetLoggingContext(exerciseIndex: focusIndex) {
                                                 Text(supersetInlineHint(exerciseIndex: focusIndex))
                                                     .font(.caption.weight(.medium))
                                                     .foregroundStyle(.secondary)
-                                                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                                                    .listRowInsets(EdgeInsets(top: 0, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowBackground(FitlogPalette.canvas)
 
                                                 supersetRoundSwitcher(exerciseIndex: focusIndex, logs: exerciseLogs)
-                                                    .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 6, trailing: 16))
+                                                    .listRowInsets(EdgeInsets(top: 0, leading: CarbideSpacing.sm, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowBackground(FitlogPalette.canvas)
                                             }
                                             focusedExerciseActionsBar(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
 
@@ -892,14 +892,14 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 ) {
                                                     formGuideExercise = libraryExercise
                                                 }
-                                                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             setupPickerRow(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
 
@@ -916,26 +916,26 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     }
                                                 )
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
                                             }
 
                                             planAndCompletionRow(log: log)
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
 
                                             if let limitationNotice = limitationNotice(for: log) {
                                                 limitationNoticeRow(notice: limitationNotice, log: log, exerciseIndex: focusIndex)
                                                     .moveDisabled(true)
-                                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowSeparator(.hidden)
                                                     .listRowBackground(FitlogPalette.canvas)
                                             } else if let easeNotice = easeBackInNotice(for: log) {
                                                 EaseBackInNoticeView(notice: easeNotice)
                                                     .moveDisabled(true)
-                                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowSeparator(.hidden)
                                                     .listRowBackground(FitlogPalette.canvas)
                                             }
@@ -945,7 +945,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     applyAdaptiveOverloadChip(overloadChip, log: log)
                                                 }
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
                                             }
@@ -954,7 +954,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             // horizontal set-type chips and the numeric fields.
                                             inlineSetEntryRow(exerciseIndex: focusIndex, log: log)
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: 6, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
 
                                             if CardioWorkoutExerciseHelpers.isCardioLoggingRow(
@@ -963,7 +963,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             ) {
                                                 cardioLoggedSetsSection(exerciseIndex: focusIndex, log: log)
                                                     .moveDisabled(true)
-                                                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                                                    .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowBackground(FitlogPalette.canvas)
                                             } else {
                                                 currentAndPreviousSetsSection(
@@ -973,7 +973,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                         ?? lastCompletedLog(for: log)?.loggedSets
                                                 )
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
                                             }
 
@@ -981,7 +981,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                             // disclosure group in this List crashed on cardio rows.
                                             notesAndRestExpansionRow(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
                                         }
                                 }
@@ -1006,7 +1006,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             Section {
                                 Text("No exercises in current session")
                                     .foregroundStyle(.secondary)
-                                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                                    .listRowInsets(EdgeInsets(top: CarbideSpacing.sm, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.sm, trailing: CarbideSpacing.screenHorizontalMargin))
                             }
                         }
 
@@ -1143,7 +1143,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             }
                         }
                     )
-                    .padding(.vertical, 4)
+                    .padding(.vertical, CarbideSpacing.xxs)
                 }
 
                 if let session = currentVM.currentSession {
@@ -1196,9 +1196,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         .accessibilityHint("Ends the workout without saving it to history")
                     } label: {
                         Image(systemName: "ellipsis")
-                            .font(.body.weight(.semibold))
+                            .carbideRowTitle()
                             .foregroundStyle(FitlogPalette.primaryText)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .carbideTapTarget()
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Workout actions")
@@ -1665,11 +1665,11 @@ struct CurrentWorkoutPullUpSheet: View {
             .accessibilityHint("Restores the set you removed")
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
+        .padding(.vertical, CarbideSpacing.rowVerticalPadding)
+        .background(RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous).fill(.regularMaterial))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+        .padding(.bottom, CarbideSpacing.xs)
     }
 
     private func advanceExpandedExercise(by delta: Int) {
@@ -1791,20 +1791,20 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private var expandedListFirstSetBanner: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: CarbideSpacing.sm) {
             Image(systemName: "arrow.down.circle.fill")
                 .font(.title2)
                 .foregroundStyle(FitlogPalette.success)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 Text("Log your first set")
                     .font(.subheadline.weight(.semibold))
                 Text("Tap an exercise below, then enter weight and reps to log your first set.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Log your first set. Tap an exercise below, then enter weight and reps.")
@@ -1826,7 +1826,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text("Tap to log")
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -1834,7 +1834,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Expands the next exercise and scrolls to it")
@@ -2735,7 +2735,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 28))
                         .foregroundStyle(FitlogPalette.emerald)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.plain)
                 .disabled(!canLog)
@@ -2824,7 +2824,7 @@ struct CurrentWorkoutPullUpSheet: View {
         weight: Double,
         reps: Int
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
             Text(side.shortLabel)
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(FitlogPalette.secondaryText)
@@ -2882,11 +2882,11 @@ struct CurrentWorkoutPullUpSheet: View {
             return min(1, Double(done) / Double(rec))
         }()
 
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+                HStack(spacing: CarbideSpacing.xs) {
                     Text(dataVM.displayName(for: log.workoutExercise))
-                        .font(.headline)
+                        .carbideSectionHeader()
                         .multilineTextAlignment(.leading)
                     if let letter = supersetLetter(for: log) {
                         let accent = currentVM.currentSession.flatMap { SupersetAccent.color(for: log, in: $0) } ?? Color.blue
@@ -2928,14 +2928,14 @@ struct CurrentWorkoutPullUpSheet: View {
                 ProgressView(value: progress)
                     .tint(exerciseProgressTint(for: log))
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 4) {
+            Spacer(minLength: CarbideSpacing.xs)
+            VStack(alignment: .trailing, spacing: CarbideSpacing.xxs) {
                 let countStr = rec > 0 ? "\(done)/\(rec)" : "\(done)"
                 Text(countStr)
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, CarbideSpacing.xs)
+                    .padding(.vertical, CarbideSpacing.xxs)
                     .background(Color.secondary.opacity(0.12))
                     .clipShape(Capsule())
                     .accessibilityLabel(
@@ -3062,10 +3062,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     exerciseDetailMoreExpandedLogId = isExpanded ? nil : log.id
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: CarbideSpacing.xs) {
                     Label(title, systemImage: "text.alignleft")
                         .font(.subheadline.weight(.medium))
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -3086,7 +3086,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     @ViewBuilder
     private func exerciseNotesAndRestSection(log: ExerciseLog, exerciseIndex: Int, isCardio: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             TextField("Notes for this exercise", text: Binding(
                 get: {
                     guard let logs = currentVM.currentSession?.exerciseLogs,
@@ -3122,7 +3122,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 recommendedConfigurationRow(for: log.workoutExercise, includeListRowInsets: false)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
     }
 
     /// Prescribed reps for a strength row. Cardio rows describe themselves through their
@@ -3576,13 +3576,13 @@ struct CurrentWorkoutPullUpSheet: View {
             Text("Default rest (this session)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button {
                     guard decreased < shown else { return }
                     currentVM.setExerciseLogSessionRestOverride(at: exerciseIndex, seconds: decreased)
                 } label: {
                     Image(systemName: "minus")
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.bordered)
                 .disabled(decreased >= shown)
@@ -3608,7 +3608,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     currentVM.setExerciseLogSessionRestOverride(at: exerciseIndex, seconds: increased)
                 } label: {
                     Image(systemName: "plus")
-                        .frame(minWidth: 44, minHeight: 44)
+                        .carbideTapTarget()
                 }
                 .buttonStyle(.bordered)
                 .disabled(increased <= shown)
@@ -3625,7 +3625,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .font(.caption)
+                .carbideCaption()
             }
             Text(
                 log.loggedSets.isEmpty
@@ -3675,8 +3675,8 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+        .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
         .background(Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal)
@@ -3945,7 +3945,7 @@ struct CurrentWorkoutPullUpSheet: View {
         if CardioWorkoutExerciseHelpers.isCardioLoggingRow(log.workoutExercise, exercises: dataVM.globalExercises) {
             CardioLogView(exerciseIndex: exerciseIndex, sessionVM: currentVM)
                 .environment(dataVM)
-                .padding(.vertical, 4)
+                .padding(.vertical, CarbideSpacing.xxs)
         } else {
             inlineStrengthSetEntryRow(exerciseIndex: exerciseIndex, log: log)
         }
@@ -3962,7 +3962,12 @@ struct CurrentWorkoutPullUpSheet: View {
         let assistedTextBinding = inlineBodyweightAssistedTextBinding(logId: logId, unit: unit)
         let repsTextBinding = inlineRepsTextBinding(logId: logId)
         /// Single compact row: ~44pt tall fields without stacking actions underneath.
-        let fieldPadding = EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9)
+        let fieldPadding = EdgeInsets(
+            top: CarbideSpacing.pillVerticalPadding,
+            leading: CarbideSpacing.pillHorizontalPadding,
+            bottom: CarbideSpacing.pillVerticalPadding,
+            trailing: CarbideSpacing.pillHorizontalPadding
+        )
 
         // Progression suggestion and previous-session strip
         let sibling = siblingSuggestion(for: log)
@@ -4031,7 +4036,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 )
             }
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Text("Next set")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -4137,17 +4142,18 @@ struct CurrentWorkoutPullUpSheet: View {
                         .keyboardType(.numberPad)
                         .focused($numericFieldFocus, equals: .inlineReps(logId))
                         .multilineTextAlignment(.center)
+                        .carbideTabularNumericPill()
                         .frame(minWidth: 52, minHeight: 36)
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineReps(logId)
                         }
                     Text("reps")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: CarbideSpacing.xxs)
                     Button {
                         fitlogDismissKeyboard()
                         numericFieldFocus = nil
@@ -4156,7 +4162,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 34))
                             .foregroundStyle(FitlogPalette.emerald)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .carbideTapTarget()
                     }
                     .buttonStyle(.plain)
                     .disabled(!canComplete)
@@ -4198,10 +4204,12 @@ struct CurrentWorkoutPullUpSheet: View {
                         .keyboardType(.decimalPad)
                         .focused($numericFieldFocus, equals: .inlineAdded(logId))
                         .multilineTextAlignment(.trailing)
+                        .carbideTabularNumericPill()
                         .frame(minWidth: 48, minHeight: 32)
-                        .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
+                        .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                         .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineAdded(logId)
                         }
@@ -4212,10 +4220,12 @@ struct CurrentWorkoutPullUpSheet: View {
                         .keyboardType(.decimalPad)
                         .focused($numericFieldFocus, equals: .inlineAssisted(logId))
                         .multilineTextAlignment(.trailing)
+                        .carbideTabularNumericPill()
                         .frame(minWidth: 48, minHeight: 32)
-                        .padding(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
+                        .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                         .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineAssisted(logId)
                         }
@@ -4248,10 +4258,11 @@ struct CurrentWorkoutPullUpSheet: View {
                         .keyboardType(.decimalPad)
                         .focused($numericFieldFocus, equals: .inlineWeight(logId))
                         .multilineTextAlignment(.trailing)
+                        .carbideTabularNumericPill()
                         .frame(minWidth: 44, minHeight: 36)
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .accessibilityLabel("Weight, \(unitLabel)")
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineWeight(logId)
@@ -4260,10 +4271,11 @@ struct CurrentWorkoutPullUpSheet: View {
                         .keyboardType(.numberPad)
                         .focused($numericFieldFocus, equals: .inlineReps(logId))
                         .multilineTextAlignment(.center)
+                        .carbideTabularNumericPill()
                         .frame(minWidth: 36, minHeight: 36)
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .accessibilityLabel("Reps")
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineReps(logId)
@@ -4276,7 +4288,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 28))
                             .foregroundStyle(FitlogPalette.emerald)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .carbideTapTarget()
                     }
                     .buttonStyle(.plain)
                     .disabled(!canComplete)
@@ -4330,16 +4342,24 @@ struct CurrentWorkoutPullUpSheet: View {
                         let rpeVal = Double(n)
                         let displayVal = userPreferences.effortInputStyle.displayValue(fromRPE: rpeVal)
                         let selected = draftStore.rpeByLogId[logId] == rpeVal
-                        Button("\(Int(displayVal))") {
+                        let chipTint: Color = selected ? Color.blue : Color.secondary
+                        Button {
                             var next = draftStore.rpeByLogId
                             if selected { next.removeValue(forKey: logId) } else { next[logId] = rpeVal }
                             draftStore.rpeByLogId = next
+                        } label: {
+                            Text("\(Int(displayVal))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(chipTint)
+                                .padding(.horizontal, CarbideSpacing.xs)
+                                .padding(.vertical, CarbideSpacing.xxs)
+                                .background(
+                                    chipTint.opacity(0.15),
+                                    in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous)
+                                )
+                                .carbideTapTarget()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(selected ? .blue : .secondary)
-                        .font(.caption.weight(.semibold))
-                        .frame(minWidth: 44, minHeight: 44)
+                        .buttonStyle(.plain)
                         .accessibilityLabel("\(effortLabel) \(Int(displayVal))")
                         .accessibilityHint(selected ? "Selected. Double tap to clear." : "Sets effort for the next logged set")
                     }
@@ -4370,7 +4390,7 @@ struct CurrentWorkoutPullUpSheet: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -4406,7 +4426,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .italic()
                 } else {
                     Text("Last time — log a new segment when you’re ready")
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(FitlogPalette.secondaryText)
                     VStack(spacing: 6) {
                         ForEach(Array(log.prefilledSets.enumerated()), id: \.element.id) { index, set in
@@ -4450,24 +4470,24 @@ struct CurrentWorkoutPullUpSheet: View {
         onDelete: @escaping () -> Void
     ) -> some View {
         HStack(alignment: .top, spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 Text("Segment \(chronologicalSetNumber)")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.tertiary)
                 Text(set.cardioDisplaySummary)
-                    .font(.body)
+                    .carbideBody()
                     .foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(role: .destructive, action: onDelete) {
                 Image(systemName: "trash")
-                    .font(.body)
-                    .frame(minWidth: 44, minHeight: 44)
+                    .carbideBody()
+                    .carbideTapTarget()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Delete segment \(chronologicalSetNumber)")
         }
-        .padding(8)
+        .padding(CarbideSpacing.xs)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(FitlogPalette.emerald.opacity(isHighlighted ? 0.22 : 0.08))
@@ -4564,8 +4584,13 @@ struct CurrentWorkoutPullUpSheet: View {
         } else if editingSetId == set.id,
            editingSetExerciseIndex == exerciseIndex,
            editingSetIndex == setIndex {
-            let fieldPadding = EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9)
-            VStack(alignment: .leading, spacing: 8) {
+            let fieldPadding = EdgeInsets(
+            top: CarbideSpacing.pillVerticalPadding,
+            leading: CarbideSpacing.pillHorizontalPadding,
+            bottom: CarbideSpacing.pillVerticalPadding,
+            trailing: CarbideSpacing.pillHorizontalPadding
+        )
+            VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
                 // Fields sit in their own container so the keyboard-dismiss tap gesture never
                 // competes with the Cancel and Confirm targets below it.
                 VStack(alignment: .leading, spacing: 6) {
@@ -4600,7 +4625,7 @@ struct CurrentWorkoutPullUpSheet: View {
                        ) {
                         unilateralEditFields(fieldPadding: fieldPadding)
                     } else {
-                        HStack(spacing: 8) {
+                        HStack(spacing: CarbideSpacing.xs) {
                             TextField("Wt", value: Binding(
                                 get: { editWeightDisplay },
                                 set: { editWeightDisplay = clampSignedNetDisplayForUser($0) }
@@ -4608,10 +4633,11 @@ struct CurrentWorkoutPullUpSheet: View {
                             .keyboardType(.decimalPad)
                             .focused($numericFieldFocus, equals: .editWeight)
                             .multilineTextAlignment(.trailing)
+                            .carbideTabularNumericPill()
                             .frame(minWidth: 52, minHeight: 36)
                             .padding(fieldPadding)
-                            .background(Color(.systemGray5))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .background(FitlogPalette.subtleFill)
+                            .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                             Text(userPreferences.weightDisplayUnit.shortLabel)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -4622,10 +4648,11 @@ struct CurrentWorkoutPullUpSheet: View {
                                 .keyboardType(.numberPad)
                                 .focused($numericFieldFocus, equals: .editReps)
                                 .multilineTextAlignment(.center)
+                                .carbideTabularNumericPill()
                                 .frame(minWidth: 44, minHeight: 36)
                                 .padding(fieldPadding)
-                                .background(Color(.systemGray5))
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .background(FitlogPalette.subtleFill)
+                                .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                             Spacer(minLength: 0)
                         }
                     }
@@ -4641,13 +4668,13 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 }
 
-                HStack(spacing: 16) {
+                HStack(spacing: CarbideSpacing.md) {
                     Button(role: .cancel) {
                         cancelEditingSet()
                     } label: {
                         Label("Cancel", systemImage: "xmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: CarbideHitTarget.minimum)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -4656,7 +4683,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         InlineLogSetAccessibility.cancelEditSetLabel(setNumber: chronologicalSetNumber)
                     )
                     .accessibilityHint(InlineLogSetAccessibility.cancelEditSetHint)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Button {
                         fitlogDismissKeyboard()
                         numericFieldFocus = nil
@@ -4664,7 +4691,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     } label: {
                         Label("Save", systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
+                            .frame(minHeight: CarbideHitTarget.minimum)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -4680,11 +4707,11 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                 }
             }
-            .padding(8)
+            .padding(CarbideSpacing.xs)
             .background(Color(.systemGray6))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 HStack(alignment: .center, spacing: 6) {
                     strengthLoggedSetTableRow(
                         exerciseIndex: exerciseIndex,
@@ -4696,8 +4723,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                     Button(role: .destructive, action: onDelete) {
                         Image(systemName: "trash")
-                            .font(.body)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .carbideBody()
+                            .carbideTapTarget()
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Delete set \(chronologicalSetNumber)")
@@ -4735,7 +4762,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
             .padding(.horizontal, 2)
             .background(isHighlighted ? FitlogPalette.ice.opacity(0.08) : Color.clear)
             .animation(.easeOut(duration: 0.45), value: isHighlighted)
@@ -4984,46 +5011,50 @@ struct CurrentWorkoutPullUpSheet: View {
     @ViewBuilder
     private func unilateralEditFields(fieldPadding: EdgeInsets) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Text("L")
                     .font(.caption.weight(.bold))
                     .frame(width: 16, alignment: .leading)
                 TextField("Wt", value: $editLeftWeightDisplay, format: .number.precision(.fractionLength(0...2)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
+                    .carbideTabularNumericPill()
                     .frame(minWidth: 52, minHeight: 36)
                     .padding(fieldPadding)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel("Left weight")
                 TextField("Reps", value: $editLeftReps, format: .number)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
+                    .carbideTabularNumericPill()
                     .frame(minWidth: 44, minHeight: 36)
                     .padding(fieldPadding)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel("Left reps")
             }
-            HStack(spacing: 8) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Text("R")
                     .font(.caption.weight(.bold))
                     .frame(width: 16, alignment: .leading)
                 TextField("Wt", value: $editRightWeightDisplay, format: .number.precision(.fractionLength(0...2)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
+                    .carbideTabularNumericPill()
                     .frame(minWidth: 52, minHeight: 36)
                     .padding(fieldPadding)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel("Right weight")
                 TextField("Reps", value: $editRightReps, format: .number)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
+                    .carbideTabularNumericPill()
                     .frame(minWidth: 44, minHeight: 36)
                     .padding(fieldPadding)
-                    .background(Color(.systemGray5))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(FitlogPalette.subtleFill)
+                    .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel("Right reps")
             }
         }
@@ -5095,14 +5126,14 @@ struct CurrentWorkoutPullUpSheet: View {
     @ViewBuilder
     private var unresolvedSlotsBanner: some View {
         if let session = currentVM.currentSession, unresolvedSlotCount > 0 {
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Image(systemName: "exclamationmark.circle")
                     .foregroundStyle(FitlogPalette.caution)
                     .accessibilityHidden(true)
                 Text(ActiveWorkoutBannerArbitration.unresolvedSlotsCopy(count: unresolvedSlotCount))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(FitlogPalette.primaryText)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Button("Choose") {
                     if let first = session.exerciseLogs.first(where: { $0.workoutExercise.isSlotPlaceholder }) {
                         resolveSlotSelection = ResolveSlotWE(workoutExerciseId: first.workoutExercise.id, templateSlotId: first.workoutExercise.templateSlotId)
@@ -5113,12 +5144,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 .accessibilityLabel("Choose exercise for open row")
                 .accessibilityHint("Opens the exercise picker for the next open exercise")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
             .padding(.vertical, 10)
             .overlay(alignment: .bottom) {
                 Rectangle()
                     .fill(FitlogPalette.cardBorder)
-                    .frame(height: 1)
+                    .frame(height: CarbideSpacing.hairlineDividerHeight)
             }
             .accessibilityElement(children: .contain)
         }
@@ -5135,14 +5166,14 @@ struct CurrentWorkoutPullUpSheet: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(FitlogPalette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
             .padding(.vertical, 10)
             .overlay(alignment: .bottom) {
                 Rectangle()
                     .fill(FitlogPalette.cardBorder)
-                    .frame(height: 1)
+                    .frame(height: CarbideSpacing.hairlineDividerHeight)
             }
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .combine)
@@ -5194,10 +5225,10 @@ struct CurrentWorkoutPullUpSheet: View {
 
     @ViewBuilder
     private func planAndCompletionRow(log: ExerciseLog) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            HStack(spacing: CarbideSpacing.sm) {
                 setProgressIndicatorStrip(log: log)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 if let exId = log.workoutExercise.exerciseId {
                     if isExerciseCompleted(log) {
                         Button {
@@ -5225,7 +5256,7 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             if pendingAutoAdvanceLogId == log.id {
                 Text("Last set logged. Next exercise starts when rest ends.")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                 Button("Stay for another set") {
                     autoAdvanceHeldLogIds.insert(log.id)
@@ -5265,7 +5296,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 exercises: dataVM.globalExercises
                ) {
                 ActiveWorkoutSetTableHeader()
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, CarbideSpacing.xxs)
             }
 
             if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
@@ -5328,7 +5359,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     if setIndex < log.loggedSets.count - 1 {
                         Rectangle()
                             .fill(FitlogPalette.cardBorder)
-                            .frame(height: 1)
+                            .frame(height: CarbideSpacing.hairlineDividerHeight)
                     }
                 }
             }
@@ -5364,7 +5395,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
         return Group {
             if includeListRowInsets {
-                content.listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+                content.listRowInsets(EdgeInsets(top: 6, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
             } else {
                 content
             }
@@ -5703,7 +5734,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func loggedSetMetadataRow(set: LoggedSet, workoutExercise: WorkoutExercise) -> some View {
         let config = set.configurationSummary(fieldNames: workoutExercise.configurationFields)
-        return HStack(spacing: 8) {
+        return HStack(spacing: CarbideSpacing.xs) {
             if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
                 Text(badge)
                     .font(.caption2.weight(.bold))
@@ -5716,21 +5747,21 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             if let rpeLabel = loggedSetRpeLabel(set) {
                 Text(rpeLabel)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
             Text("Rest: \(set.restTime)s")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(.secondary)
             if !config.isEmpty {
                 Text(config)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, CarbideSpacing.xxs)
     }
 
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {
@@ -5749,18 +5780,18 @@ struct CurrentWorkoutPullUpSheet: View {
                 .fontWeight(.semibold)
             ForEach(Array(0..<workoutExercise.recommendedSets), id: \.self) { setIndex in
                 let summary = configurationSummaryForSet(workoutExercise: workoutExercise, setIndex: setIndex)
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: CarbideSpacing.xs) {
                     Text("Set \(setIndex + 1)")
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(.secondary)
                         .frame(width: 48, alignment: .leading)
                     if summary.isEmpty {
                         Text("—")
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.tertiary)
                     } else {
                         Text(summary)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -5773,7 +5804,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
         return Group {
             if includeListRowInsets {
-                body.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                body.listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xs, trailing: CarbideSpacing.screenHorizontalMargin))
             } else {
                 body
             }

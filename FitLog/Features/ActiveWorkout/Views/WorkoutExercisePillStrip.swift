@@ -28,7 +28,7 @@ struct WorkoutExercisePillStrip: View {
     var onRemoveExercise: ((Int) -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: CarbideSpacing.xxs) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -41,8 +41,8 @@ struct WorkoutExercisePillStrip: View {
                                 Label("Add", systemImage: "plus")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color.accentColor)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
+                                    .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                                    .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                                     .background(Color.accentColor.opacity(0.12))
                                     .clipShape(Capsule())
                             }
@@ -99,7 +99,7 @@ struct WorkoutExercisePillStrip: View {
             }
             onSelectExercise?(index)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: CarbideSpacing.xxs) {
                 if let letter {
                     Text(letter)
                         .font(.caption2.weight(.bold))

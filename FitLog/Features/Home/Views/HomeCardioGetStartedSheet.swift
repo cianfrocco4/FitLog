@@ -19,7 +19,7 @@ struct HomeCardioGetStartedSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                     CardioEmptyStateView(
                         title: hasCardioLibrary
                             ? "Log your first cardio session"
@@ -44,17 +44,17 @@ struct HomeCardioGetStartedSheet: View {
                             Button {
                                 onStartTemplate(template)
                             } label: {
-                                HStack(spacing: 12) {
+                                HStack(spacing: CarbideSpacing.sm) {
                                     Image(systemName: template.systemImage)
-                                        .font(.body.weight(.semibold))
+                                        .carbideRowTitle()
                                         .foregroundStyle(FitlogPalette.chartSecondary)
                                         .frame(width: 22)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(template.name)
-                                            .font(.body.weight(.semibold))
+                                            .carbideRowTitle()
                                             .foregroundStyle(.primary)
                                         Text(template.subtitle)
-                                            .font(.caption)
+                                            .carbideCaption()
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer(minLength: 0)
@@ -78,7 +78,7 @@ struct HomeCardioGetStartedSheet: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHint("Hides the cardio get-started prompt on Home")
                 }
-                .padding(20)
+                .padding(CarbideSpacing.lg)
             }
             .background(FitlogPalette.canvas)
             .navigationTitle("Cardio")

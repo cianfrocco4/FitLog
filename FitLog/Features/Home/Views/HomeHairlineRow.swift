@@ -14,45 +14,46 @@ struct HomeHairlineRow: View {
     var accessibilityHintText: String
     var accessibilityIdentifier: String? = nil
     var action: () -> Void
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                 if HomeUtilityRowLayout.showsLeadingIcon(systemImage: systemImage), let systemImage {
                     Image(systemName: systemImage)
-                        .font(.body.weight(.semibold))
+                        .carbideRowTitle()
                         .foregroundStyle(FitlogPalette.secondaryText)
                         .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .carbideRowTitle()
                         .foregroundStyle(FitlogPalette.primaryText)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .padding(.vertical, CarbideSpacing.rowVerticalPadding)
+            .carbideTapTarget()
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(accessibilityHintText)

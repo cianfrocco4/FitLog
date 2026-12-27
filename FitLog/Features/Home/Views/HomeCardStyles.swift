@@ -18,24 +18,24 @@ private struct HomeCardTierModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(16)
+            .padding(CarbideSpacing.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(background)
             .overlay(overlay)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous))
     }
 
     @ViewBuilder
     private var background: some View {
         switch tier {
         case .primary:
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                 .fill(FitlogPalette.card)
         case .secondary:
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                 .fill(FitlogPalette.card)
         case .tertiary:
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                 .fill(FitlogPalette.subtleFill.opacity(0.55))
         }
     }
@@ -44,10 +44,10 @@ private struct HomeCardTierModifier: ViewModifier {
     private var overlay: some View {
         switch tier {
         case .primary:
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                 .strokeBorder(FitlogPalette.ice.opacity(0.55), lineWidth: 1)
         case .secondary:
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous)
                 .strokeBorder(FitlogPalette.cardBorder, lineWidth: 1)
         case .tertiary:
             EmptyView()

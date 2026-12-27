@@ -31,7 +31,7 @@ struct WorkoutSessionCompactChrome: View {
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(FitlogPalette.primaryText)
                                 .lineLimit(1)
-                            HStack(spacing: 8) {
+                            HStack(spacing: CarbideSpacing.xs) {
                                 Text("\(setsLogged) sets")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(FitlogPalette.secondaryText)
@@ -45,7 +45,7 @@ struct WorkoutSessionCompactChrome: View {
                                 }
                             }
                         }
-                        Spacer(minLength: 4)
+                        Spacer(minLength: CarbideSpacing.xxs)
                         Image(systemName: detailsExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -84,7 +84,7 @@ struct WorkoutSessionCompactChrome: View {
 
                 Button(action: onPauseResume) {
                     Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                        .font(.body.weight(.semibold))
+                        .carbideRowTitle()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -96,7 +96,7 @@ struct WorkoutSessionCompactChrome: View {
                     WorkoutSessionCompactChromeAccessibility.pauseResumeHint(isPaused: isPaused)
                 )
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
             .padding(.vertical, 10)
 
             if detailsExpanded {
@@ -106,17 +106,17 @@ struct WorkoutSessionCompactChrome: View {
                         .textFieldStyle(.roundedBorder)
                         .font(.subheadline)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                 .padding(.bottom, 10)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
+        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+        .padding(.top, CarbideSpacing.xxs)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.cardBorder)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
         }
     }
 }

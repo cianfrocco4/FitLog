@@ -89,9 +89,9 @@ struct WorkoutHistoryDetailView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(HistoryView.formatDateStatic(session.endTime ?? session.startTime))
-                                .font(.headline)
+                                .carbideSectionHeader()
                             Text("\(session.exerciseLogs.count) exercise\(session.exerciseLogs.count == 1 ? "" : "s")")
-                                .font(.caption)
+                                .carbideCaption()
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()

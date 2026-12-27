@@ -18,9 +18,9 @@ struct HomeAthleteStatusPill: View {
                 Text(presentation.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.accent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 44)
+                    .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                    .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                    .carbideTapTarget()
                     .overlay {
                         Capsule()
                             .strokeBorder(FitlogPalette.hairline, lineWidth: 1)

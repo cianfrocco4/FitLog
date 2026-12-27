@@ -34,10 +34,10 @@ struct CoachConversationHistorySheet: View {
                             onSelect(conversation.id)
                             dismiss()
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                                 HStack {
                                     Text(conversation.title)
-                                        .font(.headline)
+                                        .carbideSectionHeader()
                                         .foregroundStyle(.primary)
                                     if conversation.id == currentID {
                                         Text("Current")
@@ -49,7 +49,7 @@ struct CoachConversationHistorySheet: View {
                                 }
                                 if let preview = conversation.previewText, !preview.isEmpty {
                                     Text(preview)
-                                        .font(.caption)
+                                        .carbideCaption()
                                         .foregroundStyle(.secondary)
                                         .lineLimit(2)
                                 }

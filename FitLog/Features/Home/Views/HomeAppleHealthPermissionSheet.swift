@@ -16,14 +16,14 @@ struct HomeAppleHealthPermissionSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                 Label(title, systemImage: "heart.text.square.fill")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(FitlogPalette.primaryText)
                     .accessibilityAddTraits(.isHeader)
 
                 Text(message)
-                    .font(.body)
+                    .carbideBody()
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -32,7 +32,7 @@ struct HomeAppleHealthPermissionSheet: View {
                         openSettings()
                     } label: {
                         Text(HomeAppleHealthConnectPolicy.openSettingsTitle)
-                            .font(.headline)
+                            .carbideSectionHeader()
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -42,7 +42,7 @@ struct HomeAppleHealthPermissionSheet: View {
                         openHealthApp()
                     } label: {
                         Text(HomeAppleHealthConnectPolicy.openHealthTitle)
-                            .font(.headline)
+                            .carbideSectionHeader()
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -51,7 +51,7 @@ struct HomeAppleHealthPermissionSheet: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(20)
+            .padding(CarbideSpacing.lg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(FitlogPalette.canvas)
             .navigationBarTitleDisplayMode(.inline)

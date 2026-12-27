@@ -12,7 +12,7 @@ struct HistorySupersetGroupBanner: View {
     let accent: Color
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: CarbideSpacing.xs) {
             Capsule()
                 .fill(accent)
                 .frame(width: 4, height: 16)
