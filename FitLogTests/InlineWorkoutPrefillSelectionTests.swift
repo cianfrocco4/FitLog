@@ -64,6 +64,64 @@ import Testing
         )
     }
 
+    @Test func warmupRows_alignWithPriorWarmupsNotWorkingSets() {
+        let prior = [
+            makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 225, reps: 10, secondsFromNow: 2),
+            makeSet(weight: 225, reps: 9, secondsFromNow: 3),
+        ]
+
+        let firstWorking = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .working
+        )
+        #expect(firstWorking?.weight == 225)
+        #expect(firstWorking?.reps == 10)
+        #expect(firstWorking?.setType == .working)
+
+        let firstWarmup = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .warmup
+        )
+        #expect(firstWarmup?.weight == 45)
+        #expect(firstWarmup?.reps == 10)
+        #expect(firstWarmup?.setType == .warmup)
+
+        let secondWorking = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: prior,
+            currentSets: [makeSet(weight: 225, reps: 10, secondsFromNow: 4)],
+            upcomingSetType: .working
+        )
+        #expect(secondWorking?.reps == 9)
+    }
+
+    @Test func extraWorkingSet_fallsBackToLastPriorWorkingSet() {
+        let prior = [
+            makeSet(weight: 45, reps: 8, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 225, reps: 10, secondsFromNow: 2),
+            makeSet(weight: 225, reps: 8, secondsFromNow: 3),
+        ]
+        let current = [
+            makeSet(weight: 225, reps: 10, secondsFromNow: 4),
+            makeSet(weight: 225, reps: 8, secondsFromNow: 5),
+        ]
+
+        let extra = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 2,
+            priorSessionSets: prior,
+            currentSets: current,
+            upcomingSetType: .working
+        )
+        #expect(extra?.weight == 225)
+        #expect(extra?.reps == 8)
+        #expect(extra?.setType == .working)
+    }
+
     @Test func cardioEntries_areIgnoredWhenMatchingIndex() {
         let prior = [
             makeSet(weight: 0, reps: 0, secondsFromNow: 1, type: .steadyState),

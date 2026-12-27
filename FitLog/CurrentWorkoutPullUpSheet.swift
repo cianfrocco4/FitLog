@@ -1637,6 +1637,7 @@ struct CurrentWorkoutPullUpSheet: View {
             Button("Undo") {
                 currentVM.insertLoggedSet(undo.set, exerciseIndex: undo.exerciseIndex, at: undo.insertAt)
                 pendingUndoSet = nil
+                resyncInlineDraftAfterSetCountChange(exerciseIndex: undo.exerciseIndex)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityLabel("Undo delete set")
@@ -2064,6 +2065,9 @@ struct CurrentWorkoutPullUpSheet: View {
             }
         }
         if let last = template ?? matchingPriorPrefillSet(for: log) ?? log.loggedSets.last {
+            if let entry = last.unilateral {
+                applyUnilateralEntryToDraft(entry, logId: lid)
+            }
             let net = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
             let netClamped = clampSignedNetDisplayForUser(net)
             if netClamped <= 0 && shouldSuggestBodyweightMode(for: log) {
@@ -2299,7 +2303,9 @@ struct CurrentWorkoutPullUpSheet: View {
         let exerciseIndex = currentVM.currentSession?.exerciseLogs.firstIndex(where: { $0.id == exerciseLog.id }) ?? 0
         return InlineWorkoutPrefillSelection.priorSet(
             upcomingSetIndex: exerciseLog.loggedSets.count,
-            priorSessionSets: previousSessionSets(for: exerciseLog, exerciseIndex: exerciseIndex)
+            priorSessionSets: previousSessionSets(for: exerciseLog, exerciseIndex: exerciseIndex),
+            currentSets: exerciseLog.loggedSets,
+            upcomingSetType: draftStore.setTypeByLogId[exerciseLog.id] ?? .working
         )
     }
 
@@ -2504,6 +2510,13 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private func resyncInlineDraftAfterSetCountChange(exerciseIndex: Int) {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              logs.indices.contains(exerciseIndex)
+        else { return }
+        syncInlineDraftAfterLog(for: logs[exerciseIndex].id, exerciseIndex: exerciseIndex)
+    }
+
     /// Applies the next repeat template, including bodyweight mode, RPE, and setup.
     private func applyRepeatTemplateToInlineDraft(_ template: LoggedSet, log: ExerciseLog) {
         let logId = log.id
@@ -2579,8 +2592,13 @@ struct CurrentWorkoutPullUpSheet: View {
         }
         let unit = userPreferences.weightDisplayUnit
         let netDisplay = WeightStoreConversion.displayValue(storedPounds: set.weight, unit: unit)
-        if draftStore.bodyweightModeLogIds.contains(logId) {
-            let clampedNet = clampSignedNetDisplayForUser(netDisplay)
+        let clampedNet = clampSignedNetDisplayForUser(netDisplay)
+        let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
+        let wantsBodyweight = draftStore.bodyweightModeLogIds.contains(logId)
+            || clampedNet < 0
+            || (clampedNet <= 0 && (log.map(shouldSuggestBodyweightMode(for:)) ?? false))
+        if wantsBodyweight {
+            draftStore.bodyweightModeLogIds.insert(logId)
             if clampedNet >= 0 {
                 draftStore.bodyweightAddedByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(clampedNet, unit: unit)
                 draftStore.bodyweightAssistedByLogId[logId] = 0
@@ -2590,6 +2608,9 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             draftStore.weightByLogId[logId] = WeightStoreConversion.clampNonNegativeDisplay(max(0, clampedNet), unit: unit)
         } else {
+            draftStore.bodyweightModeLogIds.remove(logId)
+            draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
+            draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
             draftStore.weightByLogId[logId] = clampDisplayWeightForUser(netDisplay)
         }
         draftStore.repsByLogId[logId] = set.reps
@@ -2611,7 +2632,9 @@ struct CurrentWorkoutPullUpSheet: View {
     private func seedUnilateralDraftIfNeeded(log: ExerciseLog) {
         let logId = log.id
         if draftStore.leftRepsByLogId[logId] == nil {
-            if let entry = log.prefilledSetForUpcomingLog()?.unilateral ?? log.loggedSets.last?.unilateral {
+            if let entry = log.prefilledSetForUpcomingLog()?.unilateral
+                ?? matchingPriorPrefillSet(for: log)?.unilateral
+                ?? log.loggedSets.last?.unilateral {
                 applyUnilateralEntryToDraft(entry, logId: logId)
             } else {
                 let weight = draftStore.weightByLogId[logId] ?? 0
@@ -2722,6 +2745,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     set: { draftStore.rightRepsTextByLogId[logId] = $0 }
                 ),
                 onLeftWeightChange: { raw in
+                    revealedStepperLogId = logId
                     if let value = parseInlineDouble(raw) {
                         draftStore.leftWeightByLogId[logId] = clampDisplayWeightForUser(value)
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2729,6 +2753,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 onLeftRepsChange: { raw in
+                    revealedStepperLogId = logId
                     if let value = parseInlineInt(raw) {
                         draftStore.leftRepsByLogId[logId] = min(50, max(0, value))
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2736,6 +2761,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 onRightWeightChange: { raw in
+                    revealedStepperLogId = logId
                     if let value = parseInlineDouble(raw) {
                         draftStore.rightWeightByLogId[logId] = clampDisplayWeightForUser(value)
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2743,6 +2769,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 onRightRepsChange: { raw in
+                    revealedStepperLogId = logId
                     if let value = parseInlineInt(raw) {
                         draftStore.rightRepsByLogId[logId] = min(50, max(0, value))
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -2751,6 +2778,11 @@ struct CurrentWorkoutPullUpSheet: View {
                 },
                 leftWarning: limitationSideWarning(for: log, side: .left),
                 rightWarning: limitationSideWarning(for: log, side: .right)
+            )
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    revealedStepperLogId = logId
+                }
             )
             if showsInlineSteppers(for: logId) {
                 unilateralStepperRow(
@@ -4428,6 +4460,7 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         pendingUndoSet = undo
         currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+        resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingUndoSet?.id == undoId {

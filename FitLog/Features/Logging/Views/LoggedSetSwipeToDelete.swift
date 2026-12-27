@@ -38,7 +38,7 @@ struct LoggedSetSwipeToDelete<Content: View>: View {
             content()
                 .background(FitlogPalette.canvas)
                 .offset(x: offset)
-                .gesture(swipeGesture)
+                .simultaneousGesture(swipeGesture)
         }
         .clipped()
         .accessibilityAction(named: "Delete", commitDelete)
@@ -58,6 +58,13 @@ struct LoggedSetSwipeToDelete<Content: View>: View {
             }
             .onEnded { value in
                 let horizontal = value.translation.width
+                let vertical = value.translation.height
+                guard abs(horizontal) > abs(vertical) else {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        offset = isRevealed ? -revealWidth : 0
+                    }
+                    return
+                }
                 if horizontal <= -fullSwipeThreshold {
                     commitDelete()
                     return
