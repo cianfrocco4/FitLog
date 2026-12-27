@@ -2457,7 +2457,7 @@ private struct TodayWorkoutCard: View {
                         if banner.adjustment.mode != .insufficientData {
                             Text(HomeReadinessWhyPresentation.pillTitle)
                                 .font(CarbideTypography.caption.weight(.semibold))
-                                .foregroundStyle(FitlogPalette.accent)
+                                .foregroundStyle(FitlogPalette.primaryText)
                                 .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                                 .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                                 .background(FitlogPalette.accent.opacity(0.14), in: Capsule())
