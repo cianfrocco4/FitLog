@@ -2777,7 +2777,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 },
                 leftWarning: limitationSideWarning(for: log, side: .left),
-                rightWarning: limitationSideWarning(for: log, side: .right)
+                rightWarning: limitationSideWarning(for: log, side: .right),
+                onFieldFocus: {
+                    revealedStepperLogId = logId
+                }
             )
             .simultaneousGesture(
                 TapGesture().onEnded {
@@ -2800,6 +2803,10 @@ struct CurrentWorkoutPullUpSheet: View {
                     reps: draftStore.rightRepsByLogId[logId] ?? 0
                 )
             }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            revealedStepperLogId = logId
         }
         .onAppear {
             seedUnilateralDraftIfNeeded(log: log)

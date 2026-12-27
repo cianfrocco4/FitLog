@@ -137,6 +137,76 @@ import Testing
         #expect(set1?.reps == 8)
     }
 
+    @Test func upcomingWorkingSet_skipsLeadingWarmupToMatchPrevColumn() {
+        let prior = [
+            makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 135, reps: 8, secondsFromNow: 2),
+            makeSet(weight: 135, reps: 7, secondsFromNow: 3),
+        ]
+
+        let set1 = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .working
+        )
+        #expect(set1?.weight == 135)
+        #expect(set1?.reps == 8)
+        #expect(set1?.setType == .working)
+    }
+
+    @Test func upcomingWarmup_usesPreviousWarmupSlot() {
+        let prior = [
+            makeSet(weight: 65, reps: 8, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 185, reps: 5, secondsFromNow: 2),
+        ]
+
+        let warmup = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .warmup
+        )
+        #expect(warmup?.weight == 65)
+        #expect(warmup?.reps == 8)
+    }
+
+    @Test func afterLoggingWarmup_nextWorkingSetUsesFirstPriorWorkingSet() {
+        let priorWarmup = makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup)
+        let priorWorking = makeSet(weight: 135, reps: 8, secondsFromNow: 2)
+        let loggedWarmup = makeSet(weight: 45, reps: 10, secondsFromNow: 3, type: .warmup)
+
+        let next = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: [priorWarmup, priorWorking],
+            currentSets: [loggedWarmup],
+            upcomingSetType: .working
+        )
+        #expect(next?.weight == 135)
+        #expect(next?.reps == 8)
+    }
+
+    @Test func extraWorkingSets_fallBackToLastPriorWorkingSet() {
+        let prior = [
+            makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup),
+            makeSet(weight: 225, reps: 5, secondsFromNow: 2),
+            makeSet(weight: 225, reps: 4, secondsFromNow: 3),
+        ]
+        let current = [
+            makeSet(weight: 225, reps: 5, secondsFromNow: 4),
+            makeSet(weight: 225, reps: 4, secondsFromNow: 5),
+        ]
+
+        let extra = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 2,
+            priorSessionSets: prior,
+            currentSets: current,
+            upcomingSetType: .working
+        )
+        #expect(extra?.weight == 225)
+        #expect(extra?.reps == 4)
+    }
+
     private func makeSet(
         weight: Double,
         reps: Int,
