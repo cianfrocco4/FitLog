@@ -29,6 +29,20 @@ private struct InlineDropDraft: Equatable {
     let setIndex: Int
 }
 
+private struct ActiveWorkoutExerciseDetailPresentation: Identifiable {
+    let id = UUID()
+    let exercise: Exercise?
+    let exerciseId: UUID?
+    let displayName: String
+}
+
+private struct LastSessionDetailPresentation: Identifiable {
+    let id = UUID()
+    let performance: PriorWorkoutPerformance
+    let showsSetup: Bool
+    let logId: UUID
+}
+
 
 private struct ResolveSlotWE: Identifiable {
     let workoutExerciseId: UUID
@@ -567,6 +581,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
 
@@ -635,8 +650,9 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var inlineLogSuccessTick = 0
     @State private var exerciseSwipeTick = 0
-    @State private var formGuideExercise: Exercise?
-    @State private var sessionChromeExpanded = false
+    @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
+    @State private var lastSessionDetailPresentation: LastSessionDetailPresentation?
+    @State private var showWorkoutNotesSheet = false
     @State private var inlineDropDraft: InlineDropDraft?
     @State private var inlineDropWeightDisplay: Double = 0
     @State private var inlineDropReps: Int = 8
@@ -800,26 +816,20 @@ struct CurrentWorkoutPullUpSheet: View {
     @ViewBuilder
     private func largeSheetWorkoutList(scrollProxy: ScrollViewProxy) -> some View {
                     List {
-                        if showsInListCoachingBanner {
-                            if sessionLoggedSetCount == 0 {
-                                Section {
-                                    expandedListFirstSetBanner
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                            } else if let primaryIndex = primaryExerciseLogIndex,
-                                      let logs = currentVM.currentSession?.exerciseLogs,
-                                      logs.indices.contains(primaryIndex) {
-                                Section {
-                                    expandedListNextExerciseBanner(
-                                        log: logs[primaryIndex],
-                                        exerciseIndex: primaryIndex,
-                                        scrollProxy: scrollProxy
-                                    )
-                                }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                        if showsInListCoachingBanner,
+                           sessionLoggedSetCount > 0,
+                           let primaryIndex = primaryExerciseLogIndex,
+                           let logs = currentVM.currentSession?.exerciseLogs,
+                           logs.indices.contains(primaryIndex) {
+                            Section {
+                                expandedListNextExerciseBanner(
+                                    log: logs[primaryIndex],
+                                    exerciseIndex: primaryIndex,
+                                    scrollProxy: scrollProxy
+                                )
                             }
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
 
                         if let exerciseLogs = currentVM.currentSession?.exerciseLogs, !exerciseLogs.isEmpty {
@@ -857,7 +867,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 }
                                             }
                                         } else {
-                                            exerciseCollapsedHeader(log: log, isExpanded: true)
+                                            exerciseCollapsedHeader(log: log, exerciseIndex: focusIndex, isExpanded: true)
                                                 .overlay(alignment: .leading) {
                                                     RoundedRectangle(cornerRadius: 2)
                                                         .fill(focusedExerciseAccent(for: log))
@@ -879,40 +889,25 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     .listRowInsets(EdgeInsets(top: 0, leading: CarbideSpacing.sm, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowBackground(FitlogPalette.canvas)
                                             }
-                                            focusedExerciseActionsBar(log: log, exerciseIndex: focusIndex)
-                                                .moveDisabled(true)
-                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
-                                                .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.canvas)
-
-                                            if let libraryExercise = libraryExercise(for: log),
-                                               libraryExercise.modality != .cardio {
-                                                ExerciseFormGuideCompactView(
-                                                    exercise: libraryExercise
-                                                ) {
-                                                    formGuideExercise = libraryExercise
-                                                }
-                                                .listRowInsets(EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
-                                                .listRowSeparator(.hidden)
-                                                .listRowBackground(FitlogPalette.canvas)
-                                            }
-
                                             setupPickerRow(log: log, exerciseIndex: focusIndex)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowSeparator(.hidden)
                                                 .listRowBackground(FitlogPalette.canvas)
 
-                                            if let performance = priorPerformance(for: log, exerciseIndex: focusIndex) {
+                                            if let performance = priorPerformance(for: log, exerciseIndex: focusIndex),
+                                               !performance.sets.isEmpty {
                                                 LastSessionExerciseReviewCard(
                                                     performance: performance,
                                                     unit: userPreferences.weightDisplayUnit,
                                                     showsSetup: log.loggedSets.isEmpty,
-                                                    onSelectSet: CardioWorkoutExerciseHelpers.isCardioLoggingRow(
-                                                        log.workoutExercise,
-                                                        exercises: dataVM.globalExercises
-                                                    ) ? nil : { set in
-                                                        prefillInlineDraft(from: set, logId: log.id)
+                                                    style: .compact,
+                                                    onOpenDetails: {
+                                                        lastSessionDetailPresentation = LastSessionDetailPresentation(
+                                                            performance: performance,
+                                                            showsSetup: log.loggedSets.isEmpty,
+                                                            logId: log.id
+                                                        )
                                                     }
                                                 )
                                                 .moveDisabled(true)
@@ -921,7 +916,7 @@ struct CurrentWorkoutPullUpSheet: View {
                                                 .listRowBackground(FitlogPalette.canvas)
                                             }
 
-                                            planAndCompletionRow(log: log)
+                                            autoAdvanceStayRow(log: log)
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xxs, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
@@ -1129,7 +1124,30 @@ struct CurrentWorkoutPullUpSheet: View {
     private var pullUpStack: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Rest timer — compact strip
+                if let session = currentVM.currentSession {
+                    ActiveWorkoutMergedHeader(
+                        presentation: .make(
+                            workoutTitle: session.workout.name,
+                            elapsedFormatted: currentVM.workoutElapsedFormatted,
+                            remainingRestSeconds: currentVM.remainingRestTime,
+                            isPaused: currentVM.isWorkoutPaused,
+                            isSheetExpanded: sheetDetent == FitlogWorkoutSheetDetent.expanded
+                        ),
+                        onPauseResume: {
+                            if currentVM.isWorkoutPaused {
+                                currentVM.resumeWorkout()
+                            } else {
+                                currentVM.pauseWorkout()
+                            }
+                        },
+                        onWorkoutNotes: { showWorkoutNotesSheet = true },
+                        onReorder: { showExerciseReorderSheet = true },
+                        onDiscard: { showDiscardWorkoutConfirmation = true },
+                        onFinish: { handleFinishTap() }
+                    )
+                }
+
+                // Rest timer — compact strip. Skip / ±15 stay one tap away while rest is active.
                 if currentVM.remainingRestTime > 0 {
                     WorkoutRestTimerBar(
                         remainingSeconds: currentVM.remainingRestTime,
@@ -1146,29 +1164,6 @@ struct CurrentWorkoutPullUpSheet: View {
                     .padding(.vertical, CarbideSpacing.xxs)
                 }
 
-                if let session = currentVM.currentSession {
-                    WorkoutSessionCompactChrome(
-                        workoutName: session.workout.name,
-                        elapsedFormatted: currentVM.workoutElapsedFormatted,
-                        isPaused: currentVM.isWorkoutPaused,
-                        setsLogged: sessionLoggedSetCount,
-                        volumeSummary: sessionVolumeSummary(session: session),
-                        detailsExpanded: $sessionChromeExpanded,
-                        sessionNotes: Binding(
-                            get: { currentVM.currentSession?.sessionNotes ?? "" },
-                            set: { currentVM.setSessionNotes($0) }
-                        ),
-                        onPauseResume: {
-                            if currentVM.isWorkoutPaused {
-                                currentVM.resumeWorkout()
-                            } else {
-                                currentVM.pauseWorkout()
-                            }
-                        }
-                    )
-                    .padding(.top, currentVM.remainingRestTime > 0 ? 0 : 4)
-                }
-
                 contextualBannerAboveExercise
 
                 if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
@@ -1181,48 +1176,8 @@ struct CurrentWorkoutPullUpSheet: View {
                     largeSheetWorkoutList(scrollProxy: scrollProxy)
                 }
             }
-            .navigationTitle("Current Workout")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(FitlogPalette.canvas, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .background(FitlogPalette.canvas)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Discard workout", role: .destructive) {
-                            showDiscardWorkoutConfirmation = true
-                        }
-                        .accessibilityLabel("Discard workout")
-                        .accessibilityHint("Ends the workout without saving it to history")
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .carbideRowTitle()
-                            .foregroundStyle(FitlogPalette.primaryText)
-                            .carbideTapTarget()
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Workout actions")
-                    .accessibilityHint("Opens discard and other workout actions")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showExerciseReorderSheet = true
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                    }
-                    .accessibilityLabel("Reorder exercises")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish") {
-                        handleFinishTap()
-                    }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(FitlogPalette.accent)
-                    .accessibilityLabel("Finish workout")
-                    .accessibilityHint("Starts finish checks; saves to history if you confirm")
-                        .carbideToolbarTextButton()
-                }
-            }
         }
     }
 
@@ -1306,11 +1261,36 @@ struct CurrentWorkoutPullUpSheet: View {
             .sheet(item: $plateCalculatorInlinePick) { pick in
                 plateCalculatorSheet(pick)
             }
-            .sheet(item: $formGuideExercise) { exercise in
-                ExerciseFormGuideSheet(exercise: exercise)
-                    .environment(formGuideService)
-                    .environmentObject(aiService)
-                    .environmentObject(userPreferences)
+            .sheet(item: $exerciseDetailPresentation) { presentation in
+                ActiveWorkoutExerciseDetailSheet(
+                    exercise: presentation.exercise,
+                    exerciseId: presentation.exerciseId,
+                    displayName: presentation.displayName,
+                    completedSessions: dataVM.completedSessions
+                )
+                .environment(formGuideService)
+                .environment(dataVM)
+                .environment(entitlementStore)
+                .environmentObject(aiService)
+                .environmentObject(userPreferences)
+            }
+            .sheet(item: $lastSessionDetailPresentation) { presentation in
+                LastSessionExerciseReviewSheet(
+                    performance: presentation.performance,
+                    unit: userPreferences.weightDisplayUnit,
+                    showsSetup: presentation.showsSetup,
+                    onSelectSet: { set in
+                        prefillInlineDraft(from: set, logId: presentation.logId)
+                    }
+                )
+            }
+            .sheet(isPresented: $showWorkoutNotesSheet) {
+                ActiveWorkoutNotesSheet(
+                    notes: Binding(
+                        get: { currentVM.currentSession?.sessionNotes ?? "" },
+                        set: { currentVM.setSessionNotes($0) }
+                    )
+                )
             }
     }
 
@@ -1788,26 +1768,6 @@ struct CurrentWorkoutPullUpSheet: View {
         guard let logs = currentVM.currentSession?.exerciseLogs,
               let primaryId = currentVM.primaryActiveExerciseId else { return nil }
         return logs.firstIndex(where: { $0.workoutExercise.exerciseId == primaryId })
-    }
-
-    private var expandedListFirstSetBanner: some View {
-        HStack(alignment: .top, spacing: CarbideSpacing.sm) {
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.title2)
-                .foregroundStyle(FitlogPalette.success)
-            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
-                Text("Log your first set")
-                    .font(.subheadline.weight(.semibold))
-                Text("Tap an exercise below, then enter weight and reps to log your first set.")
-                    .carbideCaption()
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Log your first set. Tap an exercise below, then enter weight and reps.")
     }
 
     private func expandedListNextExerciseBanner(
@@ -2874,20 +2834,41 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     @ViewBuilder
-    private func exerciseCollapsedHeader(log: ExerciseLog, isExpanded: Bool) -> some View {
+    private func exerciseCollapsedHeader(log: ExerciseLog, exerciseIndex: Int, isExpanded: Bool) -> some View {
         let rec = displayedRecommendedSets(for: log.workoutExercise)
         let done = log.workingSetCount
         let progress: Double = {
             guard rec > 0 else { return done == 0 ? 0 : 1 }
             return min(1, Double(done) / Double(rec))
         }()
+        let exerciseName = dataVM.displayName(for: log.workoutExercise)
 
         HStack(alignment: .center, spacing: CarbideSpacing.sm) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: CarbideSpacing.xs) {
-                    Text(dataVM.displayName(for: log.workoutExercise))
-                        .carbideSectionHeader()
-                        .multilineTextAlignment(.leading)
+                    Button {
+                        exerciseDetailPresentation = ActiveWorkoutExerciseDetailPresentation(
+                            exercise: libraryExercise(for: log),
+                            exerciseId: log.workoutExercise.exerciseId ?? libraryExercise(for: log)?.id,
+                            displayName: exerciseName
+                        )
+                    } label: {
+                        HStack(spacing: CarbideSpacing.xxs) {
+                            Text(exerciseName)
+                                .carbideSectionHeader()
+                                .foregroundStyle(FitlogPalette.primaryText)
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.right")
+                                .carbideCaption()
+                                .foregroundStyle(FitlogPalette.secondaryText)
+                                .accessibilityHidden(true)
+                        }
+                        .carbideTapTarget()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(exerciseName), form guide and history")
+                    .accessibilityHint("Opens form guide and history")
+                    .accessibilityAddTraits(.isButton)
                     if let letter = supersetLetter(for: log) {
                         let accent = currentVM.currentSession.flatMap { SupersetAccent.color(for: log, in: $0) } ?? Color.blue
                         HStack(spacing: 3) {
@@ -2904,11 +2885,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             "Superset \(letter), \(dataVM.displayName(for: log.workoutExercise)). Part of a round; rest comes after the last exercise."
                         )
                     }
-                    if let libraryExercise = libraryExercise(for: log),
-                       libraryExercise.modality != .cardio,
-                       formGuideService.isConfigured {
-                        ExerciseFormGuideInfoButton(exercise: libraryExercise)
-                    }
+                    focusedExerciseActionsBar(log: log, exerciseIndex: exerciseIndex)
                 }
                 if let cue = progressionTargetCue(for: log) {
                     ProgressionTargetCueView(cue: cue)
@@ -2995,6 +2972,9 @@ struct CurrentWorkoutPullUpSheet: View {
             onOpenSuperset: {
                 supersetPairingPresentation = SupersetPairingPresentationToken(exerciseIndex: exerciseIndex)
             },
+            onOpenRest: {
+                exerciseDetailMoreExpandedLogId = log.id
+            },
             onFocusExercise: {
                 guard let exId = log.workoutExercise.exerciseId else { return }
                 currentVM.setPrimaryExercise(exerciseId: exId)
@@ -3004,8 +2984,13 @@ struct CurrentWorkoutPullUpSheet: View {
                 currentVM.toggleSupersetExercise(exerciseId: exId)
             },
             onEndSupersetRound: { currentVM.endSupersetRound() },
+            isCompleted: isExerciseCompleted(log),
             onMarkCompleted: {
                 requestSkipOrEarlyEnd(log: log, isSkip: false)
+            },
+            onUndoCompleted: {
+                guard let exId = log.workoutExercise.exerciseId else { return }
+                currentVM.markExerciseNotCompleted(exerciseId: exId)
             },
             onChangePlanSlot: {
                 guard let slotId else { return }
@@ -3681,18 +3666,6 @@ struct CurrentWorkoutPullUpSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal)
         .padding(.top, 6)
-    }
-
-    private func sessionVolumeSummary(session: WorkoutSession) -> String {
-        let workingSets = session.exerciseLogs.flatMap(\.loggedSets).filter { $0.countsTowardVolumeTotals }
-        guard !workingSets.isEmpty else { return "" }
-        let volLb = workingSets.reduce(0.0) { $0 + max(0, $1.weight) * Double($1.reps) }
-        let volDisplay = WeightStoreConversion.displayValue(storedPounds: volLb, unit: userPreferences.weightDisplayUnit)
-        let unit = userPreferences.weightDisplayUnit == .kilograms ? "kg·rep" : "lb·rep"
-        if volDisplay == floor(volDisplay) {
-            return "\(Int(volDisplay)) \(unit)"
-        }
-        return String(format: "%.1f %@", volDisplay, unit)
     }
 
     private func inlineSetTypeBinding(logId: UUID) -> Binding<ExerciseSetType> {
@@ -5187,83 +5160,20 @@ struct CurrentWorkoutPullUpSheet: View {
         return SupersetPairing.letter(for: log, in: session)
     }
 
-    private func setProgressIndicatorStrip(log: ExerciseLog) -> some View {
-        let rec = displayedRecommendedSets(for: log.workoutExercise)
-        let done = log.workingSetCount
-        let workingSets = log.loggedSets.filter(\.countsTowardRecommendedSets)
-        let slots = max(1, max(rec, done))
-        let warmups = log.warmupSetCount
-        return HStack(spacing: 10) {
-            Text("Plan")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 7) {
-                ForEach(0..<slots, id: \.self) { i in
-                    let filled = i < done
-                    Circle()
-                        .fill(filled ? Color.accentColor : Color.secondary.opacity(0.18))
-                        .frame(width: 11, height: 11)
-                        .contextMenu {
-                            if i < workingSets.count {
-                                let s = workingSets[i]
-                                Text(s.weightRepsDisplaySummary(displayUnit: userPreferences.weightDisplayUnit))
-                            }
-                        }
-                        .accessibilityLabel(filled ? "Work set \(i + 1) logged" : "Work set \(i + 1) pending")
-                }
-            }
-            if warmups > 0 {
-                Text(WorkoutSetProgressCopy.warmupMarker(count: warmups))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(
-                        warmups == 1 ? "1 warm-up set logged" : "\(warmups) warm-up sets logged"
-                    )
-            }
-        }
-    }
-
     @ViewBuilder
-    private func planAndCompletionRow(log: ExerciseLog) -> some View {
-        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
-            HStack(spacing: CarbideSpacing.sm) {
-                setProgressIndicatorStrip(log: log)
-                Spacer(minLength: CarbideSpacing.xs)
-                if let exId = log.workoutExercise.exerciseId {
-                    if isExerciseCompleted(log) {
-                        Button {
-                            currentVM.markExerciseNotCompleted(exerciseId: exId)
-                        } label: {
-                            Label("Undo done", systemImage: "arrow.uturn.backward.circle")
-                                .labelStyle(.titleAndIcon)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .tint(.orange)
-                    } else if pendingAutoAdvanceLogId != log.id {
-                        Button {
-                            requestSkipOrEarlyEnd(log: log, isSkip: false)
-                        } label: {
-                            Label("Done", systemImage: "checkmark.circle.fill")
-                                .labelStyle(.titleAndIcon)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .tint(FitlogPalette.emerald)
-                        .accessibilityHint("Finishes this exercise and opens the next one")
-                    }
-                }
-            }
-            if pendingAutoAdvanceLogId == log.id {
+    private func autoAdvanceStayRow(log: ExerciseLog) -> some View {
+        if pendingAutoAdvanceLogId == log.id {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
                 Text("Last set logged. Next exercise starts when rest ends.")
                     .carbideCaption()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FitlogPalette.secondaryText)
                 Button("Stay for another set") {
                     autoAdvanceHeldLogIds.insert(log.id)
                     pendingAutoAdvanceLogId = nil
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .carbideTapTarget()
                 .accessibilityHint("Keeps you on this exercise so you can log more than the plan")
             }
         }

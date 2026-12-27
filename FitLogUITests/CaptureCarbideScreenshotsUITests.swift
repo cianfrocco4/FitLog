@@ -432,15 +432,16 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if finishWorkoutExists(in: app, timeout: timeout) {
             return true
         }
-        if app.navigationBars["Current Workout"].waitForExistence(timeout: 1) {
+        if app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 1)
+            || app.descendants(matching: .any)["fitlog.workout.header"].firstMatch.exists {
             return finishWorkoutExists(in: app, timeout: 4)
-                || app.navigationBars["Current Workout"].exists
+                || app.buttons["Finish workout"].firstMatch.exists
         }
         let logSets = app.buttons["Log Sets"].firstMatch
         if logSets.waitForExistence(timeout: 2) {
             tapElement(logSets)
             return finishWorkoutExists(in: app, timeout: 8)
-                || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
+                || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 4)
         }
         let resume = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] %@", "Workout in progress")
@@ -451,14 +452,14 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
                 tapElement(app.buttons["Log Sets"].firstMatch)
             }
             return finishWorkoutExists(in: app, timeout: 8)
-                || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
+                || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 4)
         }
         return false
     }
 
     @MainActor
     private func finishWorkoutExists(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        app.navigationBars["Current Workout"].buttons["Finish workout"].firstMatch.waitForExistence(timeout: timeout)
+        app.descendants(matching: .any)["fitlog.workout.finish"].firstMatch.waitForExistence(timeout: timeout)
             || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 1)
     }
 
@@ -1314,19 +1315,17 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         )
     }
 
-    /// Toolbar Finish is unique inside `Current Workout`. iOS 26 also keeps a
-    /// CollectionView copy of the same label, so an app-wide query is ambiguous.
+    /// Header Finish is unique after the plan nav bar is suppressed.
     @MainActor
     private func tapFinishWorkout(in app: XCUIApplication) {
-        let nav = app.navigationBars["Current Workout"]
-        let labeled = nav.buttons["Finish workout"].firstMatch
-        if labeled.waitForExistence(timeout: 6) {
-            tapElement(labeled)
+        let identified = app.descendants(matching: .any)["fitlog.workout.finish"].firstMatch
+        if identified.waitForExistence(timeout: 6) {
+            tapElement(identified)
             return
         }
-        let titled = nav.buttons["Finish"].firstMatch
-        if titled.waitForExistence(timeout: 2) {
-            tapElement(titled)
+        let labeled = app.buttons["Finish workout"].firstMatch
+        if labeled.waitForExistence(timeout: 2) {
+            tapElement(labeled)
             return
         }
         XCTAssertTrue(

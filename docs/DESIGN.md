@@ -156,6 +156,17 @@ Standing iOS UX rules for Carbide:
 7. **`+` buttons and `+` menus are creation-only.** A `+` control adds or creates something. Its menu contains only creation or add actions, such as **New workout**, **Build program**, and **New exercise**. View destinations and tab-navigation shortcuts such as Progress, Readiness, or Ask Coach stay on their own screens, tabs, or existing hero controls.
 8. **Tappable status disclosures use a distinct pill and chevron.** A status that opens a detail view, such as Home readiness, renders as a compact capsule with a semantic dot, label, optional score, and trailing chevron. Do not hide that disclosure in muted inline subtitle text.
 
+### Active Workout Simplification
+
+The Active Workout sheet matches Home's calm hierarchy so Set 1 is immediately loggable.
+
+1. **One clean header.** The expanded logger shows a single compact header: workout title, elapsed timer, optional rest pill, one `•••` overflow, and one `Finish` control. Do not stack a second session chrome bar, and do not repeat `Finish`, `•••`, the workout title, or `Edit`. While the sheet is expanded, suppress the underlying `WorkoutPlanView` navigation bar so it cannot peek behind or sit above the sheet header.
+2. **Set 1 + `✓` above the fold.** On a standard iPhone screen, Set 1 and the log checkmark are visible and loggable in 1 tap. Do not place coaching banners, form-video rows, stacked action pills, or expanded last-session cards between the exercise title and the logging box.
+3. **Single Last-time / Target reference.** Show one compact last-session line (omit it when empty). Do not stack duplicate previous-session cards or banners.
+4. **Tappable exercise title.** The exercise title opens Form Guide + History in a native half-sheet (`.medium` / `.large` detents) with a clear tap affordance such as a chevron and a 44×44pt hit target.
+5. **Secondary exercise tools live in overflow.** `Swap`, `Skip`, `Repeat last`, `Warm-up`, `Superset`, `Rest`, and `Done` belong in one exercise `•••` menu, sheets, or the keyboard bar rather than stacked pill rows.
+6. **Single compact rest bar.** Rest uses one compact rest surface. Editing an already-logged set never restarts the rest timer.
+
 ## Visual evidence for UI PRs
 
 UI pull requests need simulator screenshots, either:

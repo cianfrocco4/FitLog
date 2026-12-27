@@ -55,6 +55,8 @@ struct WorkoutPlanView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.openPullUpToExerciseLogIndex) private var openPullUpToExerciseLogIndex
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.isCurrentWorkoutSheetPresented) private var isWorkoutSheetPresented
+    @Environment(\.fitlogWorkoutSheetDetent) private var workoutSheetDetent
     @State private var addExercisePresentation: AddExerciseSheetMode?
     @State private var showRenameAlert = false
     @State private var newWorkoutName = ""
@@ -90,6 +92,14 @@ struct WorkoutPlanView: View {
     private var isThisLibrarySessionActive: Bool {
         guard let s = currentVM.currentSession, s.endTime == nil else { return false }
         return s.sessionPlanOrigin == .workout(workout.id)
+    }
+
+    /// Hide `<`, `Edit`, title, red `Finish`, and overflow while the logger sheet is expanded.
+    private var hidesPlanChromeForActiveWorkout: Bool {
+        ActiveWorkoutUnderlyingChromePolicy.suppressesUnderlyingPlanChrome(
+            isSheetPresented: isWorkoutSheetPresented,
+            isSheetExpanded: workoutSheetDetent == FitlogWorkoutSheetDetent.expanded
+        ) && isThisLibrarySessionActive
     }
 
     private var workoutForSessionStart: Workout {
@@ -155,6 +165,7 @@ struct WorkoutPlanView: View {
         .carbideOwnedEditMode()
         .navigationTitle(workout.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(hidesPlanChromeForActiveWorkout ? .hidden : .automatic, for: .navigationBar)
         .sensoryFeedback(.success, trigger: templateSaveTick)
         .sensoryFeedback(.selection, trigger: templateReorderTick)
         .toolbar {
