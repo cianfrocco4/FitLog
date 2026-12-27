@@ -33,16 +33,20 @@ import Testing
         guard FileManager.default.fileExists(atPath: homeURL.path) else { return }
 
         let home = try String(contentsOf: homeURL, encoding: .utf8)
-        #expect(home.contains("CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)"))
+        #expect(!home.contains("homeEditButtonEnabled"))
+        #expect(!home.contains("ToolbarItem(placement: .topBarLeading)"))
+        #expect(home.contains("CarbideToolbarEditButton(isEnabled: searchTrimmed.isEmpty)"))
+        #expect(home.contains("HomeWorkoutLibraryView()"))
+        #expect(home.contains("showWorkoutLibrary = true"))
+        #expect(home.contains(".onMove"))
         #expect(home.contains("carbideOwnedEditMode()"))
         #expect(home.contains("carbideInactiveEditMode()"))
         #expect(!home.contains("NavigationStack {\n            homeStackWithPresentation\n        }\n        .carbideOwnedEditMode()"))
         #expect(!home.contains("EditButton()"))
         #expect(!home.contains("homeAskCoachOverflowButton"))
-        #expect(home.contains("FitLogA11yID.homeAskCoach"))
-        #expect(home.contains("homeShowsAskCoachInAddMenu"))
-        #expect(home.contains("New workout, program, or exercise"))
-        #expect(home.contains("New workout, program, exercise, or Ask Coach"))
+        #expect(home.contains("HomeAddMenuPresentation.accessibilityHint"))
+        #expect(!home.contains("homeShowsAskCoachInAddMenu"))
+        #expect(!home.contains("New workout, program, exercise, or Ask Coach"))
     }
 
     @Test func chromeSource_usesExplicitEditLabelAndHonorsDisabledState() throws {
@@ -52,7 +56,9 @@ import Testing
         guard FileManager.default.fileExists(atPath: chromeURL.path) else { return }
 
         let chrome = try String(contentsOf: chromeURL, encoding: .utf8)
-        #expect(chrome.contains("Button(isEditing ? \"Done\" : \"Edit\")"))
+        #expect(chrome.contains("Text(isEditing ? \"Done\" : \"Edit\")"))
+        #expect(chrome.contains("alignment: .center"))
+        #expect(chrome.contains("CarbideHitTarget.minimum"))
         #expect(chrome.contains("carbideOwnedEditMode()"))
         #expect(chrome.contains("carbideInactiveEditMode()"))
         #expect(!chrome.contains("EditButton()"))

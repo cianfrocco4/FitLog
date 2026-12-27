@@ -81,7 +81,7 @@ private struct CarbideOwnedEditModeModifier: ViewModifier {
 
 /// High-contrast Edit / Done control for dark-glass navigation bars.
 /// Uses an explicit `Text` label so toolbar contrast does not depend on
-/// `EditButton()`, which can ignore foreground overrides on dark glass.
+/// the system edit control, which can ignore foreground overrides on dark glass.
 struct CarbideToolbarEditButton: View {
     @Environment(\.editMode) private var editMode
     var isEnabled: Bool = true
@@ -91,10 +91,19 @@ struct CarbideToolbarEditButton: View {
     }
 
     var body: some View {
-        Button(isEditing ? "Done" : "Edit") {
+        Button {
             withAnimation {
                 editMode?.wrappedValue = isEditing ? .inactive : .active
             }
+        } label: {
+            Text(isEditing ? "Done" : "Edit")
+                .multilineTextAlignment(.center)
+                .frame(
+                    minWidth: CarbideHitTarget.minimum,
+                    minHeight: CarbideHitTarget.minimum,
+                    alignment: .center
+                )
+                .contentShape(Rectangle())
         }
         .carbideToolbarTextButton()
         .disabled(!isEnabled)
@@ -120,7 +129,11 @@ private struct CarbideToolbarTextButtonModifier: ViewModifier {
                     ? CarbideToolbarContrast.enabledForeground
                     : CarbideToolbarContrast.disabledForeground
             )
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(
+                minWidth: CarbideHitTarget.minimum,
+                minHeight: CarbideHitTarget.minimum,
+                alignment: .center
+            )
             .contentShape(Rectangle())
     }
 }

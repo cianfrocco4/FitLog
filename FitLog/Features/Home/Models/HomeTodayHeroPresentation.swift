@@ -21,11 +21,12 @@ struct HomeTodayHeroOverflowActions: Equatable, Sendable {
 }
 
 /// Where Home keeps Ask Coach after the hero drops standalone overflow rows.
+/// The top-right + menu stays creation-only, so rest and unscheduled days
+/// without a catch-up card use the Coach tab.
 enum HomeAskCoachPlacement: Equatable, Sendable {
     case workoutOverflow
     case catchUpOverflow
-    case catchUpOverflowAndAddMenu
-    case addMenu
+    case coachTab
 }
 
 /// Hero layout flags for the today block. Overflow never occupies its own row.
@@ -85,7 +86,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
                     completedOrActiveLabel(isCompleted: isCompleted, isActive: isActive)
                 ]
             )
-            let metadata = metadataLine(parts: [workoutMetadata, trimmedReadiness])
+            let metadata = workoutMetadata
             let primary: String
             if isActive {
                 primary = "Open workout"
@@ -113,7 +114,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Rest day",
-                metadataLine: metadataLine(parts: [workoutMetadata, trimmedReadiness]),
+                metadataLine: workoutMetadata,
                 workoutMetadataLine: workoutMetadata,
                 readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
@@ -126,7 +127,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Nothing scheduled",
-                metadataLine: metadataLine(parts: [detail, trimmedReadiness]),
+                metadataLine: detail,
                 workoutMetadataLine: detail,
                 readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
@@ -139,7 +140,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
                 title: "Missing workout",
                 metadataLine: detail,
                 workoutMetadataLine: detail,
-                readinessLine: nil,
+                readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
                 overflow: nil
             )
@@ -174,21 +175,9 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return .workoutOverflow
         case .rest, .unscheduled, .missingWorkout:
             if hasCatchUpMakeup {
-                return .catchUpOverflowAndAddMenu
+                return .catchUpOverflow
             }
-            return .addMenu
-        }
-    }
-
-    static func showsAskCoachInAddMenu(
-        plan: HomeTodayHeroPlanKind,
-        hasCatchUpMakeup: Bool
-    ) -> Bool {
-        switch askCoachPlacement(plan: plan, hasCatchUpMakeup: hasCatchUpMakeup) {
-        case .addMenu, .catchUpOverflowAndAddMenu:
-            return true
-        case .workoutOverflow, .catchUpOverflow:
-            return false
+            return .coachTab
         }
     }
 
@@ -234,7 +223,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
         case .measured(_, let status):
             return status
         case .unavailable:
-            return nil
+            return "Readiness"
         }
     }
 

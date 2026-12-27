@@ -11,6 +11,9 @@ struct FirstRunHomeHeroView: View {
     var onNewWorkout: () -> Void
     var onFromTemplate: () -> Void
     var onBuildProgram: () -> Void
+    var readinessPill: HomeReadinessHeroPillPresentation? = nil
+    var readinessAccessibilityHint: String = "Opens readiness details and how your score is calculated"
+    var onOpenReadiness: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -22,14 +25,27 @@ struct FirstRunHomeHeroView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                firstRunReadinessButton
             }
 
             workoutCard
             programCard
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("firstRun.hero")
         .spotlightAnchor(.firstRunHero)
+    }
+
+    @ViewBuilder
+    private var firstRunReadinessButton: some View {
+        if let readinessPill, let onOpenReadiness {
+            HomeReadinessHeroPill(
+                presentation: readinessPill,
+                accessibilityHintText: readinessAccessibilityHint,
+                action: onOpenReadiness
+            )
+        }
     }
 
     private var workoutCard: some View {
@@ -100,12 +116,32 @@ struct FirstRunHomeHeroView: View {
 }
 
 #Preview("Light") {
-    FirstRunHomeHeroView(onNewWorkout: {}, onFromTemplate: {}, onBuildProgram: {})
-        .padding()
+    FirstRunHomeHeroView(
+        onNewWorkout: {},
+        onFromTemplate: {},
+        onBuildProgram: {},
+        readinessPill: HomeReadinessHeroPillPresentation(
+            label: "Ready to push",
+            score: 84,
+            dotTier: .ready
+        ),
+        onOpenReadiness: {}
+    )
+    .padding()
 }
 
 #Preview("Dark") {
-    FirstRunHomeHeroView(onNewWorkout: {}, onFromTemplate: {}, onBuildProgram: {})
-        .padding()
-        .preferredColorScheme(.dark)
+    FirstRunHomeHeroView(
+        onNewWorkout: {},
+        onFromTemplate: {},
+        onBuildProgram: {},
+        readinessPill: HomeReadinessHeroPillPresentation(
+            label: "Moderate",
+            score: 60,
+            dotTier: .moderate
+        ),
+        onOpenReadiness: {}
+    )
+    .padding()
+    .preferredColorScheme(.dark)
 }

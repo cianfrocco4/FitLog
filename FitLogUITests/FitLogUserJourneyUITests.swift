@@ -68,7 +68,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
         )
         XCTAssertFalse(
             app.staticTexts["8-week strength trend"].exists,
-            "Progress sparkline details should stay tucked in the Progress sheet"
+            "Progress sparkline details should stay off the Home dashboard"
         )
         FitLogUITestSupport.attachScreenshot(app, name: "Home-Simplified", in: self)
     }

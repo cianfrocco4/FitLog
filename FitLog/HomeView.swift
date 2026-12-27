@@ -59,10 +59,9 @@ struct HomeView: View {
     @State private var cachedOutstandingMakeups: [TrainingProgramService.OutstandingMissedMakeup] = []
     @State private var cachedTodayCompletedRefs: Set<String> = []
     @State private var cachedProgressSummary: HomeProgressSummary?
-    @State private var cachedWeeklyRecap: WorkoutAnalyticsCalculator.WeeklyRecapSummary?
     @State private var workoutSearch = HomeWorkoutSearchPresentation.collapsed
     @FocusState private var isWorkoutSearchFieldFocused: Bool
-    @State private var isWorkoutLibraryExpanded = false
+    @State private var showWorkoutLibrary = false
     @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var showNewExercise = false
     @State private var startWorkoutFeedbackSerial = 0
@@ -82,8 +81,6 @@ struct HomeView: View {
     @State private var showMissedDayRescheduleSheet = false
     @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
-    @State private var showProgressDetail = false
-    @State private var pendingHistoryAfterProgressSheet = false
     @State private var showCardioGetStartedSheet = false
     @State private var pendingCardioSheetFollowUp: HomeCardioSheetFollowUp?
     @State private var showLimitationCheckInSheet = false
@@ -124,13 +121,6 @@ struct HomeView: View {
         return ref
     }
 
-    private var homeEditButtonEnabled: Bool {
-        !isFirstRunHome
-            && workoutSearchTrimmed.isEmpty
-            && !homeShowsWorkoutPreviewOnly
-            && !dataVM.userWorkouts.isEmpty
-    }
-
     private var homeTodayHeroPlanKind: HomeTodayHeroPlanKind {
         switch cachedTodayPlan {
         case .rest:
@@ -145,13 +135,6 @@ struct HomeView: View {
             }
             return .missingWorkout
         }
-    }
-
-    private var homeShowsAskCoachInAddMenu: Bool {
-        HomeTodayHeroPresentation.showsAskCoachInAddMenu(
-            plan: homeTodayHeroPlanKind,
-            hasCatchUpMakeup: cachedOutstandingMakeups.contains(where: shouldShowCatchUpMakeupCard)
-        )
     }
 
     private var homeFlaggedPlannedExercises: [FlaggedPlannedExercise] {
@@ -309,7 +292,7 @@ struct HomeView: View {
         HomeWorkoutsLibraryPresentation.isCollapsedPreview(
             workoutCount: dataVM.userWorkouts.count,
             isSearching: !workoutSearchTrimmed.isEmpty,
-            isExpanded: isWorkoutLibraryExpanded
+            isExpanded: false
         )
     }
 
@@ -320,7 +303,7 @@ struct HomeView: View {
             recentIDs: dataVM.recentCompletedLibraryWorkoutIds(limit: HomeWorkoutsLibraryPresentation.defaultVisibleRowCap),
             matchingIDs: filteredWorkouts.map(\.id),
             isSearching: !workoutSearchTrimmed.isEmpty,
-            isExpanded: isWorkoutLibraryExpanded
+            isExpanded: false
         )
         return visibleIDs.compactMap { id in dataVM.userWorkouts.first(where: { $0.id == id }) }
     }
@@ -494,7 +477,6 @@ struct HomeView: View {
         cachedTodayPlan = dataVM.resolvedScheduleDay(for: Date(), calendar: .current)
         cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
         cachedProgressSummary = dataVM.homeProgressSummary(referenceDate: Date(), calendar: .current)
-        cachedWeeklyRecap = dataVM.weeklyRecapSummary()
         cachedSundayWeeklyRecap = makeSundayWeeklyRecap()
 
         let cal = Calendar.current
@@ -668,7 +650,16 @@ struct HomeView: View {
                         newWorkoutLaunchHint = .templatesFirst
                         showNewWorkout = true
                     },
-                    onBuildProgram: { openPlanProgramSurface() }
+                    onBuildProgram: { openPlanProgramSurface() },
+                    readinessPill: HomeReadinessHeroPillPresentation.make(
+                        score: readinessVM.todayScore,
+                        isLoading: readinessVM.isLoading,
+                        healthConnectState: readinessVM.connectState
+                    ),
+                    readinessAccessibilityHint: homeReadinessStrip.connectsHealthOnTap
+                        ? homeReadinessStrip.accessibilityHint
+                        : "Opens readiness details and how your score is calculated",
+                    onOpenReadiness: openReadinessFromHero
                 )
                 .listRowInsets(homeDashboardListInsets)
                 .listRowSeparator(.hidden)
@@ -840,19 +831,6 @@ struct HomeView: View {
         }
     }
 
-    private func weekInReviewDetail(_ recap: WorkoutAnalyticsCalculator.WeeklyRecapSummary) -> String {
-        var parts = [WeightStoreConversion.formatVolumeLbRep(recap.volumeThisWeekLbRep, unit: userPreferences.weightDisplayUnit)]
-        if let fr = recap.volumeChangeFraction, recap.sessionsPriorWeek > 0 {
-            let pct = Int((fr * 100).rounded())
-            parts.append(
-                pct >= 0
-                    ? "Volume up about \(pct)% vs last week."
-                    : "Volume down about \(-pct)% vs last week."
-            )
-        }
-        return parts.joined(separator: " ")
-    }
-
     @ViewBuilder
     private var homeWorkoutsLibrarySection: some View {
         if !isFirstRunHome {
@@ -864,32 +842,16 @@ struct HomeView: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else if workoutSearchTrimmed.isEmpty {
-                    if homeShowsWorkoutPreviewOnly {
-                        ForEach(homeVisibleLibraryWorkouts) { workout in
-                            HomeWorkoutListRow(
-                                workout: workout,
-                                lastWorkingWeightLine: weightLines[workout.id],
-                                workoutToRename: $workoutToRename,
-                                renameText: $renameText,
-                                onStartLibrary: startWorkoutFromLibrary
-                            )
-                        }
-                    } else {
-                        ForEach(homeVisibleLibraryWorkouts) { workout in
-                            HomeWorkoutListRow(
-                                workout: workout,
-                                lastWorkingWeightLine: weightLines[workout.id],
-                                workoutToRename: $workoutToRename,
-                                renameText: $renameText,
-                                onStartLibrary: startWorkoutFromLibrary
-                            )
-                        }
-                        .onMove(perform: dataVM.moveWorkout)
+                    ForEach(homeVisibleLibraryWorkouts) { workout in
+                        HomeWorkoutListRow(
+                            workout: workout,
+                            lastWorkingWeightLine: weightLines[workout.id],
+                            workoutToRename: $workoutToRename,
+                            renameText: $renameText,
+                            onStartLibrary: startWorkoutFromLibrary
+                        )
                     }
-                    if HomeWorkoutsLibraryPresentation.showsSeeAllToggle(
-                        workoutCount: dataVM.userWorkouts.count,
-                        isSearching: false
-                    ) {
+                    if dataVM.userWorkouts.count > 1 {
                         homeWorkoutsSeeAllRow
                     }
                 } else {
@@ -918,11 +880,18 @@ struct HomeView: View {
         }
     }
 
+    private var homeWorkoutsLibraryRowTitle: String {
+        HomeWorkoutsLibraryPresentation.showsSeeAllToggle(
+            workoutCount: dataVM.userWorkouts.count,
+            isSearching: false
+        )
+            ? HomeWorkoutsLibraryPresentation.seeAllTitle
+            : "Workouts"
+    }
+
     private var homeWorkoutsSeeAllRow: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                isWorkoutLibraryExpanded.toggle()
-            }
+            showWorkoutLibrary = true
         } label: {
             HStack(spacing: CarbideSpacing.sm) {
                 Image(systemName: "rectangle.stack")
@@ -930,13 +899,9 @@ struct HomeView: View {
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                     .accessibilityHidden(true)
-                Text(
-                    isWorkoutLibraryExpanded
-                        ? HomeWorkoutsLibraryPresentation.showLessTitle
-                        : HomeWorkoutsLibraryPresentation.seeAllTitle
-                )
-                .carbideRowTitle()
-                .foregroundStyle(FitlogPalette.primaryText)
+                Text(homeWorkoutsLibraryRowTitle)
+                    .carbideRowTitle()
+                    .foregroundStyle(FitlogPalette.primaryText)
                 Spacer(minLength: 0)
                 Text("\(dataVM.userWorkouts.count)")
                     .carbideCaption()
@@ -952,15 +917,9 @@ struct HomeView: View {
                 .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .accessibilityLabel(
-            isWorkoutLibraryExpanded
-                ? HomeWorkoutsLibraryPresentation.showLessTitle
-                : "\(HomeWorkoutsLibraryPresentation.seeAllTitle), \(dataVM.userWorkouts.count) workouts"
+            "\(homeWorkoutsLibraryRowTitle), \(dataVM.userWorkouts.count) workouts"
         )
-        .accessibilityHint(
-            isWorkoutLibraryExpanded
-                ? "Collapses Your workouts back to the short list"
-                : "Shows every saved workout"
-        )
+        .accessibilityHint("Opens the full workout library")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(FitLogA11yID.homeWorkoutsSeeAll)
         .listRowInsets(homeDashboardListInsets)
@@ -1008,9 +967,7 @@ struct HomeView: View {
                 if count == 0 {
                     workoutSearch.collapseBecauseLibraryIsEmpty()
                     isWorkoutSearchFieldFocused = false
-                    isWorkoutLibraryExpanded = false
-                } else if count <= HomeWorkoutsLibraryPresentation.defaultVisibleRowCap {
-                    isWorkoutLibraryExpanded = false
+                    showWorkoutLibrary = false
                 }
             }
             .onChange(of: visibleHomeContextualBanner) { _, _ in
@@ -1023,11 +980,6 @@ struct HomeView: View {
                 ToolbarItem(placement: .principal) {
                     CarbideWordmark()
                         .accessibilityAddTraits(.isHeader)
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)
-                        .opacity(isFirstRunHome ? 0 : 1)
-                        .accessibilityHidden(isFirstRunHome)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if PremiumUpgradeEntry.showsPersistentUpgrade(
@@ -1050,53 +1002,23 @@ struct HomeView: View {
                         }
                     }
                     Menu {
-                        Button("New workout", systemImage: "plus.rectangle.on.folder") {
+                        Button(HomeAddMenuPresentation.newWorkoutTitle, systemImage: "plus.rectangle.on.folder") {
                             newWorkoutLaunchHint = nil
                             showNewWorkout = true
                         }
-                        Button("Build program", systemImage: "rectangle.stack.badge.plus") {
+                        Button(HomeAddMenuPresentation.buildProgramTitle, systemImage: "rectangle.stack.badge.plus") {
                             openPlanProgramSurface()
                         }
-                        Button("New exercise", systemImage: "dumbbell") {
+                        Button(HomeAddMenuPresentation.newExerciseTitle, systemImage: "dumbbell") {
                             showNewExercise = true
-                        }
-                        if cachedProgressSummary != nil {
-                            Button("Progress", systemImage: "chart.line.uptrend.xyaxis") {
-                                showProgressDetail = true
-                            }
-                        }
-                        Button("Readiness", systemImage: HomeUtilityRowLayout.readinessSystemImage) {
-                            openReadinessFromHero()
-                        }
-                        if shouldShowCardioGetStartedCard {
-                            Button("Cardio get started", systemImage: "figure.run") {
-                                showCardioGetStartedSheet = true
-                            }
-                        }
-                        if homeShowsAskCoachInAddMenu {
-                            Button("Ask Coach", systemImage: "bubble.left.and.bubble.right") {
-                                openAskCoachFromHome(
-                                    todayWorkoutName: nil,
-                                    isRestDay: {
-                                        if case .rest = cachedTodayPlan { return true }
-                                        return false
-                                    }()
-                                )
-                            }
-                            .accessibilityIdentifier(FitLogA11yID.homeAskCoach)
                         }
                     } label: {
                         Label("Add", systemImage: "plus.circle")
                     }
                     .accessibilityLabel("Add")
-                    .accessibilityHint(
-                        homeShowsAskCoachInAddMenu
-                            ? "New workout, program, exercise, or Ask Coach"
-                            : "New workout, program, or exercise"
-                    )
+                    .accessibilityHint(HomeAddMenuPresentation.accessibilityHint)
                 }
             }
-            .carbideOwnedEditMode()
     }
 
     private var homeStackWithSheets: some View {
@@ -1293,31 +1215,6 @@ struct HomeView: View {
                 .environment(consistencyLockModel)
                 .carbideInactiveEditMode()
             }
-            .sheet(isPresented: $showProgressDetail, onDismiss: runPendingProgressSheetFollowUp) {
-                if let progress = cachedProgressSummary {
-                    HomeProgressDetailSheet(
-                        summary: progress,
-                        weekInReviewSessions: cachedWeeklyRecap?.sessionsThisWeek ?? 0,
-                        weekInReviewSubtitle: cachedWeeklyRecap.map {
-                            HomeWeekInReviewPolicy.collapsedSubtitle(
-                                sessionsThisWeek: $0.sessionsThisWeek,
-                                setsThisWeek: $0.setsThisWeek
-                            )
-                        } ?? "",
-                        weekInReviewDetail: cachedWeeklyRecap.map(weekInReviewDetail),
-                        weekInReviewMetGoal: cachedWeeklyRecap?.metWeeklyGoal ?? false,
-                        readinessTrendSummaries: readinessVM.todayScore.map {
-                            ["Today: \($0.score)/100 — \($0.band.displayTitle)"]
-                        } ?? [],
-                        onSeeStats: {
-                            pendingHistoryAfterProgressSheet = true
-                            showProgressDetail = false
-                        },
-                        onDismiss: { showProgressDetail = false }
-                    )
-                    .carbideInactiveEditMode()
-                }
-            }
             .sheet(isPresented: $showCardioGetStartedSheet, onDismiss: runPendingCardioSheetFollowUp) {
                 HomeCardioGetStartedSheet(
                     hasCardioLibrary: dataVM.hasCardioWorkoutInLibrary(),
@@ -1483,6 +1380,9 @@ struct HomeView: View {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
                     .carbideInactiveEditMode()
             }
+            .navigationDestination(isPresented: $showWorkoutLibrary) {
+                HomeWorkoutLibraryView()
+            }
             .task {
                 try? await Task.sleep(nanoseconds: 280_000_000)
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
@@ -1569,15 +1469,6 @@ struct HomeView: View {
         }
     }
 
-    private func runPendingProgressSheetFollowUp() {
-        guard HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: showProgressDetail) else {
-            return
-        }
-        guard pendingHistoryAfterProgressSheet else { return }
-        pendingHistoryAfterProgressSheet = false
-        rootTabSelection?.wrappedValue = .history
-    }
-
     private func startInstantCardio(_ template: CardioQuickAddTemplate) {
         guard let exercise = template.resolveExercise(in: dataVM.globalExercises) else {
             showCardioResolveFailureAlert = true
@@ -1636,11 +1527,11 @@ struct HomeView: View {
             plan: planKind,
             workoutDetail: scheduledWorkout?.listDetailSubtitle,
             durationSummary: duration,
-            readinessLine: HomeTodayHeroPresentation.readinessMetadata(
+            readinessLine: HomeReadinessHeroPillPresentation.make(
                 score: readinessVM.todayScore,
                 isLoading: readinessVM.isLoading,
                 healthConnectState: readinessVM.connectState
-            ),
+            ).label,
             nextWorkoutName: skip?.nextName
         )
         return VStack(alignment: .leading, spacing: 10) {
@@ -1660,7 +1551,9 @@ struct HomeView: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(hero.eyebrow). \(hero.title). \(hero.metadataLine)")
+            .accessibilityLabel(homeTodayHeroAccessibilityLabel(hero))
+            // Keep "Readiness score …" on the pill button only. The screenshot
+            // test taps the first matching label, and the header is not tappable.
 
             if case .workout(let ref) = plan, let workout = scheduledWorkout {
                 let id = ref.libraryWorkoutId
@@ -1732,48 +1625,42 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeTodayHeroMetadata(_ hero: HomeTodayHeroPresentation) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                homeTodayHeroWorkoutMetadata(hero, showsSeparator: hero.readinessLine != nil)
-                homeTodayHeroReadinessButton(hero)
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            if !hero.workoutMetadataLine.isEmpty {
+                Text(hero.workoutMetadataLine)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
-                homeTodayHeroWorkoutMetadata(hero, showsSeparator: false)
-                homeTodayHeroReadinessButton(hero)
-            }
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private func homeTodayHeroWorkoutMetadata(
-        _ hero: HomeTodayHeroPresentation,
-        showsSeparator: Bool
-    ) -> some View {
-        if !hero.workoutMetadataLine.isEmpty {
-            Text(showsSeparator ? "\(hero.workoutMetadataLine) · " : hero.workoutMetadataLine)
-                .fixedSize(horizontal: false, vertical: true)
+            homeTodayHeroReadinessButton(hero)
         }
     }
 
     @ViewBuilder
     private func homeTodayHeroReadinessButton(_ hero: HomeTodayHeroPresentation) -> some View {
-        if let readinessLine = hero.readinessLine {
-            Button(action: openReadinessFromHero) {
-                Text(readinessLine)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(homeReadinessStrip.accessibilityLabel)
-            .accessibilityHint(
-                homeReadinessStrip.connectsHealthOnTap
+        if hero.readinessLine != nil {
+            HomeReadinessHeroPill(
+                presentation: homeReadinessHeroPill,
+                accessibilityHintText: homeReadinessStrip.connectsHealthOnTap
                     ? homeReadinessStrip.accessibilityHint
-                    : "Opens readiness details and how your score is calculated"
+                    : "Opens readiness details and how your score is calculated",
+                action: openReadinessFromHero
             )
-            .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
-            .accessibilityAddTraits(.isButton)
         }
+    }
+
+    private var homeReadinessHeroPill: HomeReadinessHeroPillPresentation {
+        HomeReadinessHeroPillPresentation.make(
+            score: readinessVM.todayScore,
+            isLoading: readinessVM.isLoading,
+            healthConnectState: readinessVM.connectState
+        )
+    }
+
+    private func homeTodayHeroAccessibilityLabel(_ hero: HomeTodayHeroPresentation) -> String {
+        [hero.eyebrow, hero.title, hero.workoutMetadataLine]
+            .filter { !$0.isEmpty }
+            .joined(separator: ". ")
     }
 
     private func openAskCoachFromHome(todayWorkoutName: String?, isRestDay: Bool) {
@@ -2479,10 +2366,15 @@ private struct TodayWorkoutCard: View {
     }
 
     private var catchUpBadge: some View {
-        Label("Catch up", systemImage: "arrow.uturn.backward.circle.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(FitlogPalette.caution)
-            .accessibilityHidden(true)
+        HStack(spacing: CarbideSpacing.xs) {
+            Image(systemName: "arrow.uturn.backward.circle.fill")
+                .accessibilityHidden(true)
+            Text("Catch up")
+        }
+        .font(CarbideTypography.caption.weight(.semibold))
+        .foregroundStyle(FitlogPalette.caution)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -2573,17 +2465,19 @@ private struct TodayWorkoutCard: View {
                     VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         if banner.adjustment.mode != .insufficientData {
                             Text(HomeReadinessWhyPresentation.pillTitle)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, CarbideSpacing.xs)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .font(CarbideTypography.caption.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.primaryText)
+                                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                                .background(FitlogPalette.accent.opacity(0.14), in: Capsule())
                         }
                         Text(banner.line)
                             .carbideCaption()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(FitlogPalette.secondaryText)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .carbideTapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(banner.accessibilitySummary)
