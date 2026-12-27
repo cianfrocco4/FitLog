@@ -47,7 +47,7 @@ struct WorkoutShareCardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: resolvedVariant == .prCelebration ? .center : .leading)
-            Spacer(minLength: 8)
+            Spacer(minLength: CarbideSpacing.xs)
             footer
                 .layoutPriority(1)
         }
@@ -135,12 +135,12 @@ struct WorkoutShareCardView: View {
     // MARK: - Pieces
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: CarbideSpacing.xs) {
             Text(AppBrand.wordmark)
                 .font(.system(size: 12, weight: .semibold))
                 .tracking(1.6)
                 .foregroundStyle(FitlogPalette.titanium.opacity(0.9))
-            Spacer(minLength: 8)
+            Spacer(minLength: CarbideSpacing.xs)
             if let completedAt = summary.completedAt {
                 Text(WorkoutShareFormatting.sessionDate(completedAt))
                     .font(.system(size: 12, weight: .medium))
@@ -249,7 +249,7 @@ struct WorkoutShareCardView: View {
 
     @ViewBuilder
     private var heroStats: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: CarbideSpacing.xs) {
             ForEach(statItems) { item in
                 statPill(title: item.title, value: item.value)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -303,11 +303,11 @@ struct WorkoutShareCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, CarbideSpacing.xs)
         .padding(.vertical, 5)
-        .background(ShareCardCopy.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(ShareCardCopy.card, in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous)
                 .strokeBorder(FitlogPalette.hairline, lineWidth: 1)
         )
     }
@@ -349,7 +349,7 @@ struct WorkoutShareCardView: View {
                         .interpolation(.none)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 44, height: 44)
+                        .frame(width: CarbideHitTarget.minimum, height: CarbideHitTarget.minimum)
                         .accessibilityHidden(true)
                 }
             }
@@ -476,12 +476,12 @@ struct WorkoutShareCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, CarbideSpacing.xs)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ShareCardCopy.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(ShareCardCopy.card, in: RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous)
                 .strokeBorder(FitlogPalette.hairline, lineWidth: 1)
         )
         .accessibilityElement(children: .combine)

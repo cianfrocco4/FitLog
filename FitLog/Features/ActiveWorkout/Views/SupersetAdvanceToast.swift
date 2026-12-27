@@ -13,8 +13,8 @@ struct SupersetAdvanceToast: View {
     var body: some View {
         Text(message)
             .font(.caption.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(Color.blue.opacity(0.35), lineWidth: 1))
             .accessibilityLabel(message)

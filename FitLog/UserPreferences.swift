@@ -530,10 +530,6 @@ final class UserPreferences: ObservableObject {
         effortInputStyle = .rpe
     }
 
-    func snoozeHomePremiumCard(from now: Date = .now) {
-        homePremiumCardSnoozeUntil = PremiumPromptPolicy.homeCardSnoozeDeadline(from: now)
-    }
-
     func snoozeCoachUpgradeCard(from now: Date = .now) {
         coachUpgradeCardSnoozedUntil = PremiumPromptPolicy.homeCardSnoozeDeadline(from: now)
     }

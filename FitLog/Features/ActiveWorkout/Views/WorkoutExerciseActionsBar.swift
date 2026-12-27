@@ -36,13 +36,13 @@ struct WorkoutExerciseActionsBar: View {
     let onRemove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            HStack(spacing: CarbideSpacing.xs) {
                 Button(action: onSwap) {
                     Label("Swap", systemImage: "arrow.left.arrow.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(FitlogPalette.accent)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, CarbideSpacing.xxs)
                         .frame(minHeight: 36)
                 }
                 .buttonStyle(.plain)
@@ -53,7 +53,7 @@ struct WorkoutExerciseActionsBar: View {
                     Label("Skip", systemImage: "forward.end")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(FitlogPalette.secondaryText)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, CarbideSpacing.xxs)
                         .frame(minHeight: 36)
                 }
                 .buttonStyle(.plain)
@@ -64,7 +64,7 @@ struct WorkoutExerciseActionsBar: View {
                     Label("Repeat last", systemImage: "arrow.counterclockwise")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(FitlogPalette.secondaryText)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, CarbideSpacing.xxs)
                         .frame(minHeight: 36)
                 }
                 .buttonStyle(.plain)
@@ -77,7 +77,7 @@ struct WorkoutExerciseActionsBar: View {
                         : "Log a set first to repeat it"
                 )
 
-                Spacer(minLength: 4)
+                Spacer(minLength: CarbideSpacing.xxs)
 
                 Menu {
                     Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
@@ -100,23 +100,22 @@ struct WorkoutExerciseActionsBar: View {
                     Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
+                        .carbideRowTitle()
                         .foregroundStyle(FitlogPalette.primaryText)
-                        .frame(minWidth: 44, minHeight: 36)
-                        .contentShape(Rectangle())
+                        .carbideTapTarget()
                 }
                 .accessibilityLabel("More actions for \(exerciseName)")
             }
 
             if showsWarmupButton || showsSupersetButton {
-                HStack(spacing: 8) {
+                HStack(spacing: CarbideSpacing.xs) {
                     if showsWarmupButton {
                         Button(action: onWarmup) {
                             Label("Warm-up", systemImage: "flame")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(warmupEnabled ? FitlogPalette.caution : FitlogPalette.secondaryText)
-                                .padding(.horizontal, 4)
-                                .frame(minHeight: 36)
+                                .padding(.horizontal, CarbideSpacing.xxs)
+                                .carbideTapTarget()
                         }
                         .buttonStyle(.plain)
                         .disabled(!warmupEnabled)
@@ -133,8 +132,8 @@ struct WorkoutExerciseActionsBar: View {
                             Label(isPairedInSuperset ? "Linked" : "Superset", systemImage: "link")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(FitlogPalette.accent)
-                                .padding(.horizontal, 4)
-                                .frame(minHeight: 36)
+                                .padding(.horizontal, CarbideSpacing.xxs)
+                                .carbideTapTarget()
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(

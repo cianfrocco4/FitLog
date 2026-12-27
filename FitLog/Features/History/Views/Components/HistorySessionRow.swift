@@ -40,30 +40,30 @@ struct HistorySessionRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 Text(session.workout.name)
-                    .font(.body.weight(.semibold))
+                    .carbideRowTitle()
                     .foregroundStyle(FitlogPalette.primaryText)
                     .lineLimit(2)
                 Text(dateText)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
                 Text("\(summary.setCount) sets")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.tertiary)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: CarbideSpacing.xs)
 
             VStack(alignment: .trailing, spacing: 3) {
                 Text(primaryMetric)
-                    .font(.subheadline.weight(.semibold))
+                    .carbideTabularNumericPill()
                     .foregroundStyle(FitlogPalette.primaryText)
                     .multilineTextAlignment(.trailing)
                 if !secondaryMetric.isEmpty {
                     Text(secondaryMetric)
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(FitlogPalette.secondaryText)
                         .multilineTextAlignment(.trailing)
                 }

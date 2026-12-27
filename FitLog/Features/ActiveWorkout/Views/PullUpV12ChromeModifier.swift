@@ -32,7 +32,7 @@ struct PullUpV12ChromeModifier: ViewModifier {
             .overlay(alignment: .top) {
                 if let toastMessage {
                     SupersetAdvanceToast(message: toastMessage)
-                        .padding(.top, 8)
+                        .padding(.top, CarbideSpacing.xs)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }

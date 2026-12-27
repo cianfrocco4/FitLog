@@ -56,7 +56,7 @@ struct SupersetPairingSheet: View {
                                                 .foregroundStyle(Color.accentColor)
                                         } else if candidate.isPaired {
                                             Text("Already in a superset")
-                                                .font(.caption)
+                                                .carbideCaption()
                                                 .foregroundStyle(.secondary)
                                         }
                                     }

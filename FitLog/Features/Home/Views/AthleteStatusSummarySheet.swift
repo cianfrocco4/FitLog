@@ -23,10 +23,10 @@ struct AthleteStatusSummarySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.lg) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(presentation.summaryHeadline)
-                            .font(.largeTitle.weight(.bold))
+                            .carbideScreenTitle()
                             .foregroundStyle(FitlogPalette.primaryText)
                             .accessibilityAddTraits(.isHeader)
                         Text(presentation.summaryDetail)
@@ -46,7 +46,7 @@ struct AthleteStatusSummarySheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(AthleteStatusPresentation.disclaimer)
                 }
-                .padding(20)
+                .padding(CarbideSpacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(FitlogPalette.canvas)
@@ -73,20 +73,20 @@ struct AthleteStatusSummarySheet: View {
                 Text("No active limitations.")
                     .font(.subheadline)
                     .foregroundStyle(FitlogPalette.secondaryText)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, CarbideSpacing.rowVerticalPadding)
                     .accessibilityLabel("No active limitations")
                 hairline
             } else {
                 ForEach(activeLimitations) { limitation in
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         Text(LimitationCopy.displayTitle(region: limitation.region, side: limitation.side))
-                            .font(.body)
+                            .carbideBody()
                             .foregroundStyle(FitlogPalette.primaryText)
                         Text(limitation.mode.displayTitle)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, CarbideSpacing.rowVerticalPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(
@@ -102,9 +102,10 @@ struct AthleteStatusSummarySheet: View {
                     .environment(easeBackInRampModel)
             } label: {
                 Text(LimitationCopy.manageLimitations)
-                    .font(.body.weight(.semibold))
+                    .carbideRowTitle()
                     .foregroundStyle(FitlogPalette.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .carbideTapTarget()
             }
             .accessibilityLabel(LimitationCopy.manageLimitations)
             .accessibilityHint("Opens injuries and limitations")
@@ -116,22 +117,22 @@ struct AthleteStatusSummarySheet: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionHeader("Consistency Lock")
             if let activeLock {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                     Text(ConsistencyLockCopy.homeHeadline(reason: activeLock.reason))
-                        .font(.body)
+                        .carbideBody()
                         .foregroundStyle(FitlogPalette.primaryText)
                     Text(ConsistencyLockCopy.homeDetail(plannedEndDate: activeLock.plannedEndDate))
-                        .font(.caption)
+                        .carbideCaption()
                         .foregroundStyle(FitlogPalette.secondaryText)
                 }
-                .padding(.vertical, 12)
+                .padding(.vertical, CarbideSpacing.rowVerticalPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             } else {
                 Text("Consistency Lock is off.")
                     .font(.subheadline)
                     .foregroundStyle(FitlogPalette.secondaryText)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, CarbideSpacing.rowVerticalPadding)
                     .accessibilityLabel("Consistency Lock is off")
             }
             hairline
@@ -141,9 +142,10 @@ struct AthleteStatusSummarySheet: View {
                     .environment(consistencyLockModel)
             } label: {
                 Text(activeLock == nil ? "Manage Consistency Lock" : "Review Consistency Lock")
-                    .font(.body.weight(.semibold))
+                    .carbideRowTitle()
                     .foregroundStyle(FitlogPalette.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .carbideTapTarget()
             }
             .accessibilityHint("Opens Consistency Lock")
             hairline
@@ -154,14 +156,14 @@ struct AthleteStatusSummarySheet: View {
         Text(title)
             .font(.caption.weight(.semibold))
             .foregroundStyle(FitlogPalette.secondaryText)
-            .padding(.bottom, 4)
+            .padding(.bottom, CarbideSpacing.xxs)
             .accessibilityAddTraits(.isHeader)
     }
 
     private var hairline: some View {
         Rectangle()
             .fill(FitlogPalette.hairline)
-            .frame(height: 1)
+            .frame(height: CarbideSpacing.hairlineDividerHeight)
             .accessibilityHidden(true)
     }
 }

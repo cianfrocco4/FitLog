@@ -20,7 +20,7 @@ struct HistoryChartCard<Content: View>: View {
                 if let infoAction {
                     Button(action: infoAction) {
                         Image(systemName: "info.circle")
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
@@ -29,7 +29,7 @@ struct HistoryChartCard<Content: View>: View {
             }
             content()
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

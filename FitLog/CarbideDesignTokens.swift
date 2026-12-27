@@ -4,7 +4,7 @@
 //
 //  Apple HIG-first spacing, typography, corner radii, and tap targets.
 //  Complements FitlogPalette (color) and CarbideChrome (surfaces).
-//  Core screens adopt these tokens in a later change; this file is the source of truth.
+//  Home, Active Workout, History, and Coach consume these tokens.
 //
 
 import SwiftUI

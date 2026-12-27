@@ -2,7 +2,7 @@
 //  WorkoutCompletionNavigation.swift
 //  FitLog
 //
-//  Pure helpers for post-workout dismiss choices (History vs Done / paywall).
+//  Pure helpers for post-workout dismiss choices (History, Done, Coach / paywall).
 //
 
 import Foundation
@@ -14,15 +14,20 @@ enum WorkoutCompletionDismissKind: Equatable {
 }
 
 enum WorkoutCompletionNavigation {
-    /// Post-workout paywall should only follow a normal Done dismiss — not when
-    /// the user explicitly asks to confirm the session in History.
+    /// One-time post-workout paywall follows Done and View in History.
+    /// Ask Coach keeps the Coach route and does not consume the paywall.
     static func shouldOfferPostWorkoutPaywall(after dismiss: WorkoutCompletionDismissKind) -> Bool {
         switch dismiss {
-        case .done:
+        case .done, .viewInHistory:
             return true
-        case .viewInHistory, .askCoach:
+        case .askCoach:
             return false
         }
+    }
+
+    /// Review stays off this completion when Done or View in History will present the paywall.
+    static func shouldDeferReviewForUpcomingPaywall(after dismiss: WorkoutCompletionDismissKind) -> Bool {
+        shouldOfferPostWorkoutPaywall(after: dismiss)
     }
 
     static func viewInHistoryAccessibilityHint(workoutName: String) -> String {

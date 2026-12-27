@@ -157,6 +157,14 @@ struct AppStoreReviewPromptPolicyTests {
                 paywallPresented: false,
                 isPremium: false,
                 hasSeenPostWorkoutPaywall: false,
+                completedSessionCount: 1
+            )
+        )
+        #expect(
+            AppStoreReviewPromptPolicy.blocksForPaywall(
+                paywallPresented: false,
+                isPremium: false,
+                hasSeenPostWorkoutPaywall: false,
                 completedSessionCount: 3
             )
         )
@@ -181,7 +189,7 @@ struct AppStoreReviewPromptPolicyTests {
                 paywallPresented: false,
                 isPremium: false,
                 hasSeenPostWorkoutPaywall: false,
-                completedSessionCount: 2
+                completedSessionCount: 0
             )
         )
     }
@@ -550,6 +558,60 @@ struct AppStoreReviewPromptCoordinatorTests {
         #expect(sink.events.isEmpty)
     }
 
+    @Test func paywallCollision_doesNotRecordCooldownSoLaterCompletionCanPrompt() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        let blocked = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 3,
+            isOnboarding: false,
+            isPaywallPresented: true,
+            preferences: preferences
+        )
+        #expect(!blocked)
+        #expect(requester.requestCount == 0)
+        #expect(preferences.lastAppStoreReviewPromptAt == nil)
+
+        let later = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 4,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(later)
+        #expect(requester.requestCount == 1)
+        #expect(sink.events.first?.properties["reason"] == AppStoreReviewPromptTrigger.completedSession.rawValue)
+    }
+
+    @Test func workoutThree_requestsReviewWhenPostWorkoutPaywallAlreadySeen() {
+        let requester = StubAppStoreReviewRequester()
+        let sink = RecordingAnalyticsSink()
+        let coordinator = makeCoordinator(requester: requester, sink: sink)
+        let preferences = makePreferences(launches: 2)
+
+        #expect(
+            !AppStoreReviewPromptPolicy.blocksForPaywall(
+                paywallPresented: false,
+                isPremium: false,
+                hasSeenPostWorkoutPaywall: true,
+                completedSessionCount: 3
+            )
+        )
+        let prompted = coordinator.considerPrompt(
+            personalRecordCount: 0,
+            completedSessionCount: 3,
+            isOnboarding: false,
+            isPaywallPresented: false,
+            preferences: preferences
+        )
+        #expect(prompted)
+        #expect(requester.requestCount == 1)
+    }
+
     @Test func failedPurchase_blocksUntilCleared() {
         let suiteName = "fitlog.tests.review.purchase.\(UUID().uuidString)"
         let suite = UserDefaults(suiteName: suiteName)!
@@ -902,5 +964,12 @@ struct CompletionShareReviewGateTests {
         gate.markRequested()
         #expect(gate.shareDismissed() == .none)
         #expect(gate.completionDismissed() == .none)
+    }
+
+    @Test func paywallCollisionDoesNotBurnLaterDismiss() {
+        var gate = CompletionShareReviewGate()
+        #expect(gate.completionSettled() == .request)
+        gate.releaseUnfulfilledRequest()
+        #expect(gate.completionDismissed() == .request)
     }
 }

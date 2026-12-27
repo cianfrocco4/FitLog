@@ -29,6 +29,7 @@ struct HomeView: View {
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     @State private var readinessVM = ReadinessViewModel()
     @State private var readinessOverlayStore = ReadinessDailyPlanOverlayStore.shared
@@ -308,29 +309,28 @@ struct HomeView: View {
     }
 
     private var homeDashboardListInsets: EdgeInsets {
-        EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+        EdgeInsets(top: CarbideSpacing.xs, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.xs, trailing: CarbideSpacing.screenHorizontalMargin)
     }
 
     /// Title + caption share one header so iOS 26 sticky plain-list headers
     /// cannot pin on top of a section footer after the library rows scroll away.
     private var homeWorkoutsLibraryHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            HStack(alignment: .center, spacing: CarbideSpacing.xs) {
                 Text(HomeWorkoutsLibraryPresentation.title)
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 if HomeWorkoutsLibraryPresentation.showsSearchControl(workoutCount: dataVM.userWorkouts.count) {
                     Button {
                         toggleWorkoutLibrarySearch()
                     } label: {
                         Image(systemName: workoutSearch.isExpanded ? "xmark.circle.fill" : "magnifyingglass")
-                            .font(.body.weight(.semibold))
+                            .carbideRowTitle()
                             .foregroundStyle(FitlogPalette.secondaryText)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                            .carbideTapTarget()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -365,7 +365,7 @@ struct HomeView: View {
         }
         .textCase(nil)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
+        .padding(.top, CarbideSpacing.xxs)
         .padding(.bottom, 6)
         .background(FitlogPalette.canvas)
     }
@@ -373,11 +373,11 @@ struct HomeView: View {
     private var programAssignmentBannerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Assign workouts to your week")
-                .font(.headline)
+                .carbideSectionHeader()
             Text("Your Plan calendar still needs a training lineup.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button("Open Program builder") {
                     openProgramBuilderFromAssignmentBanner()
                 }
@@ -388,12 +388,12 @@ struct HomeView: View {
                 .buttonStyle(.bordered)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
     }
 
@@ -424,7 +424,7 @@ struct HomeView: View {
             .font(.subheadline)
             .foregroundStyle(FitlogPalette.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
             .listRowInsets(homeDashboardListInsets)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
@@ -433,13 +433,13 @@ struct HomeView: View {
     }
 
     private var homeEmptyWorkoutsCallout: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             Text("No workouts yet")
                 .font(.title3.weight(.semibold))
             Text("Create a workout or pick a template, then log your sets.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button("New workout") {
                     newWorkoutLaunchHint = nil
                     showNewWorkout = true
@@ -459,7 +459,7 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
     }
 
     private static let homeDateFormatter: DateFormatter = {
@@ -817,14 +817,14 @@ struct HomeView: View {
         case .blockTransition:
             if let homeBlockTransitionToast {
                 Text(homeBlockTransitionToast)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.primary)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .bottom) {
                         Rectangle()
                             .fill(FitlogPalette.hairline)
-                            .frame(height: 1)
+                            .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
                     }
                     .accessibilityLabel(homeBlockTransitionToast)
             }
@@ -893,28 +893,28 @@ struct HomeView: View {
         Button {
             showWorkoutLibrary = true
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Image(systemName: "rectangle.stack")
-                    .font(.body.weight(.semibold))
+                    .carbideRowTitle()
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                     .accessibilityHidden(true)
                 Text(homeWorkoutsLibraryRowTitle)
-                    .font(.body.weight(.semibold))
+                    .carbideRowTitle()
                     .foregroundStyle(FitlogPalette.primaryText)
                 Spacer(minLength: 0)
                 Text("\(dataVM.userWorkouts.count)")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, CarbideSpacing.rowVerticalPadding)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .accessibilityLabel(
             "\(homeWorkoutsLibraryRowTitle), \(dataVM.userWorkouts.count) workouts"
@@ -986,7 +986,16 @@ struct HomeView: View {
                         isPremium: entitlementStore.isPremium,
                         entitlementsResolved: entitlementStore.hasResolvedEntitlements
                     ) {
-                        PremiumUpgradeHeaderButton {
+                        PremiumUpgradeHeaderButton(
+                            title: PremiumUpgradeEntry.homeHeaderTitle(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            ),
+                            showsTrialOffer: PremiumUpgradeEntry.showsTrialHeaderCopy(
+                                isPremium: entitlementStore.isPremium,
+                                introEligibilityByProductID: entitlementStore.introEligibilityByProductID
+                            )
+                        ) {
                             paywallTrigger = nil
                             paywallAnalyticsSource = PaywallSource.homeHeader.rawValue
                             showPaywall = true
@@ -1401,8 +1410,8 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(hasCardioLibrary ? "Log your first cardio session" : "Build your first cardio workout")
-                    .font(.headline)
-                Spacer(minLength: 8)
+                    .carbideSectionHeader()
+                Spacer(minLength: CarbideSpacing.xs)
                 Button("Don't show again") {
                     userPreferences.dismissedCardioGetStartedBanner = true
                 }
@@ -1413,7 +1422,7 @@ struct HomeView: View {
             Text("Templates, time, and distance while you train.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
+            HStack(spacing: CarbideSpacing.sm) {
                 Button(hasCardioLibrary ? "Start cardio workout" : "Build cardio workout") {
                     startOrBuildCardioFromHome()
                 }
@@ -1425,11 +1434,11 @@ struct HomeView: View {
                 .accessibilityHint("Opens quick cardio templates")
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
         .accessibilityIdentifier(FitLogA11yID.homeCardioRow)
     }
@@ -1526,7 +1535,7 @@ struct HomeView: View {
             nextWorkoutName: skip?.nextName
         )
         return VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 Text(hero.eyebrow)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(FitlogPalette.secondaryText)
@@ -1606,11 +1615,11 @@ struct HomeView: View {
                 catchUpMakeupCard(makeup)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, CarbideSpacing.xxs)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(FitlogPalette.hairline)
-                .frame(height: 1)
+                .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
         }
     }
 
@@ -1777,7 +1786,7 @@ struct HomeView: View {
         Text(title)
             .font(.title3.weight(.semibold))
         Text(detail)
-            .font(.caption)
+            .carbideCaption()
             .foregroundStyle(.secondary)
     }
 
@@ -2050,30 +2059,30 @@ private struct HomeWorkoutListRow: View {
                         .foregroundStyle(.red)
                 }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: CarbideSpacing.sm) {
                     Image(systemName: workout.workoutKind.homeSystemImage)
-                        .font(.body.weight(.semibold))
+                        .carbideRowTitle()
                         .foregroundStyle(workout.workoutKind.homeAccentColor)
                         .frame(width: 22)
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(workout.name)
-                            .font(.body.weight(.semibold))
+                            .carbideRowTitle()
                             .lineLimit(1)
                         Text(libraryRowSubtitle)
-                            .font(.caption)
+                            .carbideCaption()
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: CarbideSpacing.xs)
                     Text(lastDoneText)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, CarbideSpacing.xxs)
             }
         }
         .accessibilityIdentifier("fitlog.libraryWorkout.\(workout.name)")
@@ -2288,7 +2297,7 @@ private struct TodayWorkoutCard: View {
     @State private var readinessWhyTapSerial = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             if showsEmbeddedTitle {
                 VStack(alignment: .leading, spacing: 6) {
                     if showsCatchUpBadge {
@@ -2300,7 +2309,7 @@ private struct TodayWorkoutCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Text(subtitle)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if showsCatchUpBadge {
@@ -2381,7 +2390,7 @@ private struct TodayWorkoutCard: View {
                              : "\(flaggedPlannedExercises.count) exercises flagged by limitations")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(FitlogPalette.caution)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: CarbideSpacing.xs)
                         Image(systemName: limitationsExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.tertiary)
@@ -2463,7 +2472,7 @@ private struct TodayWorkoutCard: View {
                                 .background(FitlogPalette.accent.opacity(0.14), in: Capsule())
                         }
                         Text(banner.line)
-                            .font(CarbideTypography.caption)
+                            .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2521,9 +2530,8 @@ private struct TodayWorkoutCard: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .carbideRowTitle()
+                    .carbideTapTarget()
             }
             .buttonStyle(.bordered)
             .accessibilityLabel("More workout actions")

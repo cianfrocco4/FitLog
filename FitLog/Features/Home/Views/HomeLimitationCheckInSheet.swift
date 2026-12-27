@@ -14,7 +14,7 @@ struct HomeLimitationCheckInSheet: View {
         NavigationStack {
             ScrollView {
                 LimitationReviewHomeSection()
-                    .padding(20)
+                    .padding(CarbideSpacing.lg)
             }
             .background(FitlogPalette.canvas)
             .navigationTitle("Training check-in")

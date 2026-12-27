@@ -24,7 +24,7 @@ struct HistoryChartScrubReadoutView: View {
                 .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.7)
             Text(readout.captionText)
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.8)

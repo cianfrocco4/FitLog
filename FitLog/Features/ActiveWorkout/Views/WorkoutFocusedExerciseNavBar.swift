@@ -16,12 +16,12 @@ struct WorkoutFocusedExerciseNavBar: View {
     let onNext: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: CarbideSpacing.sm) {
             Button(action: onPrevious) {
                 Label("Previous", systemImage: "chevron.left")
                     .labelStyle(.iconOnly)
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
+                    .carbideRowTitle()
+                    .carbideTapTarget()
             }
             .buttonStyle(.plain)
             .foregroundStyle(canGoPrevious ? .primary : .tertiary)
@@ -50,8 +50,8 @@ struct WorkoutFocusedExerciseNavBar: View {
             Button(action: onNext) {
                 Label("Next", systemImage: "chevron.right")
                     .labelStyle(.iconOnly)
-                    .font(.body.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
+                    .carbideRowTitle()
+                    .carbideTapTarget()
             }
             .buttonStyle(.plain)
             .foregroundStyle(canGoNext ? .primary : .tertiary)
@@ -59,8 +59,8 @@ struct WorkoutFocusedExerciseNavBar: View {
             .accessibilityLabel("Next exercise")
             .accessibilityHint(WorkoutFocusedExerciseNavAccessibility.nextHint(canGoNext: canGoNext))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+        .padding(.vertical, CarbideSpacing.pillVerticalPadding)
         .background(.bar)
     }
 }

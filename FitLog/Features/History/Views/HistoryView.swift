@@ -41,6 +41,7 @@ struct HistoryView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(FitlogPalette.canvas)
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)

@@ -266,6 +266,68 @@ struct PremiumUpgradeEntryTests {
         #expect(PremiumUpgradeEntry.showsPersistentUpgrade(isPremium: true, entitlementsResolved: false) == false)
     }
 
+    @Test func headerPillCopy_tryPremiumFreeWhenTrialEligible() {
+        #expect(PaywallUpgradeCopy.headerTrialTitle == "Try Premium free")
+        #expect(
+            PremiumUpgradeEntry.showsTrialHeaderCopy(
+                isPremium: false,
+                introEligibilityByProductID: [:]
+            )
+        )
+        #expect(
+            PremiumUpgradeEntry.homeHeaderTitle(
+                isPremium: false,
+                introEligibilityByProductID: [:]
+            ) == "Try Premium free"
+        )
+        #expect(
+            PremiumUpgradeEntry.planHeaderTitle(
+                isPremium: false,
+                introEligibilityByProductID: [:]
+            ) == "Try Premium free"
+        )
+        #expect(
+            PremiumUpgradeEntry.homeHeaderTitle(
+                isPremium: false,
+                introEligibilityByProductID: [
+                    RevenueCatConfig.annualProductID: true,
+                    RevenueCatConfig.monthlyProductID: true
+                ]
+            ) == "Try Premium free"
+        )
+    }
+
+    @Test func headerPillCopy_fallsBackWhenNotTrialEligible() {
+        let ineligible = [
+            RevenueCatConfig.annualProductID: false,
+            RevenueCatConfig.monthlyProductID: false
+        ]
+        #expect(
+            !PremiumUpgradeEntry.showsTrialHeaderCopy(
+                isPremium: false,
+                introEligibilityByProductID: ineligible
+            )
+        )
+        #expect(
+            PremiumUpgradeEntry.homeHeaderTitle(
+                isPremium: false,
+                introEligibilityByProductID: ineligible
+            ) == PaywallUpgradeCopy.headerTitle
+        )
+        #expect(
+            PremiumUpgradeEntry.planHeaderTitle(
+                isPremium: false,
+                introEligibilityByProductID: ineligible
+            ) == nil
+        )
+        #expect(
+            !PremiumUpgradeEntry.showsTrialHeaderCopy(
+                isPremium: true,
+                introEligibilityByProductID: [:]
+            )
+        )
+    }
+
     @Test func dismissedHomeCardLeavesTheHeaderUpgradeAvailable() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(

@@ -52,4 +52,10 @@ struct CompletionShareReviewGate: Equatable {
         didRequest = true
         shareVisible = false
     }
+
+    /// The coordinator did not request a review (paywall collision or ineligible).
+    /// Leave the gate open so a later dismiss can evaluate again without burning the prompt.
+    mutating func releaseUnfulfilledRequest() {
+        didRequest = false
+    }
 }

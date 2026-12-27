@@ -16,7 +16,7 @@ struct AdaptiveOverloadChipView: View {
     @State private var applyTick = 0
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: CarbideSpacing.xs) {
             Button {
                 applyTick += 1
                 onApply()
@@ -44,7 +44,7 @@ struct AdaptiveOverloadChipView: View {
                 showRationale = true
             } label: {
                 Image(systemName: "info.circle")
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 28, minHeight: 28)
                     .contentShape(Rectangle())
@@ -104,7 +104,7 @@ private struct AdaptiveOverloadRationalePopover: View {
                 .font(.subheadline.weight(.semibold))
             ForEach(model.rationaleLines, id: \.self) { line in
                 Text(line)
-                    .font(.caption)
+                    .carbideCaption()
                     .foregroundStyle(.secondary)
             }
             Text(ReadinessDailyPlanAdjustment.medicalFooter)

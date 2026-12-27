@@ -408,8 +408,12 @@ enum PaywallUpgradeCopy {
     static let dismissLabel = "Dismiss Premium card"
     static let dismissHint = "Hides this card. Premium stays available from the Home header."
     static let headerTitle = "Premium"
+    static let headerTrialTitle = "Try Premium free"
     static let headerAccessibilityLabel = "Upgrade to Premium"
+    static let headerTrialAccessibilityLabel = "Try Premium free"
     static let headerHint = "Opens Premium plans. Workout logging stays free."
+    static let headerTrialHint = "Opens the 14-day free trial. Workout logging stays free."
+    static let paywallNotNow = "Not now"
     static let settingsUpgrade = "Upgrade to Premium"
     static let settingsFooter = "Logging stays free. Premium adds AI coaching, readiness trends, and advanced analytics."
     static let paywallSubtitle = "Unlock AI coaching, readiness trends, and advanced analytics. Logging stays free. General fitness guidance, not medical advice."
@@ -434,8 +438,12 @@ enum PaywallUpgradeCopy {
             dismissLabel,
             dismissHint,
             headerTitle,
+            headerTrialTitle,
             headerAccessibilityLabel,
+            headerTrialAccessibilityLabel,
             headerHint,
+            headerTrialHint,
+            paywallNotNow,
             settingsUpgrade,
             settingsFooter,
             paywallSubtitle,

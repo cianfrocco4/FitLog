@@ -28,7 +28,7 @@ struct HomeReadinessWhySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                     Text(HomeReadinessWhyPresentation.sheetTitle)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(FitlogPalette.primaryText)
@@ -54,7 +54,7 @@ struct HomeReadinessWhySheet: View {
                         onUsePlannedTargets: onUsePlannedTargets
                     )
                 }
-                .padding(20)
+                .padding(CarbideSpacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(FitlogPalette.canvas)
@@ -113,7 +113,7 @@ struct HomeReadinessWhyUnavailableSheet: View {
             Text("Today's readiness details are no longer available.")
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
-                .padding(20)
+                .padding(CarbideSpacing.lg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(FitlogPalette.canvas)
                 .navigationTitle(HomeReadinessWhyPresentation.sheetTitle)

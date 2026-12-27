@@ -11,16 +11,17 @@ struct CoachPromptChipSection: View {
     let chips: [CoachPromptChip]
     var isEnabled: Bool = true
     var onSelect: (CoachPromptChip) -> Void
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             Text("Start with a prompt")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(FitlogPalette.primaryText)
                 .accessibilityAddTraits(.isHeader)
 
             Text("These use your current training. Tap one to send, or edit a question below.")
-                .font(.caption)
+                .carbideCaption()
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -29,20 +30,20 @@ struct CoachPromptChipSection: View {
                     Button {
                         onSelect(chip)
                     } label: {
-                        HStack(alignment: .center, spacing: 12) {
+                        HStack(alignment: .center, spacing: CarbideSpacing.sm) {
                             Text(chip.title)
-                                .font(.body)
+                                .carbideBody()
                                 .foregroundStyle(FitlogPalette.primaryText)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
+                            Spacer(minLength: CarbideSpacing.xs)
                             Image(systemName: "arrow.up.circle")
-                                .font(.body.weight(.semibold))
+                                .carbideRowTitle()
                                 .foregroundStyle(FitlogPalette.accent)
                                 .accessibilityHidden(true)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .carbideTapTarget()
                     }
                     .buttonStyle(.plain)
                     .disabled(!isEnabled)
@@ -54,7 +55,7 @@ struct CoachPromptChipSection: View {
                     if index < chips.count - 1 {
                         Rectangle()
                             .fill(FitlogPalette.cardBorder)
-                            .frame(height: 1)
+                            .frame(height: CarbideSpacing.hairlineDividerHeight(displayScale: displayScale))
                     }
                 }
             }
