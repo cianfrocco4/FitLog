@@ -128,7 +128,8 @@ enum InlineSetDraftMutations {
             let next = InlineSetStepperMath.adjustedWeight(
                 store.leftWeightByLogId[logId] ?? 0,
                 delta: delta,
-                unit: unit
+                unit: unit,
+                allowsNegative: true
             )
             store.leftWeightByLogId[logId] = next
             store.leftWeightTextByLogId[logId] = formatWeight(next)
@@ -136,7 +137,8 @@ enum InlineSetDraftMutations {
             let next = InlineSetStepperMath.adjustedWeight(
                 store.rightWeightByLogId[logId] ?? 0,
                 delta: delta,
-                unit: unit
+                unit: unit,
+                allowsNegative: true
             )
             store.rightWeightByLogId[logId] = next
             store.rightWeightTextByLogId[logId] = formatWeight(next)

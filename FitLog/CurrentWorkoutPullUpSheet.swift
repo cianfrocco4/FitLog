@@ -2796,7 +2796,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 ),
                 onLeftWeightChange: { raw in
                     if let value = parseInlineDouble(raw) {
-                        draftStore.leftWeightByLogId[logId] = clampDisplayWeightForUser(value)
+                        draftStore.leftWeightByLogId[logId] = clampSignedNetDisplayForUser(value)
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draftStore.leftWeightByLogId[logId] = 0
                     }
@@ -2810,7 +2810,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 },
                 onRightWeightChange: { raw in
                     if let value = parseInlineDouble(raw) {
-                        draftStore.rightWeightByLogId[logId] = clampDisplayWeightForUser(value)
+                        draftStore.rightWeightByLogId[logId] = clampSignedNetDisplayForUser(value)
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draftStore.rightWeightByLogId[logId] = 0
                     }
