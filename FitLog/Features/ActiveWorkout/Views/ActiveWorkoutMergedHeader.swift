@@ -83,6 +83,7 @@ struct ActiveWorkoutMergedHeader: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Skip rest")
                             .accessibilityHint("Ends the rest timer immediately")
+                            .accessibilityIdentifier(FitLogA11yID.activeWorkoutSkipRest)
                         }
                     }
                 }
@@ -125,6 +126,10 @@ struct ActiveWorkoutMergedHeader: View {
                 .fill(FitlogPalette.cardBorder)
                 .frame(height: CarbideSpacing.hairlineDividerHeight)
         }
+        // Keep Finish, overflow, and Skip rest as separate controls. An identifier
+        // on this stack otherwise collapses the header into one Button, so a
+        // Skip rest tap lands on the header and the 1 Hz countdown never stops.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(FitLogA11yID.activeWorkoutHeader)
     }
 }

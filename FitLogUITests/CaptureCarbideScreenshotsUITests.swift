@@ -925,10 +925,20 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     }
 
     @MainActor
+    private func skipRestButton(in app: XCUIApplication) -> XCUIElement {
+        let identified = app.buttons["fitlog.workout.skipRest"].firstMatch
+        if identified.exists {
+            return identified
+        }
+        return app.buttons["Skip rest"].firstMatch
+    }
+
+    @MainActor
     private func skipRestTimerIfNeeded(in app: XCUIApplication, waitForAppearance: Bool = false) {
-        let skip = app.buttons["Skip rest"].firstMatch
+        var skip = skipRestButton(in: app)
         if waitForAppearance, !skip.exists {
             settle(0.5)
+            skip = skipRestButton(in: app)
         }
         guard skip.exists else { return }
         if FitLogUITestSupport.isSafelyHittable(skip, in: app) {
@@ -938,6 +948,10 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         } else {
             return
         }
+        XCTAssertTrue(
+            skip.waitForNonExistence(timeout: 3),
+            "Skip rest should end the countdown so the logger can scroll"
+        )
         settle(0.3)
     }
 

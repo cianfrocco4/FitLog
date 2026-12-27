@@ -268,7 +268,7 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
 
     @MainActor
     private func restTimerOnScreen(in app: XCUIApplication) -> Bool {
-        let skip = app.buttons["Skip rest"].firstMatch
+        let skip = skipRestButton(in: app)
         if skip.exists, FitLogUITestSupport.hasOnScreenFrame(skip, in: app) {
             return true
         }
@@ -765,15 +765,26 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     }
 
     @MainActor
+    private func skipRestButton(in app: XCUIApplication) -> XCUIElement {
+        let identified = app.buttons["fitlog.workout.skipRest"].firstMatch
+        if identified.exists {
+            return identified
+        }
+        return app.buttons["Skip rest"].firstMatch
+    }
+
+    @MainActor
     private func skipRestTimerIfNeeded(in app: XCUIApplication) {
-        let skip = app.buttons["Skip rest"].firstMatch
+        var skip = skipRestButton(in: app)
         if !skip.exists {
             settle(0.4)
+            skip = skipRestButton(in: app)
         }
         guard skip.exists else { return }
         if !tapIfOnScreen(skip, in: app) {
             return
         }
+        _ = skip.waitForNonExistence(timeout: 3)
         settle(0.3)
     }
 
