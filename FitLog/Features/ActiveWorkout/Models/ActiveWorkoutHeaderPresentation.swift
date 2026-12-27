@@ -44,6 +44,9 @@ struct ActiveWorkoutHeaderPresentation: Equatable, Sendable {
     let finishMinimumContrastRatio: Double
     let finishHitTarget: Double
     let isPaused: Bool
+    /// Rest countdown lives on the header pill. A second stacked rest bar is never shown.
+    let showsStackedRestTimerBar: Bool
+    let showsRestSkipControls: Bool
 
     static let finishMinimumContrastRatio: Double = 4.5
     static let finishHitTargetPoints: Double = 44
@@ -81,7 +84,9 @@ struct ActiveWorkoutHeaderPresentation: Equatable, Sendable {
             finishForegroundToken: finishForegroundToken,
             finishMinimumContrastRatio: finishMinimumContrastRatio,
             finishHitTarget: finishHitTargetPoints,
-            isPaused: isPaused
+            isPaused: isPaused,
+            showsStackedRestTimerBar: false,
+            showsRestSkipControls: remainingRestSeconds > 0
         )
     }
 

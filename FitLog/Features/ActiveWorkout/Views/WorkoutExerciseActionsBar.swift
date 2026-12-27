@@ -36,6 +36,11 @@ struct WorkoutExerciseActionsBar: View {
     var onUndoCompleted: () -> Void = {}
     let onChangePlanSlot: () -> Void
     let onRemove: () -> Void
+    var bodyweightMode: Bool = false
+    var onToggleBodyweight: (() -> Void)? = nil
+    var onPlates: (() -> Void)? = nil
+    var onNotes: (() -> Void)? = nil
+    var onFullLog: (() -> Void)? = nil
 
     private var presentation: ActiveWorkoutExerciseMenuPresentation {
         ActiveWorkoutExerciseMenuPresentation.make(
@@ -97,6 +102,34 @@ struct WorkoutExerciseActionsBar: View {
                     : "Finishes this exercise and opens the next one"
             )
 
+            if onToggleBodyweight != nil || onPlates != nil || onNotes != nil || onFullLog != nil {
+                Divider()
+                if let onToggleBodyweight {
+                    Button(
+                        bodyweightMode ? "Bodyweight on" : presentation.title(for: .bodyweight),
+                        systemImage: "figure.strengthtraining.traditional",
+                        action: onToggleBodyweight
+                    )
+                    .accessibilityLabel(bodyweightMode ? "Bodyweight mode on" : "Bodyweight mode off")
+                    .accessibilityHint("Toggles bodyweight logging with added or assisted load")
+                }
+                if let onPlates {
+                    Button(presentation.title(for: .plates), systemImage: "scalemass", action: onPlates)
+                        .accessibilityLabel("Plate calculator")
+                        .accessibilityHint("Opens the plate calculator for this set")
+                }
+                if let onNotes {
+                    Button(presentation.title(for: .notes), systemImage: "note.text", action: onNotes)
+                        .accessibilityLabel("Exercise notes")
+                        .accessibilityHint("Expands notes and configuration for this exercise")
+                }
+                if let onFullLog {
+                    Button(presentation.title(for: .fullLog), systemImage: "slider.horizontal.3", action: onFullLog)
+                        .accessibilityLabel("Full set log")
+                        .accessibilityHint("Opens RPE, drop sets, timed sets, and advanced options")
+                }
+            }
+
             Divider()
 
             Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
@@ -122,7 +155,7 @@ struct WorkoutExerciseActionsBar: View {
                 .carbideTapTarget()
         }
         .accessibilityLabel(presentation.overflowAccessibilityLabel)
-        .accessibilityHint("Opens swap, skip, repeat, warm-up, superset, rest, and completion")
+            .accessibilityHint("Opens swap, skip, repeat, warm-up, superset, rest, logging tools, and completion")
         .accessibilityIdentifier(FitLogA11yID.activeWorkoutExerciseOverflow)
     }
 }

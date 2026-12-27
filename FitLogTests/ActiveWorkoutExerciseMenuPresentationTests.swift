@@ -21,6 +21,10 @@ import Testing
         #expect(presentation.title(for: .superset) == "Superset")
         #expect(presentation.title(for: .rest) == "Rest")
         #expect(presentation.title(for: .completion) == "Done")
+        #expect(presentation.title(for: .bodyweight) == "Bodyweight")
+        #expect(presentation.title(for: .plates) == "Plates")
+        #expect(presentation.title(for: .notes) == "Notes")
+        #expect(presentation.title(for: .fullLog) == "Full log")
         #expect(presentation.overflowAccessibilityLabel == "More actions for Barbell Bench Press")
         #expect(presentation.hitTarget == 44)
     }

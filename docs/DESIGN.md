@@ -164,8 +164,9 @@ The Active Workout sheet matches Home's calm hierarchy so Set 1 is immediately l
 2. **Set 1 + `✓` above the fold.** On a standard iPhone screen, Set 1 and the log checkmark are visible and loggable in 1 tap. Do not place coaching banners, form-video rows, stacked action pills, or expanded last-session cards between the exercise title and the logging box.
 3. **Single Last-time / Target reference.** Show one compact last-session line (omit it when empty). Do not stack duplicate previous-session cards or banners.
 4. **Tappable exercise title.** The exercise title opens Form Guide + History in a native half-sheet (`.medium` / `.large` detents) with a clear tap affordance such as a chevron and a 44×44pt hit target.
-5. **Secondary exercise tools live in overflow.** `Swap`, `Skip`, `Repeat last`, `Warm-up`, `Superset`, `Rest`, and `Done` belong in one exercise `•••` menu, sheets, or the keyboard bar rather than stacked pill rows.
-6. **Single compact rest bar.** Rest uses one compact rest surface. Editing an already-logged set never restarts the rest timer.
+5. **Secondary exercise tools live in overflow.** `Swap`, `Skip`, `Repeat last`, `Warm-up`, `Superset`, `Rest`, `Done`, `Bodyweight`, `Plates`, `Notes`, and `Full log` belong in one exercise `•••` menu, sheets, or the keyboard bar rather than stacked pill rows.
+6. **Single compact rest surface.** Rest countdown lives on the merged header pill, with Skip / ±15 on that same header. Do not stack a second rest bar. Editing an already-logged set never restarts the rest timer.
+7. **Calm logging box.** The upcoming-set row keeps Set type, Prev, Weight, Reps, optional RPE/RIR, and `✓`. Steppers stay hidden until a field is focused or the row is tapped. Logged sets delete with swipe, with the existing Undo snackbar.
 
 ## Visual evidence for UI PRs
 

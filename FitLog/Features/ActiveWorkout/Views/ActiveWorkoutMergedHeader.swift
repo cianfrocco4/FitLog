@@ -15,6 +15,8 @@ struct ActiveWorkoutMergedHeader: View {
     let onReorder: () -> Void
     let onDiscard: () -> Void
     let onFinish: () -> Void
+    var onAdjustRest: ((Int) -> Void)? = nil
+    var onSkipRest: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: CarbideSpacing.xs) {
@@ -40,6 +42,48 @@ struct ActiveWorkoutMergedHeader: View {
                             .background(FitlogPalette.ice.opacity(0.18), in: Capsule())
                             .accessibilityLabel("Rest timer")
                             .accessibilityValue(restPillText)
+                    }
+                }
+
+                if presentation.showsRestSkipControls {
+                    HStack(spacing: CarbideSpacing.xs) {
+                        if let onAdjustRest {
+                            Button {
+                                onAdjustRest(-15)
+                            } label: {
+                                Text("−15")
+                                    .carbideCaption()
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                    .carbideTapTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Subtract 15 seconds from rest")
+
+                            Button {
+                                onAdjustRest(15)
+                            } label: {
+                                Text("+15")
+                                    .carbideCaption()
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                    .carbideTapTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add 15 seconds to rest")
+                        }
+                        if let onSkipRest {
+                            Button(action: onSkipRest) {
+                                Text("Skip")
+                                    .carbideCaption()
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(FitlogPalette.primaryText)
+                                    .carbideTapTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Skip rest")
+                            .accessibilityHint("Ends the rest timer immediately")
+                        }
                     }
                 }
             }
