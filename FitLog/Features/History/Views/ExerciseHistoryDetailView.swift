@@ -11,6 +11,7 @@ struct ExerciseHistoryDetailView: View {
     @EnvironmentObject var userPreferences: UserPreferences
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     let exerciseId: UUID
     let rangeSessions: [WorkoutSession]
     let allSessionsSorted: [WorkoutSession]
@@ -224,6 +225,7 @@ struct ExerciseHistoryDetailView: View {
                         tabSelection: rootTabSelection,
                         coachDeepLink: coachDeepLink
                     )
+                    dismissCurrentWorkoutSheet?()
                 }
                 .accessibilityLabel("Ask Coach")
                 .accessibilityHint("Opens Coach with a prompt about this exercise")

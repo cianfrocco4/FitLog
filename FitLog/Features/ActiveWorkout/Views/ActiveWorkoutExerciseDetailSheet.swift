@@ -97,10 +97,11 @@ struct ActiveWorkoutExerciseDetailSheet: View {
     @ViewBuilder
     private var historyPane: some View {
         if let exerciseId {
+            let lists = ActiveWorkoutExerciseHistoryPresentation.lists(from: completedSessions)
             ExerciseHistoryDetailView(
                 exerciseId: exerciseId,
-                rangeSessions: completedSessions,
-                allSessionsSorted: completedSessions
+                rangeSessions: lists.rangeSessions,
+                allSessionsSorted: lists.allSessionsSorted
             )
         } else {
             ContentUnavailableView(

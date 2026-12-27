@@ -43,6 +43,11 @@ private struct LastSessionDetailPresentation: Identifiable {
     let logId: UUID
 }
 
+private struct ExerciseRestPresentation: Identifiable {
+    let id = UUID()
+    let exerciseIndex: Int
+}
+
 
 private struct ResolveSlotWE: Identifiable {
     let workoutExerciseId: UUID
@@ -584,6 +589,9 @@ struct CurrentWorkoutPullUpSheet: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
+    @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
 
     @FocusState private var numericFieldFocus: PullUpNumericFieldFocus?
     
@@ -653,6 +661,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
     @State private var lastSessionDetailPresentation: LastSessionDetailPresentation?
     @State private var showWorkoutNotesSheet = false
+    @State private var exerciseRestPresentation: ExerciseRestPresentation?
     @State private var inlineDropDraft: InlineDropDraft?
     @State private var inlineDropWeightDisplay: Double = 0
     @State private var inlineDropReps: Int = 8
@@ -1273,6 +1282,9 @@ struct CurrentWorkoutPullUpSheet: View {
                 .environment(entitlementStore)
                 .environmentObject(aiService)
                 .environmentObject(userPreferences)
+                .environment(\.fitlogRootTabSelection, rootTabSelection)
+                .environment(\.fitlogCoachDeepLink, coachDeepLink)
+                .environment(\.dismissCurrentWorkoutSheet, dismissCurrentWorkoutSheet)
             }
             .sheet(item: $lastSessionDetailPresentation) { presentation in
                 LastSessionExerciseReviewSheet(
@@ -1291,6 +1303,9 @@ struct CurrentWorkoutPullUpSheet: View {
                         set: { currentVM.setSessionNotes($0) }
                     )
                 )
+            }
+            .sheet(item: $exerciseRestPresentation) { presentation in
+                exerciseRestSheet(exerciseIndex: presentation.exerciseIndex)
             }
     }
 
@@ -2974,7 +2989,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 supersetPairingPresentation = SupersetPairingPresentationToken(exerciseIndex: exerciseIndex)
             },
             onOpenRest: {
-                exerciseDetailMoreExpandedLogId = log.id
+                exerciseRestPresentation = ExerciseRestPresentation(exerciseIndex: exerciseIndex)
             },
             onFocusExercise: {
                 guard let exId = log.workoutExercise.exerciseId else { return }
@@ -3108,6 +3123,50 @@ struct CurrentWorkoutPullUpSheet: View {
             }
         }
         .padding(.vertical, CarbideSpacing.xxs)
+    }
+
+    @ViewBuilder
+    private func exerciseRestSheet(exerciseIndex: Int) -> some View {
+        NavigationStack {
+            ScrollView {
+                if let logs = currentVM.currentSession?.exerciseLogs,
+                   logs.indices.contains(exerciseIndex) {
+                    let log = logs[exerciseIndex]
+                    let isCardio = CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+                        log.workoutExercise,
+                        exercises: dataVM.globalExercises
+                    )
+                    exerciseNotesAndRestSection(
+                        log: log,
+                        exerciseIndex: exerciseIndex,
+                        isCardio: isCardio
+                    )
+                    .padding(CarbideSpacing.screenHorizontalMargin)
+                } else {
+                    ContentUnavailableView(
+                        "Exercise unavailable",
+                        systemImage: "timer",
+                        description: Text("This exercise is no longer in the current workout.")
+                    )
+                }
+            }
+            .background(FitlogPalette.canvas)
+            .navigationTitle("Notes and rest")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        exerciseRestPresentation = nil
+                    } label: {
+                        Text("Done")
+                            .carbideTapTarget()
+                    }
+                    .carbideToolbarTextButton()
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     /// Prescribed reps for a strength row. Cardio rows describe themselves through their
