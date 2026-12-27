@@ -54,11 +54,19 @@ import Testing
         let home = try homeViewSource()
 
         #expect(home.contains("Button(action: openReadinessFromHero)"))
+        #expect(home.contains("onOpenReadiness: openReadinessFromHero"))
         #expect(home.contains("FitLogA11yID.homeReadinessHero"))
         #expect(home.contains(".carbideTapTarget()"))
         #expect(home.contains("FitlogPalette.secondaryText"))
         #expect(home.contains("showReadinessDetail = true"))
         #expect(home.contains("ReadinessDetailView(viewModel: readinessVM"))
+
+        let firstRun = try firstRunHeroSource()
+        #expect(firstRun.contains("Button(action: onOpenReadiness)"))
+        #expect(firstRun.contains("FitLogA11yID.homeReadinessHero"))
+        #expect(firstRun.contains(".carbideTapTarget()"))
+        #expect(firstRun.contains("FitlogPalette.secondaryText"))
+        #expect(firstRun.contains(".accessibilityElement(children: .contain)"))
 
         let missing = HomeTodayHeroPresentation.make(
             date: Date(timeIntervalSince1970: 1_798_156_800),
@@ -100,10 +108,18 @@ import Testing
     }
 
     private func homeViewSource() throws -> String {
+        try sourceFile("FitLog/HomeView.swift")
+    }
+
+    private func firstRunHeroSource() throws -> String {
+        try sourceFile("FitLog/Features/Onboarding/Views/FirstRunHomeHeroView.swift")
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String {
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let root = testsDir.deletingLastPathComponent()
-        let homeURL = root.appending(path: "FitLog/HomeView.swift")
-        return try String(contentsOf: homeURL, encoding: .utf8)
+        let url = root.appending(path: relativePath)
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     private func homeAddMenuSource(in home: String) throws -> String {

@@ -657,7 +657,17 @@ struct HomeView: View {
                         newWorkoutLaunchHint = .templatesFirst
                         showNewWorkout = true
                     },
-                    onBuildProgram: { openPlanProgramSurface() }
+                    onBuildProgram: { openPlanProgramSurface() },
+                    readinessLine: HomeTodayHeroPresentation.readinessMetadata(
+                        score: readinessVM.todayScore,
+                        isLoading: readinessVM.isLoading,
+                        healthConnectState: readinessVM.connectState
+                    ),
+                    readinessAccessibilityLabel: homeReadinessStrip.accessibilityLabel,
+                    readinessAccessibilityHint: homeReadinessStrip.connectsHealthOnTap
+                        ? homeReadinessStrip.accessibilityHint
+                        : "Opens readiness details and how your score is calculated",
+                    onOpenReadiness: openReadinessFromHero
                 )
                 .listRowInsets(homeDashboardListInsets)
                 .listRowSeparator(.hidden)

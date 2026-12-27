@@ -11,6 +11,10 @@ struct FirstRunHomeHeroView: View {
     var onNewWorkout: () -> Void
     var onFromTemplate: () -> Void
     var onBuildProgram: () -> Void
+    var readinessLine: String? = nil
+    var readinessAccessibilityLabel: String = "Readiness"
+    var readinessAccessibilityHint: String = "Opens readiness details and how your score is calculated"
+    var onOpenReadiness: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -22,14 +26,34 @@ struct FirstRunHomeHeroView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                firstRunReadinessButton
             }
 
             workoutCard
             programCard
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("firstRun.hero")
         .spotlightAnchor(.firstRunHero)
+    }
+
+    @ViewBuilder
+    private var firstRunReadinessButton: some View {
+        if let readinessLine, let onOpenReadiness {
+            Button(action: onOpenReadiness) {
+                Text(readinessLine)
+                    .font(CarbideTypography.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .carbideTapTarget()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(readinessAccessibilityLabel)
+            .accessibilityHint(readinessAccessibilityHint)
+            .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
+            .accessibilityAddTraits(.isButton)
+        }
     }
 
     private var workoutCard: some View {
@@ -100,12 +124,24 @@ struct FirstRunHomeHeroView: View {
 }
 
 #Preview("Light") {
-    FirstRunHomeHeroView(onNewWorkout: {}, onFromTemplate: {}, onBuildProgram: {})
-        .padding()
+    FirstRunHomeHeroView(
+        onNewWorkout: {},
+        onFromTemplate: {},
+        onBuildProgram: {},
+        readinessLine: "Ready to push",
+        onOpenReadiness: {}
+    )
+    .padding()
 }
 
 #Preview("Dark") {
-    FirstRunHomeHeroView(onNewWorkout: {}, onFromTemplate: {}, onBuildProgram: {})
-        .padding()
-        .preferredColorScheme(.dark)
+    FirstRunHomeHeroView(
+        onNewWorkout: {},
+        onFromTemplate: {},
+        onBuildProgram: {},
+        readinessLine: "Moderate",
+        onOpenReadiness: {}
+    )
+    .padding()
+    .preferredColorScheme(.dark)
 }
