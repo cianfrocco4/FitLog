@@ -86,7 +86,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
                     completedOrActiveLabel(isCompleted: isCompleted, isActive: isActive)
                 ]
             )
-            let metadata = metadataLine(parts: [workoutMetadata, trimmedReadiness])
+            let metadata = workoutMetadata
             let primary: String
             if isActive {
                 primary = "Open workout"
@@ -114,7 +114,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Rest day",
-                metadataLine: metadataLine(parts: [workoutMetadata, trimmedReadiness]),
+                metadataLine: workoutMetadata,
                 workoutMetadataLine: workoutMetadata,
                 readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
@@ -127,7 +127,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Nothing scheduled",
-                metadataLine: metadataLine(parts: [detail, trimmedReadiness]),
+                metadataLine: detail,
                 workoutMetadataLine: detail,
                 readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,
@@ -138,7 +138,7 @@ struct HomeTodayHeroPresentation: Equatable, Sendable {
             return HomeTodayHeroPresentation(
                 eyebrow: eyebrow,
                 title: "Missing workout",
-                metadataLine: metadataLine(parts: [detail, trimmedReadiness]),
+                metadataLine: detail,
                 workoutMetadataLine: detail,
                 readinessLine: trimmedReadiness,
                 primaryActionTitle: nil,

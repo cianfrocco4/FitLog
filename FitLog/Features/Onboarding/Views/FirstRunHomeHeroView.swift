@@ -11,8 +11,7 @@ struct FirstRunHomeHeroView: View {
     var onNewWorkout: () -> Void
     var onFromTemplate: () -> Void
     var onBuildProgram: () -> Void
-    var readinessLine: String? = nil
-    var readinessAccessibilityLabel: String = "Readiness"
+    var readinessPill: HomeReadinessHeroPillPresentation? = nil
     var readinessAccessibilityHint: String = "Opens readiness details and how your score is calculated"
     var onOpenReadiness: (() -> Void)? = nil
 
@@ -40,19 +39,12 @@ struct FirstRunHomeHeroView: View {
 
     @ViewBuilder
     private var firstRunReadinessButton: some View {
-        if let readinessLine, let onOpenReadiness {
-            Button(action: onOpenReadiness) {
-                Text(readinessLine)
-                    .font(CarbideTypography.body)
-                    .foregroundStyle(FitlogPalette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .carbideTapTarget()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(readinessAccessibilityLabel)
-            .accessibilityHint(readinessAccessibilityHint)
-            .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
-            .accessibilityAddTraits(.isButton)
+        if let readinessPill, let onOpenReadiness {
+            HomeReadinessHeroPill(
+                presentation: readinessPill,
+                accessibilityHintText: readinessAccessibilityHint,
+                action: onOpenReadiness
+            )
         }
     }
 
@@ -128,7 +120,11 @@ struct FirstRunHomeHeroView: View {
         onNewWorkout: {},
         onFromTemplate: {},
         onBuildProgram: {},
-        readinessLine: "Ready to push",
+        readinessPill: HomeReadinessHeroPillPresentation(
+            label: "Ready to push",
+            score: 84,
+            dotTier: .ready
+        ),
         onOpenReadiness: {}
     )
     .padding()
@@ -139,7 +135,11 @@ struct FirstRunHomeHeroView: View {
         onNewWorkout: {},
         onFromTemplate: {},
         onBuildProgram: {},
-        readinessLine: "Moderate",
+        readinessPill: HomeReadinessHeroPillPresentation(
+            label: "Moderate",
+            score: 60,
+            dotTier: .moderate
+        ),
         onOpenReadiness: {}
     )
     .padding()

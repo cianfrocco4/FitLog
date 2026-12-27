@@ -154,6 +154,7 @@ Standing iOS UX rules for Carbide:
 5. **No orphan or stacked `•••` overflow menus.** Never render a standalone overflow button on its own row in empty vertical space, and never stack duplicate `•••` menus in adjacent hero zones. Keep one overflow beside the primary CTA, or fold leftover secondary actions into an existing menu or inline affordance.
 6. **Design-token drift.** New SwiftUI lines in the FitLog app target use `FitlogPalette`, `CarbideSpacing`, `CarbideTypography`, `CarbideRadius`, and `CarbideHitTarget`. Run [`scripts/check-design-drift.sh`](../scripts/check-design-drift.sh) on the PR diff. The check inspects added lines against the merge-base, so legacy screens stay untouched until they are migrated. Widget and Live Activity targets do not compile those app tokens yet.
 7. **`+` buttons and `+` menus are creation-only.** A `+` control adds or creates something. Its menu contains only creation or add actions, such as **New workout**, **Build program**, and **New exercise**. View destinations and tab-navigation shortcuts such as Progress, Readiness, or Ask Coach stay on their own screens, tabs, or existing hero controls.
+8. **Tappable status disclosures use a distinct pill and chevron.** A status that opens a detail view, such as Home readiness, renders as a compact capsule with a semantic dot, label, optional score, and trailing chevron. Do not hide that disclosure in muted inline subtitle text.
 
 ## Visual evidence for UI PRs
 

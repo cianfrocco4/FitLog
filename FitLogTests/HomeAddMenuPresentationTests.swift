@@ -53,19 +53,23 @@ import Testing
     @Test func homeHeroReadinessControl_opensReadinessInOneTap() throws {
         let home = try homeViewSource()
 
-        #expect(home.contains("Button(action: openReadinessFromHero)"))
+        #expect(home.contains("HomeReadinessHeroPill("))
+        #expect(home.contains("action: openReadinessFromHero"))
         #expect(home.contains("onOpenReadiness: openReadinessFromHero"))
-        #expect(home.contains("FitLogA11yID.homeReadinessHero"))
-        #expect(home.contains(".carbideTapTarget()"))
-        #expect(home.contains("FitlogPalette.secondaryText"))
         #expect(home.contains("showReadinessDetail = true"))
         #expect(home.contains("ReadinessDetailView(viewModel: readinessVM"))
 
+        let pill = try sourceFile("FitLog/Features/Home/Views/HomeReadinessHeroPill.swift")
+        #expect(pill.contains("FitLogA11yID.homeReadinessHero"))
+        #expect(pill.contains(".carbideTapTarget()"))
+        #expect(pill.contains("FitlogPalette.card"))
+        #expect(pill.contains("FitlogPalette.hairline"))
+        #expect(pill.contains("FitlogPalette.primaryText"))
+        #expect(pill.contains(".monospacedDigit()"))
+        #expect(pill.contains("chevron.right"))
+
         let firstRun = try firstRunHeroSource()
-        #expect(firstRun.contains("Button(action: onOpenReadiness)"))
-        #expect(firstRun.contains("FitLogA11yID.homeReadinessHero"))
-        #expect(firstRun.contains(".carbideTapTarget()"))
-        #expect(firstRun.contains("FitlogPalette.secondaryText"))
+        #expect(firstRun.contains("HomeReadinessHeroPill("))
         #expect(firstRun.contains(".accessibilityElement(children: .contain)"))
 
         let missing = HomeTodayHeroPresentation.make(
@@ -95,16 +99,24 @@ import Testing
         #expect(CarbideHitTarget.minimum == 44)
 
         let darkCanvas = RGB(11, 15, 20)
+        let graphite = RGB(21, 27, 35)
+        let titanium = RGB(243, 246, 250)
         let steel = RGB(142, 155, 174)
         let ice = RGB(56, 189, 248)
         let lightCanvas = RGB(241, 244, 247)
+        let lightCard = RGB(255, 255, 255)
+        let obsidian = RGB(11, 15, 20)
         let lightSecondary = RGB(71, 84, 102)
         let lightAccent = RGB(2, 132, 199)
 
         #expect(contrastRatio(steel, darkCanvas) >= 4.5)
         #expect(contrastRatio(ice, darkCanvas) >= 4.5)
+        #expect(contrastRatio(titanium, graphite) >= 4.5)
+        #expect(contrastRatio(steel, graphite) >= 4.5)
         #expect(contrastRatio(lightSecondary, lightCanvas) >= 4.5)
         #expect(contrastRatio(lightAccent, lightCanvas) >= 4.5)
+        #expect(contrastRatio(obsidian, lightCard) >= 4.5)
+        #expect(contrastRatio(lightSecondary, lightCard) >= 4.5)
     }
 
     private func homeViewSource() throws -> String {

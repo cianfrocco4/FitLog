@@ -658,12 +658,11 @@ struct HomeView: View {
                         showNewWorkout = true
                     },
                     onBuildProgram: { openPlanProgramSurface() },
-                    readinessLine: HomeTodayHeroPresentation.readinessMetadata(
+                    readinessPill: HomeReadinessHeroPillPresentation.make(
                         score: readinessVM.todayScore,
                         isLoading: readinessVM.isLoading,
                         healthConnectState: readinessVM.connectState
                     ),
-                    readinessAccessibilityLabel: homeReadinessStrip.accessibilityLabel,
                     readinessAccessibilityHint: homeReadinessStrip.connectsHealthOnTap
                         ? homeReadinessStrip.accessibilityHint
                         : "Opens readiness details and how your score is calculated",
@@ -1550,11 +1549,11 @@ struct HomeView: View {
             plan: planKind,
             workoutDetail: scheduledWorkout?.listDetailSubtitle,
             durationSummary: duration,
-            readinessLine: HomeTodayHeroPresentation.readinessMetadata(
+            readinessLine: HomeReadinessHeroPillPresentation.make(
                 score: readinessVM.todayScore,
                 isLoading: readinessVM.isLoading,
                 healthConnectState: readinessVM.connectState
-            ),
+            ).label,
             nextWorkoutName: skip?.nextName
         )
         return VStack(alignment: .leading, spacing: 10) {
@@ -1574,7 +1573,7 @@ struct HomeView: View {
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(hero.eyebrow). \(hero.title). \(hero.metadataLine)")
+            .accessibilityLabel(homeTodayHeroAccessibilityLabel(hero))
 
             if case .workout(let ref) = plan, let workout = scheduledWorkout {
                 let id = ref.libraryWorkoutId
@@ -1646,51 +1645,44 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeTodayHeroMetadata(_ hero: HomeTodayHeroPresentation) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                homeTodayHeroWorkoutMetadata(hero, showsSeparator: hero.readinessLine != nil)
-                homeTodayHeroReadinessButton(hero)
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
+            if !hero.workoutMetadataLine.isEmpty {
+                Text(hero.workoutMetadataLine)
+                    .font(.subheadline)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                homeTodayHeroWorkoutMetadata(hero, showsSeparator: false)
-                homeTodayHeroReadinessButton(hero)
-            }
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private func homeTodayHeroWorkoutMetadata(
-        _ hero: HomeTodayHeroPresentation,
-        showsSeparator: Bool
-    ) -> some View {
-        if !hero.workoutMetadataLine.isEmpty {
-            Text(showsSeparator ? "\(hero.workoutMetadataLine) · " : hero.workoutMetadataLine)
-                .fixedSize(horizontal: false, vertical: true)
+            homeTodayHeroReadinessButton(hero)
         }
     }
 
     @ViewBuilder
     private func homeTodayHeroReadinessButton(_ hero: HomeTodayHeroPresentation) -> some View {
-        if let readinessLine = hero.readinessLine {
-            Button(action: openReadinessFromHero) {
-                Text(readinessLine)
-                    .font(CarbideTypography.body)
-                    .foregroundStyle(FitlogPalette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .carbideTapTarget()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(homeReadinessStrip.accessibilityLabel)
-            .accessibilityHint(
-                homeReadinessStrip.connectsHealthOnTap
+        if hero.readinessLine != nil {
+            HomeReadinessHeroPill(
+                presentation: homeReadinessHeroPill,
+                accessibilityHintText: homeReadinessStrip.connectsHealthOnTap
                     ? homeReadinessStrip.accessibilityHint
-                    : "Opens readiness details and how your score is calculated"
+                    : "Opens readiness details and how your score is calculated",
+                action: openReadinessFromHero
             )
-            .accessibilityIdentifier(FitLogA11yID.homeReadinessHero)
-            .accessibilityAddTraits(.isButton)
         }
+    }
+
+    private var homeReadinessHeroPill: HomeReadinessHeroPillPresentation {
+        HomeReadinessHeroPillPresentation.make(
+            score: readinessVM.todayScore,
+            isLoading: readinessVM.isLoading,
+            healthConnectState: readinessVM.connectState
+        )
+    }
+
+    private func homeTodayHeroAccessibilityLabel(_ hero: HomeTodayHeroPresentation) -> String {
+        var parts = [hero.eyebrow, hero.title, hero.workoutMetadataLine]
+        if hero.readinessLine != nil {
+            parts.append(homeReadinessHeroPill.accessibilityLabel)
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     private func openAskCoachFromHome(todayWorkoutName: String?, isRestDay: Bool) {

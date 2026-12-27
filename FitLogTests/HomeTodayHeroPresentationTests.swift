@@ -33,9 +33,10 @@ import Testing
 
         #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
         #expect(presentation.title == "Lower A")
-        #expect(presentation.metadataLine == "6 exercises · ~48 min · Ready to push")
+        #expect(presentation.metadataLine == "6 exercises · ~48 min")
         #expect(presentation.workoutMetadataLine == "6 exercises · ~48 min")
         #expect(presentation.readinessLine == "Ready to push")
+        #expect(!presentation.metadataLine.contains("Ready to push"))
         #expect(presentation.primaryActionTitle == "Start Lower A")
         #expect(presentation.overflow?.previewTitle == "Preview exercises")
         #expect(presentation.overflow?.swapTitle == "Swap to Upper B")
@@ -61,9 +62,10 @@ import Testing
 
         #expect(presentation.eyebrow == "TODAY · WED, DEC 23")
         #expect(presentation.title == "Rest day")
-        #expect(presentation.metadataLine == "Recovery is part of the program. · Recover")
+        #expect(presentation.metadataLine == "Recovery is part of the program.")
         #expect(presentation.workoutMetadataLine == "Recovery is part of the program.")
         #expect(presentation.readinessLine == "Recover")
+        #expect(presentation.metadataLine == presentation.workoutMetadataLine)
         #expect(presentation.primaryActionTitle == nil)
         #expect(presentation.overflow == nil)
         #expect(presentation.title != "Today")
@@ -120,7 +122,7 @@ import Testing
         #expect(missing.workoutMetadataLine.contains("Update the split in Plan"))
         #expect(missing.readinessLine == "Ready to push")
         #expect(!missing.workoutMetadataLine.contains("Ready to push"))
-        #expect(missing.metadataLine.contains("Ready to push"))
+        #expect(!missing.metadataLine.contains("Ready to push"))
     }
 
     @Test func genericStartTitle_fallsBackWhenWorkoutNameIsMissing() {
@@ -146,7 +148,8 @@ import Testing
         )
 
         #expect(presentation.title == "Nothing scheduled")
-        #expect(presentation.metadataLine == "Catch up on a missed workout below. · Ready")
+        #expect(presentation.metadataLine == "Catch up on a missed workout below.")
+        #expect(presentation.readinessLine == "Ready")
         #expect(presentation.overflow == nil)
         #expect(chrome.showsStandaloneOverflowRow == false)
         #expect(chrome.showsCatchUpCard)
@@ -213,5 +216,97 @@ import Testing
         )
         #expect(completed.primaryActionTitle == "Continue session")
         #expect(HomeTodayHeroPresentation.startTitle(for: "Lower A") == "Start Lower A")
+    }
+
+    @Test func readinessPill_formatsScoreAndFallsBackWithoutScore() {
+        let measured = HomeReadinessHeroPillPresentation.make(
+            score: ReadinessScore.uiTestMeasured(score: 60, dayKey: "2026-12-23"),
+            isLoading: false,
+            healthConnectState: .hidden
+        )
+        #expect(measured.label == "Moderate")
+        #expect(measured.score == 60)
+        #expect(measured.title == "Moderate · 60")
+        #expect(measured.dotTier == .moderate)
+
+        let moderate = HomeReadinessHeroPillPresentation(
+            label: "Moderate",
+            score: 60,
+            dotTier: .moderate
+        )
+        #expect(moderate.title == "Moderate · 60")
+
+        let ready = HomeReadinessHeroPillPresentation(
+            label: "Ready to push",
+            score: 84,
+            dotTier: .ready
+        )
+        #expect(ready.title == "Ready to push · 84")
+
+        let noScore = HomeReadinessHeroPillPresentation(
+            label: "Moderate",
+            score: nil,
+            dotTier: .moderate
+        )
+        #expect(noScore.title == "Moderate")
+        #expect(!noScore.title.contains("·"))
+
+        let fallback = HomeReadinessHeroPillPresentation.make(
+            score: nil,
+            isLoading: false,
+            healthConnectState: .hidden
+        )
+        #expect(fallback.title == "Readiness")
+        #expect(fallback.score == nil)
+        #expect(fallback.dotTier == .neutral)
+    }
+
+    @Test func readinessPill_mapsSemanticDotTiers() {
+        #expect(HomeReadinessHeroDotTier.make(for: .optimal) == .ready)
+        #expect(HomeReadinessHeroDotTier.make(for: .good) == .ready)
+        #expect(HomeReadinessHeroDotTier.make(for: .moderate) == .moderate)
+        #expect(HomeReadinessHeroDotTier.make(for: .low) == .recover)
+    }
+
+    @Test func readinessPill_matchesOnWorkoutAndRestDays() {
+        let workout = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .workout(name: "Lower A", isCompleted: false, isActive: false),
+            workoutDetail: "6 exercises",
+            durationSummary: "~48 min",
+            readinessLine: "Moderate",
+            nextWorkoutName: "Upper B",
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        let rest = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .rest,
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Moderate",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+        let unscheduled = HomeTodayHeroPresentation.make(
+            date: december23,
+            plan: .unscheduled(hasCatchUpMakeup: false),
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Moderate",
+            nextWorkoutName: nil,
+            calendar: calendar,
+            locale: Locale(identifier: "en_US")
+        )
+
+        #expect(workout.readinessLine == rest.readinessLine)
+        #expect(rest.readinessLine == unscheduled.readinessLine)
+        #expect(!workout.metadataLine.contains("Moderate"))
+        #expect(!rest.metadataLine.contains("Moderate"))
+        #expect(!unscheduled.metadataLine.contains("Moderate"))
+        #expect(workout.metadataLine == workout.workoutMetadataLine)
+        #expect(rest.metadataLine == rest.workoutMetadataLine)
+        #expect(unscheduled.metadataLine == unscheduled.workoutMetadataLine)
     }
 }
