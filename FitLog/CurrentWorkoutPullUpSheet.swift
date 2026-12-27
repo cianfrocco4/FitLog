@@ -2956,6 +2956,7 @@ struct CurrentWorkoutPullUpSheet: View {
             showsSupersetButton: log.workoutExercise.exerciseId != nil,
             isPairedInSuperset: log.supersetTag != nil,
             isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
+            isCompleted: isExerciseCompleted(log),
             onToggleUnilateral: {
                 toggleUnilateral(for: log, exerciseIndex: exerciseIndex)
             },
@@ -2984,7 +2985,6 @@ struct CurrentWorkoutPullUpSheet: View {
                 currentVM.toggleSupersetExercise(exerciseId: exId)
             },
             onEndSupersetRound: { currentVM.endSupersetRound() },
-            isCompleted: isExerciseCompleted(log),
             onMarkCompleted: {
                 requestSkipOrEarlyEnd(log: log, isSkip: false)
             },
