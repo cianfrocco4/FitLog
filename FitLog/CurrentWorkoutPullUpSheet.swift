@@ -2224,8 +2224,16 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func upcomingSetAllowsAssistedSide(_ log: ExerciseLog, side: ExerciseSide) -> Bool {
-        guard let prior = matchingPriorPrefillSet(for: log) else { return false }
-        return sideHasAssistedLoad(prior, side: side)
+        if let template = log.prefilledSetForUpcomingLog() {
+            return sideHasAssistedLoad(template, side: side)
+        }
+        if let prior = matchingPriorPrefillSet(for: log) {
+            return sideHasAssistedLoad(prior, side: side)
+        }
+        if let last = log.loggedSets.last {
+            return sideHasAssistedLoad(last, side: side)
+        }
+        return false
     }
 
     private func sideHasAssistedLoad(_ set: LoggedSet, side: ExerciseSide) -> Bool {
