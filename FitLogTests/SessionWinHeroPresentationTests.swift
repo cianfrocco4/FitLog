@@ -417,6 +417,49 @@ struct SessionWinHeroPresentationTests {
         #expect(spoken.contains("Next up Pull A, Tomorrow"))
     }
 
+    @Test func skipCaption_surfacesOnHeroAndAnnouncement() {
+        let pair = workingSet(weight: 135, reps: 5)
+        let session = completedSession(
+            name: "Push A",
+            workoutId: pushAId,
+            endedAt: 1_700_100_000,
+            sets: [pair]
+        )
+        let skip = ExerciseSkipRecord(
+            sessionID: session.id,
+            exerciseID: benchId,
+            workoutExerciseRowID: pair.0.id,
+            reason: .time,
+            endedEarly: true,
+            loggedSetCount: 1
+        )
+        let presentation = SessionWinHeroBuilder.make(
+            session: session,
+            summary: summary(for: session, volume: 675, sets: 1),
+            completedSessions: [session],
+            musclesForExerciseId: { _ in [.chest] },
+            nextUp: nil,
+            skipRecords: [skip]
+        )
+        #expect(presentation.skipCaption == "Ended Barbell Bench Press early · Time")
+
+        let spoken = WorkoutCompletionAnnouncement.message(
+            summary: summary(for: session, volume: 675, sets: 1),
+            hero: presentation,
+            displayUnit: .pounds
+        )
+        #expect(spoken.contains("Ended Barbell Bench Press early · Time"))
+
+        let quiet = SessionWinHeroBuilder.make(
+            session: session,
+            summary: summary(for: session, volume: 675, sets: 1),
+            completedSessions: [session],
+            musclesForExerciseId: { _ in [.chest] },
+            nextUp: nil
+        )
+        #expect(quiet.skipCaption == nil)
+    }
+
     // MARK: - Fixtures
 
     private let pushAId = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!

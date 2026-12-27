@@ -13,6 +13,7 @@ struct WorkoutHistoryDetailView: View {
     @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
     @Environment(\.undoManager) private var undoManager
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
+    @State private var skipRecords: [ExerciseSkipRecord] = ExerciseSkipReasonLookup.records()
     let workoutId: UUID
     let workoutName: String
 
@@ -93,6 +94,15 @@ struct WorkoutHistoryDetailView: View {
                             Text("\(session.exerciseLogs.count) exercise\(session.exerciseLogs.count == 1 ? "" : "s")")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if let skipCaption = SessionSkipReasonCopy.sessionLine(
+                                session: session,
+                                records: skipRecords
+                            ) {
+                                Text(skipCaption)
+                                    .font(CarbideTypography.caption)
+                                    .foregroundStyle(FitlogPalette.secondaryText)
+                                    .accessibilityIdentifier(FitLogA11yID.historySessionSkipReason)
+                            }
                         }
                         Spacer()
                         Text(HistoryView.durationStringStatic(for: session))
@@ -148,5 +158,8 @@ struct WorkoutHistoryDetailView: View {
             pending: $pendingStartAgainReplace,
             onAfterReplace: { openCurrentWorkoutSheet?() }
         )
+        .onAppear {
+            skipRecords = ExerciseSkipReasonLookup.records()
+        }
     }
 }

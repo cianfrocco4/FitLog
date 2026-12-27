@@ -20,6 +20,9 @@ struct SessionWinHeroView: View {
         VStack(alignment: .leading, spacing: 20) {
             heroBlock
             hairlineStats
+            if let skipCaption = presentation.skipCaption {
+                skipSection(skipCaption)
+            }
             if let onShare {
                 shareButton(onShare)
             }
@@ -257,12 +260,25 @@ struct SessionWinHeroView: View {
             "Duration \(presentation.durationFormatted)",
             "\(presentation.workingSetCount) working sets"
         ]
+        if let skipCaption = presentation.skipCaption, !skipCaption.isEmpty {
+            parts.append(skipCaption)
+        }
         if presentation.prCallouts.isEmpty {
             parts.append("No personal records")
         } else {
             parts.append("\(presentation.prCallouts.count) personal records")
         }
         return parts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: ", ")
+    }
+
+    private func skipSection(_ caption: String) -> some View {
+        Text(caption)
+            .font(CarbideTypography.caption)
+            .foregroundStyle(FitlogPalette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(FitLogA11yID.completionSkipReason)
+            .accessibilityLabel(caption)
     }
 
     private var prScale: CGFloat {
@@ -356,7 +372,8 @@ extension SessionWinHeroPresentation {
             isCardioOnly: false,
             cardioDurationSeconds: 0,
             cardioDistanceMeters: 0,
-            previousCardioDurationSeconds: nil
+            previousCardioDurationSeconds: nil,
+            skipCaption: nil
         )
     }
 
@@ -380,7 +397,8 @@ extension SessionWinHeroPresentation {
             isCardioOnly: false,
             cardioDurationSeconds: 0,
             cardioDistanceMeters: 0,
-            previousCardioDurationSeconds: nil
+            previousCardioDurationSeconds: nil,
+            skipCaption: nil
         )
     }
 }

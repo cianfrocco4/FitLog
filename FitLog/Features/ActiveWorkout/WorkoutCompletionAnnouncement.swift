@@ -41,6 +41,9 @@ enum WorkoutCompletionAnnouncement {
     ) -> String {
         var parts = [message(summary: summary, displayUnit: displayUnit)]
         parts.append(hero.deltaCaption(unit: displayUnit))
+        if let skipCaption = hero.skipCaption, !skipCaption.isEmpty {
+            parts.append(skipCaption)
+        }
         if let nextUp = hero.nextUp {
             parts.append("Next up \(nextUp.workoutName), \(nextUp.dayLabel)")
         }

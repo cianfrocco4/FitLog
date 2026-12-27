@@ -49,7 +49,8 @@ enum HistorySessionRowPresentation {
         dateText: String,
         setCount: Int,
         primaryMetric: String,
-        secondaryMetric: String
+        secondaryMetric: String,
+        skipLine: String = ""
     ) -> String {
         var parts = [workoutName, dateText, "\(setCount) sets"]
         if !primaryMetric.isEmpty, primaryMetric != "—" {
@@ -57,6 +58,9 @@ enum HistorySessionRowPresentation {
         }
         if !secondaryMetric.isEmpty, secondaryMetric != "—" {
             parts.append(secondaryMetric)
+        }
+        if !skipLine.isEmpty {
+            parts.append(skipLine)
         }
         return parts.joined(separator: ", ")
     }

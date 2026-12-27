@@ -9,6 +9,7 @@ struct HistorySessionRow: View {
     let session: WorkoutSession
     let summary: HistorySessionSummary
     let volumeUnit: WeightDisplayUnit
+    var skipCaption: String? = nil
 
     private var dateText: String {
         HistoryFormatters.formatDateTime(session.endTime ?? session.startTime)
@@ -52,6 +53,12 @@ struct HistorySessionRow: View {
                 Text("\(summary.setCount) sets")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+                if let skipCaption, !skipCaption.isEmpty {
+                    Text(skipCaption)
+                        .font(CarbideTypography.caption)
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityIdentifier(FitLogA11yID.historySessionSkipReason)
+                }
             }
 
             Spacer(minLength: 8)
@@ -77,7 +84,8 @@ struct HistorySessionRow: View {
                 dateText: dateText,
                 setCount: summary.setCount,
                 primaryMetric: primaryMetric,
-                secondaryMetric: secondaryMetric
+                secondaryMetric: secondaryMetric,
+                skipLine: skipCaption ?? ""
             )
         )
     }

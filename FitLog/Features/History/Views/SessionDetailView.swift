@@ -18,6 +18,7 @@ struct SessionDetailView: View {
     @State private var confirmDeleteSession = false
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
     @State private var prKindsBySetId: [UUID: [PersonalRecordEvent.Kind]] = [:]
+    @State private var skipRecords: [ExerciseSkipRecord] = ExerciseSkipReasonLookup.records()
 
     private var endDate: Date { session.endTime ?? session.startTime }
 
@@ -168,6 +169,7 @@ struct SessionDetailView: View {
             onAfterReplace: { openCurrentWorkoutSheet?() }
         )
         .onAppear {
+            skipRecords = ExerciseSkipReasonLookup.records()
             rebuildSessionDetailPRMap()
         }
     }
@@ -231,6 +233,17 @@ struct SessionDetailView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let skipLine = SessionSkipReasonCopy.exerciseLine(
+                log: log,
+                sessionID: session.id,
+                records: skipRecords
+            ) {
+                Text(skipLine)
+                    .font(CarbideTypography.caption)
+                    .foregroundStyle(FitlogPalette.secondaryText)
+                    .accessibilityIdentifier(FitLogA11yID.historyExerciseSkipReason)
+                    .accessibilityLabel(skipLine)
+            }
             if !log.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(log.notes)
                     .font(.caption)
@@ -250,6 +263,16 @@ struct SessionDetailView: View {
         let listedSets = showCardioTimeline
             ? log.loggedSets.filter { !$0.isCardioEntry }
             : log.loggedSets
+        if listedSets.isEmpty,
+           SessionSkipReasonCopy.exerciseLine(
+            log: log,
+            sessionID: session.id,
+            records: skipRecords
+           ) != nil {
+            Text("No sets logged")
+                .font(CarbideTypography.caption)
+                .foregroundStyle(FitlogPalette.secondaryText)
+        }
         ForEach(listedSets) { set in
             historyLoggedSetRow(set: set, log: log, accent: accent)
         }

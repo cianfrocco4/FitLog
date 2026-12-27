@@ -16,6 +16,7 @@ struct HistorySessionsTab: View {
     @Bindable var viewModel: HistoryViewModel
 
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
+    @State private var skipRecords: [ExerciseSkipRecord] = ExerciseSkipReasonLookup.records()
 
     var body: some View {
         let sessions = viewModel.filteredSessionsForSessionsTab
@@ -42,6 +43,7 @@ struct HistorySessionsTab: View {
             }
         }
         .onAppear {
+            skipRecords = ExerciseSkipReasonLookup.records()
             viewModel.ensureSessionsData()
         }
         .workoutReplaceConflictConfirmation(
@@ -87,7 +89,11 @@ struct HistorySessionsTab: View {
             HistorySessionRow(
                 session: session,
                 summary: viewModel.sessionSummary(for: session, dataVM: dataVM),
-                volumeUnit: userPreferences.weightDisplayUnit
+                volumeUnit: userPreferences.weightDisplayUnit,
+                skipCaption: SessionSkipReasonCopy.sessionLine(
+                    session: session,
+                    records: skipRecords
+                )
             )
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {

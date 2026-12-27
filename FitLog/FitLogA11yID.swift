@@ -34,6 +34,9 @@ enum FitLogA11yID {
     static func startLibrary(_ name: String) -> String { "fitlog.startLibrary.\(name)" }
     static let completionImageShare = "fitlog.completion.imageShare"
     static let completionSessionWinHero = "fitlog.completion.sessionWinHero"
+    static let completionSkipReason = "fitlog.completion.skipReason"
+    static let historyExerciseSkipReason = "fitlog.history.exercise.skipReason"
+    static let historySessionSkipReason = "fitlog.history.session.skipReason"
     static let dataSwitchToCarbide = "fitlog.data.switchToCarbide"
     static let byoaiExportRow = "fitlog.data.byoaiExport"
     static let byoaiExportSheet = "fitlog.data.byoaiExport.sheet"

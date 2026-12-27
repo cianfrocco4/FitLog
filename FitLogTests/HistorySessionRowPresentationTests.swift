@@ -84,4 +84,16 @@ import Testing
         #expect(summary.contains("8.4k lb·rep"))
         #expect(summary.contains("2 PRs"))
     }
+
+    @Test func accessibilitySummary_includesSkipLine() {
+        let summary = HistorySessionRowPresentation.accessibilitySummary(
+            workoutName: "Push A",
+            dateText: "Today",
+            setCount: 8,
+            primaryMetric: "4.2k lb·rep",
+            secondaryMetric: "32m",
+            skipLine: "Skipped Bench Press · Equipment busy"
+        )
+        #expect(summary.contains("Skipped Bench Press · Equipment busy"))
+    }
 }

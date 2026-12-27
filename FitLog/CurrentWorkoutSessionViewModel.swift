@@ -198,7 +198,8 @@ final class CurrentWorkoutSessionViewModel {
                 musclesForExerciseId: { exerciseId in
                     dataManager.globalExercises.first(where: { $0.id == exerciseId })?.targetedMuscles ?? []
                 },
-                nextUp: nextUpPreview(after: finishedAt)
+                nextUp: nextUpPreview(after: finishedAt),
+                skipRecords: ExerciseSkipReasonLookup.records()
             )
         }
         dataManager.syncSessionToHealthIfEnabled(session)

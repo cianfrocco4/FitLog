@@ -113,9 +113,7 @@ struct SessionWinHeroPresentation: Equatable, Sendable {
     var muscleStimulus: [SessionWinMuscleStimulus]
     var nextUp: SessionWinNextUp?
     var isCardioOnly: Bool
-    var cardioDurationSeconds: Int
-    var cardioDistanceMeters: Double
-    var previousCardioDurationSeconds: Int?
+    var skipCaption: String?
 
     var hasComparablePrior: Bool {
         volume.direction != .firstSession
@@ -231,7 +229,8 @@ struct SessionWinHeroPresentation: Equatable, Sendable {
             isCardioOnly: isCardioOnly,
             cardioDurationSeconds: summary.totalCardioDurationSeconds,
             cardioDistanceMeters: summary.totalCardioDistanceMeters,
-            previousCardioDurationSeconds: nil
+            previousCardioDurationSeconds: nil,
+            skipCaption: nil
         )
     }
 }
@@ -247,7 +246,8 @@ enum SessionWinHeroBuilder {
         summary: WorkoutCompletionSummary,
         completedSessions: [WorkoutSession],
         musclesForExerciseId: (UUID) -> [MuscleGroup],
-        nextUp: SessionWinNextUp?
+        nextUp: SessionWinNextUp?,
+        skipRecords: [ExerciseSkipRecord] = []
     ) -> SessionWinHeroPresentation {
         let isCardioOnly = summary.totalSets == 0 && summary.cardioSegmentCount > 0
         let prior = isCardioOnly
@@ -273,7 +273,8 @@ enum SessionWinHeroBuilder {
             isCardioOnly: isCardioOnly,
             cardioDurationSeconds: summary.totalCardioDurationSeconds,
             cardioDistanceMeters: summary.totalCardioDistanceMeters,
-            previousCardioDurationSeconds: prior.map(sessionCardioDurationSeconds)
+            previousCardioDurationSeconds: prior.map(sessionCardioDurationSeconds),
+            skipCaption: SessionSkipReasonCopy.sessionLine(session: session, records: skipRecords)
         )
     }
 
