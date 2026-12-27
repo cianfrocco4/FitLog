@@ -2509,20 +2509,13 @@ struct CurrentWorkoutPullUpSheet: View {
             seedInlineText(for: logId)
         } else {
             let (weight, reps) = prefillInlineWeightReps(for: log)
-            let keepBodyweight = draftStore.bodyweightModeLogIds.contains(logId)
             draftStore.repsByLogId[logId] = reps
-            if keepBodyweight || shouldSuggestBodyweightMode(for: log) {
-                draftStore.bodyweightModeLogIds.insert(logId)
-                if !keepBodyweight {
-                    draftStore.bodyweightAddedByLogId[logId] = weight
-                    draftStore.bodyweightAssistedByLogId[logId] = 0
-                }
+            if draftStore.bodyweightModeLogIds.contains(logId) {
+                draftStore.bodyweightAddedByLogId[logId] = weight
+                draftStore.bodyweightAssistedByLogId[logId] = 0
                 draftStore.weightByLogId[logId] = 0
             } else {
                 draftStore.weightByLogId[logId] = weight
-                draftStore.bodyweightModeLogIds.remove(logId)
-                draftStore.bodyweightAddedByLogId.removeValue(forKey: logId)
-                draftStore.bodyweightAssistedByLogId.removeValue(forKey: logId)
             }
             seedInlineText(for: logId)
             if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
