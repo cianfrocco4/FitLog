@@ -851,10 +851,7 @@ struct HomeView: View {
                             onStartLibrary: startWorkoutFromLibrary
                         )
                     }
-                    if HomeWorkoutsLibraryPresentation.showsSeeAllToggle(
-                        workoutCount: dataVM.userWorkouts.count,
-                        isSearching: false
-                    ) {
+                    if dataVM.userWorkouts.count > 1 {
                         homeWorkoutsSeeAllRow
                     }
                 } else {
@@ -883,6 +880,15 @@ struct HomeView: View {
         }
     }
 
+    private var homeWorkoutsLibraryRowTitle: String {
+        HomeWorkoutsLibraryPresentation.showsSeeAllToggle(
+            workoutCount: dataVM.userWorkouts.count,
+            isSearching: false
+        )
+            ? HomeWorkoutsLibraryPresentation.seeAllTitle
+            : "Workouts"
+    }
+
     private var homeWorkoutsSeeAllRow: some View {
         Button {
             showWorkoutLibrary = true
@@ -893,7 +899,7 @@ struct HomeView: View {
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                     .accessibilityHidden(true)
-                Text(HomeWorkoutsLibraryPresentation.seeAllTitle)
+                Text(homeWorkoutsLibraryRowTitle)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(FitlogPalette.primaryText)
                 Spacer(minLength: 0)
@@ -911,7 +917,7 @@ struct HomeView: View {
                 .frame(height: 1)
         }
         .accessibilityLabel(
-            "\(HomeWorkoutsLibraryPresentation.seeAllTitle), \(dataVM.userWorkouts.count) workouts"
+            "\(homeWorkoutsLibraryRowTitle), \(dataVM.userWorkouts.count) workouts"
         )
         .accessibilityHint("Opens the full workout library")
         .accessibilityAddTraits(.isButton)
@@ -961,8 +967,6 @@ struct HomeView: View {
                 if count == 0 {
                     workoutSearch.collapseBecauseLibraryIsEmpty()
                     isWorkoutSearchFieldFocused = false
-                    showWorkoutLibrary = false
-                } else if count <= HomeWorkoutsLibraryPresentation.defaultVisibleRowCap {
                     showWorkoutLibrary = false
                 }
             }
