@@ -120,13 +120,6 @@ struct HomeView: View {
         return ref
     }
 
-    private var homeEditButtonEnabled: Bool {
-        !isFirstRunHome
-            && workoutSearchTrimmed.isEmpty
-            && !homeShowsWorkoutPreviewOnly
-            && !dataVM.userWorkouts.isEmpty
-    }
-
     private var homeTodayHeroPlanKind: HomeTodayHeroPlanKind {
         switch cachedTodayPlan {
         case .rest:
@@ -849,27 +842,14 @@ struct HomeView: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else if workoutSearchTrimmed.isEmpty {
-                    if homeShowsWorkoutPreviewOnly {
-                        ForEach(homeVisibleLibraryWorkouts) { workout in
-                            HomeWorkoutListRow(
-                                workout: workout,
-                                lastWorkingWeightLine: weightLines[workout.id],
-                                workoutToRename: $workoutToRename,
-                                renameText: $renameText,
-                                onStartLibrary: startWorkoutFromLibrary
-                            )
-                        }
-                    } else {
-                        ForEach(homeVisibleLibraryWorkouts) { workout in
-                            HomeWorkoutListRow(
-                                workout: workout,
-                                lastWorkingWeightLine: weightLines[workout.id],
-                                workoutToRename: $workoutToRename,
-                                renameText: $renameText,
-                                onStartLibrary: startWorkoutFromLibrary
-                            )
-                        }
-                        .onMove(perform: dataVM.moveWorkout)
+                    ForEach(homeVisibleLibraryWorkouts) { workout in
+                        HomeWorkoutListRow(
+                            workout: workout,
+                            lastWorkingWeightLine: weightLines[workout.id],
+                            workoutToRename: $workoutToRename,
+                            renameText: $renameText,
+                            onStartLibrary: startWorkoutFromLibrary
+                        )
                     }
                     if HomeWorkoutsLibraryPresentation.showsSeeAllToggle(
                         workoutCount: dataVM.userWorkouts.count,
@@ -1009,11 +989,6 @@ struct HomeView: View {
                     CarbideWordmark()
                         .accessibilityAddTraits(.isHeader)
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)
-                        .opacity(isFirstRunHome ? 0 : 1)
-                        .accessibilityHidden(isFirstRunHome)
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if PremiumUpgradeEntry.showsPersistentUpgrade(
                         isPremium: entitlementStore.isPremium,
@@ -1043,7 +1018,6 @@ struct HomeView: View {
                     .accessibilityHint(HomeAddMenuPresentation.accessibilityHint)
                 }
             }
-            .carbideOwnedEditMode()
     }
 
     private var homeStackWithSheets: some View {

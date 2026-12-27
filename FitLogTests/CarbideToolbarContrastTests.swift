@@ -33,7 +33,9 @@ import Testing
         guard FileManager.default.fileExists(atPath: homeURL.path) else { return }
 
         let home = try String(contentsOf: homeURL, encoding: .utf8)
-        #expect(home.contains("CarbideToolbarEditButton(isEnabled: homeEditButtonEnabled)"))
+        #expect(!home.contains("homeEditButtonEnabled"))
+        #expect(!home.contains("ToolbarItem(placement: .topBarLeading)"))
+        #expect(home.contains("CarbideToolbarEditButton(isEnabled: searchTrimmed.isEmpty)"))
         #expect(home.contains("carbideOwnedEditMode()"))
         #expect(home.contains("carbideInactiveEditMode()"))
         #expect(!home.contains("NavigationStack {\n            homeStackWithPresentation\n        }\n        .carbideOwnedEditMode()"))
