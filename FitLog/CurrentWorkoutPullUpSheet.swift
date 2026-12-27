@@ -2220,21 +2220,19 @@ struct CurrentWorkoutPullUpSheet: View {
         guard let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId }) else {
             return false
         }
-        return shouldSuggestBodyweightMode(for: log) || exerciseUsesAssistedLoad(log)
+        return shouldSuggestBodyweightMode(for: log) || upcomingSetAllowsAssistedSide(log, side: side)
     }
 
-    private func exerciseUsesAssistedLoad(_ log: ExerciseLog) -> Bool {
-        if log.loggedSets.contains(where: loggedSetHasAssistedLoad) { return true }
-        if let prior = matchingPriorPrefillSet(for: log), loggedSetHasAssistedLoad(prior) {
-            return true
+    private func upcomingSetAllowsAssistedSide(_ log: ExerciseLog, side: ExerciseSide) -> Bool {
+        guard let prior = matchingPriorPrefillSet(for: log) else { return false }
+        return sideHasAssistedLoad(prior, side: side)
+    }
+
+    private func sideHasAssistedLoad(_ set: LoggedSet, side: ExerciseSide) -> Bool {
+        if let entry = set.unilateral {
+            return side == .left ? entry.leftWeight < 0 : entry.rightWeight < 0
         }
-        return false
-    }
-
-    private func loggedSetHasAssistedLoad(_ set: LoggedSet) -> Bool {
-        if set.weight < 0 { return true }
-        guard let entry = set.unilateral else { return false }
-        return entry.leftWeight < 0 || entry.rightWeight < 0
+        return set.weight < 0
     }
 
     private func clampUnilateralDisplayWeight(_ value: Double, logId: UUID, log: ExerciseLog, side: ExerciseSide) -> Double {
