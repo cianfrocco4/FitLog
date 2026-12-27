@@ -2206,8 +2206,28 @@ struct CurrentWorkoutPullUpSheet: View {
             side: side,
             delta: delta,
             unit: userPreferences.weightDisplayUnit,
-            formatWeight: formattedInlineWeight
+            formatWeight: formattedInlineWeight,
+            allowsNegative: allowsNegativeUnilateralLoad(logId: logId, side: side)
         )
+    }
+
+    private func allowsNegativeUnilateralLoad(logId: UUID, side: ExerciseSide) -> Bool {
+        if draftStore.bodyweightModeLogIds.contains(logId) { return true }
+        let current = side == .left
+            ? (draftStore.leftWeightByLogId[logId] ?? 0)
+            : (draftStore.rightWeightByLogId[logId] ?? 0)
+        if current < 0 { return true }
+        guard let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId }) else {
+            return false
+        }
+        return shouldSuggestBodyweightMode(for: log)
+    }
+
+    private func clampUnilateralDisplayWeight(_ value: Double, logId: UUID, log: ExerciseLog, side: ExerciseSide) -> Double {
+        if allowsNegativeUnilateralLoad(logId: logId, side: side) || value < 0 && shouldSuggestBodyweightMode(for: log) {
+            return clampSignedNetDisplayForUser(value)
+        }
+        return clampDisplayWeightForUser(value)
     }
 
     private func adjustUnilateralReps(logId: UUID, side: ExerciseSide, delta: Int) {
@@ -2796,7 +2816,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 ),
                 onLeftWeightChange: { raw in
                     if let value = parseInlineDouble(raw) {
-                        draftStore.leftWeightByLogId[logId] = clampSignedNetDisplayForUser(value)
+                        draftStore.leftWeightByLogId[logId] = clampUnilateralDisplayWeight(
+                            value,
+                            logId: logId,
+                            log: log,
+                            side: .left
+                        )
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draftStore.leftWeightByLogId[logId] = 0
                     }
@@ -2810,7 +2835,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 },
                 onRightWeightChange: { raw in
                     if let value = parseInlineDouble(raw) {
-                        draftStore.rightWeightByLogId[logId] = clampSignedNetDisplayForUser(value)
+                        draftStore.rightWeightByLogId[logId] = clampUnilateralDisplayWeight(
+                            value,
+                            logId: logId,
+                            log: log,
+                            side: .right
+                        )
                     } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         draftStore.rightWeightByLogId[logId] = 0
                     }
