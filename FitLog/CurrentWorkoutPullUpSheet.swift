@@ -961,16 +961,23 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     .moveDisabled(true)
                                                     .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowBackground(FitlogPalette.canvas)
+                                                cardioLoggedSetRows(exerciseIndex: focusIndex, log: log)
                                             } else {
                                                 currentAndPreviousSetsSection(
                                                     exerciseIndex: focusIndex,
-                                                    log: log,
-                                                    previousSets: priorPerformance(for: log, exerciseIndex: focusIndex)?.sets
-                                                        ?? lastCompletedLog(for: log)?.loggedSets
+                                                    log: log
                                                 )
                                                 .moveDisabled(true)
                                                 .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
                                                 .listRowBackground(FitlogPalette.canvas)
+                                                loggedSetListRows(
+                                                    exerciseIndex: focusIndex,
+                                                    log: log,
+                                                    previousSets: priorPerformance(for: log, exerciseIndex: focusIndex)?.sets
+                                                        ?? lastCompletedLog(for: log)?.loggedSets
+                                                        ?? []
+                                                )
+                                                setsChartRow(log: log)
                                             }
 
                                             // Button + conditional instead of DisclosureGroup. Expanding a
@@ -4495,37 +4502,37 @@ struct CurrentWorkoutPullUpSheet: View {
                         }
                     }
                 }
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in
-                        LoggedSetSwipeToDelete(
-                            deleteLabel: "Delete segment \(setIndex + 1)",
-                            onDelete: {
-                                deleteLoggedSet(
-                                    exerciseIndex: exerciseIndex,
-                                    setIndex: setIndex,
-                                    set: set
-                                )
-                            }
-                        ) {
-                            readOnlyCardioLoggedSetRow(
-                                exerciseIndex: exerciseIndex,
-                                setIndex: setIndex,
-                                chronologicalSetNumber: setIndex + 1,
-                                set: set,
-                                isHighlighted: set.id == highlightedLoggedSetId,
-                                onDelete: {
-                                    deleteLoggedSet(
-                                        exerciseIndex: exerciseIndex,
-                                        setIndex: setIndex,
-                                        set: set
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func cardioLoggedSetRows(exerciseIndex: Int, log: ExerciseLog) -> some View {
+        ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in
+            readOnlyCardioLoggedSetRow(
+                exerciseIndex: exerciseIndex,
+                setIndex: setIndex,
+                chronologicalSetNumber: setIndex + 1,
+                set: set,
+                isHighlighted: set.id == highlightedLoggedSetId,
+                onDelete: {
+                    deleteLoggedSet(
+                        exerciseIndex: exerciseIndex,
+                        setIndex: setIndex,
+                        set: set
+                    )
+                }
+            )
+            .loggedSetSwipeToDelete(label: "Delete segment \(setIndex + 1)") {
+                deleteLoggedSet(
+                    exerciseIndex: exerciseIndex,
+                    setIndex: setIndex,
+                    set: set
+                )
+            }
+            .moveDisabled(true)
+            .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
+            .listRowBackground(FitlogPalette.canvas)
         }
     }
 
@@ -4773,10 +4780,6 @@ struct CurrentWorkoutPullUpSheet: View {
             .background(Color(.systemGray6))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
-            LoggedSetSwipeToDelete(
-                deleteLabel: "Delete set \(chronologicalSetNumber)",
-                onDelete: onDelete
-            ) {
             VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                 strengthLoggedSetTableRow(
                     exerciseIndex: exerciseIndex,
@@ -4822,7 +4825,6 @@ struct CurrentWorkoutPullUpSheet: View {
             .padding(.horizontal, 2)
             .background(isHighlighted ? FitlogPalette.ice.opacity(0.08) : Color.clear)
             .animation(.easeOut(duration: 0.45), value: isHighlighted)
-            }
         }
     }
 
@@ -5266,8 +5268,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @ViewBuilder
     private func currentAndPreviousSetsSection(
         exerciseIndex: Int,
-        log: ExerciseLog,
-        previousSets: [LoggedSet]?
+        log: ExerciseLog
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Sets")
@@ -5294,59 +5295,60 @@ struct CurrentWorkoutPullUpSheet: View {
                 UnilateralPRCaption(caption: caption)
             }
 
-            currentLoggedSetsList(
-                exerciseIndex: exerciseIndex,
-                log: log,
-                previousSets: previousSets ?? []
-            )
-
-            let chartSuggestion = inlineProgressionSuggestion(for: log)
-            ExercisePerformanceChart(
-                loggedSets: log.loggedSets,
-                unit: userPreferences.weightDisplayUnit,
-                suggestion: chartSuggestion
-            )
+            if log.loggedSets.isEmpty {
+                Text("No sets logged yet")
+                    .foregroundStyle(.secondary)
+                    .italic()
+            }
         }
     }
 
     @ViewBuilder
-    private func currentLoggedSetsList(
+    private func loggedSetListRows(
         exerciseIndex: Int,
         log: ExerciseLog,
         previousSets: [LoggedSet]
     ) -> some View {
-        if log.loggedSets.isEmpty {
-            Text("No sets logged yet")
-                .foregroundStyle(.secondary)
-                .italic()
-        } else {
-            VStack(spacing: 0) {
-                ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in
-                    interactiveLoggedSetRow(
+        ForEach(Array(log.loggedSets.enumerated()), id: \.element.id) { setIndex, set in
+            interactiveLoggedSetRow(
+                exerciseIndex: exerciseIndex,
+                setIndex: setIndex,
+                chronologicalSetNumber: setIndex + 1,
+                set: set,
+                workoutExercise: log.workoutExercise,
+                previousSets: previousSets,
+                currentSets: log.loggedSets,
+                isHighlighted: set.id == highlightedLoggedSetId,
+                onDelete: {
+                    deleteLoggedSet(
                         exerciseIndex: exerciseIndex,
                         setIndex: setIndex,
-                        chronologicalSetNumber: setIndex + 1,
-                        set: set,
-                        workoutExercise: log.workoutExercise,
-                        previousSets: previousSets,
-                        currentSets: log.loggedSets,
-                        isHighlighted: set.id == highlightedLoggedSetId,
-                        onDelete: {
-                            deleteLoggedSet(
-                                exerciseIndex: exerciseIndex,
-                                setIndex: setIndex,
-                                set: set
-                            )
-                        }
+                        set: set
                     )
-                    if setIndex < log.loggedSets.count - 1 {
-                        Rectangle()
-                            .fill(FitlogPalette.cardBorder)
-                            .frame(height: CarbideSpacing.hairlineDividerHeight)
-                    }
                 }
+            )
+            .loggedSetSwipeToDelete(label: "Delete set \(setIndex + 1)") {
+                deleteLoggedSet(
+                    exerciseIndex: exerciseIndex,
+                    setIndex: setIndex,
+                    set: set
+                )
             }
+            .moveDisabled(true)
+            .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
+            .listRowBackground(FitlogPalette.canvas)
         }
+    }
+
+    private func setsChartRow(log: ExerciseLog) -> some View {
+        ExercisePerformanceChart(
+            loggedSets: log.loggedSets,
+            unit: userPreferences.weightDisplayUnit,
+            suggestion: inlineProgressionSuggestion(for: log)
+        )
+        .moveDisabled(true)
+        .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
+        .listRowBackground(FitlogPalette.canvas)
     }
 
     private func triggerHighlightForLastSet(exerciseIndex: Int) {

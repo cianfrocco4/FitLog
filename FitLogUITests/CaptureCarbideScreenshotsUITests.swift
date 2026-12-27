@@ -913,13 +913,26 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         settle(0.35)
     }
 
+    /// Prefer the vertical logger list. On iOS 26 the horizontal pill strip can
+    /// also appear as a CollectionView, and `firstMatch` may swipe that strip
+    /// or start a sheet drag instead of scrolling the sets.
     @MainActor
     private func workoutLoggerList(in app: XCUIApplication) -> XCUIElement {
-        if app.collectionViews.firstMatch.exists {
-            return app.collectionViews.firstMatch
+        let lists = app.collectionViews
+        let limit = min(lists.count, 6)
+        for index in 0..<limit {
+            let list = lists.element(boundBy: index)
+            if list.buttons["fitlog.workout.inline.complete"].exists
+                || list.textFields["Wt"].exists
+                || list.staticTexts["Sets"].exists {
+                return list
+            }
         }
         if app.tables.firstMatch.exists {
             return app.tables.firstMatch
+        }
+        if lists.firstMatch.exists {
+            return lists.firstMatch
         }
         return app
     }
@@ -963,14 +976,20 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if focusedExerciseVisible(named: name, in: app) {
             return
         }
+        let predicate = exercisePillPredicate(for: name)
+        skipRestTimerIfNeeded(in: app)
+        // Tap a visible pill before swiping the logger. A swipe-down on a list
+        // that is already at the top can collapse the workout sheet.
+        if tapHittableExercisePill(matching: predicate, in: app),
+           waitForFocusedExercise(named: name, in: app) {
+            return
+        }
         // The selected pill is centered. If this lift is already current, swipe
         // the logger chrome into view before deciding the tap missed.
         revealFocusedExerciseChromeIfNeeded(named: name, in: app)
         if focusedExerciseVisible(named: name, in: app) {
             return
         }
-        let predicate = exercisePillPredicate(for: name)
-        skipRestTimerIfNeeded(in: app)
         if tapHittableExercisePill(matching: predicate, in: app),
            waitForFocusedExercise(named: name, in: app) {
             return
