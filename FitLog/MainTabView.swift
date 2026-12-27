@@ -118,6 +118,11 @@ struct MainTabView: View {
                 .environmentObject(userPreferences)
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(\.fitlogRootTabSelection, $rootTab)
+                .environment(\.fitlogCoachDeepLink, $coachDeepLink)
+                .environment(\.dismissCurrentWorkoutSheet, {
+                    showCurrentWorkoutPullUp = false
+                })
                 .presentationDetents(
                     FitlogWorkoutSheetDetent.all,
                     selection: $workoutSheetDetent

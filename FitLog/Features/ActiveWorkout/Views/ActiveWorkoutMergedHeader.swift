@@ -1,0 +1,121 @@
+//
+//  ActiveWorkoutMergedHeader.swift
+//  FitLog
+//
+//  One compact Active Workout header: title, elapsed timer, optional rest
+//  pill, a single overflow menu, and a single Finish control.
+//
+
+import SwiftUI
+
+struct ActiveWorkoutMergedHeader: View {
+    let presentation: ActiveWorkoutHeaderPresentation
+    let onPauseResume: () -> Void
+    let onWorkoutNotes: () -> Void
+    let onReorder: () -> Void
+    let onDiscard: () -> Void
+    let onFinish: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: CarbideSpacing.xs) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
+                Text(presentation.title)
+                    .carbideRowTitle()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+
+                HStack(spacing: CarbideSpacing.xs) {
+                    Text(presentation.elapsedFormatted)
+                        .carbideTabularNumericPill()
+                        .foregroundStyle(FitlogPalette.primaryText)
+                        .accessibilityLabel("Elapsed \(presentation.elapsedFormatted)")
+
+                    if let restPillText = presentation.restPillText {
+                        Text(restPillText)
+                            .carbideCaption()
+                            .foregroundStyle(FitlogPalette.primaryText)
+                            .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                            .padding(.vertical, CarbideSpacing.xxs)
+                            .background(FitlogPalette.ice.opacity(0.18), in: Capsule())
+                            .accessibilityLabel("Rest timer")
+                            .accessibilityValue(restPillText)
+                    }
+                }
+            }
+
+            Spacer(minLength: CarbideSpacing.xs)
+
+            Menu {
+                Button(presentation.overflowTitle(for: .pauseResume), action: onPauseResume)
+                Button(presentation.overflowTitle(for: .workoutNotes), action: onWorkoutNotes)
+                Button(presentation.overflowTitle(for: .reorder), action: onReorder)
+                Button(presentation.overflowTitle(for: .discard), role: .destructive, action: onDiscard)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .carbideRowTitle()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .carbideTapTarget()
+            }
+            .accessibilityLabel(presentation.overflowAccessibilityLabel)
+            .accessibilityHint("Opens pause, notes, reorder, and discard")
+            .accessibilityIdentifier(FitLogA11yID.activeWorkoutOverflow)
+
+            Button(action: onFinish) {
+                Text(presentation.finishTitle)
+                    .carbideRowTitle()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .carbideTapTarget()
+            }
+            .buttonStyle(.plain)
+            .carbideToolbarTextButton()
+            .accessibilityLabel(presentation.finishAccessibilityLabel)
+            .accessibilityHint("Starts finish checks; saves to history if you confirm")
+            .accessibilityIdentifier(FitLogA11yID.activeWorkoutFinish)
+        }
+        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+        .padding(.vertical, CarbideSpacing.xs)
+        .background(FitlogPalette.canvas)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(FitlogPalette.cardBorder)
+                .frame(height: CarbideSpacing.hairlineDividerHeight)
+        }
+        .accessibilityIdentifier(FitLogA11yID.activeWorkoutHeader)
+    }
+}
+
+#Preview("Idle header") {
+    ActiveWorkoutMergedHeader(
+        presentation: .make(
+            workoutTitle: "Upper A",
+            elapsedFormatted: "12:34",
+            remainingRestSeconds: 0,
+            isPaused: false,
+            isSheetExpanded: true
+        ),
+        onPauseResume: {},
+        onWorkoutNotes: {},
+        onReorder: {},
+        onDiscard: {},
+        onFinish: {}
+    )
+}
+
+#Preview("Resting header dark") {
+    ActiveWorkoutMergedHeader(
+        presentation: .make(
+            workoutTitle: "Upper A",
+            elapsedFormatted: "18:02",
+            remainingRestSeconds: 45,
+            isPaused: false,
+            isSheetExpanded: true
+        ),
+        onPauseResume: {},
+        onWorkoutNotes: {},
+        onReorder: {},
+        onDiscard: {},
+        onFinish: {}
+    )
+    .preferredColorScheme(.dark)
+}

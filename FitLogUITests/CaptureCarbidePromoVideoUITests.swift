@@ -54,8 +54,8 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
         // Beat 1 — active Push A with the Prev column, then a checked-off set and rest timer.
         startPushAWorkout(in: app)
         XCTAssertTrue(
-            app.navigationBars["Current Workout"].waitForExistence(timeout: 12)
-                || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 4),
+            app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 12)
+                || app.descendants(matching: .any)["fitlog.workout.header"].firstMatch.waitForExistence(timeout: 2),
             "Beat 1 should open the active Push A logger"
         )
         XCTAssertTrue(
@@ -287,21 +287,21 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     @MainActor
     private func minimizeActiveWorkout(in app: XCUIApplication) {
         skipRestTimerIfNeeded(in: app)
-        if app.tabBars.firstMatch.exists, !app.navigationBars["Current Workout"].exists {
+        if app.tabBars.firstMatch.exists, !app.buttons["Finish workout"].firstMatch.exists {
             return
         }
-        let nav = app.navigationBars["Current Workout"]
-        if nav.exists {
-            let start = nav.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let header = app.descendants(matching: .any)["fitlog.workout.header"].firstMatch
+        if header.exists {
+            let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = start.withOffset(CGVector(dx: 0, dy: 420))
             start.press(forDuration: 0.05, thenDragTo: end)
             settle(0.8)
         }
-        if app.navigationBars["Current Workout"].exists {
+        if app.buttons["Finish workout"].firstMatch.exists {
             app.swipeDown()
             settle(0.6)
         }
-        if app.navigationBars["Current Workout"].exists {
+        if app.buttons["Finish workout"].firstMatch.exists {
             app.swipeDown()
             settle(0.6)
         }
@@ -598,14 +598,15 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
         if finishWorkoutExists(in: app, timeout: timeout) {
             return true
         }
-        if app.navigationBars["Current Workout"].waitForExistence(timeout: 1) {
+        if app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 1)
+            || app.descendants(matching: .any)["fitlog.workout.header"].firstMatch.exists {
             return finishWorkoutExists(in: app, timeout: 4)
-                || app.navigationBars["Current Workout"].exists
+                || app.buttons["Finish workout"].firstMatch.exists
         }
         let logSets = app.buttons["Log Sets"].firstMatch
         if logSets.waitForExistence(timeout: 2), tapIfOnScreen(logSets, in: app) {
             return finishWorkoutExists(in: app, timeout: 8)
-                || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
+                || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 4)
         }
         let resume = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS[c] %@", "Workout in progress")
@@ -613,14 +614,14 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
         if resume.waitForExistence(timeout: 1), tapIfOnScreen(resume, in: app) {
             _ = tapIfOnScreen(app.buttons["Log Sets"].firstMatch, in: app)
             return finishWorkoutExists(in: app, timeout: 8)
-                || app.navigationBars["Current Workout"].waitForExistence(timeout: 4)
+                || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 4)
         }
         return false
     }
 
     @MainActor
     private func finishWorkoutExists(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
-        app.navigationBars["Current Workout"].buttons["Finish workout"].firstMatch.waitForExistence(timeout: timeout)
+        app.descendants(matching: .any)["fitlog.workout.finish"].firstMatch.waitForExistence(timeout: timeout)
             || app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 1)
     }
 
@@ -946,15 +947,14 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
 
     @MainActor
     private func tapFinishWorkout(in app: XCUIApplication) {
-        let nav = app.navigationBars["Current Workout"]
-        let labeled = nav.buttons["Finish workout"].firstMatch
-        if labeled.waitForExistence(timeout: 6) {
-            tapElement(labeled)
+        let identified = app.descendants(matching: .any)["fitlog.workout.finish"].firstMatch
+        if identified.waitForExistence(timeout: 6) {
+            tapElement(identified)
             return
         }
-        let titled = nav.buttons["Finish"].firstMatch
-        if titled.waitForExistence(timeout: 2) {
-            tapElement(titled)
+        let labeled = app.buttons["Finish workout"].firstMatch
+        if labeled.waitForExistence(timeout: 2) {
+            tapElement(labeled)
             return
         }
         XCTAssertTrue(

@@ -2,39 +2,98 @@
 //  LastSessionExerciseReviewCard.swift
 //  FitLog
 //
-//  Last-time review for the focused exercise. Full setup before the first set,
-//  recorded sets only once logging has started.
+//  Last-time review for the focused exercise. The logger shows one compact
+//  tappable line; the half-sheet keeps the full last-session detail.
 //
 
 import SwiftUI
+
+enum LastSessionExerciseReviewCardStyle {
+    case compact
+    case detail
+}
 
 struct LastSessionExerciseReviewCard: View {
     let performance: PriorWorkoutPerformance
     let unit: WeightDisplayUnit
     /// Variant, swap, and shared setup. Off once this session has logged sets.
     let showsSetup: Bool
+    var style: LastSessionExerciseReviewCardStyle = .detail
     var onSelectSet: ((LoggedSet) -> Void)? = nil
+    var onOpenDetails: (() -> Void)? = nil
+
+    private var compactPresentation: LastSessionExerciseReviewPresentation {
+        let topSet = performance.sets.first
+        let summary: String? = {
+            guard let topSet else { return nil }
+            return topSet.isCardioEntry
+                ? topSet.cardioDisplaySummary
+                : topSet.weightRepsDisplaySummary(displayUnit: unit)
+        }()
+        return LastSessionExerciseReviewPresentation.make(
+            relativeTitle: PriorWorkoutPerformance.relativeTitle(for: performance.performedAt),
+            setCount: performance.sets.count,
+            topSetSummary: summary
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        switch style {
+        case .compact:
+            compactBody
+        case .detail:
+            detailBody
+        }
+    }
+
+    @ViewBuilder
+    private var compactBody: some View {
+        if let line = compactPresentation.compactLine {
+            Button {
+                onOpenDetails?()
+            } label: {
+                HStack(spacing: CarbideSpacing.xs) {
+                    Text(line)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: CarbideSpacing.xs)
+                    Image(systemName: "chevron.right")
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityHidden(true)
+                }
+                .carbideTapTarget()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(line)
+            .accessibilityHint("Opens last session details")
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private var detailBody: some View {
+        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             Text(PriorWorkoutPerformance.relativeTitle(for: performance.performedAt))
-                .font(.subheadline.weight(.semibold))
+                .carbideRowTitle()
+                .foregroundStyle(FitlogPalette.primaryText)
 
             if showsSetup {
                 if performance.wasSwapped {
                     Text("Swapped \(performance.plannedName ?? "the planned exercise") for \(performance.performedName)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.primaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(performance.performedName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
                 }
                 if let setup = performance.sharedSetupSummary {
                     Text("Setup · \(setup)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -43,10 +102,9 @@ struct LastSessionExerciseReviewCard: View {
                 setLine(index: index, set: set)
             }
         }
-        .padding(10)
+        .padding(CarbideSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.systemGray6))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .carbideCardChrome(cornerRadius: CarbideRadius.cardCompact)
     }
 
     @ViewBuilder
@@ -57,33 +115,34 @@ struct LastSessionExerciseReviewCard: View {
         let config = set.configurationSummary(fieldNames: performance.configurationFields)
         let showsConfig = showsSetup && performance.sharedSetupSummary == nil && !config.isEmpty
 
-        let content = VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let content = VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: CarbideSpacing.xs) {
                 Text("Set \(index + 1)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.secondaryText)
                 if let badge = set.setTypeBadgeLabel {
                     Text(badge)
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.14))
-                        .foregroundStyle(Color.accentColor)
+                        .carbideCaption()
+                        .padding(.horizontal, CarbideSpacing.xs)
+                        .padding(.vertical, CarbideSpacing.xxs)
+                        .background(FitlogPalette.accent.opacity(0.14))
+                        .foregroundStyle(FitlogPalette.accent)
                         .clipShape(Capsule())
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: CarbideSpacing.xs)
                 Text(summary)
-                    .font(.caption.weight(.medium))
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.primaryText)
             }
             if showsSetup {
                 Text("Rest \(set.restTime)s")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.secondaryText)
             }
             if showsConfig {
                 Text(config)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.secondaryText)
             }
         }
 
@@ -112,5 +171,44 @@ struct LastSessionExerciseReviewCard: View {
         }
         parts.append(summary)
         return parts.joined(separator: ", ")
+    }
+}
+
+struct LastSessionExerciseReviewSheet: View {
+    let performance: PriorWorkoutPerformance
+    let unit: WeightDisplayUnit
+    let showsSetup: Bool
+    var onSelectSet: ((LoggedSet) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LastSessionExerciseReviewCard(
+                    performance: performance,
+                    unit: unit,
+                    showsSetup: showsSetup,
+                    style: .detail,
+                    onSelectSet: onSelectSet
+                )
+                .padding(CarbideSpacing.screenHorizontalMargin)
+            }
+            .background(FitlogPalette.canvas)
+            .navigationTitle("Last time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Done")
+                            .carbideTapTarget()
+                    }
+                    .carbideToolbarTextButton()
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

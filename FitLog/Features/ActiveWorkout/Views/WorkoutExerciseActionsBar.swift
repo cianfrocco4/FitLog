@@ -2,13 +2,12 @@
 //  WorkoutExerciseActionsBar.swift
 //  FitLog
 //
-//  Always-visible actions for the focused exercise in the active workout sheet.
+//  Focused-exercise overflow beside the exercise title. Swap, Skip, Repeat
+//  last, Warm-up, Superset, Rest, and Done live in this single menu.
 //
 
 import SwiftUI
 
-/// Swap is the most common mid-workout action, so it sits in the header with everything
-/// rarer behind overflow, instead of being buried in a collapsed group.
 struct WorkoutExerciseActionsBar: View {
     let exerciseName: String
     let canRepeatLastSet: Bool
@@ -22,131 +21,109 @@ struct WorkoutExerciseActionsBar: View {
     var showsSupersetButton: Bool = true
     var isPairedInSuperset: Bool = false
     var isUnilateral: Bool = false
+    var isCompleted: Bool = false
     var onToggleUnilateral: (() -> Void)? = nil
     let onSwap: () -> Void
     let onSkip: () -> Void
     let onRepeatLastSet: () -> Void
     var onWarmup: () -> Void = {}
     var onOpenSuperset: () -> Void = {}
+    var onOpenRest: () -> Void = {}
     let onFocusExercise: () -> Void
     let onToggleSuperset: () -> Void
     let onEndSupersetRound: () -> Void
     let onMarkCompleted: () -> Void
+    var onUndoCompleted: () -> Void = {}
     let onChangePlanSlot: () -> Void
     let onRemove: () -> Void
 
+    private var presentation: ActiveWorkoutExerciseMenuPresentation {
+        ActiveWorkoutExerciseMenuPresentation.make(
+            exerciseName: exerciseName,
+            isCompleted: isCompleted
+        )
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
-            HStack(spacing: CarbideSpacing.xs) {
-                Button(action: onSwap) {
-                    Label("Swap", systemImage: "arrow.left.arrow.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(FitlogPalette.accent)
-                        .padding(.horizontal, CarbideSpacing.xxs)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.plain)
+        Menu {
+            Button(presentation.title(for: .swap), systemImage: "arrow.left.arrow.right", action: onSwap)
                 .accessibilityLabel("Swap \(exerciseName) for this session")
                 .accessibilityHint("Replaces this exercise for today without changing your plan")
-
-                Button(action: onSkip) {
-                    Label("Skip", systemImage: "forward.end")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                        .padding(.horizontal, CarbideSpacing.xxs)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.plain)
+            Button(presentation.title(for: .skip), systemImage: "forward.end", action: onSkip)
                 .accessibilityLabel("Skip \(exerciseName)")
                 .accessibilityHint("Marks this exercise skipped and opens the next one")
-
-                Button(action: onRepeatLastSet) {
-                    Label("Repeat last", systemImage: "arrow.counterclockwise")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(FitlogPalette.secondaryText)
-                        .padding(.horizontal, CarbideSpacing.xxs)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.plain)
+            Button(presentation.title(for: .repeatLast), systemImage: "arrow.counterclockwise", action: onRepeatLastSet)
                 .disabled(!canRepeatLastSet)
-                .opacity(canRepeatLastSet ? 1 : 0.5)
                 .accessibilityLabel("Repeat last set of \(exerciseName)")
                 .accessibilityHint(
                     canRepeatLastSet
                         ? "Logs another set with the same weight and reps"
                         : "Log a set first to repeat it"
                 )
-
-                Spacer(minLength: CarbideSpacing.xxs)
-
-                Menu {
-                    Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
-                    if let onToggleUnilateral {
-                        Button(
-                            isUnilateral ? "Log both sides together" : "Log left and right separately",
-                            systemImage: isUnilateral ? "rectangle.split.2x1" : "figure.strengthtraining.functional",
-                            action: onToggleUnilateral
-                        )
-                    }
-                    Button(supersetToggleTitle, systemImage: "bolt.horizontal", action: onToggleSuperset)
-                    if showsEndSupersetRound {
-                        Button("End superset round", systemImage: "bolt.horizontal.circle", action: onEndSupersetRound)
-                    }
-                    Divider()
-                    Button("Mark completed", systemImage: "checkmark.circle", action: onMarkCompleted)
-                    if canChangePlanSlot {
-                        Button("Change the plan slot", systemImage: "calendar.badge.clock", action: onChangePlanSlot)
-                    }
-                    Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .carbideRowTitle()
-                        .foregroundStyle(FitlogPalette.primaryText)
-                        .carbideTapTarget()
-                }
-                .accessibilityLabel("More actions for \(exerciseName)")
+            if showsWarmupButton {
+                Button(presentation.title(for: .warmup), systemImage: "flame", action: onWarmup)
+                    .disabled(!warmupEnabled)
+                    .accessibilityLabel("Warm-up sets for \(exerciseName)")
+                    .accessibilityHint(
+                        warmupEnabled
+                            ? "Opens a warm-up ramp from the working weight"
+                            : warmupDisabledHint
+                    )
             }
-
-            if showsWarmupButton || showsSupersetButton {
-                HStack(spacing: CarbideSpacing.xs) {
-                    if showsWarmupButton {
-                        Button(action: onWarmup) {
-                            Label("Warm-up", systemImage: "flame")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(warmupEnabled ? FitlogPalette.caution : FitlogPalette.secondaryText)
-                                .padding(.horizontal, CarbideSpacing.xxs)
-                                .carbideTapTarget()
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!warmupEnabled)
-                        .opacity(warmupEnabled ? 1 : 0.5)
-                        .accessibilityLabel("Warm-up sets for \(exerciseName)")
-                        .accessibilityHint(
-                            warmupEnabled
-                                ? "Opens a warm-up ramp from the working weight"
-                                : warmupDisabledHint
-                        )
-                    }
-                    if showsSupersetButton {
-                        Button(action: onOpenSuperset) {
-                            Label(isPairedInSuperset ? "Linked" : "Superset", systemImage: "link")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(FitlogPalette.accent)
-                                .padding(.horizontal, CarbideSpacing.xxs)
-                                .carbideTapTarget()
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            isPairedInSuperset
-                                ? "Edit superset for \(exerciseName)"
-                                : "Pair \(exerciseName) as a superset"
-                        )
-                        .accessibilityHint("Lists remaining exercises in today's workout")
-                    }
-                    Spacer(minLength: 0)
-                }
+            if showsSupersetButton {
+                Button(
+                    isPairedInSuperset ? "Linked" : presentation.title(for: .superset),
+                    systemImage: "link",
+                    action: onOpenSuperset
+                )
+                .accessibilityLabel(
+                    isPairedInSuperset
+                        ? "Edit superset for \(exerciseName)"
+                        : "Pair \(exerciseName) as a superset"
+                )
+                .accessibilityHint("Lists remaining exercises in today's workout")
             }
+            Button(presentation.title(for: .rest), systemImage: "timer", action: onOpenRest)
+                .accessibilityLabel("Rest for \(exerciseName)")
+                .accessibilityHint("Opens notes and rest for this exercise")
+            Button(
+                presentation.title(for: .completion),
+                systemImage: isCompleted ? "arrow.uturn.backward.circle" : "checkmark.circle",
+                action: isCompleted ? onUndoCompleted : onMarkCompleted
+            )
+            .accessibilityHint(
+                isCompleted
+                    ? "Marks this exercise as not completed"
+                    : "Finishes this exercise and opens the next one"
+            )
+
+            Divider()
+
+            Button("Focus this exercise", systemImage: "scope", action: onFocusExercise)
+            if let onToggleUnilateral {
+                Button(
+                    isUnilateral ? "Log both sides together" : "Log left and right separately",
+                    systemImage: isUnilateral ? "rectangle.split.2x1" : "figure.strengthtraining.functional",
+                    action: onToggleUnilateral
+                )
+            }
+            Button(supersetToggleTitle, systemImage: "bolt.horizontal", action: onToggleSuperset)
+            if showsEndSupersetRound {
+                Button("End superset round", systemImage: "bolt.horizontal.circle", action: onEndSupersetRound)
+            }
+            if canChangePlanSlot {
+                Button("Change the plan slot", systemImage: "calendar.badge.clock", action: onChangePlanSlot)
+            }
+            Button("Remove from workout", systemImage: "trash", role: .destructive, action: onRemove)
+        } label: {
+            Image(systemName: "ellipsis")
+                .carbideRowTitle()
+                .foregroundStyle(FitlogPalette.primaryText)
+                .carbideTapTarget()
         }
+        .accessibilityLabel(presentation.overflowAccessibilityLabel)
+        .accessibilityHint("Opens swap, skip, repeat, warm-up, superset, rest, and completion")
+        .accessibilityIdentifier(FitLogA11yID.activeWorkoutExerciseOverflow)
     }
 }
 

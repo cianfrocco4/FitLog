@@ -299,7 +299,8 @@ final class FitLogUserJourneyUITests: XCTestCase {
         FitLogUITestSupport.startLibraryWorkoutFromHome("Push A", in: app)
 
         XCTAssertTrue(
-            app.navigationBars["Current Workout"].waitForExistence(timeout: 15),
+            app.buttons["Finish workout"].firstMatch.waitForExistence(timeout: 15)
+                || app.descendants(matching: .any)["fitlog.workout.header"].firstMatch.waitForExistence(timeout: 2),
             "Starting Push A should open the workout sheet"
         )
         logSuggestedSet(in: app)
@@ -452,15 +453,14 @@ final class FitLogUserJourneyUITests: XCTestCase {
 
     @MainActor
     private func tapFinishWorkout(in app: XCUIApplication) {
-        let nav = app.navigationBars["Current Workout"]
-        let labeled = nav.buttons["Finish workout"]
-        if labeled.waitForExistence(timeout: 6) {
-            labeled.tap()
+        let identified = app.descendants(matching: .any)["fitlog.workout.finish"].firstMatch
+        if identified.waitForExistence(timeout: 6) {
+            identified.tap()
             return
         }
-        let titled = nav.buttons["Finish"]
-        XCTAssertTrue(titled.waitForExistence(timeout: 4), "Finish should be in the workout toolbar")
-        titled.tap()
+        let labeled = app.buttons["Finish workout"].firstMatch
+        XCTAssertTrue(labeled.waitForExistence(timeout: 4), "Finish should be in the workout header")
+        labeled.tap()
     }
 
     @MainActor
