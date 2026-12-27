@@ -2535,11 +2535,15 @@ struct CurrentWorkoutPullUpSheet: View {
         syncInlineDraftAfterLog(for: logs[exerciseIndex].id, exerciseIndex: exerciseIndex)
     }
 
+    /// Realigns the upcoming draft with Prev after a warm-up / working switch.
+    /// Leaves the draft alone when there is no matching previous-session set, and
+    /// does not reapply a repeat template that would overwrite the chosen type.
     private func resyncInlineDraftAfterSetTypeChange(logId: UUID) {
-        guard let logs = currentVM.currentSession?.exerciseLogs,
-              let exerciseIndex = logs.firstIndex(where: { $0.id == logId })
+        guard let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId }),
+              let prior = matchingPriorPrefillSet(for: log)
         else { return }
-        syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
+        applyLoggedSetToInlineDraft(prior, logId: logId)
+        seedInlineText(for: logId)
     }
 
     /// Applies the next repeat template, including bodyweight mode, RPE, and setup.
@@ -2565,6 +2569,8 @@ struct CurrentWorkoutPullUpSheet: View {
         draftStore.repsByLogId[logId] = template.reps
         if let entry = template.unilateral {
             applyUnilateralEntryToDraft(entry, logId: logId)
+        } else if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
+            mirrorSharedLoadOntoUnilateralDraft(logId: logId)
         }
         let draftType: ExerciseSetType = template.setType == .dropSet ? .working : template.setType
         draftStore.setTypeByLogId[logId] = draftType
