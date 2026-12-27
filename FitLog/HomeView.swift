@@ -1574,6 +1574,8 @@ struct HomeView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(homeTodayHeroAccessibilityLabel(hero))
+            // Keep "Readiness score …" on the pill button only. The screenshot
+            // test taps the first matching label, and the header is not tappable.
 
             if case .workout(let ref) = plan, let workout = scheduledWorkout {
                 let id = ref.libraryWorkoutId
@@ -1678,11 +1680,9 @@ struct HomeView: View {
     }
 
     private func homeTodayHeroAccessibilityLabel(_ hero: HomeTodayHeroPresentation) -> String {
-        var parts = [hero.eyebrow, hero.title, hero.workoutMetadataLine]
-        if hero.readinessLine != nil {
-            parts.append(homeReadinessHeroPill.accessibilityLabel)
-        }
-        return parts.filter { !$0.isEmpty }.joined(separator: ". ")
+        [hero.eyebrow, hero.title, hero.workoutMetadataLine]
+            .filter { !$0.isEmpty }
+            .joined(separator: ". ")
     }
 
     private func openAskCoachFromHome(todayWorkoutName: String?, isRestDay: Bool) {

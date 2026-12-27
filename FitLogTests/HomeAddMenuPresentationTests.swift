@@ -58,6 +58,8 @@ import Testing
         #expect(home.contains("onOpenReadiness: openReadinessFromHero"))
         #expect(home.contains("showReadinessDetail = true"))
         #expect(home.contains("ReadinessDetailView(viewModel: readinessVM"))
+        #expect(!home.contains("parts.append(homeReadinessHeroPill.accessibilityLabel)"))
+        #expect(home.contains("[hero.eyebrow, hero.title, hero.workoutMetadataLine]"))
 
         let pill = try sourceFile("FitLog/Features/Home/Views/HomeReadinessHeroPill.swift")
         #expect(pill.contains("FitLogA11yID.homeReadinessHero"))
