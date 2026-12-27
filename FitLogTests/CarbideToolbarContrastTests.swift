@@ -51,7 +51,9 @@ import Testing
         guard FileManager.default.fileExists(atPath: chromeURL.path) else { return }
 
         let chrome = try String(contentsOf: chromeURL, encoding: .utf8)
-        #expect(chrome.contains("Button(isEditing ? \"Done\" : \"Edit\")"))
+        #expect(chrome.contains("Text(isEditing ? \"Done\" : \"Edit\")"))
+        #expect(chrome.contains("alignment: .center"))
+        #expect(chrome.contains("CarbideHitTarget.minimum"))
         #expect(chrome.contains("carbideOwnedEditMode()"))
         #expect(chrome.contains("carbideInactiveEditMode()"))
         #expect(!chrome.contains("EditButton()"))
