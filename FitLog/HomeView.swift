@@ -60,7 +60,7 @@ struct HomeView: View {
     @State private var cachedProgressSummary: HomeProgressSummary?
     @State private var workoutSearch = HomeWorkoutSearchPresentation.collapsed
     @FocusState private var isWorkoutSearchFieldFocused: Bool
-    @State private var isWorkoutLibraryExpanded = false
+    @State private var showWorkoutLibrary = false
     @State private var healthGuidanceKind: HomeAppleHealthGuidanceKind?
     @State private var showNewExercise = false
     @State private var startWorkoutFeedbackSerial = 0
@@ -291,7 +291,7 @@ struct HomeView: View {
         HomeWorkoutsLibraryPresentation.isCollapsedPreview(
             workoutCount: dataVM.userWorkouts.count,
             isSearching: !workoutSearchTrimmed.isEmpty,
-            isExpanded: isWorkoutLibraryExpanded
+            isExpanded: false
         )
     }
 
@@ -302,7 +302,7 @@ struct HomeView: View {
             recentIDs: dataVM.recentCompletedLibraryWorkoutIds(limit: HomeWorkoutsLibraryPresentation.defaultVisibleRowCap),
             matchingIDs: filteredWorkouts.map(\.id),
             isSearching: !workoutSearchTrimmed.isEmpty,
-            isExpanded: isWorkoutLibraryExpanded
+            isExpanded: false
         )
         return visibleIDs.compactMap { id in dataVM.userWorkouts.first(where: { $0.id == id }) }
     }
@@ -885,9 +885,7 @@ struct HomeView: View {
 
     private var homeWorkoutsSeeAllRow: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                isWorkoutLibraryExpanded.toggle()
-            }
+            showWorkoutLibrary = true
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "rectangle.stack")
@@ -895,13 +893,9 @@ struct HomeView: View {
                     .foregroundStyle(FitlogPalette.secondaryText)
                     .frame(width: HomeUtilityRowLayout.leadingIconWidth)
                     .accessibilityHidden(true)
-                Text(
-                    isWorkoutLibraryExpanded
-                        ? HomeWorkoutsLibraryPresentation.showLessTitle
-                        : HomeWorkoutsLibraryPresentation.seeAllTitle
-                )
-                .font(.body.weight(.semibold))
-                .foregroundStyle(FitlogPalette.primaryText)
+                Text(HomeWorkoutsLibraryPresentation.seeAllTitle)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(FitlogPalette.primaryText)
                 Spacer(minLength: 0)
                 Text("\(dataVM.userWorkouts.count)")
                     .font(.caption)
@@ -917,15 +911,9 @@ struct HomeView: View {
                 .frame(height: 1)
         }
         .accessibilityLabel(
-            isWorkoutLibraryExpanded
-                ? HomeWorkoutsLibraryPresentation.showLessTitle
-                : "\(HomeWorkoutsLibraryPresentation.seeAllTitle), \(dataVM.userWorkouts.count) workouts"
+            "\(HomeWorkoutsLibraryPresentation.seeAllTitle), \(dataVM.userWorkouts.count) workouts"
         )
-        .accessibilityHint(
-            isWorkoutLibraryExpanded
-                ? "Collapses Your workouts back to the short list"
-                : "Shows every saved workout"
-        )
+        .accessibilityHint("Opens the full workout library")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(FitLogA11yID.homeWorkoutsSeeAll)
         .listRowInsets(homeDashboardListInsets)
@@ -973,9 +961,9 @@ struct HomeView: View {
                 if count == 0 {
                     workoutSearch.collapseBecauseLibraryIsEmpty()
                     isWorkoutSearchFieldFocused = false
-                    isWorkoutLibraryExpanded = false
+                    showWorkoutLibrary = false
                 } else if count <= HomeWorkoutsLibraryPresentation.defaultVisibleRowCap {
-                    isWorkoutLibraryExpanded = false
+                    showWorkoutLibrary = false
                 }
             }
             .onChange(of: visibleHomeContextualBanner) { _, _ in
@@ -1378,6 +1366,9 @@ struct HomeView: View {
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(viewModel: readinessVM, dayKey: dayMonitor.currentDayKey)
                     .carbideInactiveEditMode()
+            }
+            .navigationDestination(isPresented: $showWorkoutLibrary) {
+                HomeWorkoutLibraryView()
             }
             .task {
                 try? await Task.sleep(nanoseconds: 280_000_000)
