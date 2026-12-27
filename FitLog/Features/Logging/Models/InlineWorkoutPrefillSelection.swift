@@ -10,6 +10,21 @@
 import Foundation
 
 enum InlineWorkoutPrefillSelection {
+    /// True when a prior or current row can seed inline weight/reps.
+    ///
+    /// Cardio metrics mark a row as cardio. Steady-state and interval set types
+    /// are also excluded so a cardio segment without persisted metrics cannot
+    /// occupy a strength prefill slot.
+    static func isStrengthPrefillCandidate(_ set: LoggedSet) -> Bool {
+        guard !set.isCardioEntry else { return false }
+        switch set.setType {
+        case .intervalWork, .intervalRest, .steadyState:
+            return false
+        case .working, .warmup, .dropSet, .failure, .timed, .amrap:
+            return true
+        }
+    }
+
     /// Matching previous-session set for the upcoming set.
     ///
     /// Cardio entries are ignored. When `currentSets` is provided, alignment
@@ -22,7 +37,7 @@ enum InlineWorkoutPrefillSelection {
         currentSets: [LoggedSet] = [],
         upcomingSetType: ExerciseSetType = .working
     ) -> LoggedSet? {
-        let strengthSets = priorSessionSets.filter { !$0.isCardioEntry }
+        let strengthSets = priorSessionSets.filter(isStrengthPrefillCandidate)
         guard !strengthSets.isEmpty else { return nil }
 
         let alignedPrevious = strengthSets.filter { set in
@@ -37,10 +52,11 @@ enum InlineWorkoutPrefillSelection {
             return pool.last
         }
 
+        let strengthCurrentSets = currentSets.filter(isStrengthPrefillCandidate)
         if let matched = PreviousSetColumnLookup.matchingPreviousSet(
             setIndex: upcomingSetIndex,
-            currentSets: currentSets,
-            previousSets: priorSessionSets,
+            currentSets: strengthCurrentSets,
+            previousSets: strengthSets,
             upcomingSetType: upcomingSetType
         ) {
             return matched

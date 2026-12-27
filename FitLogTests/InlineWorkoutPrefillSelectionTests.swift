@@ -137,6 +137,150 @@ import Testing
         #expect(set1?.reps == 8)
     }
 
+    @Test func cardioMetricsAndIntervalTypes_areIgnoredOnWorkingAndWarmupPaths() {
+        let prior = [
+            makeSet(
+                weight: 0,
+                reps: 0,
+                secondsFromNow: 1,
+                type: .working,
+                cardioMetrics: CardioMetrics(durationSec: 600)
+            ),
+            makeSet(weight: 0, reps: 0, secondsFromNow: 2, type: .intervalWork),
+            makeSet(weight: 0, reps: 0, secondsFromNow: 3, type: .intervalRest),
+            makeSet(weight: 45, reps: 10, secondsFromNow: 4, type: .warmup),
+            makeSet(weight: 185, reps: 8, secondsFromNow: 5),
+            makeSet(weight: 185, reps: 7, secondsFromNow: 6),
+        ]
+
+        let firstWorking = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .working
+        )
+        #expect(firstWorking?.weight == 185)
+        #expect(firstWorking?.reps == 8)
+        #expect(firstWorking?.setType == .working)
+
+        let firstWarmup = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior,
+            currentSets: [],
+            upcomingSetType: .warmup
+        )
+        #expect(firstWarmup?.weight == 45)
+        #expect(firstWarmup?.reps == 10)
+        #expect(firstWarmup?.setType == .warmup)
+
+        let secondWorking = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: prior,
+            currentSets: [makeSet(weight: 185, reps: 8, secondsFromNow: 7)],
+            upcomingSetType: .working
+        )
+        #expect(secondWorking?.weight == 185)
+        #expect(secondWorking?.reps == 7)
+    }
+
+    @Test func cardioOnlyPriorSession_returnsNil() {
+        let prior = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 1, type: .steadyState),
+            makeSet(
+                weight: 0,
+                reps: 0,
+                secondsFromNow: 2,
+                type: .intervalWork,
+                cardioMetrics: CardioMetrics(durationSec: 90)
+            ),
+        ]
+        #expect(
+            InlineWorkoutPrefillSelection.priorSet(
+                upcomingSetIndex: 0,
+                priorSessionSets: prior
+            ) == nil
+        )
+    }
+
+    @Test func loggedCardioRow_doesNotShiftNextWorkingPrefill() {
+        let prior = [
+            makeSet(weight: 185, reps: 8, secondsFromNow: 1),
+            makeSet(weight: 185, reps: 7, secondsFromNow: 2),
+            makeSet(weight: 185, reps: 6, secondsFromNow: 3),
+        ]
+        let current = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 4, type: .steadyState),
+            makeSet(weight: 185, reps: 8, secondsFromNow: 5),
+        ]
+
+        let next = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 2,
+            priorSessionSets: prior,
+            currentSets: current,
+            upcomingSetType: .working
+        )
+        #expect(next?.weight == 185)
+        #expect(next?.reps == 7)
+    }
+
+    @Test func unilateralAndAssistedWorkingSets_stillMatchAfterLeadingCardio() {
+        let unilateral = UnilateralSetEntry(
+            leftWeight: 40,
+            leftReps: 10,
+            rightWeight: 40,
+            rightReps: 9
+        )
+        let prior = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 1, type: .steadyState),
+            makeSet(
+                weight: 40,
+                reps: 10,
+                secondsFromNow: 2,
+                unilateral: unilateral
+            ),
+            makeSet(weight: -20, reps: 8, secondsFromNow: 3),
+        ]
+
+        let first = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior
+        )
+        #expect(first?.weight == 40)
+        #expect(first?.reps == 10)
+        #expect(first?.unilateral == unilateral)
+
+        let second = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 1,
+            priorSessionSets: prior,
+            currentSets: [
+                makeSet(
+                    weight: 40,
+                    reps: 10,
+                    secondsFromNow: 4,
+                    unilateral: unilateral
+                )
+            ],
+            upcomingSetType: .working
+        )
+        #expect(second?.weight == -20)
+        #expect(second?.reps == 8)
+    }
+
+    @Test func bodyweightWorkingSet_stillMatchesAfterLeadingCardio() {
+        let prior = [
+            makeSet(weight: 0, reps: 0, secondsFromNow: 1, type: .steadyState),
+            makeSet(weight: 0, reps: 12, secondsFromNow: 2),
+        ]
+
+        let set1 = InlineWorkoutPrefillSelection.priorSet(
+            upcomingSetIndex: 0,
+            priorSessionSets: prior
+        )
+        #expect(set1?.weight == 0)
+        #expect(set1?.reps == 12)
+        #expect(set1?.setType == .working)
+    }
+
     @Test func upcomingWorkingSet_skipsLeadingWarmupToMatchPrevColumn() {
         let prior = [
             makeSet(weight: 45, reps: 10, secondsFromNow: 1, type: .warmup),
@@ -211,7 +355,9 @@ import Testing
         weight: Double,
         reps: Int,
         secondsFromNow: TimeInterval,
-        type: ExerciseSetType = .working
+        type: ExerciseSetType = .working,
+        cardioMetrics: CardioMetrics? = nil,
+        unilateral: UnilateralSetEntry? = nil
     ) -> LoggedSet {
         LoggedSet(
             id: UUID(),
@@ -219,7 +365,9 @@ import Testing
             reps: reps,
             restTime: 90,
             timestamp: Date(timeIntervalSince1970: 1_700_000_000 + secondsFromNow),
-            setType: type
+            setType: type,
+            cardioMetrics: cardioMetrics,
+            unilateral: unilateral
         )
     }
 }
