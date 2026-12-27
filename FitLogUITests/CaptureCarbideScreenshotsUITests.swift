@@ -918,23 +918,46 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
     /// or start a sheet drag instead of scrolling the sets.
     @MainActor
     private func workoutLoggerList(in app: XCUIApplication) -> XCUIElement {
-        let lists = app.collectionViews
-        let limit = min(lists.count, 6)
-        for index in 0..<limit {
-            let list = lists.element(boundBy: index)
-            if list.buttons["fitlog.workout.inline.complete"].exists
-                || list.textFields["Wt"].exists
-                || list.staticTexts["Sets"].exists {
-                return list
+        for query in [app.collectionViews, app.tables, app.scrollViews] {
+            let limit = min(query.count, 6)
+            for index in 0..<limit {
+                let list = query.element(boundBy: index)
+                if loggerListContainsMarker(list) {
+                    return list
+                }
             }
         }
         if app.tables.firstMatch.exists {
             return app.tables.firstMatch
         }
-        if lists.firstMatch.exists {
-            return lists.firstMatch
-        }
         return app
+    }
+
+    /// Markers that stay in the logger after the list scrolls: logged-set rows,
+    /// the focused-exercise nav, and the weight field's spoken label.
+    @MainActor
+    private func loggerListContainsMarker(_ list: XCUIElement) -> Bool {
+        if list.buttons["fitlog.workout.inline.complete"].exists {
+            return true
+        }
+        if list.staticTexts["Sets"].exists || list.staticTexts["Logged segments"].exists {
+            return true
+        }
+        let weight = list.textFields.matching(
+            NSPredicate(format: "placeholderValue == %@ OR label BEGINSWITH %@", "Wt", "Weight")
+        ).firstMatch
+        if weight.exists {
+            return true
+        }
+        let loggedSet = list.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Set ")
+        ).firstMatch
+        if loggedSet.exists {
+            return true
+        }
+        return list.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Exercise ")
+        ).firstMatch.exists
     }
 
     @MainActor

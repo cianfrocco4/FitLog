@@ -977,7 +977,9 @@ struct CurrentWorkoutPullUpSheet: View {
                                                         ?? lastCompletedLog(for: log)?.loggedSets
                                                         ?? []
                                                 )
-                                                setsChartRow(log: log)
+                                                if log.loggedSets.filter({ $0.setType != .warmup }).count >= 2 {
+                                                    setsChartRow(log: log)
+                                                }
                                             }
 
                                             // Button + conditional instead of DisclosureGroup. Expanding a
