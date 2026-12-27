@@ -2388,10 +2388,15 @@ private struct TodayWorkoutCard: View {
     }
 
     private var catchUpBadge: some View {
-        Label("Catch up", systemImage: "arrow.uturn.backward.circle.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(FitlogPalette.caution)
-            .accessibilityHidden(true)
+        HStack(spacing: CarbideSpacing.xs) {
+            Image(systemName: "arrow.uturn.backward.circle.fill")
+                .accessibilityHidden(true)
+            Text("Catch up")
+        }
+        .font(CarbideTypography.caption.weight(.semibold))
+        .foregroundStyle(FitlogPalette.caution)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

@@ -93,6 +93,10 @@ import Testing
         #expect(HomeReadinessStripPresentation.compactStatus(for: .moderate) == "Moderate")
         #expect(HomeReadinessStripPresentation.compactStatus(for: .optimal) == "Ready to push")
         #expect(HomeReadinessWhyPresentation.pillTitle == "Adjusted for readiness")
+        #expect(home.contains("HStack(spacing: CarbideSpacing.xs)"))
+        #expect(home.contains("Image(systemName: \"arrow.uturn.backward.circle.fill\")"))
+        #expect(home.contains("Text(\"Catch up\")"))
+        #expect(!home.contains("Label(\"Catch up\", systemImage: \"arrow.uturn.backward.circle.fill\")"))
     }
 
     @Test func heroReadinessStatus_meetsContrastFloorOnCanvas() {
