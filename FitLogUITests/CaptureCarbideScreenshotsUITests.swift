@@ -810,6 +810,8 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     /// Bring a logged-set row on screen for `02-active-workout` without the
     /// multi-swipe retry loop that previously hung after a CollectionView swipe.
+    /// Logged sets sit below the entry row, so scroll down first. Swipe up only
+    /// when the logger has already moved off the top.
     @MainActor
     @discardableResult
     private func revealLoggedSetIfNeeded(in app: XCUIApplication, summary: String) -> Bool {
@@ -817,11 +819,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         if loggedSetButtonOnScreen(in: app, summary: summary) {
             return true
         }
-        scrollWorkoutLogger(in: app, revealBelow: false)
+        scrollWorkoutLogger(in: app, revealBelow: true)
         if loggedSetButtonOnScreen(in: app, summary: summary) {
             return true
         }
-        scrollWorkoutLogger(in: app, revealBelow: true)
+        scrollWorkoutLogger(in: app, revealBelow: false)
         return loggedSetButtonOnScreen(in: app, summary: summary)
     }
 
@@ -901,16 +903,39 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     /// Swipes the workout List, not the horizontal exercise-pill strip.
     /// Skip rest first so the 1 Hz countdown cannot block XCTest quiescence.
+    /// A swipe-down while the calm logger is already at the top drags the
+    /// workout sheet instead of scrolling, and iOS 26 XCTest then hangs.
     @MainActor
     private func scrollWorkoutLogger(in app: XCUIApplication, revealBelow: Bool) {
         skipRestTimerIfNeeded(in: app)
+        if !revealBelow, workoutLoggerIsAtTop(in: app) {
+            return
+        }
         let list = workoutLoggerList(in: app)
+        guard list.elementType != .application,
+              list.identifier != "fitlog.workout.exercisePillStrip" else { return }
         if revealBelow {
             list.swipeUp()
         } else {
             list.swipeDown()
         }
         settle(0.35)
+    }
+
+    /// True when the logger's top chrome is still on screen, so a downward
+    /// swipe would pull the sheet rather than scroll the list.
+    @MainActor
+    private func workoutLoggerIsAtTop(in app: XCUIApplication) -> Bool {
+        let complete = app.buttons["fitlog.workout.inline.complete"].firstMatch
+        if complete.exists, FitLogUITestSupport.hasOnScreenFrame(complete, in: app) {
+            return true
+        }
+        let sets = app.staticTexts["Sets"].firstMatch
+        if sets.exists, FitLogUITestSupport.hasOnScreenFrame(sets, in: app) {
+            return true
+        }
+        let loggedSegments = app.staticTexts["Logged segments"].firstMatch
+        return loggedSegments.exists && FitLogUITestSupport.hasOnScreenFrame(loggedSegments, in: app)
     }
 
     /// Prefer the vertical logger list. On iOS 26 the horizontal pill strip can
@@ -1001,18 +1026,9 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
         }
         let predicate = exercisePillPredicate(for: name)
         skipRestTimerIfNeeded(in: app)
-        // Tap a visible pill before swiping the logger. A swipe-down on a list
-        // that is already at the top can collapse the workout sheet.
-        if tapHittableExercisePill(matching: predicate, in: app),
-           waitForFocusedExercise(named: name, in: app) {
-            return
-        }
-        // The selected pill is centered. If this lift is already current, swipe
-        // the logger chrome into view before deciding the tap missed.
-        revealFocusedExerciseChromeIfNeeded(named: name, in: app)
-        if focusedExerciseVisible(named: name, in: app) {
-            return
-        }
+        // Tap a visible pill, then scroll the pinned horizontal strip. Never
+        // swipe the vertical logger here: at the top of the calm list that
+        // gesture drags the workout sheet and hangs XCTest on iOS 26.
         if tapHittableExercisePill(matching: predicate, in: app),
            waitForFocusedExercise(named: name, in: app) {
             return
@@ -1072,6 +1088,11 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
 
     @MainActor
     private func swipeExercisePillStrip(in app: XCUIApplication, revealEarlier: Bool) {
+        let identified = exercisePillStrip(in: app)
+        if identified.exists, FitLogUITestSupport.hasOnScreenFrame(identified, in: app) {
+            swipePillStrip(identified, revealEarlier: revealEarlier)
+            return
+        }
         let workSetPill = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "work sets")
         ).firstMatch
@@ -1082,22 +1103,31 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             guard strip.exists,
                   strip.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "work sets")).firstMatch.exists
             else { continue }
-            if revealEarlier {
-                strip.swipeRight()
-            } else {
-                strip.swipeLeft()
-            }
-            settle(0.3)
+            swipePillStrip(strip, revealEarlier: revealEarlier)
             return
         }
         if workSetPill.exists, FitLogUITestSupport.hasOnScreenFrame(workSetPill, in: app) {
-            if revealEarlier {
-                workSetPill.swipeRight()
-            } else {
-                workSetPill.swipeLeft()
-            }
-            settle(0.3)
+            swipePillStrip(workSetPill, revealEarlier: revealEarlier)
         }
+    }
+
+    @MainActor
+    private func exercisePillStrip(in app: XCUIApplication) -> XCUIElement {
+        let scroll = app.scrollViews["fitlog.workout.exercisePillStrip"].firstMatch
+        if scroll.exists {
+            return scroll
+        }
+        return app.otherElements["fitlog.workout.exercisePillStrip"].firstMatch
+    }
+
+    @MainActor
+    private func swipePillStrip(_ strip: XCUIElement, revealEarlier: Bool) {
+        if revealEarlier {
+            strip.swipeRight()
+        } else {
+            strip.swipeLeft()
+        }
+        settle(0.3)
     }
 
     @MainActor
@@ -1109,27 +1139,24 @@ final class CaptureCarbideScreenshotsUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-        if focusedExerciseVisible(named: name, in: app) {
-            return true
-        }
-        revealFocusedExerciseChromeIfNeeded(named: name, in: app)
         return focusedExerciseVisible(named: name, in: app)
     }
 
     /// Header / actions can sit above the fold after the logger scrolled to Wt.
     /// The focused nav bar sits at the bottom of the exercise section.
+    /// Downward swipes are skipped while the logger is already at the top.
     @MainActor
     private func revealFocusedExerciseChromeIfNeeded(named name: String, in app: XCUIApplication) {
         if focusedExerciseNavVisible(named: name, in: app)
             || selectedExercisePillExists(named: name, in: app) {
             return
         }
-        scrollWorkoutLogger(in: app, revealBelow: false)
+        scrollWorkoutLogger(in: app, revealBelow: true)
         if focusedExerciseNavVisible(named: name, in: app)
             || selectedExercisePillExists(named: name, in: app) {
             return
         }
-        scrollWorkoutLogger(in: app, revealBelow: true)
+        scrollWorkoutLogger(in: app, revealBelow: false)
     }
 
     private func exercisePillPredicate(for name: String) -> NSPredicate {

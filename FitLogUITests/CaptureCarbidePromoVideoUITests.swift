@@ -725,13 +725,33 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
     @MainActor
     private func scrollWorkoutLogger(in app: XCUIApplication, revealBelow: Bool) {
         skipRestTimerIfNeeded(in: app)
+        // A swipe-down at the top of the calm logger drags the workout sheet.
+        if !revealBelow, workoutLoggerIsAtTop(in: app) {
+            return
+        }
         let list = workoutLoggerList(in: app)
+        guard list.elementType != .application,
+              list.identifier != "fitlog.workout.exercisePillStrip" else { return }
         if revealBelow {
             list.swipeUp()
         } else {
             list.swipeDown()
         }
         settle(0.35)
+    }
+
+    @MainActor
+    private func workoutLoggerIsAtTop(in app: XCUIApplication) -> Bool {
+        let complete = app.buttons["fitlog.workout.inline.complete"].firstMatch
+        if complete.exists, FitLogUITestSupport.hasOnScreenFrame(complete, in: app) {
+            return true
+        }
+        let sets = app.staticTexts["Sets"].firstMatch
+        if sets.exists, FitLogUITestSupport.hasOnScreenFrame(sets, in: app) {
+            return true
+        }
+        let loggedSegments = app.staticTexts["Logged segments"].firstMatch
+        return loggedSegments.exists && FitLogUITestSupport.hasOnScreenFrame(loggedSegments, in: app)
     }
 
     /// Prefer the vertical logger list over the horizontal exercise-pill strip.
@@ -754,9 +774,6 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
                     return element
                 }
             }
-        }
-        if app.collectionViews.firstMatch.exists {
-            return app.collectionViews.firstMatch
         }
         if app.tables.firstMatch.exists {
             return app.tables.firstMatch
@@ -805,6 +822,11 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
            focusedExerciseVisible(named: name, in: app) {
             return
         }
+        revealExercisePill(matching: predicate, in: app)
+        if tapFirstHittableIfPresent(in: app, matching: predicate, timeout: 3),
+           focusedExerciseVisible(named: name, in: app) {
+            return
+        }
         for _ in 0..<4 {
             let previous = app.buttons["Previous exercise"].firstMatch
             guard previous.waitForExistence(timeout: 1), previous.isEnabled else { break }
@@ -818,6 +840,57 @@ final class CaptureCarbidePromoVideoUITests: XCTestCase {
             focusedExerciseVisible(named: name, in: app),
             "Should focus exercise \(name)"
         )
+    }
+
+    /// The pill strip centers the current exercise, so an earlier lift can sit
+    /// off-screen. Scroll the horizontal strip instead of the workout list.
+    @MainActor
+    private func revealExercisePill(matching predicate: NSPredicate, in app: XCUIApplication) {
+        for _ in 0..<4 {
+            if hittableExercisePillExists(matching: predicate, in: app) {
+                return
+            }
+            swipeExercisePillStrip(in: app, revealEarlier: true)
+        }
+        for _ in 0..<4 {
+            if hittableExercisePillExists(matching: predicate, in: app) {
+                return
+            }
+            swipeExercisePillStrip(in: app, revealEarlier: false)
+        }
+    }
+
+    @MainActor
+    private func hittableExercisePillExists(matching predicate: NSPredicate, in app: XCUIApplication) -> Bool {
+        let query = app.buttons.matching(predicate)
+        let limit = min(query.count, 12)
+        for index in 0..<limit {
+            if FitLogUITestSupport.isSafelyHittable(query.element(boundBy: index), in: app) {
+                return true
+            }
+        }
+        return false
+    }
+
+    @MainActor
+    private func swipeExercisePillStrip(in app: XCUIApplication, revealEarlier: Bool) {
+        let strip = exercisePillStrip(in: app)
+        guard strip.exists, FitLogUITestSupport.hasOnScreenFrame(strip, in: app) else { return }
+        if revealEarlier {
+            strip.swipeRight()
+        } else {
+            strip.swipeLeft()
+        }
+        settle(0.3)
+    }
+
+    @MainActor
+    private func exercisePillStrip(in app: XCUIApplication) -> XCUIElement {
+        let scroll = app.scrollViews["fitlog.workout.exercisePillStrip"].firstMatch
+        if scroll.exists {
+            return scroll
+        }
+        return app.otherElements["fitlog.workout.exercisePillStrip"].firstMatch
     }
 
     @MainActor
