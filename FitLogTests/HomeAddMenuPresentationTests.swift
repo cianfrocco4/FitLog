@@ -1,0 +1,144 @@
+//
+//  HomeAddMenuPresentationTests.swift
+//  FitLogTests
+//
+
+import Foundation
+import Testing
+@testable import FitLog
+
+@Suite struct HomeAddMenuPresentationTests {
+    @Test func addMenu_containsOnlyCreationActions() {
+        #expect(
+            HomeAddMenuPresentation.containsOnlyCreationActions(
+                HomeAddMenuPresentation.creationActionTitles
+            )
+        )
+        #expect(HomeAddMenuPresentation.creationActionTitles == [
+            "New workout",
+            "Build program",
+            "New exercise"
+        ])
+        #expect(
+            HomeAddMenuPresentation.excludesViewShortcuts(
+                HomeAddMenuPresentation.creationActionTitles
+            )
+        )
+        #expect(HomeAddMenuPresentation.excludedViewShortcutTitles == [
+            "Progress",
+            "Readiness",
+            "Ask Coach"
+        ])
+        #expect(HomeAddMenuPresentation.accessibilityHint == "New workout, program, or exercise")
+    }
+
+    @Test func homeSource_addMenuOmitsViewAndTabShortcuts() throws {
+        let home = try homeViewSource()
+        let addMenu = try homeAddMenuSource(in: home)
+
+        #expect(addMenu.contains("HomeAddMenuPresentation.newWorkoutTitle"))
+        #expect(addMenu.contains("HomeAddMenuPresentation.buildProgramTitle"))
+        #expect(addMenu.contains("HomeAddMenuPresentation.newExerciseTitle"))
+        #expect(home.contains("HomeAddMenuPresentation.accessibilityHint"))
+
+        for shortcut in HomeAddMenuPresentation.excludedViewShortcutTitles {
+            #expect(!addMenu.contains("Button(\"\(shortcut)\""))
+        }
+        #expect(!addMenu.contains("Button(\"Cardio get started\""))
+        #expect(!addMenu.contains("FitLogA11yID.homeAskCoach"))
+        #expect(!home.contains("homeShowsAskCoachInAddMenu"))
+        #expect(!home.contains("New workout, program, exercise, or Ask Coach"))
+    }
+
+    @Test func homeHeroReadinessControl_opensReadinessInOneTap() throws {
+        let home = try homeViewSource()
+
+        #expect(home.contains("Button(action: openReadinessFromHero)"))
+        #expect(home.contains("FitLogA11yID.homeReadinessHero"))
+        #expect(home.contains(".carbideTapTarget()"))
+        #expect(home.contains("FitlogPalette.secondaryText"))
+        #expect(home.contains("showReadinessDetail = true"))
+        #expect(home.contains("ReadinessDetailView(viewModel: readinessVM"))
+
+        let missing = HomeTodayHeroPresentation.make(
+            date: Date(timeIntervalSince1970: 1_798_156_800),
+            plan: .missingWorkout,
+            workoutDetail: nil,
+            durationSummary: nil,
+            readinessLine: "Moderate",
+            nextWorkoutName: nil
+        )
+        #expect(missing.readinessLine == "Moderate")
+        #expect(!missing.workoutMetadataLine.contains("Moderate"))
+
+        #expect(
+            HomeTodayHeroPresentation.readinessMetadata(
+                score: nil,
+                isLoading: false,
+                healthConnectState: .hidden
+            ) == "Readiness"
+        )
+        #expect(HomeReadinessStripPresentation.compactStatus(for: .moderate) == "Moderate")
+        #expect(HomeReadinessStripPresentation.compactStatus(for: .optimal) == "Ready to push")
+        #expect(HomeReadinessWhyPresentation.pillTitle == "Adjusted for readiness")
+    }
+
+    @Test func heroReadinessStatus_meetsContrastFloorOnCanvas() {
+        #expect(CarbideHitTarget.minimum == 44)
+
+        let darkCanvas = RGB(11, 15, 20)
+        let steel = RGB(142, 155, 174)
+        let ice = RGB(56, 189, 248)
+        let lightCanvas = RGB(241, 244, 247)
+        let lightSecondary = RGB(71, 84, 102)
+        let lightAccent = RGB(2, 132, 199)
+
+        #expect(contrastRatio(steel, darkCanvas) >= 4.5)
+        #expect(contrastRatio(ice, darkCanvas) >= 4.5)
+        #expect(contrastRatio(lightSecondary, lightCanvas) >= 4.5)
+        #expect(contrastRatio(lightAccent, lightCanvas) >= 4.5)
+    }
+
+    private func homeViewSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let homeURL = root.appending(path: "FitLog/HomeView.swift")
+        return try String(contentsOf: homeURL, encoding: .utf8)
+    }
+
+    private func homeAddMenuSource(in home: String) throws -> String {
+        guard let start = home.range(of: "Menu {"),
+              let end = home.range(of: "} label: {\n                        Label(\"Add\"", range: start.upperBound..<home.endIndex)
+        else {
+            Issue.record("Home Add menu source was not found")
+            return ""
+        }
+        return String(home[start.lowerBound..<end.upperBound])
+    }
+}
+
+private struct RGB {
+    let r: Double
+    let g: Double
+    let b: Double
+
+    init(_ r: Double, _ g: Double, _ b: Double) {
+        self.r = r / 255
+        self.g = g / 255
+        self.b = b / 255
+    }
+}
+
+private func linearized(_ channel: Double) -> Double {
+    channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+}
+
+private func relativeLuminance(_ color: RGB) -> Double {
+    0.2126 * linearized(color.r) + 0.7152 * linearized(color.g) + 0.0722 * linearized(color.b)
+}
+
+private func contrastRatio(_ first: RGB, _ second: RGB) -> Double {
+    let lighter = max(relativeLuminance(first), relativeLuminance(second))
+    let darker = min(relativeLuminance(first), relativeLuminance(second))
+    return (lighter + 0.05) / (darker + 0.05)
+}

@@ -118,8 +118,9 @@ import Testing
             locale: Locale(identifier: "en_US")
         )
         #expect(missing.workoutMetadataLine.contains("Update the split in Plan"))
-        #expect(missing.readinessLine == nil)
-        #expect(missing.metadataLine == missing.workoutMetadataLine)
+        #expect(missing.readinessLine == "Ready to push")
+        #expect(!missing.workoutMetadataLine.contains("Ready to push"))
+        #expect(missing.metadataLine.contains("Ready to push"))
     }
 
     @Test func genericStartTitle_fallsBackWhenWorkoutNameIsMissing() {
@@ -149,13 +150,7 @@ import Testing
         #expect(presentation.overflow == nil)
         #expect(chrome.showsStandaloneOverflowRow == false)
         #expect(chrome.showsCatchUpCard)
-        #expect(chrome.askCoachPlacement == .catchUpOverflowAndAddMenu)
-        #expect(
-            HomeTodayHeroPresentation.showsAskCoachInAddMenu(
-                plan: .unscheduled(hasCatchUpMakeup: true),
-                hasCatchUpMakeup: true
-            )
-        )
+        #expect(chrome.askCoachPlacement == .catchUpOverflow)
     }
 
     @Test func unscheduledWithoutCatchUp_neverShowsStandaloneOverflow() {
@@ -178,7 +173,7 @@ import Testing
         #expect(presentation.overflow == nil)
         #expect(chrome.showsStandaloneOverflowRow == false)
         #expect(chrome.showsCatchUpCard == false)
-        #expect(chrome.askCoachPlacement == .addMenu)
+        #expect(chrome.askCoachPlacement == .coachTab)
         #expect(
             HomeTodayHeroPresentation.showsStandaloneHeroOverflow(
                 for: .unscheduled(hasCatchUpMakeup: false)
@@ -191,11 +186,11 @@ import Testing
         #expect(HomeTodayHeroPresentation.showsStandaloneHeroOverflow(for: .missingWorkout) == false)
         #expect(
             HomeTodayHeroPresentation.chrome(plan: .rest, hasCatchUpMakeup: true).askCoachPlacement
-                == .catchUpOverflowAndAddMenu
+                == .catchUpOverflow
         )
         #expect(
             HomeTodayHeroPresentation.chrome(plan: .missingWorkout, hasCatchUpMakeup: false)
-                .askCoachPlacement == .addMenu
+                .askCoachPlacement == .coachTab
         )
         #expect(
             HomeTodayHeroPresentation.chrome(

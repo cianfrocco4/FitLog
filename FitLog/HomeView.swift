@@ -58,7 +58,6 @@ struct HomeView: View {
     @State private var cachedOutstandingMakeups: [TrainingProgramService.OutstandingMissedMakeup] = []
     @State private var cachedTodayCompletedRefs: Set<String> = []
     @State private var cachedProgressSummary: HomeProgressSummary?
-    @State private var cachedWeeklyRecap: WorkoutAnalyticsCalculator.WeeklyRecapSummary?
     @State private var workoutSearch = HomeWorkoutSearchPresentation.collapsed
     @FocusState private var isWorkoutSearchFieldFocused: Bool
     @State private var isWorkoutLibraryExpanded = false
@@ -81,8 +80,6 @@ struct HomeView: View {
     @State private var showMissedDayRescheduleSheet = false
     @State private var missedDayRescheduleUndo: MissedDayRescheduleSessionUndo?
     @State private var missedDayRescheduleFeedbackSerial = 0
-    @State private var showProgressDetail = false
-    @State private var pendingHistoryAfterProgressSheet = false
     @State private var showCardioGetStartedSheet = false
     @State private var pendingCardioSheetFollowUp: HomeCardioSheetFollowUp?
     @State private var showLimitationCheckInSheet = false
@@ -144,13 +141,6 @@ struct HomeView: View {
             }
             return .missingWorkout
         }
-    }
-
-    private var homeShowsAskCoachInAddMenu: Bool {
-        HomeTodayHeroPresentation.showsAskCoachInAddMenu(
-            plan: homeTodayHeroPlanKind,
-            hasCatchUpMakeup: cachedOutstandingMakeups.contains(where: shouldShowCatchUpMakeupCard)
-        )
     }
 
     private var homeFlaggedPlannedExercises: [FlaggedPlannedExercise] {
@@ -494,7 +484,6 @@ struct HomeView: View {
         cachedTodayPlan = dataVM.resolvedScheduleDay(for: Date(), calendar: .current)
         cachedOutstandingMakeups = dataVM.outstandingMissedMakeups(calendar: .current)
         cachedProgressSummary = dataVM.homeProgressSummary(referenceDate: Date(), calendar: .current)
-        cachedWeeklyRecap = dataVM.weeklyRecapSummary()
         cachedSundayWeeklyRecap = makeSundayWeeklyRecap()
 
         let cal = Calendar.current
@@ -840,19 +829,6 @@ struct HomeView: View {
         }
     }
 
-    private func weekInReviewDetail(_ recap: WorkoutAnalyticsCalculator.WeeklyRecapSummary) -> String {
-        var parts = [WeightStoreConversion.formatVolumeLbRep(recap.volumeThisWeekLbRep, unit: userPreferences.weightDisplayUnit)]
-        if let fr = recap.volumeChangeFraction, recap.sessionsPriorWeek > 0 {
-            let pct = Int((fr * 100).rounded())
-            parts.append(
-                pct >= 0
-                    ? "Volume up about \(pct)% vs last week."
-                    : "Volume down about \(-pct)% vs last week."
-            )
-        }
-        return parts.joined(separator: " ")
-    }
-
     @ViewBuilder
     private var homeWorkoutsLibrarySection: some View {
         if !isFirstRunHome {
@@ -1041,50 +1017,21 @@ struct HomeView: View {
                         }
                     }
                     Menu {
-                        Button("New workout", systemImage: "plus.rectangle.on.folder") {
+                        Button(HomeAddMenuPresentation.newWorkoutTitle, systemImage: "plus.rectangle.on.folder") {
                             newWorkoutLaunchHint = nil
                             showNewWorkout = true
                         }
-                        Button("Build program", systemImage: "rectangle.stack.badge.plus") {
+                        Button(HomeAddMenuPresentation.buildProgramTitle, systemImage: "rectangle.stack.badge.plus") {
                             openPlanProgramSurface()
                         }
-                        Button("New exercise", systemImage: "dumbbell") {
+                        Button(HomeAddMenuPresentation.newExerciseTitle, systemImage: "dumbbell") {
                             showNewExercise = true
-                        }
-                        if cachedProgressSummary != nil {
-                            Button("Progress", systemImage: "chart.line.uptrend.xyaxis") {
-                                showProgressDetail = true
-                            }
-                        }
-                        Button("Readiness", systemImage: HomeUtilityRowLayout.readinessSystemImage) {
-                            openReadinessFromHero()
-                        }
-                        if shouldShowCardioGetStartedCard {
-                            Button("Cardio get started", systemImage: "figure.run") {
-                                showCardioGetStartedSheet = true
-                            }
-                        }
-                        if homeShowsAskCoachInAddMenu {
-                            Button("Ask Coach", systemImage: "bubble.left.and.bubble.right") {
-                                openAskCoachFromHome(
-                                    todayWorkoutName: nil,
-                                    isRestDay: {
-                                        if case .rest = cachedTodayPlan { return true }
-                                        return false
-                                    }()
-                                )
-                            }
-                            .accessibilityIdentifier(FitLogA11yID.homeAskCoach)
                         }
                     } label: {
                         Label("Add", systemImage: "plus.circle")
                     }
                     .accessibilityLabel("Add")
-                    .accessibilityHint(
-                        homeShowsAskCoachInAddMenu
-                            ? "New workout, program, exercise, or Ask Coach"
-                            : "New workout, program, or exercise"
-                    )
+                    .accessibilityHint(HomeAddMenuPresentation.accessibilityHint)
                 }
             }
             .carbideOwnedEditMode()
@@ -1283,31 +1230,6 @@ struct HomeView: View {
                 }
                 .environment(consistencyLockModel)
                 .carbideInactiveEditMode()
-            }
-            .sheet(isPresented: $showProgressDetail, onDismiss: runPendingProgressSheetFollowUp) {
-                if let progress = cachedProgressSummary {
-                    HomeProgressDetailSheet(
-                        summary: progress,
-                        weekInReviewSessions: cachedWeeklyRecap?.sessionsThisWeek ?? 0,
-                        weekInReviewSubtitle: cachedWeeklyRecap.map {
-                            HomeWeekInReviewPolicy.collapsedSubtitle(
-                                sessionsThisWeek: $0.sessionsThisWeek,
-                                setsThisWeek: $0.setsThisWeek
-                            )
-                        } ?? "",
-                        weekInReviewDetail: cachedWeeklyRecap.map(weekInReviewDetail),
-                        weekInReviewMetGoal: cachedWeeklyRecap?.metWeeklyGoal ?? false,
-                        readinessTrendSummaries: readinessVM.todayScore.map {
-                            ["Today: \($0.score)/100 — \($0.band.displayTitle)"]
-                        } ?? [],
-                        onSeeStats: {
-                            pendingHistoryAfterProgressSheet = true
-                            showProgressDetail = false
-                        },
-                        onDismiss: { showProgressDetail = false }
-                    )
-                    .carbideInactiveEditMode()
-                }
             }
             .sheet(isPresented: $showCardioGetStartedSheet, onDismiss: runPendingCardioSheetFollowUp) {
                 HomeCardioGetStartedSheet(
@@ -1560,15 +1482,6 @@ struct HomeView: View {
         }
     }
 
-    private func runPendingProgressSheetFollowUp() {
-        guard HomeDashboardLayoutPolicy.shouldRunQueuedFollowUp(sheetStillPresented: showProgressDetail) else {
-            return
-        }
-        guard pendingHistoryAfterProgressSheet else { return }
-        pendingHistoryAfterProgressSheet = false
-        rootTabSelection?.wrappedValue = .history
-    }
-
     private func startInstantCardio(_ template: CardioQuickAddTemplate) {
         guard let exercise = template.resolveExercise(in: dataVM.globalExercises) else {
             showCardioResolveFailureAlert = true
@@ -1753,7 +1666,10 @@ struct HomeView: View {
         if let readinessLine = hero.readinessLine {
             Button(action: openReadinessFromHero) {
                 Text(readinessLine)
+                    .font(CarbideTypography.body)
+                    .foregroundStyle(FitlogPalette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
+                    .carbideTapTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(homeReadinessStrip.accessibilityLabel)
@@ -2561,20 +2477,22 @@ private struct TodayWorkoutCard: View {
                     readinessWhyTapSerial += 1
                     onShowReadinessWhy?()
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
                         if banner.adjustment.mode != .insufficientData {
                             Text(HomeReadinessWhyPresentation.pillTitle)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .font(CarbideTypography.caption.weight(.semibold))
+                                .foregroundStyle(FitlogPalette.accent)
+                                .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
+                                .padding(.vertical, CarbideSpacing.pillVerticalPadding)
+                                .background(FitlogPalette.accent.opacity(0.14), in: Capsule())
                         }
                         Text(banner.line)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(CarbideTypography.caption)
+                            .foregroundStyle(FitlogPalette.secondaryText)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .carbideTapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(banner.accessibilitySummary)

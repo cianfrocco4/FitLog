@@ -39,10 +39,9 @@ import Testing
         #expect(!home.contains("NavigationStack {\n            homeStackWithPresentation\n        }\n        .carbideOwnedEditMode()"))
         #expect(!home.contains("EditButton()"))
         #expect(!home.contains("homeAskCoachOverflowButton"))
-        #expect(home.contains("FitLogA11yID.homeAskCoach"))
-        #expect(home.contains("homeShowsAskCoachInAddMenu"))
-        #expect(home.contains("New workout, program, or exercise"))
-        #expect(home.contains("New workout, program, exercise, or Ask Coach"))
+        #expect(home.contains("HomeAddMenuPresentation.accessibilityHint"))
+        #expect(!home.contains("homeShowsAskCoachInAddMenu"))
+        #expect(!home.contains("New workout, program, exercise, or Ask Coach"))
     }
 
     @Test func chromeSource_usesExplicitEditLabelAndHonorsDisabledState() throws {
