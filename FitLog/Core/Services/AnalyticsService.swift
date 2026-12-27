@@ -282,11 +282,10 @@ final class AnalyticsService {
 
     /// Records `review_prompt_shown` when a system review prompt is requested.
     ///
-    /// There is no `requestReview` call site yet. Call this once at the moment
-    /// the prompt is shown, for example
-    /// `AnalyticsService.shared.trackReviewPromptShown(surface: "post_workout")`.
-    /// `surface` must be a short categorical token. Emails, user ids, and
-    /// free-form text are dropped before the event is stored or logged.
+    /// `AppStoreReviewPromptCoordinator` is the live `requestReview` call site and
+    /// emits `review_prompt_shown` with a `reason` token. This helper remains for
+    /// funnel tests and any extra surface that needs a categorical `surface` token.
+    /// Emails, user ids, and free-form text are dropped before the event is stored or logged.
     @discardableResult
     func trackReviewPromptShown(surface: String) -> Bool {
         emit(.reviewPromptShown, properties: ["surface": surface], dedupeKey: nil, occurredAt: nil)

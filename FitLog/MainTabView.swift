@@ -405,13 +405,9 @@ struct MainTabView: View {
                 name: .fitlogOpenHistorySession,
                 object: summary.id
             )
-            // Done would have opened the paywall; History does not, so the completion
-            // moment can still request a review.
-            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: false)
         }
-        if kind == .askCoach {
-            considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: false)
-        }
+        let deferReview = WorkoutCompletionNavigation.shouldDeferReviewForUpcomingPaywall(after: kind)
+        considerAppStoreReviewPrompt(for: summary, deferForUpcomingPaywall: deferReview)
         if WorkoutCompletionNavigation.shouldOfferPostWorkoutPaywall(after: kind) {
             maybePresentPostWorkoutPaywall()
         }
@@ -419,12 +415,14 @@ struct MainTabView: View {
 
     /// Asks for an App Store review on the completion flow when the moment is eligible.
     /// The completion view waits until the share preview and activity sheet are gone.
-    /// While Done will present the paywall, the request is skipped so the two prompts do not stack.
+    /// While Done or View in History will present the paywall, the request is skipped
+    /// so the two prompts do not stack. Returns true when a review was requested.
+    @discardableResult
     private func considerAppStoreReviewPrompt(
         for summary: WorkoutCompletionSummary,
         deferForUpcomingPaywall: Bool
-    ) {
-        guard !FitLogUITestLaunch.isActive || FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return }
+    ) -> Bool {
+        guard !FitLogUITestLaunch.isActive || FitLogUITestLaunch.shouldSurfaceReviewPrompt else { return false }
         if FitLogUITestLaunch.shouldSurfaceReviewPrompt {
             // Erase-all can reset onboarding after launch. Restore that flag only.
             // Do not clear the cooldown the first prompt just recorded.
@@ -438,7 +436,7 @@ struct MainTabView: View {
             hasSeenPostWorkoutPaywall: userPreferences.hasSeenPostWorkoutPaywall,
             completedSessionCount: dataVM.completedSessions.count
         )
-        AppStoreReviewPrompting.live.considerPrompt(
+        return AppStoreReviewPrompting.live.considerPrompt(
             personalRecordCount: summary.personalRecordCount,
             completedSessionCount: dataVM.completedSessions.count,
             isOnboarding: showOnboarding || !userPreferences.hasCompletedOnboarding,
