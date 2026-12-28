@@ -182,7 +182,9 @@ enum InSessionCoachActionParser {
             ?? intValue(dictionary["warmUpCount"])
 
         var warmupSets: [InSessionCoachWarmupSet] = []
-        if let rawSets = dictionary["warmupSets"] as? [Any] ?? dictionary["sets"] as? [Any] {
+        let rawWarmupSets = dictionary["warmupSets"] ?? dictionary["sets"]
+        let warmupSetsExplicit = rawWarmupSets != nil
+        if let rawSets = rawWarmupSets as? [Any] {
             for item in rawSets {
                 guard let set = item as? [String: Any] else { continue }
                 guard let weight = doubleValue(set["weight"]) ?? doubleValue(set["weightLb"]) ?? doubleValue(set["targetWeight"]),
@@ -207,6 +209,7 @@ enum InSessionCoachActionParser {
             unit: unit,
             warmupCount: warmupCount,
             warmupSets: warmupSets,
+            warmupSetsExplicit: warmupSetsExplicit,
             weightIsStoredPounds: storedPounds != nil
         )
     }

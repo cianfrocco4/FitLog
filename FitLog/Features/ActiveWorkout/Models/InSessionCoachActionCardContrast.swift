@@ -57,6 +57,10 @@ enum InSessionCoachActionCardContrast {
         )
     }
 
+    static func impactLineContrast(isLight: Bool) -> Double {
+        cardTextContrast(isLight: isLight)
+    }
+
     private static func linearized(_ channel: Double) -> Double {
         channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
     }

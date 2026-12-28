@@ -18,6 +18,8 @@ struct ActiveWorkoutCoachPane: View {
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(EntitlementStore.self) private var entitlementStore
     @FocusState private var composerFocused: Bool
+    @State private var pendingSwapMessage: InSessionCoachMessage?
+    @State private var showSwapClearsSetsConfirm = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +46,23 @@ struct ActiveWorkoutCoachPane: View {
             refreshContext()
         }
         .accessibilityIdentifier(FitLogA11yID.inSessionCoachSheet)
+        .confirmationDialog(
+            "Swap and clear logged sets?",
+            isPresented: $showSwapClearsSetsConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Swap & Clear", role: .destructive) {
+                if let pendingSwapMessage {
+                    apply(pendingSwapMessage, allowClearingLoggedSets: true)
+                }
+                pendingSwapMessage = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingSwapMessage = nil
+            }
+        } message: {
+            Text("This exercise already has logged sets. Swapping replaces the movement and clears those sets so history stays accurate.")
+        }
     }
 
     private var chipRow: some View {
@@ -98,8 +117,9 @@ struct ActiveWorkoutCoachPane: View {
             if let action = message.action {
                 InSessionCoachActionCardView(
                     summary: action.summary,
+                    impactLine: swapImpactLine(for: action),
                     isApplied: message.isApplied || viewModel.isApplied(messageId: message.id),
-                    onApply: { apply(message) }
+                    onApply: { requestApply(message) }
                 )
             }
         }
@@ -169,14 +189,46 @@ struct ActiveWorkoutCoachPane: View {
         refreshContext()
     }
 
-    private func apply(_ message: InSessionCoachMessage) {
+    private func requestApply(_ message: InSessionCoachMessage) {
+        guard let action = message.action else { return }
+        if action.kind == .swapExercise, loggedSetCount > 0 {
+            pendingSwapMessage = message
+            showSwapClearsSetsConfirm = true
+            return
+        }
+        apply(message, allowClearingLoggedSets: false)
+    }
+
+    private func apply(_ message: InSessionCoachMessage, allowClearingLoggedSets: Bool) {
         let applied = viewModel.apply(messageId: message.id) { action in
-            currentVM.applyInSessionCoachAction(action, exerciseIndex: exerciseIndex)
+            currentVM.applyInSessionCoachAction(
+                action,
+                exerciseIndex: exerciseIndex,
+                allowClearingLoggedSets: allowClearingLoggedSets
+            )
         }
         if applied {
             onApplied()
             refreshContext()
         }
+    }
+
+    private var loggedSetCount: Int {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              logs.indices.contains(exerciseIndex)
+        else { return 0 }
+        return logs[exerciseIndex].loggedSets.count
+    }
+
+    private func swapImpactLine(for action: InSessionCoachValidatedAction) -> String? {
+        guard action.kind == .swapExercise, loggedSetCount > 0 else { return nil }
+        let name: String
+        if let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(exerciseIndex) {
+            name = currentVM.dataManager.displayName(for: logs[exerciseIndex].workoutExercise)
+        } else {
+            name = "this exercise"
+        }
+        return "Replaces \(name) and clears \(loggedSetCount) logged set(s)"
     }
 }
 

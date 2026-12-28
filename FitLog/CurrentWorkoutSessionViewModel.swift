@@ -1101,7 +1101,8 @@ final class CurrentWorkoutSessionViewModel {
     @discardableResult
     func applyInSessionCoachAction(
         _ action: InSessionCoachValidatedAction,
-        exerciseIndex: Int
+        exerciseIndex: Int,
+        allowClearingLoggedSets: Bool = false
     ) -> Bool {
         guard var session = currentSession, session.endTime == nil else { return false }
         let priorExerciseId = session.exerciseLogs.indices.contains(exerciseIndex)
@@ -1110,7 +1111,12 @@ final class CurrentWorkoutSessionViewModel {
         let prefillCursorBefore = session.exerciseLogs.indices.contains(exerciseIndex)
             ? session.exerciseLogs[exerciseIndex].prefilledSetCursor
             : nil
-        guard InSessionCoachSessionMutator.apply(action, to: &session, exerciseIndex: exerciseIndex) else {
+        guard InSessionCoachSessionMutator.apply(
+            action,
+            to: &session,
+            exerciseIndex: exerciseIndex,
+            allowClearingLoggedSets: allowClearingLoggedSets
+        ) else {
             return false
         }
         currentSession = session

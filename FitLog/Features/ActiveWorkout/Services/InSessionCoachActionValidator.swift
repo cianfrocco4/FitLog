@@ -133,6 +133,9 @@ enum InSessionCoachActionValidator {
     ) -> InSessionCoachValidatedAction? {
         var prescriptions: [WarmupSetPrescription] = []
 
+        if payload.warmupSetsExplicit, payload.warmupSets.isEmpty {
+            return nil
+        }
         if !payload.warmupSets.isEmpty {
             for set in payload.warmupSets {
                 guard set.weight.isFinite, set.reps >= InSessionCoachBounds.minReps, set.reps <= InSessionCoachBounds.maxReps else {

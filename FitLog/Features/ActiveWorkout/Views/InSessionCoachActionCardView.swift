@@ -9,6 +9,7 @@ import SwiftUI
 
 struct InSessionCoachActionCardView: View {
     let summary: String
+    var impactLine: String? = nil
     let isApplied: Bool
     let onApply: () -> Void
 
@@ -19,6 +20,14 @@ struct InSessionCoachActionCardView: View {
                 .foregroundStyle(FitlogPalette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+
+            if let impactLine, !impactLine.isEmpty {
+                Text(impactLine)
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(impactLine)
+            }
 
             if isApplied {
                 Text("Applied ✓")

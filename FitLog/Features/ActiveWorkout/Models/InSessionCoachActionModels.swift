@@ -50,6 +50,8 @@ struct InSessionCoachActionPayload: Equatable, Sendable {
     var unit: String?
     var warmupCount: Int?
     var warmupSets: [InSessionCoachWarmupSet]
+    /// True when the reply included a `warmupSets` array, even if every entry was invalid.
+    var warmupSetsExplicit: Bool
     /// True when `targetWeight` is already stored pounds (`targetWeightLb`).
     var weightIsStoredPounds: Bool
 
@@ -62,6 +64,7 @@ struct InSessionCoachActionPayload: Equatable, Sendable {
         unit: String? = nil,
         warmupCount: Int? = nil,
         warmupSets: [InSessionCoachWarmupSet] = [],
+        warmupSetsExplicit: Bool = false,
         weightIsStoredPounds: Bool = false
     ) {
         self.kind = kind
@@ -72,6 +75,7 @@ struct InSessionCoachActionPayload: Equatable, Sendable {
         self.unit = unit
         self.warmupCount = warmupCount
         self.warmupSets = warmupSets
+        self.warmupSetsExplicit = warmupSetsExplicit
         self.weightIsStoredPounds = weightIsStoredPounds
     }
 }

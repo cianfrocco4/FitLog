@@ -187,6 +187,20 @@ struct InSessionCoachActionValidatorTests {
         )
         #expect(badWarmups == nil)
 
+        let invalidWarmupSets = InSessionCoachActionValidator.ingest(
+            raw: """
+            Ramp in first.
+            ```json
+            {"reply":"Ramp in first.","inSessionAction":{"type":"add_warmup_sets","warmupCount":2,"warmupSets":[{"weight":"heavy","reps":0},{"reps":8}]}}
+            ```
+            """,
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(invalidWarmupSets.action == nil)
+        #expect(invalidWarmupSets.displayText == "Ramp in first.")
+
         let plain = InSessionCoachActionValidator.ingest(
             raw: "Brace before you press.",
             catalog: catalog,
@@ -292,6 +306,8 @@ struct InSessionCoachActionCardContrastTests {
         #expect(InSessionCoachActionCardContrast.applyCTAContrast(isLight: false) >= floor)
         #expect(InSessionCoachActionCardContrast.appliedLabelContrast(isLight: true) >= floor)
         #expect(InSessionCoachActionCardContrast.appliedLabelContrast(isLight: false) >= floor)
+        #expect(InSessionCoachActionCardContrast.impactLineContrast(isLight: true) >= floor)
+        #expect(InSessionCoachActionCardContrast.impactLineContrast(isLight: false) >= floor)
     }
 }
 
@@ -350,13 +366,80 @@ struct InSessionCoachApplyAndMutationTests {
             remainingSetCount: remainingBefore,
             targetReps: 8
         )
-        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0, allowClearingLoggedSets: true))
 
         let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
         #expect(log.workoutExercise.exerciseId == fixture.dumbbellBench.id)
         #expect(log.loggedSets.isEmpty)
         #expect(InSessionCoachSessionMutator.remainingSetCount(for: log) == remainingBefore)
         #expect(log.workoutExercise.recommendedSets == remainingBefore)
+    }
+
+    @Test func swapRefusesToClearLoggedSetsWithoutConfirmation() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 0))
+        let logged = try #require(fixture.vm.currentSession?.exerciseLogs[0].loggedSets)
+        let viewModel = InSessionCoachViewModel()
+        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        viewModel.refresh(context: context, catalog: fixture.catalog)
+        viewModel.ingestAssistantReply(
+            """
+            Dumbbells are open.
+            ```json
+            {"reply":"Dumbbells are open.","inSessionAction":{"type":"swap_exercise","exerciseName":"Dumbbell Bench Press"}}
+            ```
+            """,
+            context: context
+        )
+        let message = try #require(viewModel.messages.last)
+        let refused = viewModel.apply(messageId: message.id) { action in
+            fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0, allowClearingLoggedSets: false)
+        }
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(!refused)
+        #expect(!viewModel.isApplied(messageId: message.id))
+        #expect(log.workoutExercise.exerciseId == fixture.bench.id)
+        #expect(log.loggedSets.map(\.id) == logged.map(\.id))
+        #expect(log.loggedSets.map(\.weight) == logged.map(\.weight))
+    }
+
+    @Test func confirmedSwapClearsLoggedSetsAndPreservesRemainingCount() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 0))
+        let remainingBefore = InSessionCoachSessionMutator.remainingSetCount(
+            for: try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        )
+        let action = InSessionCoachValidatedAction(
+            kind: .swapExercise,
+            summary: "Swap to Dumbbell Bench Press · 2×8",
+            swapExercise: fixture.dumbbellBench,
+            remainingSetCount: remainingBefore,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0, allowClearingLoggedSets: true))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.workoutExercise.exerciseId == fixture.dumbbellBench.id)
+        #expect(log.loggedSets.isEmpty)
+        #expect(InSessionCoachSessionMutator.remainingSetCount(for: log) == remainingBefore)
+    }
+
+    @Test func swapWithNoLoggedSetsAppliesWithoutClearingPermission() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let action = InSessionCoachValidatedAction(
+            kind: .swapExercise,
+            summary: "Swap to Dumbbell Bench Press · 3×8",
+            swapExercise: fixture.dumbbellBench,
+            remainingSetCount: 3,
+            targetReps: 8
+        )
+        #expect(fixture.vm.currentSession?.exerciseLogs[0].loggedSets.isEmpty == true)
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0, allowClearingLoggedSets: false))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.workoutExercise.exerciseId == fixture.dumbbellBench.id)
+        #expect(log.loggedSets.isEmpty)
     }
 
     @Test func adjustTargetUpdatesUpcomingPrefillWithoutChangingLoggedSetsOrRest() throws {

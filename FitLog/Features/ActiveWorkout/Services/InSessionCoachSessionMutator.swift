@@ -54,7 +54,8 @@ enum InSessionCoachSessionMutator {
     static func apply(
         _ action: InSessionCoachValidatedAction,
         to session: inout WorkoutSession,
-        exerciseIndex: Int
+        exerciseIndex: Int,
+        allowClearingLoggedSets: Bool = false
     ) -> Bool {
         guard session.exerciseLogs.indices.contains(exerciseIndex) else { return false }
         switch action.kind {
@@ -65,7 +66,8 @@ enum InSessionCoachSessionMutator {
                 remainingSetCount: action.remainingSetCount,
                 recommendedReps: action.targetReps,
                 in: &session,
-                exerciseIndex: exerciseIndex
+                exerciseIndex: exerciseIndex,
+                allowClearingLoggedSets: allowClearingLoggedSets
             )
         case .adjustTarget:
             return adjustUpcomingTargets(
@@ -89,9 +91,13 @@ enum InSessionCoachSessionMutator {
         remainingSetCount: Int,
         recommendedReps: Int?,
         in session: inout WorkoutSession,
-        exerciseIndex: Int
+        exerciseIndex: Int,
+        allowClearingLoggedSets: Bool = false
     ) -> Bool {
         guard session.exerciseLogs.indices.contains(exerciseIndex) else { return false }
+        if !session.exerciseLogs[exerciseIndex].loggedSets.isEmpty, !allowClearingLoggedSets {
+            return false
+        }
         let snap = ExerciseSnapshot(from: exercise)
         let workoutExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.id
         let priorExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
