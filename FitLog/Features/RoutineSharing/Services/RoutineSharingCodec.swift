@@ -19,7 +19,6 @@ enum RoutineSharingCodec {
 
     static func decode(_ data: Data) throws -> RoutineSharingDocument {
         guard !data.isEmpty else { throw RoutineSharingError.malformedJSON }
-        guard data.count <= maxJSONBytes else { throw RoutineSharingError.oversizedShareLink }
         let decoded: RoutineSharingDocument
         do {
             decoded = try JSONDecoder().decode(RoutineSharingDocument.self, from: data)
@@ -92,7 +91,7 @@ enum RoutineSharingCodec {
             }
             weeks.append(
                 RoutineSharingWeek(
-                    weekIndex: week.weekIndex > 0 ? week.weekIndex : offset + 1,
+                    weekIndex: offset + 1,
                     name: week.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                     days: days
                 )

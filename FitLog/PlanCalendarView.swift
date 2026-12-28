@@ -432,7 +432,9 @@ struct PlanCalendarView: View {
                 openRoutineImport(pastedText: text)
             }
         }
-        .sheet(isPresented: $showRoutineImportPreview) {
+        .sheet(isPresented: $showRoutineImportPreview, onDismiss: {
+            routineImportCoordinator.reset()
+        }) {
             if let preview = routineImportCoordinator.preview {
                 RoutineSharingPreviewSheet(
                     preview: preview,
@@ -797,14 +799,28 @@ struct PlanCalendarView: View {
                 library: dataVM.globalExercises,
                 existingWorkoutNames: dataVM.userWorkouts.map(\.name)
             )
-            var workouts = dataVM.userWorkouts
-            var exercises = dataVM.globalExercises
+            let previousWorkouts = dataVM.userWorkouts
+            let previousExercises = dataVM.globalExercises
+            var workouts = previousWorkouts
+            var exercises = previousExercises
             RoutineSharingCommitApplier.apply(plan, workouts: &workouts, exercises: &exercises)
             dataVM.globalExercises = exercises
             dataVM.userWorkouts = workouts
-            _ = dataVM.saveExercises()
-            _ = dataVM.saveWorkouts()
-            if let state = RoutineSharingCommitApplier.programState(from: plan) {
+            guard dataVM.saveExercises() else {
+                dataVM.globalExercises = previousExercises
+                dataVM.userWorkouts = previousWorkouts
+                routineImportCoordinator.errorMessage = "Could not save the imported routine or program. Try again."
+                return
+            }
+            guard dataVM.saveWorkouts() else {
+                dataVM.globalExercises = previousExercises
+                dataVM.userWorkouts = previousWorkouts
+                _ = dataVM.saveExercises()
+                routineImportCoordinator.errorMessage = "Could not save the imported routine or program. Try again."
+                return
+            }
+            if dataVM.dynamicProgramState == nil,
+               let state = RoutineSharingCommitApplier.programState(from: plan) {
                 dataVM.setDynamicProgramState(state)
             }
             routineImportCoordinator.persistConfirmedSideEffects(

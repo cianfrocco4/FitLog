@@ -189,10 +189,11 @@ final class RoutineSharingImportCoordinator {
     }
 
     private func load(_ work: () throws -> RoutineSharingPreview) {
+        mappingOverrides = []
+        collisionResolution = nil
         do {
             preview = try work()
             errorMessage = nil
-            collisionResolution = nil
         } catch let error as RoutineSharingError {
             preview = nil
             errorMessage = error.errorDescription

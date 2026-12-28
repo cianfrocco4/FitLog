@@ -49,18 +49,26 @@ struct UserDefaultsRoutineSupersetSidecarStore: RoutineSupersetSidecarStoring {
         defaults.removeObject(forKey: Self.storageKey)
     }
 
-    /// Stamps session logs from the library workout’s sidecar, matching by exercise order.
+    /// Stamps session logs from the library workout’s sidecar, matching by exercise identity when present.
     func apply(to session: inout WorkoutSession, libraryWorkoutID: UUID) {
         let assignments = assignments(forWorkoutID: libraryWorkoutID)
         guard !assignments.isEmpty else { return }
         for assignment in assignments {
-            guard session.exerciseLogs.indices.contains(assignment.exerciseIndex) else { continue }
-            session.exerciseLogs[assignment.exerciseIndex].supersetTag = ExerciseSupersetTag(
+            guard let index = Self.logIndex(for: assignment, in: session) else { continue }
+            session.exerciseLogs[index].supersetTag = ExerciseSupersetTag(
                 groupId: assignment.groupId,
                 orderInGroup: assignment.orderInGroup,
                 kind: assignment.kind
             )
         }
+    }
+
+    static func logIndex(for assignment: RoutineSupersetAssignment, in session: WorkoutSession) -> Int? {
+        if let exerciseID = assignment.workoutExerciseID {
+            return session.exerciseLogs.firstIndex { $0.workoutExercise.id == exerciseID }
+        }
+        guard session.exerciseLogs.indices.contains(assignment.exerciseIndex) else { return nil }
+        return assignment.exerciseIndex
     }
 
     private func loadAll() -> [String: [RoutineSupersetAssignment]] {
@@ -75,7 +83,15 @@ struct UserDefaultsRoutineSupersetSidecarStore: RoutineSupersetSidecarStoring {
 }
 
 enum RoutineSupersetAssignmentBuilder {
-    static func assignments(from exercises: [RoutineSharingExercise]) -> [RoutineSupersetAssignment] {
+    static func assignments(
+        from exercises: [RoutineSharingExercise],
+        workoutExercises: [WorkoutExercise] = []
+    ) -> [RoutineSupersetAssignment] {
+        var memberCounts: [String: Int] = [:]
+        for exercise in exercises {
+            guard let label = exercise.supersetGroup, !label.isEmpty else { continue }
+            memberCounts[label, default: 0] += 1
+        }
         var groups: [String: UUID] = [:]
         var result: [RoutineSupersetAssignment] = []
         for (index, exercise) in exercises.enumerated() {
@@ -87,10 +103,20 @@ enum RoutineSupersetAssignmentBuilder {
                     exerciseIndex: index,
                     groupId: groupId,
                     orderInGroup: exercise.supersetOrder ?? result.filter { $0.groupId == groupId }.count,
-                    kind: "superset"
+                    kind: sessionKind(label: label, memberCount: memberCounts[label] ?? 1),
+                    workoutExerciseID: workoutExercises[safe: index]?.id
                 )
             )
         }
         return result
+    }
+
+    static func sessionKind(label: String, memberCount: Int) -> String {
+        switch label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "circuit", "triset", "giantset", "giant set":
+            return "circuit"
+        default:
+            return memberCount >= 3 ? "circuit" : "superset"
+        }
     }
 }

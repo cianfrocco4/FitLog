@@ -8,8 +8,10 @@
 import Foundation
 
 enum RoutineSharingExportService {
-    static let weightConfigKey = "carbideTargetWeight"
-    static let weightUnitConfigKey = "carbideTargetWeightUnit"
+    static let weightConfigKey = "Weight"
+    static let weightUnitConfigKey = "Weight unit"
+    static let legacyWeightConfigKey = "carbideTargetWeight"
+    static let legacyWeightUnitConfigKey = "carbideTargetWeightUnit"
 
     static func exportRoutine(
         _ workout: Workout,
@@ -80,6 +82,7 @@ enum RoutineSharingExportService {
                 let days: [RoutineSharingDay] = block.weeklyTemplates.map { template in
                     if let workout = workoutsByTemplateID[template.id] {
                         let assignments = sidecar?.assignments(forWorkoutID: workout.id) ?? []
+                        let slotGroupingLabels = Self.groupingLabels(for: template.slots)
                         return RoutineSharingDay(
                             name: template.dayName.isEmpty ? workout.name : template.dayName,
                             exercises: workout.exercises.enumerated().map { index, row in
@@ -90,10 +93,10 @@ enum RoutineSharingExportService {
                                     assignments: assignments
                                 )
                                 if exported.supersetGroup == nil,
-                                   let grouping = template.slots[safe: index]?.grouping,
-                                   grouping.kind != .standalone {
-                                    exported.supersetGroup = grouping.kind.rawValue
-                                    exported.supersetOrder = index
+                                   let slot = template.slots[safe: index],
+                                   let labeled = slotGroupingLabels[slot.id] {
+                                    exported.supersetGroup = labeled.group
+                                    exported.supersetOrder = labeled.order
                                 }
                                 return exported
                             }
@@ -101,8 +104,8 @@ enum RoutineSharingExportService {
                     }
                     return RoutineSharingDay(
                         name: template.dayName,
-                        exercises: template.slots.enumerated().map { index, slot in
-                            exportSlot(slot, index: index, daySlots: template.slots)
+                        exercises: template.slots.map { slot in
+                            exportSlot(slot, daySlots: template.slots)
                         }
                     )
                 }
@@ -141,7 +144,7 @@ enum RoutineSharingExportService {
         library: [Exercise],
         assignments: [RoutineSupersetAssignment]
     ) -> RoutineSharingExercise {
-        let assignment = assignments.first { $0.exerciseIndex == index }
+        let assignment = assignment(for: row, index: index, in: assignments)
         return RoutineSharingExercise(
             name: displayName(for: row, library: library),
             sets: max(1, row.recommendedSets),
@@ -157,28 +160,71 @@ enum RoutineSharingExportService {
 
     private static func exportSlot(
         _ slot: SplitBuilderEditableSlot,
-        index: Int,
         daySlots: [SplitBuilderEditableSlot]
     ) -> RoutineSharingExercise {
         let name = (slot.suggestedExerciseName ?? slot.label)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        var group: String?
-        var order: Int?
-        if let grouping = slot.grouping, grouping.kind != .standalone {
-            group = grouping.kind.rawValue
-            let partners = Set(grouping.partnerSlotIds + [slot.id])
-            let members = daySlots.enumerated().filter { partners.contains($0.element.id) }
-            order = members.firstIndex(where: { $0.element.id == slot.id }) ?? index
-        }
+        let labeled = groupingLabels(for: daySlots)[slot.id]
         return RoutineSharingExercise(
             name: name.isEmpty ? "Exercise" : name,
             sets: max(1, slot.sets),
             reps: slot.reps.isEmpty ? "8-12" : slot.reps,
             restSeconds: slot.restSeconds,
-            supersetGroup: group,
-            supersetOrder: order,
+            supersetGroup: labeled?.group,
+            supersetOrder: labeled?.order,
             notes: slot.notes
         )
+    }
+
+    static func assignment(
+        for row: WorkoutExercise,
+        index: Int,
+        in assignments: [RoutineSupersetAssignment]
+    ) -> RoutineSupersetAssignment? {
+        if let match = assignments.first(where: { $0.workoutExerciseID == row.id }) {
+            return match
+        }
+        return assignments.first { $0.workoutExerciseID == nil && $0.exerciseIndex == index }
+    }
+
+    static func groupingLabels(for slots: [SplitBuilderEditableSlot]) -> [UUID: (group: String, order: Int)] {
+        var membersByKey: [String: [UUID]] = [:]
+        var keyOrder: [String] = []
+        for slot in slots {
+            guard let grouping = slot.grouping, grouping.kind != .standalone else { continue }
+            let memberIDs = Set(grouping.partnerSlotIds + [slot.id])
+            let key = memberIDs.map(\.uuidString).sorted().joined(separator: ",")
+            if membersByKey[key] == nil {
+                keyOrder.append(key)
+                membersByKey[key] = slots.compactMap { memberIDs.contains($0.id) ? $0.id : nil }
+            }
+        }
+        var labels: [UUID: (group: String, order: Int)] = [:]
+        for (groupIndex, key) in keyOrder.enumerated() {
+            let letter = String(UnicodeScalar(65 + (groupIndex % 26))!)
+            for (order, id) in (membersByKey[key] ?? []).enumerated() {
+                labels[id] = (letter, order)
+            }
+        }
+        return labels
+    }
+
+    static func prefilledSets(from row: WorkoutExercise) -> [LoggedSet] {
+        guard let weight = targetWeight(from: row) else { return [] }
+        let unit = targetWeightUnit(from: row) ?? .lb
+        let storedPounds = unit == .kg
+            ? WeightStoreConversion.storedPounds(displayValue: weight, unit: .kilograms)
+            : weight
+        let reps = firstRepCount(row.recommendedReps)
+        return (0..<max(1, row.recommendedSets)).map { _ in
+            LoggedSet(
+                id: UUID(),
+                weight: storedPounds,
+                reps: reps,
+                restTime: row.defaultRestTime,
+                timestamp: Date()
+            )
+        }
     }
 
     private static func displayName(for row: WorkoutExercise, library: [Exercise]) -> String {
@@ -192,18 +238,27 @@ enum RoutineSharingExportService {
         return "Exercise"
     }
 
-    private static func targetWeight(from row: WorkoutExercise) -> Double? {
-        guard let raw = row.recommendedConfigBySet.first?[weightConfigKey] else { return nil }
-        return Double(raw)
+    static func targetWeight(from row: WorkoutExercise) -> Double? {
+        let config = row.recommendedConfigBySet.first ?? [:]
+        if let raw = config[weightConfigKey] ?? config[legacyWeightConfigKey] {
+            return Double(raw)
+        }
+        return nil
     }
 
-    private static func targetWeightUnit(from row: WorkoutExercise) -> RoutineSharingWeightUnit? {
+    static func targetWeightUnit(from row: WorkoutExercise) -> RoutineSharingWeightUnit? {
         guard targetWeight(from: row) != nil else { return nil }
-        if let raw = row.recommendedConfigBySet.first?[weightUnitConfigKey],
+        let config = row.recommendedConfigBySet.first ?? [:]
+        if let raw = config[weightUnitConfigKey] ?? config[legacyWeightUnitConfigKey],
            let unit = RoutineSharingWeightUnit(rawValue: raw) {
             return unit
         }
         return .lb
+    }
+
+    private static func firstRepCount(_ reps: String) -> Int {
+        let digits = reps.split { !$0.isNumber }.first
+        return Int(digits ?? "") ?? 0
     }
 
     private static func groupLetter(for groupId: UUID, in assignments: [RoutineSupersetAssignment]) -> String {

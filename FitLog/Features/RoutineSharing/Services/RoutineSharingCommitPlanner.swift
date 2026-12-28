@@ -74,7 +74,10 @@ enum RoutineSharingCommitPlanner {
                     resolvedByKey: resolvedByKey
                 )
                 workouts.append(workout)
-                let assignments = RoutineSupersetAssignmentBuilder.assignments(from: day.exercises)
+                let assignments = RoutineSupersetAssignmentBuilder.assignments(
+                    from: day.exercises,
+                    workoutExercises: workout.exercises
+                )
                 if !assignments.isEmpty {
                     supersetsByWorkoutID[workout.id] = assignments
                 }
@@ -141,6 +144,10 @@ enum RoutineSharingCommitPlanner {
                     RoutineSharingExportService.weightConfigKey: String(weight),
                     RoutineSharingExportService.weightUnitConfigKey: unit
                 ]
+                workout.exercises[index].configurationFields = [
+                    RoutineSharingExportService.weightConfigKey,
+                    RoutineSharingExportService.weightUnitConfigKey
+                ]
                 workout.exercises[index].recommendedConfigBySet = Array(
                     repeating: config,
                     count: exercise.sets
@@ -180,8 +187,13 @@ enum RoutineSharingCommitPlanner {
                         return slotIDs[other.offset]
                     }
                     guard !partners.isEmpty else { continue }
+                    let memberCount = partners.count + 1
+                    let sessionKind = RoutineSupersetAssignmentBuilder.sessionKind(
+                        label: label,
+                        memberCount: memberCount
+                    )
                     slots[index].grouping = ExerciseGrouping(
-                        kind: partners.count >= 2 ? .circuit : .superset,
+                        kind: sessionKind == "circuit" ? .circuit : .superset,
                         partnerSlotIds: partners
                     )
                 }

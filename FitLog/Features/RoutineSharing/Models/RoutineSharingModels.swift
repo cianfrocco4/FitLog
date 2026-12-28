@@ -169,6 +169,22 @@ struct RoutineSupersetAssignment: Codable, Equatable, Sendable {
     var groupId: UUID
     var orderInGroup: Int
     var kind: String
+    /// Library row identity so later reorders still restore the original pairing.
+    var workoutExerciseID: UUID?
+
+    init(
+        exerciseIndex: Int,
+        groupId: UUID,
+        orderInGroup: Int,
+        kind: String,
+        workoutExerciseID: UUID? = nil
+    ) {
+        self.exerciseIndex = exerciseIndex
+        self.groupId = groupId
+        self.orderInGroup = orderInGroup
+        self.kind = kind
+        self.workoutExerciseID = workoutExerciseID
+    }
 }
 
 enum RoutineSharingImportSource: Equatable, Sendable {

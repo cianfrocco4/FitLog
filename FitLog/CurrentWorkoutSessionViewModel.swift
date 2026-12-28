@@ -137,7 +137,11 @@ final class CurrentWorkoutSessionViewModel {
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
         let logs = workout.exercises.map { ex in
-            UnilateralLogging.stampedLog(workoutExercise: ex, exercises: dataManager.globalExercises)
+            UnilateralLogging.stampedLog(
+                workoutExercise: ex,
+                exercises: dataManager.globalExercises,
+                prefilledSets: RoutineSharingExportService.prefilledSets(from: ex)
+            )
         }
         var session = WorkoutSession(
             id: UUID(),
