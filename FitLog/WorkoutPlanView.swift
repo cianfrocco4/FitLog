@@ -969,16 +969,7 @@ struct WorkoutPlanView: View {
             library: dataVM.globalExercises,
             sidecar: UserDefaultsRoutineSupersetSidecarStore()
         )
-        do {
-            routineShareFileURL = try RoutineSharingExportService.jsonFile(for: document)
-            routineShareError = nil
-        } catch let error as RoutineSharingError {
-            routineShareFileURL = nil
-            routineShareError = error.errorDescription
-        } catch {
-            routineShareFileURL = nil
-            routineShareError = "Could not prepare this routine for sharing."
-        }
+        routineShareFileURL = try? RoutineSharingExportService.jsonFile(for: document)
     }
 
     private func copyRoutineShareLink() {
