@@ -12,6 +12,7 @@ struct ExerciseHistoryDetailView: View {
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
+    @Environment(\.fitlogOpenInSessionCoach) private var openInSessionCoach
     let exerciseId: UUID
     let rangeSessions: [WorkoutSession]
     let allSessionsSorted: [WorkoutSession]
@@ -219,6 +220,10 @@ struct ExerciseHistoryDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Ask Coach") {
+                    if let openInSessionCoach {
+                        openInSessionCoach()
+                        return
+                    }
                     let payload = CoachAskCoachPayloadBuilder.exerciseDetail(exerciseName: navigationTitle)
                     CoachAskCoachRouting.open(
                         payload: payload,

@@ -33,6 +33,7 @@ private struct ActiveWorkoutExerciseDetailPresentation: Identifiable {
     let id = UUID()
     let exercise: Exercise?
     let exerciseId: UUID?
+    let workoutExerciseId: UUID
     let displayName: String
 }
 
@@ -1345,11 +1346,13 @@ struct CurrentWorkoutPullUpSheet: View {
                 ActiveWorkoutExerciseDetailSheet(
                     exercise: presentation.exercise,
                     exerciseId: presentation.exerciseId,
+                    workoutExerciseId: presentation.workoutExerciseId,
                     displayName: presentation.displayName,
                     completedSessions: dataVM.completedSessions
                 )
                 .environment(formGuideService)
                 .environment(dataVM)
+                .environment(currentVM)
                 .environment(entitlementStore)
                 .environmentObject(aiService)
                 .environmentObject(userPreferences)
@@ -1455,6 +1458,9 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
                 consumePendingSwapIfNeeded()
+            }
+            .onChange(of: currentVM.coachApplyEpoch) { _, _ in
+                refreshInlineDraftAfterCoachApply()
             }
             .onDisappear {
                 pendingSwapRetryTask?.cancel()
@@ -2421,6 +2427,51 @@ struct CurrentWorkoutPullUpSheet: View {
 
     // MARK: - Inline quick log & edit
 
+    private func refreshInlineDraftAfterCoachApply() {
+        guard let logId = currentVM.lastCoachApplyLogId else { return }
+        let previousSetType = draftStore.setTypeByLogId[logId] ?? .working
+        let previousReps = draftStore.repsByLogId[logId] ?? 0
+        let previousSideReps = max(
+            draftStore.leftRepsByLogId[logId] ?? 0,
+            draftStore.rightRepsByLogId[logId] ?? 0
+        )
+        let logAfterApply = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
+        let previousWeightLb = WeightStoreConversion.storedPounds(
+            displayValue: inlineNetDisplayWeight(for: logId),
+            unit: userPreferences.weightDisplayUnit
+        )
+        let draftIsSkippedWarmupTemplate = logAfterApply.map { log in
+            InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
+                for: log,
+                cursorBeforeApply: currentVM.lastCoachApplyPrefillCursorBefore ?? log.prefilledSetCursor,
+                weightLb: previousWeightLb,
+                reps: previousReps
+            )
+        } ?? false
+        let dropSetWouldAttachToWarmup = previousSetType == .dropSet
+            && logAfterApply?.loggedSets.last?.setType == .warmup
+        let preserveWorkingDraft = currentVM.lastCoachApplyKind == .addWarmupSets
+            && draftStore.initializedLogIds.contains(logId)
+            && previousSetType != .warmup
+            && (previousReps > 0 || previousSideReps > 0)
+            && !draftIsSkippedWarmupTemplate
+            && !dropSetWouldAttachToWarmup
+        let workingDraft = preserveWorkingDraft ? draftStore.snapshot(logId: logId) : nil
+
+        draftStore.clear(logId: logId)
+        if let workingDraft {
+            draftStore.restore(workingDraft)
+            return
+        }
+
+        guard let expandedExerciseIndex,
+              let logs = currentVM.currentSession?.exerciseLogs,
+              logs.indices.contains(expandedExerciseIndex),
+              logs[expandedExerciseIndex].id == logId
+        else { return }
+        initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
+    }
+
     private func initializeInlineDraftIfNeeded(forExpandedIndex newValue: Int?) {
         guard let idx = newValue,
               let logs = currentVM.currentSession?.exerciseLogs,
@@ -2446,7 +2497,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 draftStore.rpeByLogId[lid] = rpe
             }
         }
-        if let last = template ?? matchingPriorPrefillSet(for: log) ?? log.loggedSets.last {
+        if let last = template ?? matchingPriorPrefillSet(for: log) ?? lastLoggedSetForInlinePrefill(for: log) {
             if let entry = last.unilateral {
                 applyUnilateralEntryToDraft(entry, logId: lid)
             }
@@ -2751,11 +2802,22 @@ struct CurrentWorkoutPullUpSheet: View {
             let w = WeightStoreConversion.displayValue(storedPounds: prior.weight, unit: unit)
             return (clampDisplayWeightForUser(w), prior.reps)
         }
-        if let last = exerciseLog.loggedSets.last {
+        if let last = lastLoggedSetForInlinePrefill(for: exerciseLog) {
             let w = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
             return (clampDisplayWeightForUser(w), last.reps)
         }
         return (0, 0)
+    }
+
+    /// Last in-session row that can seed the upcoming inline draft.
+    /// Working drafts skip warm-ups so a Coach ramp cannot become the next working load
+    /// when there is no repeat template and no prior session.
+    private func lastLoggedSetForInlinePrefill(for log: ExerciseLog) -> LoggedSet? {
+        let upcomingType = draftStore.setTypeByLogId[log.id] ?? .working
+        if upcomingType == .warmup {
+            return log.loggedSets.last(where: { $0.setType == .warmup })
+        }
+        return log.loggedSets.last(where: { $0.setType != .warmup })
     }
 
     private func suggestedRestSecondsForNextSet(exerciseLog: ExerciseLog, exerciseIndex: Int) -> Int {
@@ -3383,6 +3445,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         exerciseDetailPresentation = ActiveWorkoutExerciseDetailPresentation(
                             exercise: libraryExercise(for: log),
                             exerciseId: log.workoutExercise.exerciseId ?? libraryExercise(for: log)?.id,
+                            workoutExerciseId: log.workoutExercise.id,
                             displayName: exerciseName
                         )
                     } label: {

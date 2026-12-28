@@ -43,6 +43,14 @@ final class CurrentWorkoutSessionViewModel {
     var pendingPullUpFocus: PendingPullUpFocus?
     /// Opens the existing swap sheet for this exercise index after the pull-up appears.
     var pendingSwapExerciseIndex: Int?
+    /// Bumped after a confirmed in-session Coach Apply so the logger can refresh its draft.
+    private(set) var coachApplyEpoch: UInt64 = 0
+    /// Log row mutated by the latest Coach Apply.
+    private(set) var lastCoachApplyLogId: UUID?
+    /// Kind of the latest Coach Apply, used to refresh the logger draft.
+    private(set) var lastCoachApplyKind: InSessionCoachActionKind?
+    /// Repeat-template cursor before the latest Coach Apply, used to detect templates that Apply skipped.
+    private(set) var lastCoachApplyPrefillCursorBefore: Int?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
     /// Brief toast after a working set auto-advances inside a persistent superset.
@@ -1086,6 +1094,64 @@ final class CurrentWorkoutSessionViewModel {
         recentPersonalRecordEvent = nil
         recordWorkoutActivity()
         saveActiveSession()
+    }
+
+    /// Applies a confirmed in-session Coach action to the live session.
+    /// Does not start or restart the rest timer.
+    @discardableResult
+    func applyInSessionCoachAction(
+        _ action: InSessionCoachValidatedAction,
+        exerciseIndex: Int,
+        allowClearingLoggedSets: Bool = false
+    ) -> Bool {
+        guard var session = currentSession, session.endTime == nil else { return false }
+        let priorExerciseId = session.exerciseLogs.indices.contains(exerciseIndex)
+            ? session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+            : nil
+        let prefillCursorBefore = session.exerciseLogs.indices.contains(exerciseIndex)
+            ? session.exerciseLogs[exerciseIndex].prefilledSetCursor
+            : nil
+        guard InSessionCoachSessionMutator.apply(
+            action,
+            to: &session,
+            exerciseIndex: exerciseIndex,
+            allowClearingLoggedSets: allowClearingLoggedSets
+        ) else {
+            return false
+        }
+        currentSession = session
+        if action.kind == .swapExercise, let priorExerciseId {
+            dataManager.reconcilePersonalRecords(forExerciseId: priorExerciseId, activeSession: session)
+        }
+        if session.exerciseLogs.indices.contains(exerciseIndex) {
+            lastCoachApplyLogId = session.exerciseLogs[exerciseIndex].id
+            lastCoachApplyKind = action.kind
+            lastCoachApplyPrefillCursorBefore = prefillCursorBefore
+            coachApplyEpoch += 1
+        }
+        recordWorkoutActivity()
+        saveActiveSession()
+        return true
+    }
+
+    func inSessionCoachLiveContext(
+        exerciseIndex: Int,
+        displayUnit: WeightDisplayUnit
+    ) -> InSessionCoachLiveContext? {
+        guard let session = currentSession else { return nil }
+        let name: String
+        if session.exerciseLogs.indices.contains(exerciseIndex) {
+            name = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
+        } else {
+            name = "Exercise"
+        }
+        return InSessionCoachSessionMutator.liveContext(
+            session: session,
+            exerciseIndex: exerciseIndex,
+            catalog: dataManager.globalExercises,
+            displayUnit: displayUnit,
+            displayName: name
+        )
     }
 
     func pairSuperset(sourceIndex: Int, partnerIndex: Int) {

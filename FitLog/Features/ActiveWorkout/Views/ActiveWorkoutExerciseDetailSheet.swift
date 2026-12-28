@@ -10,6 +10,7 @@ import SwiftUI
 struct ActiveWorkoutExerciseDetailSheet: View {
     let exercise: Exercise?
     let exerciseId: UUID?
+    let workoutExerciseId: UUID
     let displayName: String
     let completedSessions: [WorkoutSession]
 
@@ -17,13 +18,21 @@ struct ActiveWorkoutExerciseDetailSheet: View {
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @EnvironmentObject private var aiService: AIService
     @EnvironmentObject private var userPreferences: UserPreferences
+    @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @State private var selectedPane: Pane = .form
     @State private var showFullFormGuide = false
+    @State private var coachViewModel = InSessionCoachViewModel()
 
     private enum Pane: String, CaseIterable, Identifiable {
         case form = "Form"
         case history = "History"
+        case coach = "Coach"
         var id: String { rawValue }
+    }
+
+    /// Stable row identity. Catalog `exerciseId` changes after a Coach swap.
+    private var focusedExerciseIndex: Int? {
+        currentVM.currentSession?.exerciseLogs.firstIndex(where: { $0.workoutExercise.id == workoutExerciseId })
     }
 
     var body: some View {
@@ -37,13 +46,26 @@ struct ActiveWorkoutExerciseDetailSheet: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
                 .padding(.vertical, CarbideSpacing.xs)
-                .accessibilityLabel("Form guide and history")
+                .accessibilityLabel("Form guide, history, and Coach")
 
                 switch selectedPane {
                 case .form:
                     formPane
                 case .history:
                     historyPane
+                case .coach:
+                    if let focusedExerciseIndex {
+                        ActiveWorkoutCoachPane(
+                            exerciseIndex: focusedExerciseIndex,
+                            viewModel: coachViewModel
+                        )
+                    } else {
+                        ContentUnavailableView(
+                            "Exercise unavailable",
+                            systemImage: "figure.strengthtraining.traditional",
+                            description: Text("This exercise is no longer in the current workout.")
+                        )
+                    }
                 }
             }
             .background(FitlogPalette.canvas)
@@ -63,6 +85,9 @@ struct ActiveWorkoutExerciseDetailSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .environment(\.fitlogOpenInSessionCoach) {
+            selectedPane = .coach
+        }
         .sheet(isPresented: $showFullFormGuide) {
             if let exercise {
                 ExerciseFormGuideSheet(exercise: exercise)

@@ -30,6 +30,11 @@ enum FitLogA11yID {
     static func coachWeeklyCheckInApply(_ id: String) -> String { "fitlog.coach.weeklyCheckIn.apply.\(id)" }
     static let completionAskCoach = "fitlog.completion.askCoach"
     static let exerciseAskCoach = "fitlog.history.exercise.askCoach"
+    static let inSessionCoachSheet = "fitlog.workout.coach.sheet"
+    static let inSessionCoachChips = "fitlog.workout.coach.chips"
+    static let inSessionCoachActionCard = "fitlog.workout.coach.actionCard"
+    static let inSessionCoachApply = "fitlog.workout.coach.apply"
+    static func inSessionCoachChip(_ id: String) -> String { "fitlog.workout.coach.chip.\(id)" }
     static let homeAskCoach = "fitlog.home.askCoach"
     static func startLibrary(_ name: String) -> String { "fitlog.startLibrary.\(name)" }
     static let completionImageShare = "fitlog.completion.imageShare"
