@@ -6084,14 +6084,20 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func loggedSetId(matching event: PersonalRecordEvent) -> UUID? {
         guard let logs = currentVM.currentSession?.exerciseLogs else { return nil }
+        var latest: LoggedSet?
         for log in logs {
             let exerciseId = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId
             guard exerciseId == event.exerciseId else { continue }
-            if let last = log.loggedSets.last {
-                return last.id
+            for set in log.loggedSets {
+                if set.timestamp == event.timestamp {
+                    return set.id
+                }
+                if latest == nil || set.timestamp >= latest!.timestamp {
+                    latest = set
+                }
             }
         }
-        return nil
+        return latest?.id
     }
 
     /// Shows the recommended configuration for each set in this workout, if any.
