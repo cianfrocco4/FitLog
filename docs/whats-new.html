@@ -949,9 +949,20 @@
     .release .disclaimer { margin-top: 14px; font-size: 0.9rem; color: var(--muted); }
     .release-links { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.95rem; }
     .release-links a { min-height: 32px; display: inline-flex; align-items: center; }
+    /* Header wraps below 759px; keep jump pills and release anchors clear of it. */
+    @media (max-width: 758px) {
+      .version-jump { top: 101px; }
+      .release { scroll-margin-top: 172px; }
+    }
     @media (max-width: 640px) {
       .version-jump { top: 0; position: static; }
-      .release { padding: 18px 16px 16px; scroll-margin-top: 80px; }
+      .release { padding: 18px 16px 16px; scroll-margin-top: 112px; }
+    }
+    @media (max-width: 613px) {
+      .release { scroll-margin-top: 160px; }
+    }
+    @media (max-width: 314px) {
+      .release { scroll-margin-top: 208px; }
     }
   </style>
 </head>
