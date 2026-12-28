@@ -98,6 +98,10 @@ struct CoachConversationView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
+            RampInProgramToggleSection()
+                .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                .padding(.top, CarbideSpacing.xs)
+
             if let error = coachVM.errorMessage {
                 Text(error)
                     .font(.caption)
@@ -216,6 +220,10 @@ struct CoachConversationView: View {
             injuryLimitationChip
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+
+            RampInProgramToggleSection()
+                .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                .padding(.top, CarbideSpacing.xs)
 
             if let error = coachVM.errorMessage {
                 Text(error)
@@ -408,4 +416,5 @@ struct CoachConversationView: View {
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
+    .environment(RampInModel(store: InMemoryRampInStore()))
 }

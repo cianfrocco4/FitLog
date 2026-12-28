@@ -19,6 +19,7 @@ struct HomeView: View {
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
+    @Environment(RampInModel.self) private var rampInModel
     @State private var showTrainingLimitations = false
     @State private var showConsistencyLock = false
     @State private var showAthleteStatus = false
@@ -712,6 +713,32 @@ struct HomeView: View {
     }
 
     @ViewBuilder
+    private var homeRampInSection: some View {
+        if rampInModel.isActive {
+            Section {
+                RampInHomeActiveCard(
+                    progressLine: rampInModel.progressLine,
+                    onTurnOff: { rampInModel.turnOff() }
+                )
+                .listRowInsets(homeDashboardListInsets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+        } else if let lastDate = RampInInactivityOffer.lastCompletedSessionDate(from: dataVM.completedSessions),
+                  rampInModel.shouldShowInactivityOffer(lastSessionDate: lastDate) {
+            Section {
+                RampInHomeOfferCard(
+                    onEnable: { rampInModel.turnOn() },
+                    onDismiss: { rampInModel.dismissInactivityOffer(lastSessionDate: lastDate) }
+                )
+                .listRowInsets(homeDashboardListInsets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var homeWeeklyRhythmSlot: some View {
         if HomeDashboardLayoutPolicy.rendersWeeklyRhythmStrip(isFirstRunHome: isFirstRunHome) {
             Section {
@@ -943,6 +970,7 @@ struct HomeView: View {
                 homeUrgentSection
                 homeFirstRunSection
                 homeTodaySection
+                homeRampInSection
                 homeWeeklyRhythmSlot
                 homeWorkoutsLibrarySection
                 homeContextualBannerSection
@@ -1193,6 +1221,7 @@ struct HomeView: View {
                 .environment(consistencyLockModel)
                 .environment(easeBackInRampModel)
                 .environment(conservativeTrainingPresetModel)
+                .environment(rampInModel)
                 .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showTrainingLimitations) {

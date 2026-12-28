@@ -20,6 +20,7 @@ struct AthleteStatusSummarySheet: View {
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
+    @Environment(RampInModel.self) private var rampInModel
 
     var body: some View {
         NavigationStack {
@@ -138,6 +139,7 @@ struct AthleteStatusSummarySheet: View {
             NavigationLink {
                 ConservativeTrainingPresetSettingsView()
                     .environment(conservativeTrainingPresetModel)
+                    .environment(rampInModel)
             } label: {
                 Text(ConservativeTrainingPresetCopy.managePresets)
                     .carbideRowTitle()
@@ -149,6 +151,21 @@ struct AthleteStatusSummarySheet: View {
             .accessibilityHint(ConservativeTrainingPresetCopy.moreRowHint)
             ConservativeTrainingPresetDisclaimerText()
                 .padding(.vertical, CarbideSpacing.xs)
+            hairline
+
+            Text(
+                rampInModel.isActive
+                    ? RampInCopy.athleteStatusActive(progressLine: rampInModel.progressLine)
+                    : RampInCopy.athleteStatusOff
+            )
+            .carbideBody()
+            .foregroundStyle(FitlogPalette.primaryText)
+            .padding(.vertical, CarbideSpacing.rowVerticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(RampInCopy.subtitle)
+                .carbideCaption()
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             hairline
         }
     }
@@ -221,6 +238,7 @@ struct AthleteStatusSummarySheet: View {
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
+    .environment(RampInModel(store: InMemoryRampInStore()))
 }
 
 #Preview("Athlete Status combined dark") {
@@ -238,6 +256,7 @@ struct AthleteStatusSummarySheet: View {
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
+    .environment(RampInModel(store: InMemoryRampInStore()))
     .preferredColorScheme(.dark)
 }
 #endif

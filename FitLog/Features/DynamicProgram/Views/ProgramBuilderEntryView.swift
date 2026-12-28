@@ -31,6 +31,7 @@ struct ProgramBuilderEntryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 headerSection
+                RampInProgramToggleSection()
                 pathCards
                 if highlightGuidedCoach {
                     tipBanner

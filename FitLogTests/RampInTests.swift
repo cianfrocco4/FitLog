@@ -1,0 +1,329 @@
+//
+//  RampInTests.swift
+//  FitLogTests
+//
+
+import Foundation
+import Testing
+@testable import FitLog
+
+@Suite(.serialized)
+@MainActor
+struct RampInTests {
+    @Test func defaultStateIsOff() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        #expect(model.isEnabled == false)
+        #expect(model.isActive == false)
+        #expect(model.sessionCount == .three)
+    }
+
+    @Test func enablingDefaultsToThreeSessionsAndTracksProgress() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn()
+        #expect(model.isActive)
+        #expect(model.sessionCount == .three)
+        #expect(model.remainingSessions == 3)
+        #expect(model.progressLine.contains("Session 1 of 3"))
+        #expect(model.progressLine.contains("3 sessions left"))
+
+        model.recordCompletedSession(completedSession())
+        #expect(model.completedSessions == 1)
+        #expect(model.progressLine.contains("Session 2 of 3"))
+        #expect(model.progressLine.contains("2 sessions left"))
+    }
+
+    @Test func sixSessionCountdownCompletesAutomatically() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn(sessionCount: .six)
+        #expect(model.sessionCount == .six)
+        for _ in 0..<5 {
+            model.recordCompletedSession(completedSession())
+        }
+        #expect(model.isActive)
+        #expect(model.remainingSessions == 1)
+        #expect(model.progressLine.contains("Session 6 of 6"))
+
+        model.recordCompletedSession(completedSession())
+        #expect(model.isActive == false)
+        #expect(model.isEnabled == false)
+        #expect(model.remainingSessions == 0)
+    }
+
+    @Test func threeSessionCountdownCompletesAutomatically() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn(sessionCount: .three)
+        model.recordCompletedSession(completedSession())
+        model.recordCompletedSession(completedSession())
+        #expect(model.remainingSessions == 1)
+        model.recordCompletedSession(completedSession())
+        #expect(model.isActive == false)
+        #expect(model.envelope.completedAt != nil)
+    }
+
+    @Test func sameWorkoutIDDoesNotDoubleCount() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn(sessionCount: .three)
+        let session = completedSession()
+        model.recordCompletedSession(session)
+        model.recordCompletedSession(session)
+        #expect(model.completedSessions == 1)
+        #expect(model.remainingSessions == 2)
+    }
+
+    @Test func turnOffIsImmediateAndReversible() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn(sessionCount: .six)
+        model.recordCompletedSession(completedSession())
+        model.turnOff()
+        #expect(model.isActive == false)
+        model.turnOn(sessionCount: .three)
+        #expect(model.isActive)
+        #expect(model.completedSessions == 0)
+        #expect(model.sessionCount == .three)
+    }
+
+    @Test func inactivityOfferRequiresFourteenDaysAndHonorsDismissal() {
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let recent = calendar.date(byAdding: .day, value: -13, to: now)!
+        let stale = calendar.date(byAdding: .day, value: -14, to: now)!
+
+        #expect(
+            RampInInactivityOffer.shouldOffer(
+                lastSessionDate: recent,
+                now: now,
+                isRampActive: false,
+                dismissedGapKey: nil,
+                calendar: calendar
+            ) == false
+        )
+        #expect(
+            RampInInactivityOffer.shouldOffer(
+                lastSessionDate: stale,
+                now: now,
+                isRampActive: false,
+                dismissedGapKey: nil,
+                calendar: calendar
+            )
+        )
+        #expect(
+            RampInInactivityOffer.shouldOffer(
+                lastSessionDate: stale,
+                now: now,
+                isRampActive: true,
+                dismissedGapKey: nil,
+                calendar: calendar
+            ) == false
+        )
+
+        let model = RampInModel(store: InMemoryRampInStore())
+        #expect(model.shouldShowInactivityOffer(lastSessionDate: stale, now: now, calendar: calendar))
+        model.dismissInactivityOffer(lastSessionDate: stale, calendar: calendar)
+        #expect(model.shouldShowInactivityOffer(lastSessionDate: stale, now: now, calendar: calendar) == false)
+
+        let laterGap = calendar.date(byAdding: .day, value: -20, to: now)!
+        #expect(model.shouldShowInactivityOffer(lastSessionDate: laterGap, now: now, calendar: calendar))
+    }
+
+    @Test func recommendOnlyCueMathUsesEightyToEightyFivePercentAndRPECap() {
+        let bench = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "Bench",
+            targetedMuscles: [.chest, .triceps],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+        let early = RampInCueMath.suggestedLoadLb(
+            lastTopWeightLb: 200,
+            completedSessions: 0,
+            plannedSessions: 3,
+            exercise: bench
+        )
+        let later = RampInCueMath.suggestedLoadLb(
+            lastTopWeightLb: 200,
+            completedSessions: 2,
+            plannedSessions: 3,
+            exercise: bench
+        )
+        #expect(early <= 200 * 0.80 + 0.001)
+        #expect(later <= 200 * 0.85 + 0.001)
+        #expect(early > 0)
+        #expect(later >= early)
+        #expect(RampInCueMath.cappedRPE(8.5) == 7.0)
+        #expect(RampInCueMath.cappedRPE(6.5) == 6.5)
+        #expect(RampInCueMath.trimmedWorkingSets(programmedSets: 4, completedSessions: 0, plannedSessions: 3) == 2)
+        #expect(RampInCueMath.trimmedWorkingSets(programmedSets: 1, completedSessions: 0, plannedSessions: 3) == 1)
+        #expect(RampInCueMath.trimmedWorkingSets(programmedSets: 3, completedSessions: 2, plannedSessions: 3) == 2)
+
+        let recommendation = AdaptiveOverloadRecommendation(
+            kind: .increaseLoad,
+            targetWeightLb: 205,
+            targetReps: 8,
+            targetSets: 4,
+            targetRPE: 8.0,
+            headline: "Ready to add load.",
+            factors: [],
+            confidence: .medium,
+            disclaimer: ReadinessDailyPlanAdjustment.medicalFooter
+        )
+        let logged = [
+            LoggedSet(id: UUID(), weight: 200, reps: 8, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        let before = logged
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+        let outcome = RampInOverloadAdjuster.apply(
+            recommendation: recommendation,
+            envelope: envelope,
+            lastTopWeightLb: 200,
+            lastReps: 8,
+            lastSets: 4,
+            displayUnit: .pounds,
+            exercise: bench
+        )
+        #expect(outcome.didAutoApply == false)
+        #expect(outcome.recommendation.targetRPE <= 7.0)
+        #expect(outcome.recommendation.targetWeightLb <= 200 * 0.85 + 0.001)
+        #expect(outcome.recommendation.targetSets == 2)
+        #expect(outcome.notice?.headline.contains("Ramp-in") == true)
+        #expect(logged == before)
+        #expect(outcome.recommendation.headline.localizedCaseInsensitiveContains("Returning from a break") == false)
+    }
+
+    @Test func weekOneOverlayIsReversibleAndNonDestructiveForLocalAndAIPrograms() {
+        let original = sampleProgram(generatedWithAI: false)
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+
+        let localPreview = RampInProgramOverlay.framedProgram(original, envelope: envelope)
+        #expect(original.blocks[0].weeklyTemplates[0].slots[0].sets == 4)
+        #expect(localPreview.blocks[0].weeklyTemplates[0].slots[0].sets == 2)
+        #expect(localPreview.blocks[0].weeklyTemplates[0].slots[0].sets >= 1)
+        #expect(RampInProgramOverlay.originalSetsMatch(original, sampleProgram(generatedWithAI: false)))
+
+        var aiProgram = sampleProgram(generatedWithAI: true)
+        let aiOriginalSets = aiProgram.blocks[0].weeklyTemplates[0].slots[0].sets
+        let aiPreview = RampInProgramOverlay.framedProgram(aiProgram, envelope: envelope)
+        #expect(aiProgram.blocks[0].weeklyTemplates[0].slots[0].sets == aiOriginalSets)
+        #expect(aiPreview.blocks[0].weeklyTemplates[0].slots[0].sets == 2)
+        #expect(aiPreview.generatedWithAI)
+
+        envelope.isEnabled = false
+        let restored = RampInProgramOverlay.framedProgram(original, envelope: envelope)
+        #expect(restored.blocks[0].weeklyTemplates[0].slots[0].sets == 4)
+
+        var workout = Workout(
+            id: UUID(),
+            name: "Push",
+            exercises: [
+                WorkoutExercise(
+                    id: UUID(),
+                    exercise: benchPress(),
+                    recommendedSets: 4,
+                    recommendedReps: "8-12"
+                )
+            ]
+        )
+        envelope.isEnabled = true
+        envelope.completedSessions = 0
+        RampInProgramOverlay.apply(to: &workout, envelope: envelope)
+        #expect(workout.exercises[0].recommendedSets == 2)
+        #expect(aiProgram.blocks[0].weeklyTemplates[0].slots[0].sets == 4)
+    }
+
+    @Test func promptBlockIsBoundedAndEmptyWhenOff() {
+        #expect(RampInPromptBlock.build(envelope: .empty) == "")
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .six
+        envelope.startedAt = Date()
+        let block = RampInPromptBlock.build(envelope: envelope)
+        #expect(block.contains(RampInPromptBlock.openingDelimiter))
+        #expect(block.contains(RampInPromptBlock.closingDelimiter))
+        #expect(block.contains("RPE 6–7") || block.contains("RPE 6-7"))
+        #expect(block.count <= RampInPromptBlock.maxCharacters)
+        #expect(RampInPromptBlock.guardrailInstruction.contains("not medical advice"))
+        #expect(RampInCopy.subtitle.contains("3–6 sessions") || RampInCopy.subtitle.contains("3-6 sessions"))
+        #expect(RampInCopy.featureTitle == "Ramp-in")
+        #expect(RampInCopy.subtitle.localizedCaseInsensitiveContains("Returning from a break") == false)
+    }
+
+    @Test func storeRoundTripAndCorruptPayloadReturnsOff() throws {
+        let suite = "fitlog.tests.rampIn.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = UserDefaultsRampInStore(defaults: defaults)
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .six
+        envelope.startedAt = Date()
+        try store.saveEnvelope(envelope)
+        #expect(store.loadEnvelope().isActive)
+        #expect(store.loadEnvelope().sessionCount == .six)
+
+        defaults.set(Data("not-json".utf8), forKey: UserDefaultsRampInStore.storageKey)
+        #expect(store.loadEnvelope() == .empty)
+    }
+
+    private func completedSession() -> WorkoutSession {
+        let start = Date()
+        let exercise = benchPress()
+        let workoutExercise = WorkoutExercise(id: UUID(), exercise: exercise, recommendedReps: "8-12")
+        let set = LoggedSet(
+            id: UUID(),
+            weight: 135,
+            reps: 8,
+            restTime: 90,
+            timestamp: start,
+            setType: .working
+        )
+        let log = ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: [set])
+        return WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [workoutExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [log]
+        )
+    }
+
+    private func benchPress() -> Exercise {
+        Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "Bench",
+            targetedMuscles: [.chest, .triceps],
+            exerciseRole: .compound,
+            movementPattern: .horizontalPush
+        )
+    }
+
+    private func sampleProgram(generatedWithAI: Bool) -> DynamicProgram {
+        let slot = SplitBuilderEditableSlot(
+            label: "Horizontal push",
+            targetMuscleNames: ["Chest"],
+            sets: 4,
+            reps: "8-12",
+            suggestedExerciseName: "Barbell Bench Press"
+        )
+        let template = BlockWeeklyTemplate(dayName: "Push", focus: "Push", slots: [slot])
+        let block = ProgramBlock(
+            name: "Base",
+            focus: BlockFocus(kind: .hypertrophy),
+            durationWeeks: 4,
+            weeklyTemplates: [template]
+        )
+        return DynamicProgram(
+            name: "Sample",
+            blocks: [block],
+            defaultSessionsPerWeek: 3,
+            generatedWithAI: generatedWithAI
+        )
+    }
+}

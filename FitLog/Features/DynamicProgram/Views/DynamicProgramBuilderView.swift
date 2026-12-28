@@ -562,6 +562,7 @@ struct DynamicProgramBuilderView: View {
             }
 
             Section("Essentials") {
+                RampInProgramToggleSection()
                 TextField("Program name", text: $viewModel.request.programName)
                     .textInputAutocapitalization(.words)
 
@@ -1311,4 +1312,5 @@ struct DynamicProgramBuilderView: View {
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
     .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
+    .environment(RampInModel(store: InMemoryRampInStore()))
 }

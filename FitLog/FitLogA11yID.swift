@@ -96,6 +96,21 @@ enum FitLogA11yID {
     static func trainingPresetOption(_ rawValue: String) -> String {
         "fitlog.trainingPresets.option.\(rawValue)"
     }
+    static let rampInSection = "fitlog.rampIn.section"
+    static let rampInToggle = "fitlog.rampIn.toggle"
+    static let rampInProgress = "fitlog.rampIn.progress"
+    static let rampInTurnOff = "fitlog.rampIn.turnOff"
+    static let rampInBuilderSection = "fitlog.rampIn.builder"
+    static let rampInBuilderToggle = "fitlog.rampIn.builderToggle"
+    static let rampInHomeOffer = "fitlog.rampIn.homeOffer"
+    static let rampInOfferEnable = "fitlog.rampIn.offerEnable"
+    static let rampInOfferDismiss = "fitlog.rampIn.offerDismiss"
+    static let rampInHomeActive = "fitlog.rampIn.homeActive"
+    static let rampInWorkoutCue = "fitlog.rampIn.workoutCue"
+
+    static func rampInSessionCount(_ count: Int) -> String {
+        "fitlog.rampIn.sessionCount.\(count)"
+    }
     static let exerciseSkipReasonSheet = "fitlog.workout.skipReason"
     static let homeConsistencyLockPrompt = "fitlog.home.consistencyLockPrompt"
     static let homeReadinessHero = "fitlog.home.readinessHero"

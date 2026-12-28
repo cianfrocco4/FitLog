@@ -111,6 +111,7 @@ extension AIService {
         - Equipment: \(intake.equipment)
         - Limitations: \(intake.limitationsNotes.isEmpty ? "none noted" : intake.limitationsNotes)
         \(LimitationCoachSnapshot.programPromptAddendum())
+        \(RampInPromptBlock.programPromptAddendum())
 
         Recommendations:
         \(recLines)
@@ -140,6 +141,10 @@ extension AIService {
         let addendum = LimitationCoachSnapshot.programPromptAddendum()
         if !addendum.isEmpty {
             lines.append(addendum)
+        }
+        let rampInAddendum = RampInPromptBlock.programPromptAddendum()
+        if !rampInAddendum.isEmpty {
+            lines.append(rampInAddendum)
         }
         return lines.joined(separator: "\n")
     }

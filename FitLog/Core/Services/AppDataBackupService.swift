@@ -360,6 +360,7 @@ final class AppDataBackupService {
         UserDefaultsEaseBackInRampStore().clear()
         UserDefaultsExerciseSkipReasonStore().clear()
         UserDefaultsConservativeTrainingPresetStore().clear()
+        UserDefaultsRampInStore().clear()
     }
 
     // MARK: - Private
@@ -485,6 +486,7 @@ final class AppDataBackupService {
         defaults.removeObject(forKey: UserDefaultsRoutineSupersetSidecarStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsEaseBackInRampStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsExerciseSkipReasonStore.storageKey)
+        defaults.removeObject(forKey: UserDefaultsRampInStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)
         FunnelAnalyticsStore.resetAll(defaults: defaults)
     }

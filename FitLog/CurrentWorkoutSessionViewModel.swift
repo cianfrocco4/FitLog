@@ -151,6 +151,8 @@ final class CurrentWorkoutSessionViewModel {
 
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
+        var workout = workout
+        RampInRuntime.applyWorkoutOverlay(to: &workout)
         let logs = workout.exercises.map { ex in
             UnilateralLogging.stampedLog(
                 workoutExercise: ex,
@@ -267,6 +269,7 @@ final class CurrentWorkoutSessionViewModel {
             session,
             library: dataManager.globalExercises
         )
+        RampInRuntime.recordCompletedSession(session)
         try? UserDefaultsConsistencyLockStore().reconcile(
             completedWorkouts: ConsistencyLockRuntime.completedWorkoutTimes(from: dataManager.completedSessions),
             now: finishedAt,

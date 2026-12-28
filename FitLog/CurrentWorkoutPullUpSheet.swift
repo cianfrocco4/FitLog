@@ -665,6 +665,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
+    @Environment(RampInModel.self) private var rampInModel
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
@@ -1059,6 +1060,14 @@ struct CurrentWorkoutPullUpSheet: View {
 
                                             if let presetNotice = conservativePresetNotice(for: log) {
                                                 ConservativeTrainingPresetNoticeView(notice: presetNotice)
+                                                    .moveDisabled(true)
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
+                                                    .listRowSeparator(.hidden)
+                                                    .listRowBackground(FitlogPalette.canvas)
+                                            }
+
+                                            if let rampInNotice = rampInNotice(for: log) {
+                                                RampInNoticeView(notice: rampInNotice)
                                                     .moveDisabled(true)
                                                     .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowSeparator(.hidden)
@@ -4197,14 +4206,90 @@ struct CurrentWorkoutPullUpSheet: View {
                 afterRamp = limitation
             }
         }
-        return applyConservativePreset(
-            to: afterRamp,
-            log: log,
+        return applyRampIn(
+            to: applyConservativePreset(
+                to: afterRamp,
+                log: log,
+                lastTop: lastTop,
+                lastReps: snapshot?.lastReps ?? recommendation.targetReps,
+                lastSets: snapshot?.workingSets.count,
+                exercise: exercise
+            ),
             lastTop: lastTop,
             lastReps: snapshot?.lastReps ?? recommendation.targetReps,
             lastSets: snapshot?.workingSets.count,
             exercise: exercise
         )
+    }
+
+    private func applyRampIn(
+        to outcome: LimitationOverloadAdjuster.Outcome,
+        lastTop: Double,
+        lastReps: Int,
+        lastSets: Int?,
+        exercise: Exercise?
+    ) -> LimitationOverloadAdjuster.Outcome {
+        let ramp = RampInOverloadAdjuster.apply(
+            recommendation: outcome.recommendation,
+            envelope: rampInModel.envelope,
+            lastTopWeightLb: lastTop,
+            lastReps: lastReps,
+            lastSets: lastSets,
+            displayUnit: userPreferences.weightDisplayUnit,
+            exercise: exercise,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
+        guard rampInModel.isActive else { return outcome }
+        return LimitationOverloadAdjuster.Outcome(
+            recommendation: ramp.recommendation,
+            notice: outcome.notice,
+            suppressBeatPrevious: outcome.suppressBeatPrevious || ramp.suppressBeatPrevious,
+            suppressIncreaseSuggestions: outcome.suppressIncreaseSuggestions || ramp.suppressIncreaseSuggestions,
+            offerSwap: outcome.offerSwap
+        )
+    }
+
+    private func rampInNotice(for log: ExerciseLog) -> RampInNotice? {
+        guard rampInModel.isActive else { return nil }
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
+        let now = Date()
+        let dayKey = TrainingProgramState.dayKey(for: now)
+        let readiness = storedReadiness(dayKey: dayKey)
+        let input = AdaptiveOverloadSessionLookup.makeInput(
+            exercise: exercise,
+            recommendedReps: log.workoutExercise.recommendedReps,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession,
+            readiness: readiness,
+            readinessAdjustment: nil,
+            blockContext: dataVM.activeBlockContext(),
+            displayUnit: userPreferences.weightDisplayUnit,
+            now: now
+        )
+        let engineRecommendation = AdaptiveOverloadEngine.recommend(
+            input,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        )
+        let lastTop = AdaptiveOverloadSessionLookup.latestUsableTopWeightLb(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ) ?? engineRecommendation.targetWeightLb
+        let snapshot = AdaptiveOverloadSessionLookup.recentSnapshots(
+            exerciseId: exercise.id,
+            completedSessions: dataVM.completedSessions,
+            currentSession: currentVM.currentSession
+        ).first(where: { !$0.workingSets.isEmpty })
+        return RampInOverloadAdjuster.apply(
+            recommendation: engineRecommendation,
+            envelope: rampInModel.envelope,
+            lastTopWeightLb: lastTop,
+            lastReps: snapshot?.lastReps ?? engineRecommendation.targetReps,
+            lastSets: snapshot?.workingSets.count,
+            displayUnit: userPreferences.weightDisplayUnit,
+            exercise: exercise,
+            incrementConfiguration: currentLoadIncrementConfiguration()
+        ).notice
     }
 
     private func applyConservativePreset(
