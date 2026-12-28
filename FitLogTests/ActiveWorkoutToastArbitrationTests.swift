@@ -118,6 +118,29 @@ import Testing
         #expect(toastBar.contains("CarbideRadius"))
     }
 
+    @Test func undoClearsPRCelebration_onlyWhenItReversesTheCelebratedSet() {
+        let prSetId = UUID()
+        let laterSetId = UUID()
+        #expect(
+            ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
+                undoSetId: prSetId,
+                celebratedSetId: prSetId
+            )
+        )
+        #expect(
+            !ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
+                undoSetId: laterSetId,
+                celebratedSetId: prSetId
+            )
+        )
+        #expect(
+            !ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
+                undoSetId: prSetId,
+                celebratedSetId: nil
+            )
+        )
+    }
+
     private func sourceFile(_ relativePath: String) throws -> String? {
         let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let root = testsDir.deletingLastPathComponent()

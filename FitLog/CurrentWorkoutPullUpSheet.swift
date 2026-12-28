@@ -675,6 +675,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
+    @State private var celebratedPRSetId: UUID?
     @State private var showPRCompareSheet = false
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
@@ -1261,6 +1262,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     },
                     onDismissPersonalRecord: celebratedPREvent == nil ? nil : {
                         celebratedPREvent = nil
+                        celebratedPRSetId = nil
                     }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1471,6 +1473,7 @@ struct CurrentWorkoutPullUpSheet: View {
             .onChange(of: currentVM.recentPersonalRecordEvent) { _, newValue in
                 guard let event = newValue else { return }
                 celebratedPREvent = event
+                celebratedPRSetId = loggedSetId(matching: event)
                 AccessibilityNotification.Announcement(
                     PersonalRecordAnnouncement.message(title: event.title, detail: event.detail)
                 ).post()
@@ -1796,9 +1799,14 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             currentVM.cancelRestTimer()
         }
-        if undo.kind == .logged || undo.kind == .dropSegment {
+        if undo.kind == .logged || undo.kind == .dropSegment,
+           ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
+            undoSetId: undo.set.id,
+            celebratedSetId: celebratedPRSetId
+           ) {
             showPRCompareSheet = false
             celebratedPREvent = nil
+            celebratedPRSetId = nil
         }
         pendingUndoSet = nil
         let exerciseIndex = currentVM.currentSession.flatMap { session in
@@ -6069,8 +6077,21 @@ struct CurrentWorkoutPullUpSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
             if celebratedPREvent?.id == event.id, !showPRCompareSheet {
                 celebratedPREvent = nil
+                celebratedPRSetId = nil
             }
         }
+    }
+
+    private func loggedSetId(matching event: PersonalRecordEvent) -> UUID? {
+        guard let logs = currentVM.currentSession?.exerciseLogs else { return nil }
+        for log in logs {
+            let exerciseId = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId
+            guard exerciseId == event.exerciseId else { continue }
+            if let last = log.loggedSets.last {
+                return last.id
+            }
+        }
+        return nil
     }
 
     /// Shows the recommended configuration for each set in this workout, if any.
