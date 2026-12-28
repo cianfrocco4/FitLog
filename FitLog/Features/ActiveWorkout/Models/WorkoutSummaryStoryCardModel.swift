@@ -158,9 +158,35 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
         count == 1 ? "1 set" : "\(count) sets"
     }
 
-    /// Cardio-only sessions have no working sets or tonnage; publish duration and distance instead.
+    /// Cardio-only sessions have cardio segments and no working, timed, or other non-cardio work.
+    /// Warm-up-only rows stay ignored because they contribute neither volume nor completed sets.
     static func isCardioOnly(_ summary: WorkoutCompletionSummary) -> Bool {
-        summary.totalSets == 0 && summary.cardioSegmentCount > 0
+        summary.totalSets == 0
+            && summary.cardioSegmentCount > 0
+            && !hasNonCardioCompletedWork(summary)
+    }
+
+    /// Caption that matches the story card's published set count and cardio headline.
+    static func shareCaption(
+        from summary: WorkoutCompletionSummary,
+        unit: WeightDisplayUnit
+    ) -> String {
+        var detail: String
+        if isCardioOnly(summary) {
+            detail = cardioResultLine(summary)
+        } else {
+            let count = publishedSetCount(summary)
+            let volumeText = volume(
+                storedPounds: summary.totalVolumePounds,
+                totalSets: summary.totalSets,
+                unit: unit
+            )
+            detail = "\(count) \(count == 1 ? "set" : "sets") · \(volumeText)"
+        }
+        if let prs = WorkoutShareFormatting.prPhrase(summary.personalRecordCount) {
+            detail += " · \(prs)"
+        }
+        return "\(summary.workoutName) done: \(detail)\n\(AppBrand.storeCreditLine(campaign: AppBrand.imageShareCampaign))"
     }
 
     static func cardioResultLine(_ summary: WorkoutCompletionSummary) -> String {
@@ -241,6 +267,15 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
         }
         if let moreExercisesLine { parts.append(moreExercisesLine) }
         return parts
+    }
+
+    /// Timed holds and other completed non-cardio rows are not volume-counting, but they are still work.
+    private static func hasNonCardioCompletedWork(_ summary: WorkoutCompletionSummary) -> Bool {
+        summary.exerciseBreakdown.contains { line in
+            guard line.cardioSummary == nil else { return false }
+            if line.completedSetCount > 0 || line.workingSetCount > 0 { return true }
+            return (line.topSetDurationSeconds ?? 0) > 0
+        }
     }
 
     private static func timedHold(seconds: Int, weightPounds: Double?, unit: WeightDisplayUnit) -> String {

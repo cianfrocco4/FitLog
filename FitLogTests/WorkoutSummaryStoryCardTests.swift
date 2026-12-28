@@ -76,29 +76,86 @@ final class WorkoutSummaryStoryCardTests: XCTestCase {
     }
 
     func testTimedSetTopSummaryAndHourDuration() {
-        let timed = WorkoutSummaryStoryCardModel.make(
-            from: strengthSummary(
-                duration: 3723,
-                sets: 0,
-                volume: 0,
-                exercises: [
-                    WorkoutCompletionExerciseLine(
-                        exerciseName: "Plank",
-                        workingSetCount: 0,
-                        volumePounds: 0,
-                        newPRSetCount: 0,
-                        completedSetCount: 3,
-                        topSetDurationSeconds: 75
-                    )
-                ]
-            ),
-            unit: .pounds
+        let summary = strengthSummary(
+            duration: 3723,
+            sets: 0,
+            volume: 0,
+            exercises: [
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Plank",
+                    workingSetCount: 0,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    completedSetCount: 3,
+                    topSetDurationSeconds: 75
+                )
+            ]
         )
+        let timed = WorkoutSummaryStoryCardModel.make(from: summary, unit: .pounds)
         XCTAssertEqual(timed.durationLine, "1:02:03")
         XCTAssertEqual(timed.volumeLine, "0 lb")
         XCTAssertEqual(timed.setsLine, "3 sets")
         XCTAssertEqual(timed.exerciseRows.first?.setCountLabel, "3 sets")
         XCTAssertEqual(timed.exerciseRows.first?.topSetSummary, "1:15 hold")
+        XCTAssertEqual(
+            WorkoutSummaryStoryCardModel.shareCaption(from: summary, unit: .pounds),
+            "Push Day done: 3 sets · 0 lb\n\(AppBrand.storeCreditLine)"
+        )
+        XCTAssertEqual(
+            summary.shareCaption(displayUnit: .pounds),
+            "Push Day done: 0 sets · 0 lb\n\(AppBrand.storeCreditLine)"
+        )
+    }
+
+    func testTimedHoldsWithCardioAreNotClassifiedAsCardioOnly() {
+        let summary = WorkoutCompletionSummary(
+            id: UUID(),
+            workoutName: "Plank and Run",
+            durationSeconds: 2100,
+            totalSets: 0,
+            totalVolumePounds: 0,
+            exercisesWithSets: 2,
+            totalResolvedExercises: 2,
+            personalRecordCount: 0,
+            exerciseBreakdown: [
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Plank",
+                    workingSetCount: 0,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    completedSetCount: 3,
+                    topSetWeightPounds: 25,
+                    topSetDurationSeconds: 60
+                ),
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Outdoor Run",
+                    workingSetCount: 1,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    cardioSummary: "20:00 · 3.00 km",
+                    completedSetCount: 1
+                )
+            ],
+            personalRecordHighlights: [],
+            totalCardioDurationSeconds: 1200,
+            totalCardioDistanceMeters: 3000,
+            cardioSegmentCount: 1,
+            completedAt: sampleDate
+        )
+        let model = WorkoutSummaryStoryCardModel.make(from: summary, unit: .pounds)
+        XCTAssertFalse(WorkoutSummaryStoryCardModel.isCardioOnly(summary))
+        XCTAssertEqual(model.volumeTitle, "Volume")
+        XCTAssertEqual(model.volumeLine, "0 lb")
+        XCTAssertEqual(model.setsLine, "4 sets")
+        XCTAssertEqual(model.exerciseRows.first?.topSetSummary, "25 lb · 1:00 hold")
+        XCTAssertEqual(model.exerciseRows.last?.topSetSummary, "20:00 · 3.00 km")
+        XCTAssertEqual(
+            WorkoutSummaryStoryCardModel.shareCaption(from: summary, unit: .pounds),
+            "Plank and Run done: 4 sets · 0 lb\n\(AppBrand.storeCreditLine)"
+        )
+        XCTAssertFalse(
+            WorkoutSummaryStoryCardModel.shareCaption(from: summary, unit: .pounds).contains("0 sets")
+        )
     }
 
     func testCardioOnlyStoryCardPublishesDurationDistanceAndSegments() {
@@ -157,6 +214,55 @@ final class WorkoutSummaryStoryCardTests: XCTestCase {
         XCTAssertEqual(ride.volumeLine, "20:00")
         XCTAssertEqual(ride.setsLine, "2 sets")
         XCTAssertFalse(ride.volumeLine.contains("0 kg"))
+        XCTAssertEqual(
+            WorkoutSummaryStoryCardModel.shareCaption(from: summary, unit: .pounds),
+            "Morning Run done: 30:00 · 5.00 km\n\(AppBrand.storeCreditLine)"
+        )
+    }
+
+    func testStoryShareCaptionUsesPublishedCountsForMixedWork() {
+        let mixed = strengthSummary(
+            name: "Push + Row",
+            sets: 8,
+            volume: 2000,
+            exercises: [
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Barbell Bench Press",
+                    workingSetCount: 8,
+                    volumePounds: 2000,
+                    newPRSetCount: 0,
+                    completedSetCount: 8,
+                    topSetWeightPounds: 185,
+                    topSetReps: 5
+                ),
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Plank",
+                    workingSetCount: 0,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    completedSetCount: 2,
+                    topSetDurationSeconds: 45
+                ),
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Outdoor Run",
+                    workingSetCount: 1,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    cardioSummary: "10:00 · 2.00 km",
+                    completedSetCount: 1
+                )
+            ]
+        )
+        let model = WorkoutSummaryStoryCardModel.make(from: mixed, unit: .pounds)
+        XCTAssertEqual(model.setsLine, "11 sets")
+        XCTAssertEqual(
+            WorkoutSummaryStoryCardModel.shareCaption(from: mixed, unit: .pounds),
+            "Push + Row done: 11 sets · 2000 lb\n\(AppBrand.storeCreditLine)"
+        )
+        XCTAssertEqual(
+            mixed.shareCaption(displayUnit: .pounds),
+            "Push + Row done: 8 sets · 2000 lb\n\(AppBrand.storeCreditLine)"
+        )
     }
 
     func testWarmupOnlyExerciseIsNotLabeledTimed() {

@@ -188,7 +188,7 @@ struct WorkoutSummaryStoryPreviewSheet: View {
         ) else { return }
         activityItems = [
             image,
-            summary.shareCaption(displayUnit: displayUnit, includeReadiness: false)
+            WorkoutSummaryStoryCardModel.shareCaption(from: summary, unit: displayUnit)
         ]
         shareHapticTick += 1
         showActivitySheet = true
