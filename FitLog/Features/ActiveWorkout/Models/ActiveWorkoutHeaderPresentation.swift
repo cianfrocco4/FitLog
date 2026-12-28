@@ -63,7 +63,8 @@ struct ActiveWorkoutHeaderPresentation: Equatable, Sendable {
         let trimmedTitle = workoutTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmedTitle.isEmpty ? "Workout" : trimmedTitle
         let restActive = isRestActive ?? (remainingRestSeconds > 0)
-        let restPillText: String? = remainingRestSeconds > 0 ? "Rest \(remainingRestSeconds)s" : (restActive ? "Rest" : nil)
+        let restPillText: String? = ActiveWorkoutTimerIsolation.restPillText(remainingSeconds: remainingRestSeconds)
+            ?? (restActive ? "Rest" : nil)
         let overflowActions: [ActiveWorkoutHeaderOverflowAction] = [
             .pauseResume,
             .workoutNotes,

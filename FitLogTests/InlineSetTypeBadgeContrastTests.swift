@@ -13,7 +13,6 @@ import Testing
 
         let floor = InlineSetTypeBadgeContrast.minimumContrastRatio
         let badgeOpacity = InlineSetTypeBadgeContrast.badgeTintOpacity
-        let dropOpacity = InlineSetTypeBadgeContrast.dropButtonTintOpacity
 
         let surfaces: [(InlineSetTypeBadgeContrast.RGB, InlineSetTypeBadgeContrast.RGB)] = [
             (InlineSetTypeBadgeContrast.lightPrimary, InlineSetTypeBadgeContrast.lightCanvas),
@@ -27,7 +26,6 @@ import Testing
             let warmup = isLight ? InlineSetTypeBadgeContrast.lightCaution : InlineSetTypeBadgeContrast.darkCaution
             let drop = isLight ? InlineSetTypeBadgeContrast.lightAccent : InlineSetTypeBadgeContrast.darkAccent
             let failure = isLight ? InlineSetTypeBadgeContrast.lightDestructive : InlineSetTypeBadgeContrast.darkDestructive
-            let dropButton = isLight ? InlineSetTypeBadgeContrast.lightDrop : InlineSetTypeBadgeContrast.darkDrop
 
             #expect(
                 InlineSetTypeBadgeContrast.badgeContrast(
@@ -50,14 +48,6 @@ import Testing
                     tint: failure,
                     over: background,
                     opacity: badgeOpacity,
-                    foreground: foreground
-                ) >= floor
-            )
-            #expect(
-                InlineSetTypeBadgeContrast.badgeContrast(
-                    tint: dropButton,
-                    over: background,
-                    opacity: dropOpacity,
                     foreground: foreground
                 ) >= floor
             )

@@ -24,11 +24,6 @@ private struct LogSetSheetSelection: Identifiable {
     var prefillUnilateral: UnilateralSetEntry? = nil
 }
 
-private struct InlineDropDraft: Equatable {
-    let exerciseIndex: Int
-    let setIndex: Int
-}
-
 private struct ActiveWorkoutExerciseDetailPresentation: Identifiable {
     let id = UUID()
     let exercise: Exercise?
@@ -666,9 +661,6 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var highlightedLoggedSetId: UUID?
     /// Collapsed by default so the expanded exercise shows a simple “log next set → sets” flow first.
     @State private var exerciseDetailMoreExpandedLogId: UUID?
-    /// After a set is logged, show a transient "Add drop set" affordance for ~5 seconds.
-    @State private var dropPromptLogId: UUID?
-    @State private var dropPromptExerciseIndex: Int?
     /// Quick exercise swap sheet (long-press on exercise card header).
     @State private var swapSheetExerciseIndex: Int?
     @State private var intendedSwapSheetIndex: Int?
@@ -684,6 +676,8 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingSwapRetryTask: Task<Void, Never>?
     /// PR celebration overlay (replaces the simple in-list banner).
     @State private var celebratedPREvent: PersonalRecordEvent?
+    @State private var celebratedPRSetId: UUID?
+    @State private var showPRCompareSheet = false
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
@@ -695,9 +689,6 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var lastSessionDetailPresentation: LastSessionDetailPresentation?
     @State private var showWorkoutNotesSheet = false
     @State private var exerciseRestPresentation: ExerciseRestPresentation?
-    @State private var inlineDropDraft: InlineDropDraft?
-    @State private var inlineDropWeightDisplay: Double = 0
-    @State private var inlineDropReps: Int = 8
     @State private var warmupCalculatorPresentation: WarmupCalculatorPresentationToken?
     @State private var supersetPairingPresentation: SupersetPairingPresentationToken?
     @State private var supersetAdvanceToastMessage: String?
@@ -1054,21 +1045,6 @@ struct CurrentWorkoutPullUpSheet: View {
                                 }
                                 .id(log.id)
 
-                            if !log.workoutExercise.isSlotPlaceholder {
-                                Section {
-                                    WorkoutFocusedExerciseNavBar(
-                                        exerciseTitle: dataVM.displayName(for: log.workoutExercise),
-                                        positionLabel: "Exercise \(focusIndex + 1) of \(exerciseLogs.count)",
-                                        canGoPrevious: previousFocusIndex(before: focusIndex, logs: exerciseLogs) != nil,
-                                        canGoNext: nextFocusIndex(after: focusIndex, logs: exerciseLogs) != nil,
-                                        onPrevious: { advanceFocusedExercise(by: -1) },
-                                        onNext: { advanceFocusedExercise(by: 1) }
-                                    )
-                                    .listRowInsets(EdgeInsets())
-                                    .listRowSeparator(.hidden)
-                                    .listRowBackground(Color.clear)
-                                }
-                            }
                         } else {
                             Section {
                                 Text("No exercises in current session")
@@ -1079,7 +1055,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
                         Section {
                             Color.clear
-                                .frame(height: pendingUndoSet == nil ? 24 : 72)
+                                .frame(height: CarbideSpacing.xl)
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                                 .accessibilityHidden(true)
@@ -1256,9 +1232,62 @@ struct CurrentWorkoutPullUpSheet: View {
                 ScrollViewReader { scrollProxy in
                     largeSheetWorkoutList(scrollProxy: scrollProxy)
                 }
+
+                activeWorkoutBottomChrome
             }
             .toolbar(.hidden, for: .navigationBar)
             .background(FitlogPalette.canvas)
+        }
+    }
+
+    private var resolvedBottomToast: ActiveWorkoutResolvedToast? {
+        ActiveWorkoutToastArbitration.resolve(
+            undoTitle: pendingUndoSet.map { undoSnackBarTitle($0.kind) },
+            personalRecordTitle: celebratedPREvent?.title
+        )
+    }
+
+    @ViewBuilder
+    private var activeWorkoutBottomChrome: some View {
+        VStack(spacing: 0) {
+            if let resolved = resolvedBottomToast {
+                ActiveWorkoutBottomToastBar(
+                    resolved: resolved,
+                    undoAccessibilityLabel: pendingUndoSet.map { undoSnackBarAccessibilityLabel($0.kind) },
+                    undoAccessibilityHint: pendingUndoSet.map { undoSnackBarAccessibilityHint($0.kind) },
+                    onUndo: pendingUndoSet.map { undo in
+                        { applyPendingUndo(undo) }
+                    },
+                    onOpenPersonalRecord: celebratedPREvent == nil ? nil : {
+                        showPRCompareSheet = true
+                    },
+                    onDismissPersonalRecord: celebratedPREvent == nil ? nil : {
+                        celebratedPREvent = nil
+                        celebratedPRSetId = nil
+                    }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            focusedExerciseSwitcherBar
+        }
+    }
+
+    @ViewBuilder
+    private var focusedExerciseSwitcherBar: some View {
+        if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
+            let focusIndex = effectiveFocusedExerciseIndex(in: logs)
+            let log = logs[focusIndex]
+            if !log.workoutExercise.isSlotPlaceholder {
+                WorkoutFocusedExerciseNavBar(
+                    exerciseTitle: dataVM.displayName(for: log.workoutExercise),
+                    positionLabel: "Exercise \(focusIndex + 1) of \(logs.count)",
+                    canGoPrevious: previousFocusIndex(before: focusIndex, logs: logs) != nil,
+                    canGoNext: nextFocusIndex(after: focusIndex, logs: logs) != nil,
+                    onPrevious: { advanceFocusedExercise(by: -1) },
+                    onNext: { advanceFocusedExercise(by: 1) }
+                )
+            }
         }
     }
 
@@ -1292,19 +1321,14 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(trainingLimitationsModel)
                 }
             }
-            .overlay(alignment: .bottom) {
-                ZStack {
-                    if let event = celebratedPREvent {
-                        PRCelebrationOverlay(
-                            event: event,
-                            unit: userPreferences.weightDisplayUnit,
-                            onDismiss: { celebratedPREvent = nil }
-                        )
-                    }
-                    if let undo = pendingUndoSet {
-                        undoDeletionSnackBar(undo: undo)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
+            .sheet(isPresented: $showPRCompareSheet, onDismiss: {
+                if let event = celebratedPREvent {
+                    scheduleCelebratedPRDismiss(for: event)
+                }
+            }) {
+                if let event = celebratedPREvent {
+                    PRCompareSheet(event: event, unit: userPreferences.weightDisplayUnit)
+                        .presentationDetents([.medium])
                 }
             }
             .sheet(isPresented: $showTrainingLimitations, onDismiss: {
@@ -1452,6 +1476,11 @@ struct CurrentWorkoutPullUpSheet: View {
             .onChange(of: currentVM.recentPersonalRecordEvent) { _, newValue in
                 guard let event = newValue else { return }
                 celebratedPREvent = event
+                celebratedPRSetId = loggedSetId(matching: event)
+                AccessibilityNotification.Announcement(
+                    PersonalRecordAnnouncement.message(title: event.title, detail: event.detail)
+                ).post()
+                scheduleCelebratedPRDismiss(for: event)
             }
             .onAppear {
                 handlePullUpAppear()
@@ -1726,28 +1755,6 @@ struct CurrentWorkoutPullUpSheet: View {
         )
     }
 
-    private func undoDeletionSnackBar(undo: PendingUndoSet) -> some View {
-        HStack(spacing: 14) {
-            Text(undoSnackBarTitle(undo.kind))
-                .carbideBody()
-                .fontWeight(.semibold)
-                .foregroundStyle(FitlogPalette.primaryText)
-            Spacer()
-            Button("Undo") {
-                applyPendingUndo(undo)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityLabel(undoSnackBarAccessibilityLabel(undo.kind))
-            .accessibilityHint(undoSnackBarAccessibilityHint(undo.kind))
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, CarbideSpacing.rowVerticalPadding)
-        .background(RoundedRectangle(cornerRadius: CarbideRadius.card, style: .continuous).fill(.regularMaterial))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
-        .padding(.bottom, CarbideSpacing.xs)
-    }
-
     private func undoSnackBarTitle(_ kind: PendingUndoSet.Kind) -> String {
         switch kind {
         case .logged: return "Set logged"
@@ -1797,6 +1804,15 @@ struct CurrentWorkoutPullUpSheet: View {
                 )
             }
             currentVM.cancelRestTimer()
+        }
+        if undo.kind == .logged,
+           ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
+            undoSetId: undo.set.id,
+            celebratedSetId: celebratedPRSetId
+           ) {
+            showPRCompareSheet = false
+            celebratedPREvent = nil
+            celebratedPRSetId = nil
         }
         pendingUndoSet = nil
         let exerciseIndex = currentVM.currentSession.flatMap { session in
@@ -2974,12 +2990,6 @@ struct CurrentWorkoutPullUpSheet: View {
             unitLabel: unitLabel,
             isDropSegment: false
         )
-        // Show "Add drop" affordance for ~5 seconds (Task 14)
-        dropPromptLogId = logId
-        dropPromptExerciseIndex = exerciseIndex
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            if dropPromptLogId == logId { dropPromptLogId = nil; dropPromptExerciseIndex = nil }
-        }
     }
 
     private func announceInlineLogSuccess(
@@ -4916,24 +4926,6 @@ struct CurrentWorkoutPullUpSheet: View {
                     }
                 }
             }
-            // Drop-set prompt (visible ~5 s after tapping ✓)
-            if dropPromptLogId == logId {
-                Button {
-                    beginInlineDropDraft(exerciseIndex: exerciseIndex, logId: logId)
-                    dropPromptLogId = nil
-                    dropPromptExerciseIndex = nil
-                } label: {
-                    Label("Add drop", systemImage: "arrow.down.circle")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
-                }
-                .buttonStyle(.bordered)
-                .tint(.orange)
-                .controlSize(.small)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                .animation(.spring(response: 0.3), value: dropPromptLogId)
-                .accessibilityHint("Adds a lighter drop segment to the set you just logged")
-            }
             if isSupersetLoggingContext(exerciseIndex: exerciseIndex) {
                 Text(supersetInlineHint(exerciseIndex: exerciseIndex))
                     .font(.caption2)
@@ -5071,59 +5063,12 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    private func beginInlineDropDraft(exerciseIndex: Int, logId: UUID, setIndex: Int? = nil) {
-        guard let logs = currentVM.currentSession?.exerciseLogs,
-              exerciseIndex < logs.count,
-              logs[exerciseIndex].id == logId,
-              !logs[exerciseIndex].loggedSets.isEmpty
-        else { return }
-        let resolvedIndex = setIndex ?? (logs[exerciseIndex].loggedSets.count - 1)
-        guard logs[exerciseIndex].loggedSets.indices.contains(resolvedIndex) else { return }
-        let parent = logs[exerciseIndex].loggedSets[resolvedIndex]
-        let parentLoad = parent.dropSegments.last?.weight ?? parent.weight
-        let unit = userPreferences.weightDisplayUnit
-        let dropped = DropSetWeightCalculator.droppedStoredPounds(
-            from: parentLoad,
-            displayUnit: unit
-        )
-        inlineDropWeightDisplay = clampDisplayWeightForUser(
-            WeightStoreConversion.displayValue(storedPounds: dropped, unit: unit)
-        )
-        inlineDropReps = parent.reps
-        inlineDropDraft = InlineDropDraft(exerciseIndex: exerciseIndex, setIndex: resolvedIndex)
-    }
-
-    private func confirmInlineDropSegment(exerciseIndex: Int, logId: UUID) {
-        guard let draft = inlineDropDraft,
-              draft.exerciseIndex == exerciseIndex,
-              let logs = currentVM.currentSession?.exerciseLogs,
-              exerciseIndex < logs.count,
-              logs[exerciseIndex].id == logId,
-              inlineDropReps > 0
-        else { return }
-        let unit = userPreferences.weightDisplayUnit
-        let stored = WeightStoreConversion.storedPounds(
-            displayValue: inlineDropWeightDisplay,
-            unit: unit
-        )
-        let didAppend = currentVM.appendDropSegment(
-            exerciseIndex: exerciseIndex,
-            setIndex: draft.setIndex,
-            weight: stored,
-            reps: inlineDropReps
-        )
-        guard didAppend else { return }
-        inlineDropDraft = nil
-        triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
-    }
-
     @ViewBuilder
     private func interactiveLoggedSetRow(
         exerciseIndex: Int,
         setIndex: Int,
         chronologicalSetNumber: Int,
         set: LoggedSet,
-        workoutExercise: WorkoutExercise,
         previousSets: [LoggedSet],
         currentSets: [LoggedSet],
         isHighlighted: Bool,
@@ -5268,7 +5213,7 @@ struct CurrentWorkoutPullUpSheet: View {
             .background(Color(.systemGray6))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         } else {
-            VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
+            VStack(alignment: .leading, spacing: 0) {
                 strengthLoggedSetTableRow(
                     exerciseIndex: exerciseIndex,
                     setIndex: setIndex,
@@ -5277,7 +5222,6 @@ struct CurrentWorkoutPullUpSheet: View {
                     previousSets: previousSets,
                     currentSets: currentSets
                 )
-                loggedSetMetadataRow(set: set, workoutExercise: workoutExercise)
                 ForEach(Array(set.dropSegments.enumerated()), id: \.offset) { dropIndex, segment in
                     NestedDropSetSubRow(
                         segment: segment,
@@ -5285,32 +5229,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         unit: userPreferences.weightDisplayUnit
                     )
                 }
-                if shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set)
-                    || (inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex) {
-                    LoggedSetDropFooter(
-                        showQuickAdd: shouldShowDropQuickAdd(exerciseIndex: exerciseIndex, setIndex: setIndex, set: set),
-                        showMiniRow: inlineDropDraft?.exerciseIndex == exerciseIndex && inlineDropDraft?.setIndex == setIndex,
-                        unit: userPreferences.weightDisplayUnit,
-                        weightDisplay: $inlineDropWeightDisplay,
-                        reps: $inlineDropReps,
-                        onQuickAdd: {
-                            beginInlineDropDraft(
-                                exerciseIndex: exerciseIndex,
-                                logId: currentVM.currentSession?.exerciseLogs[exerciseIndex].id ?? UUID(),
-                                setIndex: setIndex
-                            )
-                        },
-                        onConfirm: {
-                            if let logId = currentVM.currentSession?.exerciseLogs[exerciseIndex].id {
-                                confirmInlineDropSegment(exerciseIndex: exerciseIndex, logId: logId)
-                            }
-                        },
-                        onCancel: { inlineDropDraft = nil }
-                    )
-                }
             }
-            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
-            .padding(.horizontal, 2)
             .background(isHighlighted ? FitlogPalette.ice.opacity(0.08) : Color.clear)
             .animation(.easeOut(duration: 0.45), value: isHighlighted)
         }
@@ -5449,21 +5368,6 @@ struct CurrentWorkoutPullUpSheet: View {
                 supersetAdvanceToastMessage = nil
             }
         }
-    }
-
-    private func shouldShowDropQuickAdd(exerciseIndex: Int, setIndex: Int, set: LoggedSet) -> Bool {
-        guard let logs = currentVM.currentSession?.exerciseLogs,
-              logs.indices.contains(exerciseIndex)
-        else { return false }
-        let log = logs[exerciseIndex]
-        guard effectiveFocusedExerciseIndex(in: logs) == exerciseIndex else { return false }
-        guard set.setType != .warmup, set.countsTowardRecommendedSets || set.setType == .dropSet else {
-            return false
-        }
-        let lastEligible = log.loggedSets.lastIndex { candidate in
-            candidate.setType != .warmup && (candidate.countsTowardRecommendedSets || candidate.setType == .dropSet)
-        }
-        return lastEligible == setIndex
     }
 
     private func beginEditingSet(exerciseIndex: Int, setIndex: Int) {
@@ -5820,7 +5724,6 @@ struct CurrentWorkoutPullUpSheet: View {
                 setIndex: setIndex,
                 chronologicalSetNumber: setIndex + 1,
                 set: set,
-                workoutExercise: log.workoutExercise,
                 previousSets: previousSets,
                 currentSets: log.loggedSets,
                 isHighlighted: set.id == highlightedLoggedSetId,
@@ -5840,7 +5743,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 )
             }
             .moveDisabled(true)
-            .listRowInsets(EdgeInsets(top: CarbideSpacing.xxs, leading: CarbideSpacing.screenHorizontalMargin, bottom: 6, trailing: CarbideSpacing.screenHorizontalMargin))
+            .listRowInsets(EdgeInsets(top: 0, leading: CarbideSpacing.screenHorizontalMargin, bottom: 0, trailing: CarbideSpacing.screenHorizontalMargin))
             .listRowBackground(FitlogPalette.canvas)
         }
     }
@@ -6033,21 +5936,43 @@ struct CurrentWorkoutPullUpSheet: View {
                             .minimumScaleFactor(0.7)
                             .frame(width: set.setType == .timed ? 44 : 36, alignment: .center)
                     }
+                    if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
+                        Text(badge)
+                            .carbideCaption()
+                            .fontWeight(.bold)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(chipColor(for: set.setType).opacity(InlineSetTypeBadgeContrast.badgeTintOpacity))
+                            .foregroundStyle(FitlogPalette.primaryText)
+                            .clipShape(Capsule())
+                            .accessibilityLabel(set.setType.logPickerLabel)
+                    }
+                    if let rpeLabel = loggedSetRpeLabel(set) {
+                        Text(rpeLabel)
+                            .carbideCaption()
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                            .lineLimit(1)
+                    }
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(FitlogPalette.emerald)
                         .frame(width: 28)
                         .accessibilityHidden(true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: CarbideHitTarget.minimum, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
-                "Set \(chronologicalSetNumber), \(set.weightRepsDisplaySummary(displayUnit: unit))"
+                loggedSetRowAccessibilityLabel(
+                    chronologicalSetNumber: chronologicalSetNumber,
+                    set: set,
+                    unit: unit
+                )
             )
             .accessibilityHint("Edits this logged set")
         }
+        .frame(minHeight: CarbideHitTarget.minimum)
     }
 
     private func applyPreviousSetFillToUpcomingDraft(_ previous: LoggedSet, log: ExerciseLog) {
@@ -6189,41 +6114,53 @@ struct CurrentWorkoutPullUpSheet: View {
         return latestLog(in: allSessions)
     }
 
-    private func loggedSetMetadataRow(set: LoggedSet, workoutExercise: WorkoutExercise) -> some View {
-        let config = set.configurationSummary(fieldNames: workoutExercise.configurationFields)
-        return HStack(spacing: CarbideSpacing.xs) {
-            if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
-                Text(badge)
-                    .carbideCaption()
-                    .fontWeight(.bold)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(chipColor(for: set.setType).opacity(InlineSetTypeBadgeContrast.badgeTintOpacity))
-                    .foregroundStyle(FitlogPalette.primaryText)
-                    .clipShape(Capsule())
-                    .accessibilityLabel(set.setType.logPickerLabel)
-            }
-            if let rpeLabel = loggedSetRpeLabel(set) {
-                Text(rpeLabel)
-                    .carbideCaption()
-                    .foregroundStyle(FitlogPalette.secondaryText)
-            }
-            Text("Rest: \(set.restTime)s")
-                .carbideCaption()
-                .foregroundStyle(.secondary)
-            if !config.isEmpty {
-                Text(config)
-                    .carbideCaption()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, CarbideSpacing.xxs)
-    }
-
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {
         LoggedSetEffortLabel.text(storedRPE: set.rpe, style: userPreferences.effortInputStyle)
+    }
+
+    private func loggedSetRowAccessibilityLabel(
+        chronologicalSetNumber: Int,
+        set: LoggedSet,
+        unit: WeightDisplayUnit
+    ) -> String {
+        var parts = [
+            "Set \(chronologicalSetNumber)",
+            set.weightRepsDisplaySummary(displayUnit: unit),
+        ]
+        if WorkoutSetTypeCycle.compactBadge(for: set.setType) != nil || set.setTypeBadgeLabel != nil {
+            parts.append(set.setType.logPickerLabel)
+        }
+        if let effort = loggedSetRpeLabel(set) {
+            parts.append(effort)
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private func scheduleCelebratedPRDismiss(for event: PersonalRecordEvent) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+            if celebratedPREvent?.id == event.id, !showPRCompareSheet {
+                celebratedPREvent = nil
+                celebratedPRSetId = nil
+            }
+        }
+    }
+
+    private func loggedSetId(matching event: PersonalRecordEvent) -> UUID? {
+        guard let logs = currentVM.currentSession?.exerciseLogs else { return nil }
+        var latest: LoggedSet?
+        for log in logs {
+            let exerciseId = log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId
+            guard exerciseId == event.exerciseId else { continue }
+            for set in log.loggedSets {
+                if set.timestamp == event.timestamp {
+                    return set.id
+                }
+                if latest == nil || set.timestamp >= latest!.timestamp {
+                    latest = set
+                }
+            }
+        }
+        return latest?.id
     }
 
     /// Shows the recommended configuration for each set in this workout, if any.

@@ -17,6 +17,10 @@ struct IsolatedElapsedTimerText: View {
             Text(formatted)
                 .carbideTabularNumericPill()
                 .foregroundStyle(FitlogPalette.primaryText)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .monospacedDigit()
+                .minimumScaleFactor(0.85)
                 .accessibilityLabel("Elapsed \(formatted)")
         }
     }
@@ -31,11 +35,12 @@ struct IsolatedRestTimerPill: View {
                 remainingSeconds: snapshot.remainingSeconds(at: context.date)
             ) {
                 Text(restPillText)
-                    .carbideCaption()
+                    .carbideTabularNumericPill()
                     .foregroundStyle(FitlogPalette.primaryText)
-                    .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
-                    .padding(.vertical, CarbideSpacing.xxs)
-                    .background(FitlogPalette.ice.opacity(0.18), in: Capsule())
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.85)
                     .accessibilityLabel("Rest timer")
                     .accessibilityValue(restPillText)
             }

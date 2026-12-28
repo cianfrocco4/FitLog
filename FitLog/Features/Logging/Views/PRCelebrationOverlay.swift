@@ -107,7 +107,7 @@ struct PRCelebrationOverlay: View {
 
 // MARK: - Compare detail sheet
 
-private struct PRCompareSheet: View {
+struct PRCompareSheet: View {
     let event: PersonalRecordEvent
     let unit: WeightDisplayUnit
 

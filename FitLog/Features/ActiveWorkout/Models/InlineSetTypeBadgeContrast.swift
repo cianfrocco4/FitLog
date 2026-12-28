@@ -2,7 +2,7 @@
 //  InlineSetTypeBadgeContrast.swift
 //  FitLog
 //
-//  + Drop and non-Work set-type badges use primary text on a light tint
+//  Non-Work set-type badges use primary text on a light tint
 //  so Light Mode and Dark Mode stay at or above 4.5:1.
 //
 
@@ -12,7 +12,6 @@ enum InlineSetTypeBadgeContrast {
     static let minimumContrastRatio: Double = 4.5
     static let foregroundToken = "primaryText"
     static let badgeTintOpacity: Double = 0.16
-    static let dropButtonTintOpacity: Double = 0.12
 
     static let lightPrimary = RGB(11, 15, 20)
     static let darkPrimary = RGB(243, 246, 250)
@@ -26,8 +25,6 @@ enum InlineSetTypeBadgeContrast {
     static let darkAccent = RGB(56, 189, 248)
     static let lightDestructive = RGB(185, 28, 28)
     static let darkDestructive = RGB(239, 68, 68)
-    static let lightDrop = RGB(2, 132, 199)
-    static let darkDrop = RGB(56, 189, 248)
 
     struct RGB: Equatable, Sendable {
         let r: Double
