@@ -521,16 +521,20 @@ struct InSessionCoachApplyAndMutationTests {
         let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
         viewModel.refresh(context: context, catalog: fixture.catalog)
         viewModel.draft = "Should I swap?"
+        var firstConversation: [(role: String, content: String)] = []
         await viewModel.send { conversation, _ in
-            #expect(conversation.count == 1)
+            firstConversation = conversation
             return "Yes, dumbbells are open."
         }
+        #expect(firstConversation.count == 1)
         viewModel.draft = "Use that swap."
+        var secondConversation: [(role: String, content: String)] = []
         await viewModel.send { conversation, _ in
-            #expect(conversation.map(\.role) == ["user", "assistant", "user"])
-            #expect(conversation.last?.content == "Use that swap.")
+            secondConversation = conversation
             return "Apply the dumbbell swap."
         }
+        #expect(secondConversation.map(\.role) == ["user", "assistant", "user"])
+        #expect(secondConversation.last?.content == "Use that swap.")
         #expect(viewModel.conversationTurns().count == 4)
     }
 
@@ -549,11 +553,13 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(viewModel.errorBanner == "Coach could not answer just now. Try again.")
 
         viewModel.draft = "Use that swap."
+        var retryConversation: [(role: String, content: String)] = []
         await viewModel.send { conversation, _ in
-            #expect(conversation.map(\.role) == ["user"])
-            #expect(conversation.map(\.content) == ["Use that swap."])
+            retryConversation = conversation
             return "Apply the dumbbell swap."
         }
+        #expect(retryConversation.map(\.role) == ["user"])
+        #expect(retryConversation.map(\.content) == ["Use that swap."])
         #expect(viewModel.conversationTurns().map(\.content) == ["Use that swap.", "Apply the dumbbell swap."])
         #expect(!viewModel.conversationTurns().contains { $0.content.contains("could not answer") })
     }
