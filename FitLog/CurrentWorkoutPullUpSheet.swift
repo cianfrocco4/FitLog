@@ -4206,6 +4206,19 @@ struct CurrentWorkoutPullUpSheet: View {
                 afterRamp = limitation
             }
         }
+        if CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+            log.workoutExercise,
+            exercises: dataVM.globalExercises
+        ) {
+            return applyConservativePreset(
+                to: afterRamp,
+                log: log,
+                lastTop: lastTop,
+                lastReps: snapshot?.lastReps ?? recommendation.targetReps,
+                lastSets: snapshot?.workingSets.count,
+                exercise: exercise
+            )
+        }
         return applyRampIn(
             to: applyConservativePreset(
                 to: afterRamp,
