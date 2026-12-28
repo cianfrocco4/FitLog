@@ -3665,7 +3665,9 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func setupFields(for log: ExerciseLog) -> [ExerciseSetupField] {
         ExerciseSetupResolver.fields(
-            planFields: log.workoutExercise.configurationFields,
+            planFields: log.workoutExercise.configurationFields.filter {
+                !RoutineSharingExportService.isImportedTargetField($0)
+            },
             libraryOptions: libraryExercise(for: log)?.configurationOptions ?? []
         )
     }

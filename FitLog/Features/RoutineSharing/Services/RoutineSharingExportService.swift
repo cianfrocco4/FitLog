@@ -13,6 +13,13 @@ enum RoutineSharingExportService {
     static let legacyWeightConfigKey = "carbideTargetWeight"
     static let legacyWeightUnitConfigKey = "carbideTargetWeightUnit"
 
+    static func isImportedTargetField(_ name: String) -> Bool {
+        name == weightConfigKey
+            || name == weightUnitConfigKey
+            || name == legacyWeightConfigKey
+            || name == legacyWeightUnitConfigKey
+    }
+
     static func exportRoutine(
         _ workout: Workout,
         library: [Exercise],
@@ -210,7 +217,7 @@ enum RoutineSharingExportService {
     }
 
     static func prefilledSets(from row: WorkoutExercise) -> [LoggedSet] {
-        guard let weight = targetWeight(from: row) else { return [] }
+        guard isImportedWeightTarget(from: row), let weight = targetWeight(from: row) else { return [] }
         let unit = targetWeightUnit(from: row) ?? .lb
         let storedPounds = unit == .kg
             ? WeightStoreConversion.storedPounds(displayValue: weight, unit: .kilograms)
@@ -244,6 +251,17 @@ enum RoutineSharingExportService {
             return Double(raw)
         }
         return nil
+    }
+
+    /// Import writes a load together with its unit (or the legacy carbide keys).
+    /// A lone custom setup field named `Weight` is not an imported target.
+    static func isImportedWeightTarget(from row: WorkoutExercise) -> Bool {
+        let config = row.recommendedConfigBySet.first ?? [:]
+        if let raw = config[legacyWeightConfigKey], Double(raw) != nil {
+            return true
+        }
+        guard config[weightUnitConfigKey] != nil else { return false }
+        return targetWeight(from: row) != nil
     }
 
     static func targetWeightUnit(from row: WorkoutExercise) -> RoutineSharingWeightUnit? {

@@ -364,6 +364,62 @@ struct RoutineSharingTests {
         #expect(match == .avoid(regions: [.knee]))
     }
 
+    @Test func importedTargetsPrefillOnlyUntilHistoryAndIgnoreWarmupCursor() throws {
+        let dm = try makeDataManager()
+        let bench = catalogExercise("Barbell Bench Press")
+        let preview = RoutineSharingImportService.preview(
+            document: sampleRoutine(
+                exercises: [
+                    RoutineSharingExercise(
+                        name: bench.name,
+                        sets: 3,
+                        reps: "8-12",
+                        weight: 135,
+                        weightUnit: .lb,
+                        restSeconds: 90
+                    )
+                ]
+            ),
+            library: [bench],
+            remapStore: isolatedRemapStore()
+        )
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: [],
+            collisionResolution: nil
+        )
+        let workout = try #require(plan.workouts.first)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        defer { vm.cancelWorkout() }
+
+        vm.startWorkout(workout)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.count == 3)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 135)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 95, reps: 8, restTime: 60, setType: .warmup))
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetCursor == 0)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 135)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 90))
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetCursor == 1)
+        vm.stopWorkout()
+
+        vm.startWorkout(workout)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.isEmpty == true)
+    }
+
+    @Test func customWeightSetupFieldDoesNotSeedImportedPrefills() {
+        var row = WorkoutExercise(
+            id: UUID(),
+            exercise: catalogExercise("Barbell Bench Press"),
+            recommendedSets: 3,
+            recommendedReps: "8-12"
+        )
+        row.configurationFields = ["Weight"]
+        row.recommendedConfigBySet = Array(repeating: ["Weight": "135"], count: 3)
+        #expect(RoutineSharingExportService.prefilledSets(from: row).isEmpty)
+        #expect(!RoutineSharingExportService.isImportedWeightTarget(from: row))
+    }
+
     @Test func programExportKeepsSeparateSupersetsDistinct() throws {
         let a = UUID()
         let b = UUID()
