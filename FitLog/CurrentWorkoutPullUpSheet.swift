@@ -1799,7 +1799,7 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             currentVM.cancelRestTimer()
         }
-        if undo.kind == .logged || undo.kind == .dropSegment,
+        if undo.kind == .logged,
            ActiveWorkoutPRUndoPolicy.shouldClearCelebration(
             undoSetId: undo.set.id,
             celebratedSetId: celebratedPRSetId
