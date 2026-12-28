@@ -544,6 +544,39 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(store.initializedLogIds.contains(logId))
     }
 
+    @Test func skippedWarmupTemplateIsNotKeptAsTheWorkingDraft() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        session.exerciseLogs[0].prefilledSets = [
+            LoggedSet(id: UUID(), weight: 45, reps: 10, restTime: 60, timestamp: Date(), setType: .warmup),
+            LoggedSet(id: UUID(), weight: 185, reps: 8, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        fixture.vm.currentSession = session
+        let action = InSessionCoachValidatedAction(
+            kind: .addWarmupSets,
+            summary: "Add 2 warm-up sets · 95 lb, 135 lb",
+            warmupSets: [
+                WarmupSetPrescription(weightLb: 95, reps: 8),
+                WarmupSetPrescription(weightLb: 135, reps: 5)
+            ]
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        let skippedWarmup = InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
+            for: log,
+            weightLb: 45,
+            reps: 10
+        )
+        let editedWorking = InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
+            for: log,
+            weightLb: 185,
+            reps: 8
+        )
+        #expect(skippedWarmup)
+        #expect(!editedWorking)
+        #expect(log.prefilledSetForUpcomingLog()?.weight == 185)
+    }
+
     @Test func workingDraftAfterTargetApplyUsesUpdatedPrefill() throws {
         let fixture = try makeFixture()
         var session = fixture.session

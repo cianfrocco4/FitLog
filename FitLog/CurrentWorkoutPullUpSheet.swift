@@ -2435,10 +2435,23 @@ struct CurrentWorkoutPullUpSheet: View {
             draftStore.leftRepsByLogId[logId] ?? 0,
             draftStore.rightRepsByLogId[logId] ?? 0
         )
+        let logAfterApply = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
+        let previousWeightLb = WeightStoreConversion.storedPounds(
+            displayValue: inlineNetDisplayWeight(for: logId),
+            unit: userPreferences.weightDisplayUnit
+        )
+        let draftIsSkippedWarmupTemplate = logAfterApply.map {
+            InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
+                for: $0,
+                weightLb: previousWeightLb,
+                reps: previousReps
+            )
+        } ?? false
         let preserveWorkingDraft = currentVM.lastCoachApplyKind == .addWarmupSets
             && draftStore.initializedLogIds.contains(logId)
-            && previousSetType != .warmup
+            && previousSetType == .working
             && (previousReps > 0 || previousSideReps > 0)
+            && !draftIsSkippedWarmupTemplate
         let workingDraft = preserveWorkingDraft ? draftStore.snapshot(logId: logId) : nil
 
         draftStore.clear(logId: logId)

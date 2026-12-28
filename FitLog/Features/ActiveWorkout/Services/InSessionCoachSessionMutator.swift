@@ -229,6 +229,21 @@ enum InSessionCoachSessionMutator {
         }
     }
 
+    /// True when the draft still holds a warm-up template that Apply already skipped.
+    static func draftMatchesSkippedWarmupTemplate(
+        for log: ExerciseLog,
+        weightLb: Double,
+        reps: Int
+    ) -> Bool {
+        guard reps > 0, log.prefilledSetCursor > 0 else { return false }
+        let skipped = log.prefilledSets.prefix(log.prefilledSetCursor)
+        return skipped.contains { template in
+            template.setType == .warmup
+                && template.reps == reps
+                && abs(template.weight - weightLb) < 0.05
+        }
+    }
+
     /// Working-set draft after a Coach Apply. Never copies a warm-up load.
     /// A warm-up Apply keeps the previous working draft when the session has no working target.
     static func workingDraftAfterApply(
