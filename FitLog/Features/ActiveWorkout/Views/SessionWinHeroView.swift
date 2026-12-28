@@ -94,15 +94,15 @@ struct SessionWinHeroView: View {
 
     private func shareButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label("Share this win", systemImage: "square.and.arrow.up")
+            Label("Share summary", systemImage: "square.and.arrow.up")
                 .carbideRowTitle()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, CarbideSpacing.rowVerticalPadding)
         }
         .buttonStyle(.carbideProminent)
-        .accessibilityIdentifier(FitLogA11yID.completionShareWin)
-        .accessibilityLabel("Share this win")
-        .accessibilityHint("Opens a preview to share a workout card")
+        .accessibilityIdentifier(FitLogA11yID.completionShareSummary)
+        .accessibilityLabel("Share summary")
+        .accessibilityHint("Opens a preview to share a full-workout story card")
     }
 
     private var prSection: some View {
