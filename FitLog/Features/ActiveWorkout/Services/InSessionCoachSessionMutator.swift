@@ -229,15 +229,18 @@ enum InSessionCoachSessionMutator {
         }
     }
 
-    /// True when the draft still holds a warm-up template that Apply already skipped.
+    /// True when the draft still holds a warm-up template that this Apply skipped.
     static func draftMatchesSkippedWarmupTemplate(
         for log: ExerciseLog,
+        cursorBeforeApply: Int,
         weightLb: Double,
         reps: Int
     ) -> Bool {
-        guard reps > 0, log.prefilledSetCursor > 0 else { return false }
-        let skipped = log.prefilledSets.prefix(log.prefilledSetCursor)
-        return skipped.contains { template in
+        guard reps > 0, cursorBeforeApply < log.prefilledSetCursor else { return false }
+        let start = max(0, cursorBeforeApply)
+        let end = min(log.prefilledSetCursor, log.prefilledSets.count)
+        guard start < end else { return false }
+        return log.prefilledSets[start..<end].contains { template in
             template.setType == .warmup
                 && template.reps == reps
                 && abs(template.weight - weightLb) < 0.05

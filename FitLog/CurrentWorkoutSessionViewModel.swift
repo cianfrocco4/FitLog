@@ -49,6 +49,8 @@ final class CurrentWorkoutSessionViewModel {
     private(set) var lastCoachApplyLogId: UUID?
     /// Kind of the latest Coach Apply, used to refresh the logger draft.
     private(set) var lastCoachApplyKind: InSessionCoachActionKind?
+    /// Repeat-template cursor before the latest Coach Apply, used to detect templates that Apply skipped.
+    private(set) var lastCoachApplyPrefillCursorBefore: Int?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
     /// Brief toast after a working set auto-advances inside a persistent superset.
@@ -1105,6 +1107,9 @@ final class CurrentWorkoutSessionViewModel {
         let priorExerciseId = session.exerciseLogs.indices.contains(exerciseIndex)
             ? session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
             : nil
+        let prefillCursorBefore = session.exerciseLogs.indices.contains(exerciseIndex)
+            ? session.exerciseLogs[exerciseIndex].prefilledSetCursor
+            : nil
         guard InSessionCoachSessionMutator.apply(action, to: &session, exerciseIndex: exerciseIndex) else {
             return false
         }
@@ -1115,6 +1120,7 @@ final class CurrentWorkoutSessionViewModel {
         if session.exerciseLogs.indices.contains(exerciseIndex) {
             lastCoachApplyLogId = session.exerciseLogs[exerciseIndex].id
             lastCoachApplyKind = action.kind
+            lastCoachApplyPrefillCursorBefore = prefillCursorBefore
             coachApplyEpoch += 1
         }
         recordWorkoutActivity()

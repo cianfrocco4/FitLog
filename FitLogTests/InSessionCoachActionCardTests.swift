@@ -560,21 +560,32 @@ struct InSessionCoachApplyAndMutationTests {
                 WarmupSetPrescription(weightLb: 135, reps: 5)
             ]
         )
+        let cursorBefore = fixture.vm.currentSession?.exerciseLogs[0].prefilledSetCursor ?? 0
         #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
         let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
         let skippedWarmup = InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
             for: log,
+            cursorBeforeApply: cursorBefore,
             weightLb: 45,
             reps: 10
         )
         let editedWorking = InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
             for: log,
+            cursorBeforeApply: cursorBefore,
             weightLb: 185,
             reps: 8
         )
+        let alreadyConsumedWarmup = InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
+            for: log,
+            cursorBeforeApply: log.prefilledSetCursor,
+            weightLb: 45,
+            reps: 10
+        )
         #expect(skippedWarmup)
         #expect(!editedWorking)
+        #expect(!alreadyConsumedWarmup)
         #expect(log.prefilledSetForUpcomingLog()?.weight == 185)
+        #expect(fixture.vm.lastCoachApplyPrefillCursorBefore == cursorBefore)
     }
 
     @Test func workingDraftAfterTargetApplyUsesUpdatedPrefill() throws {

@@ -2440,18 +2440,22 @@ struct CurrentWorkoutPullUpSheet: View {
             displayValue: inlineNetDisplayWeight(for: logId),
             unit: userPreferences.weightDisplayUnit
         )
-        let draftIsSkippedWarmupTemplate = logAfterApply.map {
+        let draftIsSkippedWarmupTemplate = logAfterApply.map { log in
             InSessionCoachSessionMutator.draftMatchesSkippedWarmupTemplate(
-                for: $0,
+                for: log,
+                cursorBeforeApply: currentVM.lastCoachApplyPrefillCursorBefore ?? log.prefilledSetCursor,
                 weightLb: previousWeightLb,
                 reps: previousReps
             )
         } ?? false
+        let dropSetWouldAttachToWarmup = previousSetType == .dropSet
+            && logAfterApply?.loggedSets.last?.setType == .warmup
         let preserveWorkingDraft = currentVM.lastCoachApplyKind == .addWarmupSets
             && draftStore.initializedLogIds.contains(logId)
-            && previousSetType == .working
+            && previousSetType != .warmup
             && (previousReps > 0 || previousSideReps > 0)
             && !draftIsSkippedWarmupTemplate
+            && !dropSetWouldAttachToWarmup
         let workingDraft = preserveWorkingDraft ? draftStore.snapshot(logId: logId) : nil
 
         draftStore.clear(logId: logId)
