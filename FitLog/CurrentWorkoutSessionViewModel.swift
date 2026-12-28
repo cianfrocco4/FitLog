@@ -2101,9 +2101,14 @@ final class CurrentWorkoutSessionViewModel {
     }
 
     /// Ends the current session (saved) and continues with a resumed in-progress snapshot (same sets/state as when that session was finished).
-    func stopThenApplyResumedSession(_ resumed: WorkoutSession) {
+    /// Repeat prefills overlay Ramp-in after the active session is recorded so later ramp progress is used.
+    func stopThenApplyResumedSession(_ resumed: WorkoutSession, repeatsAsPrefill: Bool = false) {
         stopWorkout()
-        beginInProgressSession(resumed)
+        var session = resumed
+        if repeatsAsPrefill {
+            applyRepeatRampInOverlay(to: &session)
+        }
+        beginInProgressSession(session)
     }
 
     /// Starts immediately, or invokes `onNeedReplaceConfirmation` when the user must confirm replacing the active session.
@@ -2145,21 +2150,29 @@ final class CurrentWorkoutSessionViewModel {
         now: Date = Date(),
         onNeedReplaceConfirmation: @escaping (PendingWorkoutReplace) -> Void
     ) {
-        var repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: now)
-        let libraryID = completed.sessionPlanOrigin?.libraryWorkoutId ?? completed.workout.id
-        RampInRuntime.applyRepeatSessionOverlay(
-            to: &repeated,
-            programmedWorkout: dataManager.workout(id: libraryID)
-        )
+        let repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: now)
         switch resolveStartingResumedSession(repeated) {
         case .performStart:
-            beginInProgressSession(repeated)
+            var session = repeated
+            applyRepeatRampInOverlay(to: &session)
+            beginInProgressSession(session)
         case .noOpAlreadyActive:
             break
         case .needsReplaceConfirmation(var pending):
             pending.repeatsAsPrefill = true
             onNeedReplaceConfirmation(pending)
         }
+    }
+
+    /// Restores library volume, then applies the current Ramp-in envelope to a repeated session.
+    private func applyRepeatRampInOverlay(to session: inout WorkoutSession) {
+        let libraryID = session.sessionPlanOrigin?.libraryWorkoutId ?? session.workout.id
+        let programmedWorkout = dataManager.workout(id: libraryID)
+            ?? dataManager.workout(id: session.workout.id)
+        RampInRuntime.applyRepeatSessionOverlay(
+            to: &session,
+            programmedWorkout: programmedWorkout
+        )
     }
 
     // MARK: - Cardio logging & timers

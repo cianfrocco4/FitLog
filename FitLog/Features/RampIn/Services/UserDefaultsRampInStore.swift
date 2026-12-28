@@ -131,7 +131,6 @@ enum RampInRuntime {
         store: any RampInStoring = UserDefaultsRampInStore()
     ) {
         let envelope = store.loadEnvelope()
-        guard envelope.isActive else { return }
         RampInProgramOverlay.applyRepeatSessionOverlay(
             to: &session,
             programmedWorkout: programmedWorkout,

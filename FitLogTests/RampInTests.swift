@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftData
 import Testing
 @testable import FitLog
 
@@ -306,6 +307,278 @@ struct RampInTests {
         #expect(programmed.exercises[0].recommendedSets == 4)
     }
 
+    @Test func repeatSessionOverlayRestoresFlexibleSlotVolumeBeforeTrimming() {
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+
+        let bench = benchPress()
+        let fly = Exercise(
+            id: UUID(),
+            name: "Cable Fly",
+            description: "Fly",
+            targetedMuscles: [.chest],
+            exerciseRole: .isolation,
+            movementPattern: .horizontalPush
+        )
+        let slotID = UUID()
+        let libraryRow = WorkoutExercise(
+            id: UUID(),
+            resolution: .flexible(
+                SlotBlueprint(
+                    id: slotID,
+                    label: "Press",
+                    targetedMuscles: [.chest],
+                    defaultExerciseId: bench.id,
+                    recommendedSets: 4,
+                    recommendedReps: "8-12"
+                )
+            ),
+            recommendedSets: 4,
+            recommendedReps: "8-12"
+        )
+        let programmed = Workout(
+            id: UUID(),
+            name: "Push",
+            exercises: [libraryRow],
+            templateSlotIdByWorkoutExerciseId: [libraryRow.id: slotID]
+        )
+
+        let sessionRowID = UUID()
+        let rampedRow = WorkoutExercise(
+            id: sessionRowID,
+            exercise: fly,
+            recommendedSets: 2,
+            recommendedReps: "8-12"
+        )
+        let start = Date()
+        let logged = (0..<3).map { offset in
+            LoggedSet(
+                id: UUID(),
+                weight: 25,
+                reps: 12,
+                restTime: 60,
+                timestamp: start.addingTimeInterval(Double(offset) * 60),
+                setType: .working
+            )
+        }
+        let completed = WorkoutSession(
+            id: UUID(),
+            workout: Workout(
+                id: UUID(),
+                name: "Push",
+                exercises: [rampedRow],
+                templateSlotIdByWorkoutExerciseId: [sessionRowID: slotID]
+            ),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: rampedRow, loggedSets: logged)
+            ],
+            sessionPlanOrigin: .workout(programmed.id)
+        )
+
+        var repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: start.addingTimeInterval(86_400))
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &repeated,
+            programmedWorkout: programmed,
+            envelope: envelope
+        )
+        #expect(repeated.workout.exercises[0].recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 2)
+        #expect(programmed.exercises[0].recommendedSets == 4)
+    }
+
+    @Test func repeatSessionOverlayDoesNotTrimTwiceWhenLibraryWorkoutIsMissing() {
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+
+        let exercise = benchPress()
+        let rampedExercise = WorkoutExercise(
+            id: UUID(),
+            exercise: exercise,
+            recommendedSets: 2,
+            recommendedReps: "8-12"
+        )
+        let start = Date()
+        let logged = (0..<3).map { offset in
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 8,
+                restTime: 90,
+                timestamp: start.addingTimeInterval(Double(offset) * 90),
+                setType: .working
+            )
+        }
+        let completed = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [rampedExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: rampedExercise, loggedSets: logged)
+            ]
+        )
+
+        var repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: start.addingTimeInterval(86_400))
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &repeated,
+            programmedWorkout: nil,
+            envelope: envelope
+        )
+        #expect(repeated.workout.exercises[0].recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 2)
+    }
+
+    @Test func repeatSessionOverlayUsesLaterRampReductionAndRestoresAfterRampEnds() {
+        let exercise = benchPress()
+        let workoutExercise = WorkoutExercise(
+            id: UUID(),
+            exercise: exercise,
+            recommendedSets: 4,
+            recommendedReps: "8-12"
+        )
+        let programmed = Workout(id: UUID(), name: "Push", exercises: [workoutExercise])
+        var rampedExercise = workoutExercise
+        rampedExercise.recommendedSets = 2
+        let start = Date()
+        let logged = (1...3).map { offset in
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 8,
+                restTime: 90,
+                timestamp: start.addingTimeInterval(Double(offset) * 90),
+                setType: .working
+            )
+        }
+        let completed = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: programmed.id, name: "Push", exercises: [rampedExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: rampedExercise, loggedSets: logged)
+            ]
+        )
+
+        var laterEnvelope = RampInEnvelopeV1.empty
+        laterEnvelope.isEnabled = true
+        laterEnvelope.sessionCount = .six
+        laterEnvelope.completedSessions = 3
+        laterEnvelope.startedAt = start
+        var laterRepeat = WorkoutSession.repeatingFromCompletedSession(completed, now: start.addingTimeInterval(86_400))
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &laterRepeat,
+            programmedWorkout: programmed,
+            envelope: laterEnvelope
+        )
+        #expect(laterRepeat.workout.exercises[0].recommendedSets == 3)
+        #expect(laterRepeat.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 3)
+
+        var endedRepeat = WorkoutSession.repeatingFromCompletedSession(completed, now: start.addingTimeInterval(86_400))
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &endedRepeat,
+            programmedWorkout: programmed,
+            envelope: .empty
+        )
+        #expect(endedRepeat.workout.exercises[0].recommendedSets == 4)
+        #expect(endedRepeat.exerciseLogs[0].workoutExercise.recommendedSets == 4)
+        #expect(endedRepeat.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 3)
+    }
+
+    @Test func repeatingAfterReplaceUsesRampProgressFromTheSessionJustCompleted() throws {
+        let previousEnvelope = UserDefaults.standard.data(forKey: UserDefaultsRampInStore.storageKey)
+        defer {
+            if let previousEnvelope {
+                UserDefaults.standard.set(previousEnvelope, forKey: UserDefaultsRampInStore.storageKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: UserDefaultsRampInStore.storageKey)
+            }
+        }
+
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .six
+        envelope.completedSessions = 2
+        envelope.startedAt = Date()
+        try UserDefaultsRampInStore().saveEnvelope(envelope)
+
+        let container = try makeInMemoryContainer()
+        let dataVM = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dataVM)
+        defer { vm.cancelWorkout() }
+
+        let exercise = benchPress()
+        let programmedRow = WorkoutExercise(
+            id: UUID(),
+            exercise: exercise,
+            recommendedSets: 4,
+            recommendedReps: "8-12"
+        )
+        let programmed = Workout(id: UUID(), name: "Push", exercises: [programmedRow])
+        dataVM.userWorkouts = [programmed]
+
+        var rampedRow = programmedRow
+        rampedRow.recommendedSets = 2
+        let start = Date()
+        let completed = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: programmed.id, name: "Push", exercises: [rampedRow]),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [
+                ExerciseLog(
+                    id: UUID(),
+                    workoutExercise: rampedRow,
+                    loggedSets: [
+                        LoggedSet(
+                            id: UUID(),
+                            weight: 135,
+                            reps: 8,
+                            restTime: 90,
+                            timestamp: start,
+                            setType: .working
+                        )
+                    ]
+                )
+            ],
+            sessionPlanOrigin: .workout(programmed.id)
+        )
+        dataVM.appendCompletedSession(completed)
+
+        let activeRow = WorkoutExercise(
+            id: UUID(),
+            exercise: exercise,
+            recommendedSets: 3,
+            recommendedReps: "12"
+        )
+        vm.startWorkout(Workout(id: UUID(), name: "Arms", exercises: [activeRow]))
+        #expect(vm.logSet(exerciseIndex: 0, weight: 30, reps: 12, restTime: 60))
+
+        var pending: PendingWorkoutReplace?
+        vm.startWorkoutRepeatingFromCompleted(completed, now: start.addingTimeInterval(86_400)) {
+            pending = $0
+        }
+        let confirmation = try #require(pending)
+        #expect(confirmation.repeatsAsPrefill)
+        #expect(confirmation.resumedSession?.workout.exercises[0].recommendedSets == 2)
+
+        vm.stopThenApplyResumedSession(
+            try #require(confirmation.resumedSession),
+            repeatsAsPrefill: true
+        )
+        #expect(RampInRuntime.currentEnvelope().completedSessions == 3)
+        #expect(vm.currentSession?.workout.exercises[0].recommendedSets == 3)
+        #expect(vm.currentSession?.exerciseLogs[0].workoutExercise.recommendedSets == 3)
+    }
+
     @Test func promptBlockIsBoundedAndEmptyWhenOff() {
         #expect(RampInPromptBlock.build(envelope: .empty) == "")
         var envelope = RampInEnvelopeV1.empty
@@ -431,5 +704,11 @@ struct RampInTests {
             defaultSessionsPerWeek: 3,
             generatedWithAI: generatedWithAI
         )
+    }
+
+    private func makeInMemoryContainer() throws -> ModelContainer {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: [config])
     }
 }

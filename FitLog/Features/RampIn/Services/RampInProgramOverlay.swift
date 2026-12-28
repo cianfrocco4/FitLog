@@ -47,15 +47,23 @@ enum RampInProgramOverlay {
 
     /// Applies the same session overlay used by `startWorkout` to a repeated session.
     /// Restores library programmed volume first so an already-ramped snapshot is not trimmed twice.
+    /// When Ramp-in is no longer active, programmed volume is restored and prefills stay as copied.
     static func applyRepeatSessionOverlay(
         to session: inout WorkoutSession,
         programmedWorkout: Workout? = nil,
         envelope: RampInEnvelopeV1
     ) {
-        guard envelope.isActive else { return }
         restoreProgrammedRecommendedSets(from: programmedWorkout, onto: &session)
-        apply(to: &session.workout, envelope: envelope)
-        syncRepeatedLogs(with: session.workout, onto: &session)
+        if envelope.isActive {
+            // Without a library match, the snapshot may already be ramped. Trimming again
+            // would compound the reduction, so only re-apply when programmed volume is known.
+            if programmedWorkout != nil {
+                apply(to: &session.workout, envelope: envelope)
+            }
+            syncRepeatedLogs(with: session.workout, onto: &session)
+        } else if programmedWorkout != nil {
+            syncRecommendedSetsOntoLogs(with: session.workout, onto: &session)
+        }
     }
 
     private static func restoreProgrammedRecommendedSets(
@@ -63,19 +71,34 @@ enum RampInProgramOverlay {
         onto session: inout WorkoutSession
     ) {
         guard let programmedWorkout else { return }
+        var claimedExerciseIDs = Set<UUID>()
         for index in session.workout.exercises.indices {
             let current = session.workout.exercises[index]
             guard current.cardioPrescription == nil else { continue }
-            guard let match = matchingProgrammedExercise(current, in: programmedWorkout) else { continue }
+            guard let match = matchingProgrammedExercise(
+                current,
+                at: index,
+                sessionWorkout: session.workout,
+                programmedWorkout: programmedWorkout,
+                claimedIDs: &claimedExerciseIDs
+            ) else { continue }
             session.workout.exercises[index].recommendedSets = max(
                 current.recommendedSets,
                 match.recommendedSets
             )
         }
+        claimedExerciseIDs.removeAll()
         for index in session.exerciseLogs.indices {
             let current = session.exerciseLogs[index].workoutExercise
             guard current.cardioPrescription == nil else { continue }
-            guard let match = matchingProgrammedExercise(current, in: programmedWorkout) else { continue }
+            let rowIndex = session.workout.exercises.firstIndex(where: { $0.id == current.id }) ?? index
+            guard let match = matchingProgrammedExercise(
+                current,
+                at: rowIndex,
+                sessionWorkout: session.workout,
+                programmedWorkout: programmedWorkout,
+                claimedIDs: &claimedExerciseIDs
+            ) else { continue }
             session.exerciseLogs[index].workoutExercise.recommendedSets = max(
                 current.recommendedSets,
                 match.recommendedSets
@@ -85,16 +108,52 @@ enum RampInProgramOverlay {
 
     private static func matchingProgrammedExercise(
         _ exercise: WorkoutExercise,
-        in workout: Workout
+        at index: Int,
+        sessionWorkout: Workout,
+        programmedWorkout: Workout,
+        claimedIDs: inout Set<UUID>
     ) -> WorkoutExercise? {
-        if let match = workout.exercises.first(where: { $0.id == exercise.id }) {
+        func claim(_ match: WorkoutExercise) -> WorkoutExercise? {
+            guard !claimedIDs.contains(match.id) else { return nil }
+            claimedIDs.insert(match.id)
             return match
         }
-        guard let exerciseId = exercise.exerciseId else { return nil }
-        return workout.exercises.first(where: { $0.exerciseId == exerciseId })
+
+        if let match = programmedWorkout.exercises.first(where: { $0.id == exercise.id }) {
+            return claim(match)
+        }
+
+        if let sessionSlotID = slotID(for: exercise, in: sessionWorkout),
+           let match = programmedWorkout.exercises.first(where: {
+               slotID(for: $0, in: programmedWorkout) == sessionSlotID
+           }) {
+            return claim(match)
+        }
+
+        if let exerciseId = exercise.exerciseId {
+            let candidates = programmedWorkout.exercises.filter {
+                $0.exerciseId == exerciseId && !claimedIDs.contains($0.id)
+            }
+            if candidates.count == 1, let match = candidates.first {
+                return claim(match)
+            }
+        }
+
+        // Flexible sessions mint new row ids. Match by position only when the workout
+        // still has the same number of exercises, so an added finisher cannot shift the row.
+        guard sessionWorkout.exercises.count == programmedWorkout.exercises.count,
+              programmedWorkout.exercises.indices.contains(index)
+        else { return nil }
+        return claim(programmedWorkout.exercises[index])
     }
 
-    private static func syncRepeatedLogs(with workout: Workout, onto session: inout WorkoutSession) {
+    private static func slotID(for exercise: WorkoutExercise, in workout: Workout) -> UUID? {
+        workout.templateSlotId(forWorkoutExerciseRow: exercise.id)
+            ?? exercise.originSlotId
+            ?? exercise.templateSlotId
+    }
+
+    private static func syncRecommendedSetsOntoLogs(with workout: Workout, onto session: inout WorkoutSession) {
         let recommendedByID = Dictionary(
             uniqueKeysWithValues: workout.exercises.map { ($0.id, $0.recommendedSets) }
         )
@@ -103,6 +162,12 @@ enum RampInProgramOverlay {
             if let recommended = recommendedByID[workoutExerciseID] {
                 session.exerciseLogs[index].workoutExercise.recommendedSets = recommended
             }
+        }
+    }
+
+    private static func syncRepeatedLogs(with workout: Workout, onto session: inout WorkoutSession) {
+        syncRecommendedSetsOntoLogs(with: workout, onto: &session)
+        for index in session.exerciseLogs.indices {
             trimWorkingPrefills(
                 &session.exerciseLogs[index],
                 to: session.exerciseLogs[index].workoutExercise.recommendedSets
