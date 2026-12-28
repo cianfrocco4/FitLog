@@ -22,6 +22,7 @@ on:
       - Configuration.storekit
       - scripts/pick-iphone-simulator.py
       - .github/workflows/ios-ci.yml
+      - .github/workflows/ios-ci-retry.yml
   workflow_dispatch:
 
 # Per ref, not repo-wide. A newer commit on the same PR cancels the older run
@@ -30,6 +31,15 @@ on:
 # job up. A previous green parallel run spent ~15 minutes on FitLogTests and
 # ~19 minutes on UI smoke, mostly a second compile. One build-for-testing
 # plus both suites fits in 45.
+#
+# ~15-minute "Build & Unit Tests" failures on PRs #240, #243, #244, and #245
+# were not job timeouts and not test failures. GitHub never assigned a
+# macos-15 runner: the job conclusion is cancelled, runner_id is 0, steps is
+# empty, and the check annotation is "The job was not acquired by Runner of
+# type hosted even after multiple attempts". GitHub records the workflow run
+# as failure. Companion retry: ios-ci-retry.yml. Keep FitLogTests plus the UI
+# smoke subset here; Xcode Cloud FitLogPR is the unit-test PR gate, and this
+# job remains the hosted UI smoke path.
 concurrency:
   group: ios-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
