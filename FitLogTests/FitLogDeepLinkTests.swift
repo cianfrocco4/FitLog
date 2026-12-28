@@ -42,4 +42,11 @@ struct FitLogDeepLinkTests {
         #expect(FitLogDeepLink(url: URL(string: "fitlog://uitest/tab/settings")!) == nil)
         #expect(FitLogDeepLink(url: URL(string: "fitlog://uitest/home")!) == nil)
     }
+
+    @Test func parsesRoutineImportLinks() {
+        #expect(FitLogDeepLink(url: URL(string: "fitlog://import?payload=j.abc")!) == .importRoutine)
+        #expect(FitLogDeepLink(url: URL(string: "carbide://import?payload=j.abc")!) == .importRoutine)
+        #expect(FitLogDeepLink(url: URL(string: "carbide://quick-log")!) == nil)
+        #expect(FitLogDeepLink(url: URL(string: "carbide://import/steal")!) == nil)
+    }
 }

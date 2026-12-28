@@ -1,0 +1,436 @@
+//
+//  RoutineSharingTests.swift
+//  FitLogTests
+//
+//  Round-trip sharing, fail-closed validation, mapping memory, limitations,
+//  and no-overwrite confirmation for issue #171.
+//
+
+import Foundation
+import SwiftData
+import Testing
+@testable import FitLog
+
+@Suite("Routine and program sharing", .serialized)
+@MainActor
+struct RoutineSharingTests {
+
+    @Test func jsonRoundTripPreservesRoutineStructure() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let press = catalogExercise("Overhead Barbell Press")
+        var workout = makeWorkout(
+            name: "Push A",
+            exercises: [
+                (bench, 3, "8-12", 90, 135),
+                (press, 3, "8-10", 75, nil)
+            ]
+        )
+        let sidecar = isolatedSidecar()
+        let group = UUID()
+        sidecar.save(
+            [
+                RoutineSupersetAssignment(exerciseIndex: 0, groupId: group, orderInGroup: 0, kind: "superset"),
+                RoutineSupersetAssignment(exerciseIndex: 1, groupId: group, orderInGroup: 1, kind: "superset")
+            ],
+            forWorkoutID: workout.id
+        )
+
+        let exported = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: [bench, press],
+            sidecar: sidecar
+        )
+        let data = try RoutineSharingCodec.encode(exported)
+        let decoded = try RoutineSharingCodec.decode(data)
+
+        #expect(decoded.schemaVersion == 1)
+        #expect(decoded.kind == .routine)
+        #expect(decoded.name == "Push A")
+        #expect(decoded.weeks.count == 1)
+        #expect(decoded.weeks[0].days.count == 1)
+        #expect(decoded.weeks[0].days[0].exercises.map(\.name) == ["Barbell Bench Press", "Overhead Barbell Press"])
+        #expect(decoded.weeks[0].days[0].exercises.map(\.sets) == [3, 3])
+        #expect(decoded.weeks[0].days[0].exercises.map(\.reps) == ["8-12", "8-10"])
+        #expect(decoded.weeks[0].days[0].exercises[0].weight == 135)
+        #expect(decoded.weeks[0].days[0].exercises[0].supersetGroup == "A")
+        #expect(decoded.weeks[0].days[0].exercises[1].supersetGroup == "A")
+        #expect(decoded.weeks[0].days[0].exercises[0].restSeconds == 90)
+
+        let preview = RoutineSharingImportService.preview(
+            document: decoded,
+            library: [bench, press],
+            remapStore: isolatedRemapStore()
+        )
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench, press],
+            existingWorkoutNames: [],
+            collisionResolution: nil
+        )
+        #expect(plan.workouts.count == 1)
+        #expect(plan.workouts[0].name == "Push A")
+        #expect(plan.workouts[0].exercises.count == 2)
+        #expect(plan.workouts[0].exercises.map(\.recommendedSets) == [3, 3])
+        #expect(plan.workouts[0].exercises.map(\.recommendedReps) == ["8-12", "8-10"])
+        #expect(plan.supersetsByWorkoutID[plan.workouts[0].id]?.count == 2)
+        workout = plan.workouts[0]
+        #expect(workout.exercises[0].defaultRestTime == 90)
+    }
+
+    @Test func shareLinkRoundTripPreservesProgramWeeksDaysAndSupersets() throws {
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let document = RoutineSharingDocument(
+            schemaVersion: 1,
+            kind: .program,
+            name: "Upper Lower",
+            exportedAt: nil,
+            sessionsPerWeek: 2,
+            weeks: [
+                RoutineSharingWeek(
+                    weekIndex: 1,
+                    name: "Week 1",
+                    days: [
+                        RoutineSharingDay(
+                            name: "Lower A",
+                            exercises: [
+                                RoutineSharingExercise(
+                                    name: squat.name,
+                                    sets: 4,
+                                    reps: "5",
+                                    weight: 225,
+                                    weightUnit: .lb,
+                                    restSeconds: 180,
+                                    supersetGroup: "A",
+                                    supersetOrder: 0
+                                ),
+                                RoutineSharingExercise(
+                                    name: "Walking Lunges",
+                                    sets: 3,
+                                    reps: "10",
+                                    restSeconds: 90,
+                                    supersetGroup: "A",
+                                    supersetOrder: 1
+                                )
+                            ]
+                        ),
+                        RoutineSharingDay(
+                            name: "Upper A",
+                            exercises: [
+                                RoutineSharingExercise(name: "Barbell Bench Press", sets: 4, reps: "6", restSeconds: 150)
+                            ]
+                        )
+                    ]
+                ),
+                RoutineSharingWeek(
+                    weekIndex: 2,
+                    name: "Week 2",
+                    days: [
+                        RoutineSharingDay(
+                            name: "Lower B",
+                            exercises: [
+                                RoutineSharingExercise(name: squat.name, sets: 5, reps: "3", restSeconds: 180)
+                            ]
+                        )
+                    ]
+                )
+            ]
+        )
+
+        let url = try RoutineShareLinkCodec.makeURL(for: document)
+        #expect(url.scheme == "carbide")
+        #expect(url.host == "import")
+        let decoded = try RoutineShareLinkCodec.document(from: url)
+        #expect(decoded.name == "Upper Lower")
+        #expect(decoded.kind == .program)
+        #expect(decoded.weeks.count == 2)
+        #expect(decoded.weeks[0].days.map(\.name) == ["Lower A", "Upper A"])
+        #expect(decoded.weeks[1].days.map(\.name) == ["Lower B"])
+        #expect(decoded.weeks[0].days[0].exercises.map(\.sets) == [4, 3])
+        #expect(decoded.weeks[0].days[0].exercises.map(\.reps) == ["5", "10"])
+        #expect(decoded.weeks[0].days[0].exercises[0].supersetGroup == "A")
+        #expect(decoded.weeks[0].days[0].exercises[1].supersetOrder == 1)
+        #expect(decoded.sessionsPerWeek == 2)
+    }
+
+    @Test func malformedUnsupportedAndOversizedInputsImportNothing() throws {
+        let dm = try makeDataManager()
+        let workoutCount = dm.userWorkouts.count
+        let exerciseCount = dm.globalExercises.count
+
+        #expect(throws: RoutineSharingError.malformedJSON) {
+            try RoutineSharingCodec.decode(Data("not-json".utf8))
+        }
+        #expect(throws: RoutineSharingError.unsupportedSchemaVersion(99)) {
+            try RoutineSharingCodec.decode(
+                Data(#"{"schemaVersion":99,"kind":"routine","name":"X","weeks":[{"weekIndex":1,"days":[{"name":"X","exercises":[{"name":"Squat","sets":3,"reps":"5"}]}]}]}"#.utf8)
+            )
+        }
+        #expect(throws: RoutineSharingError.emptyStructure) {
+            try RoutineSharingCodec.decode(
+                Data(#"{"schemaVersion":1,"kind":"routine","name":"Empty","weeks":[]}"#.utf8)
+            )
+        }
+        #expect(throws: RoutineSharingError.corruptShareLink) {
+            try RoutineShareLinkCodec.document(fromPayload: "z.%%%")
+        }
+        let oversized = "j." + String(repeating: "A", count: RoutineShareLinkCodec.maxEncodedPayloadLength)
+        #expect(throws: RoutineSharingError.oversizedShareLink) {
+            try RoutineShareLinkCodec.document(fromPayload: oversized)
+        }
+
+        let coordinator = RoutineSharingImportCoordinator(
+            remapStore: isolatedRemapStore(),
+            sidecarStore: isolatedSidecar()
+        )
+        coordinator.loadJSON(
+            Data("{".utf8),
+            library: dm.globalExercises,
+            limitations: [],
+            existingWorkoutNames: dm.userWorkouts.map(\.name),
+            existingProgramName: nil
+        )
+        #expect(coordinator.preview == nil)
+        #expect(coordinator.errorMessage != nil)
+        #expect(dm.userWorkouts.count == workoutCount)
+        #expect(dm.globalExercises.count == exerciseCount)
+        #expect(dm.dynamicProgramState == nil)
+    }
+
+    @Test func mappingGroupsAndMemoryReuse() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let store = isolatedRemapStore()
+        let document = sampleRoutine(
+            exercises: [
+                RoutineSharingExercise(name: "Barbell Bench Press", sets: 3, reps: "8"),
+                RoutineSharingExercise(name: "Bench Press (Barbell)", sets: 3, reps: "8"),
+                RoutineSharingExercise(name: "Zercher Carry Special", sets: 3, reps: "10")
+            ]
+        )
+        let preview = RoutineSharingImportService.preview(
+            document: document,
+            library: [bench],
+            remapStore: store
+        )
+        #expect(preview.mappingRows.contains { $0.importedName == "Barbell Bench Press" && $0.group == .matched })
+        #expect(preview.mappingRows.contains { $0.group == .suggested || $0.group == .unmatched })
+        #expect(preview.unmatchedMappingRows.contains { $0.importedName == "Zercher Carry Special" } || preview.suggestedMappingRows.contains { $0.importedName == "Zercher Carry Special" })
+
+        let unmatched = try #require(preview.mappingRows.first { $0.importedName == "Zercher Carry Special" })
+        store.save([
+            CSVExerciseRemapRecord(
+                importedNameKey: unmatched.importedNameKey,
+                importedDisplayName: unmatched.importedName,
+                kind: .library,
+                libraryExerciseID: bench.id,
+                libraryExerciseName: bench.name,
+                customDisplayName: nil
+            )
+        ])
+        let remembered = RoutineSharingImportService.preview(
+            document: document,
+            library: [bench],
+            remapStore: store
+        )
+        let rememberedRow = try #require(remembered.mappingRows.first { $0.importedName == "Zercher Carry Special" })
+        #expect(rememberedRow.group == .matched)
+        #expect(rememberedRow.isRemembered)
+        #expect(rememberedRow.decision == .link(exerciseID: bench.id, displayName: bench.name))
+    }
+
+    @Test func remapPersistsToMappingMemoryOnlyAfterConfirm() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let store = isolatedRemapStore()
+        let sidecar = isolatedSidecar()
+        let coordinator = RoutineSharingImportCoordinator(remapStore: store, sidecarStore: sidecar)
+        let document = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Zercher Carry Special", sets: 3, reps: "8")]
+        )
+        coordinator.loadJSON(
+            try RoutineSharingCodec.encode(document),
+            library: [bench],
+            limitations: [],
+            existingWorkoutNames: [],
+            existingProgramName: nil
+        )
+        let row = try #require(coordinator.preview?.mappingRows.first)
+        coordinator.remap(row, to: bench)
+        coordinator.refreshPreview(
+            library: [bench],
+            limitations: [],
+            existingWorkoutNames: [],
+            existingProgramName: nil
+        )
+        #expect(store.allRecords().isEmpty)
+
+        let plan = try coordinator.makeCommitPlan(library: [bench], existingWorkoutNames: [])
+        coordinator.persistConfirmedSideEffects(plan: plan, library: [bench])
+        let saved = try #require(store.record(forImportedName: "Zercher Carry Special"))
+        #expect(saved.libraryExerciseID == bench.id)
+    }
+
+    @Test func limitationConflictIsFlaggedInPreview() throws {
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let document = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: squat.name, sets: 3, reps: "5")]
+        )
+        let limitation = TrainingLimitation(region: .knee, mode: .avoid)
+        let preview = RoutineSharingImportService.preview(
+            document: document,
+            library: [squat],
+            remapStore: isolatedRemapStore(),
+            limitations: [limitation]
+        )
+        #expect(!preview.limitationFlags.isEmpty)
+        #expect(preview.limitationFlags.contains { $0.exerciseName == squat.name && $0.mode == "avoid" })
+    }
+
+    @Test func existingRoutineIsNotOverwrittenWithoutConfirmation() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let existing = makeWorkout(name: "Push A", exercises: [(bench, 3, "8-12", 90, nil)])
+        let preview = RoutineSharingImportService.preview(
+            document: sampleRoutine(
+                name: "Push A",
+                exercises: [RoutineSharingExercise(name: bench.name, sets: 4, reps: "6")]
+            ),
+            library: [bench],
+            remapStore: isolatedRemapStore(),
+            existingWorkoutNames: [existing.name]
+        )
+        #expect(preview.requiresNameCollisionConfirmation)
+        #expect(throws: RoutineSharingError.nameCollisionNeedsConfirmation) {
+            try RoutineSharingCommitPlanner.plan(
+                preview: preview,
+                library: [bench],
+                existingWorkoutNames: [existing.name],
+                collisionResolution: nil
+            )
+        }
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: [existing.name],
+            collisionResolution: .createAsNew
+        )
+        #expect(plan.workouts.count == 1)
+        #expect(plan.workouts[0].id != existing.id)
+        #expect(plan.workouts[0].name != existing.name)
+        #expect(plan.workouts[0].exercises[0].recommendedSets == 4)
+    }
+
+    @Test func startedImportedWorkoutKeepsLimitationMatchAndSupersets() throws {
+        let squat = catalogExercise("Back Squat (High Bar)")
+        let preview = RoutineSharingImportService.preview(
+            document: sampleRoutine(
+                exercises: [
+                    RoutineSharingExercise(name: squat.name, sets: 3, reps: "5", supersetGroup: "A", supersetOrder: 0),
+                    RoutineSharingExercise(name: "Walking Lunges", sets: 3, reps: "10", supersetGroup: "A", supersetOrder: 1)
+                ]
+            ),
+            library: [squat],
+            remapStore: isolatedRemapStore(),
+            limitations: [TrainingLimitation(region: .knee, mode: .avoid)]
+        )
+        #expect(!preview.limitationFlags.isEmpty)
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [squat],
+            existingWorkoutNames: [],
+            collisionResolution: nil
+        )
+        let sidecar = isolatedSidecar()
+        let workout = try #require(plan.workouts.first)
+        sidecar.save(plan.supersetsByWorkoutID[workout.id] ?? [], forWorkoutID: workout.id)
+
+        var session = WorkoutSession(
+            id: UUID(),
+            workout: workout,
+            startTime: Date(),
+            exerciseLogs: workout.exercises.map { ExerciseLog(id: UUID(), workoutExercise: $0, loggedSets: []) }
+        )
+        sidecar.apply(to: &session, libraryWorkoutID: workout.id)
+        #expect(session.exerciseLogs[0].supersetTag != nil)
+        #expect(session.exerciseLogs[0].supersetTag?.groupId == session.exerciseLogs[1].supersetTag?.groupId)
+
+        let match = LimitationExerciseMatcher.match(
+            exercise: squat,
+            limitations: [TrainingLimitation(region: .knee, mode: .avoid)]
+        )
+        #expect(match == .avoid(regions: [.knee]))
+    }
+
+    // MARK: - Fixtures
+
+    private func sampleRoutine(
+        name: String = "Imported Push",
+        exercises: [RoutineSharingExercise]
+    ) -> RoutineSharingDocument {
+        RoutineSharingDocument(
+            schemaVersion: 1,
+            kind: .routine,
+            name: name,
+            exportedAt: nil,
+            sessionsPerWeek: 1,
+            weeks: [
+                RoutineSharingWeek(
+                    weekIndex: 1,
+                    name: "Week 1",
+                    days: [RoutineSharingDay(name: name, exercises: exercises)]
+                )
+            ]
+        )
+    }
+
+    private func makeWorkout(
+        name: String,
+        exercises: [(Exercise, Int, String, Int, Double?)]
+    ) -> Workout {
+        let rows: [WorkoutExercise] = exercises.map { item in
+            var row = WorkoutExercise(
+                id: UUID(),
+                exercise: item.0,
+                defaultRestTime: item.3,
+                recommendedSets: item.1,
+                recommendedReps: item.2
+            )
+            if let weight = item.4 {
+                row.recommendedConfigBySet = Array(
+                    repeating: [
+                        RoutineSharingExportService.weightConfigKey: String(weight),
+                        RoutineSharingExportService.weightUnitConfigKey: "lb"
+                    ],
+                    count: item.1
+                )
+            }
+            return row
+        }
+        return Workout(id: UUID(), name: name, exercises: rows)
+    }
+
+    private func catalogExercise(_ name: String) -> Exercise {
+        if let match = StrengthExerciseSeed.allExercises().first(where: { $0.name == name }) {
+            return match
+        }
+        return Exercise(id: UUID(), name: name, description: "", targetedMuscles: [.other])
+    }
+
+    private func isolatedRemapStore() -> UserDefaultsCSVExerciseRemapStore {
+        let suite = "fitlog.tests.routine.remap.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return UserDefaultsCSVExerciseRemapStore(defaults: defaults)
+    }
+
+    private func isolatedSidecar() -> UserDefaultsRoutineSupersetSidecarStore {
+        let suite = "fitlog.tests.routine.superset.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return UserDefaultsRoutineSupersetSidecarStore(defaults: defaults)
+    }
+
+    private func makeDataManager() throws -> DataManager {
+        let schema = Schema(FitLogSchemaV6.models)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        return DataManager(modelContainer: container)
+    }
+}

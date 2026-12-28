@@ -356,6 +356,7 @@ final class AppDataBackupService {
         UserDefaultsConsistencyLockPromptStore().clear()
         UserDefaultsWeeklyRecapStore().clear()
         UserDefaultsCSVExerciseRemapStore().clear()
+        UserDefaultsRoutineSupersetSidecarStore().clear()
         UserDefaultsEaseBackInRampStore().clear()
         UserDefaultsExerciseSkipReasonStore().clear()
     }
@@ -480,6 +481,7 @@ final class AppDataBackupService {
         defaults.removeObject(forKey: UserDefaultsConsistencyLockPromptStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsWeeklyRecapStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsCSVExerciseRemapStore.storageKey)
+        defaults.removeObject(forKey: UserDefaultsRoutineSupersetSidecarStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsEaseBackInRampStore.storageKey)
         defaults.removeObject(forKey: UserDefaultsExerciseSkipReasonStore.storageKey)
         CloudAIUsageQuota.resetAll(defaults: defaults)

@@ -5,6 +5,7 @@
 
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - Haptics
 
@@ -27,6 +28,7 @@ struct PlanCalendarView: View {
     @EnvironmentObject var aiService: AIService
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(EntitlementStore.self) private var entitlementStore
+    @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var planSegmentState = PlanTabSegmentState.initial
@@ -49,6 +51,13 @@ struct PlanCalendarView: View {
     @State private var dragRescheduleUndo: PlanDragRescheduleUndo?
     @State private var dragRescheduleFeedbackSerial = 0
     @State private var editingTemplateWorkoutId: UUID?
+    @State private var routineImportCoordinator = RoutineSharingImportCoordinator()
+    @State private var showRoutineFileImporter = false
+    @State private var showRoutinePasteLink = false
+    @State private var showRoutineImportPreview = false
+    @State private var routineImportError: String?
+    @State private var routineShareProgramURL: URL?
+    @State private var routineShareProgramLink: String?
 
     private var calendar: Calendar { .current }
 
@@ -125,6 +134,13 @@ struct PlanCalendarView: View {
                 planSegmentState.select(.programsAndRoutines)
                 showProgramBuilder = true
             }
+            .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenRoutineImport)) { note in
+                planSegmentState.select(.programsAndRoutines)
+                if let url = note.object as? URL {
+                    openRoutineImport(url: url)
+                }
+            }
+            .onAppear(perform: refreshRoutineShareExports)
             .onReceive(NotificationCenter.default.publisher(for: .fitlogDynamicProgramBlockChanged)) { note in
                 let name = (note.userInfo?["newBlockName"] as? String) ?? "Next block"
                 let idx = (note.userInfo?["newBlockIndex"] as? Int) ?? 0
@@ -148,6 +164,10 @@ struct PlanCalendarView: View {
             }
             .onChange(of: dataVM.dynamicProgramState) { _, _ in
                 rebuildResolvedDayCache()
+                refreshRoutineShareExports()
+            }
+            .onChange(of: dataVM.userWorkouts) { _, _ in
+                refreshRoutineShareExports()
             }
             .onChange(of: visibleMonth) { _, _ in
                 rebuildResolvedDayCache()
@@ -374,11 +394,73 @@ struct PlanCalendarView: View {
     }
 
     private var programsSegmentContent: some View {
-        PlanProgramsRoutinesView(
-            presentation: programsRoutinesPresentation,
-            onSelectRow: handleProgramsRow,
-            onBuildProgram: { presentSplitBuilder() }
-        )
+        VStack(alignment: .leading, spacing: 0) {
+            PlanProgramsRoutinesView(
+                presentation: programsRoutinesPresentation,
+                onSelectRow: handleProgramsRow,
+                onBuildProgram: { presentSplitBuilder() }
+            )
+            RoutineSharingPlanControls(
+                canShareProgram: dataVM.dynamicProgramState != nil || !dataVM.trainingProgram.cycleEntries.isEmpty,
+                shareProgramURL: routineShareProgramURL,
+                shareProgramLink: routineShareProgramLink,
+                onImportFile: { showRoutineFileImporter = true },
+                onPasteLink: { showRoutinePasteLink = true },
+                onCopyProgramLink: copyRoutineProgramLink
+            )
+            if let routineImportError {
+                Text(routineImportError)
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                    .padding(.top, CarbideSpacing.sm)
+            }
+        }
+        .fileImporter(
+            isPresented: $showRoutineFileImporter,
+            allowedContentTypes: [.json]
+        ) { result in
+            switch result {
+            case .success(let url):
+                openRoutineImport(fileURL: url)
+            case .failure:
+                routineImportError = RoutineSharingError.unreadableFile.errorDescription
+            }
+        }
+        .sheet(isPresented: $showRoutinePasteLink) {
+            RoutineSharingPasteLinkSheet { text in
+                openRoutineImport(pastedText: text)
+            }
+        }
+        .sheet(isPresented: $showRoutineImportPreview) {
+            if let preview = routineImportCoordinator.preview {
+                RoutineSharingPreviewSheet(
+                    preview: preview,
+                    library: dataVM.globalExercises,
+                    errorMessage: routineImportCoordinator.errorMessage,
+                    collisionConfirmed: routineImportCoordinator.collisionResolution == .createAsNew,
+                    onAcceptSuggestion: { row in
+                        routineImportCoordinator.acceptSuggestion(row)
+                        refreshRoutineImportPreview()
+                    },
+                    onRemap: { row, exercise in
+                        routineImportCoordinator.remap(row, to: exercise)
+                        refreshRoutineImportPreview()
+                    },
+                    onCreateCustom: { row, name in
+                        routineImportCoordinator.createCustom(row, name: name)
+                        refreshRoutineImportPreview()
+                    },
+                    onConfirmCollision: {
+                        routineImportCoordinator.confirmCreateAsNew()
+                    },
+                    onImport: confirmRoutineImport,
+                    onCancel: {
+                        routineImportCoordinator.reset()
+                    }
+                )
+            }
+        }
     }
 
     @ViewBuilder
@@ -598,6 +680,146 @@ struct PlanCalendarView: View {
         dragRescheduleFeedbackSerial += 1
         rebuildResolvedDayCache()
         dataVM.publishWidgetSnapshot()
+    }
+
+    private func refreshRoutineShareExports() {
+        let document: RoutineSharingDocument?
+        if let state = dataVM.dynamicProgramState {
+            var workoutsByTemplate: [UUID: Workout] = [:]
+            for (templateID, workoutID) in state.materializedTemplateWorkoutIds {
+                if let workout = dataVM.userWorkouts.first(where: { $0.id == workoutID }) {
+                    workoutsByTemplate[templateID] = workout
+                }
+            }
+            document = RoutineSharingExportService.exportDynamicProgram(
+                state.program,
+                workoutsByTemplateID: workoutsByTemplate,
+                library: dataVM.globalExercises,
+                sidecar: UserDefaultsRoutineSupersetSidecarStore()
+            )
+        } else if !dataVM.trainingProgram.cycleEntries.isEmpty {
+            let workouts = dataVM.trainingProgram.cycleEntries.compactMap { ref in
+                dataVM.userWorkouts.first { $0.id == ref.libraryWorkoutId }
+            }
+            document = RoutineSharingExportService.exportProgram(
+                name: "Weekly lineup",
+                sessionsPerWeek: dataVM.trainingProgram.sessionsPerWeek,
+                workoutsInCycle: workouts,
+                library: dataVM.globalExercises,
+                sidecar: UserDefaultsRoutineSupersetSidecarStore()
+            )
+        } else {
+            document = nil
+        }
+        guard let document else {
+            routineShareProgramURL = nil
+            routineShareProgramLink = nil
+            return
+        }
+        routineShareProgramURL = try? RoutineSharingExportService.jsonFile(for: document)
+        routineShareProgramLink = try? RoutineShareLinkCodec.makeURL(for: document).absoluteString
+    }
+
+    private func copyRoutineProgramLink() {
+        refreshRoutineShareExports()
+        guard let routineShareProgramLink else {
+            routineImportError = RoutineSharingError.oversizedShareLink.errorDescription
+            return
+        }
+        UIPasteboard.general.string = routineShareProgramLink
+        routineImportError = nil
+    }
+
+    private func openRoutineImport(fileURL: URL) {
+        let accessed = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { fileURL.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: fileURL) else {
+            routineImportError = RoutineSharingError.unreadableFile.errorDescription
+            showRoutineImportPreview = false
+            return
+        }
+        routineImportCoordinator.loadJSON(
+            data,
+            library: dataVM.globalExercises,
+            limitations: trainingLimitationsModel.active,
+            existingWorkoutNames: dataVM.userWorkouts.map(\.name),
+            existingProgramName: dataVM.dynamicProgramState?.program.name
+        )
+        presentRoutineImportResult()
+    }
+
+    private func openRoutineImport(url: URL) {
+        routineImportCoordinator.loadShareURL(
+            url,
+            library: dataVM.globalExercises,
+            limitations: trainingLimitationsModel.active,
+            existingWorkoutNames: dataVM.userWorkouts.map(\.name),
+            existingProgramName: dataVM.dynamicProgramState?.program.name
+        )
+        presentRoutineImportResult()
+    }
+
+    private func openRoutineImport(pastedText: String) {
+        routineImportCoordinator.loadPastedText(
+            pastedText,
+            library: dataVM.globalExercises,
+            limitations: trainingLimitationsModel.active,
+            existingWorkoutNames: dataVM.userWorkouts.map(\.name),
+            existingProgramName: dataVM.dynamicProgramState?.program.name
+        )
+        presentRoutineImportResult()
+    }
+
+    private func refreshRoutineImportPreview() {
+        routineImportCoordinator.refreshPreview(
+            library: dataVM.globalExercises,
+            limitations: trainingLimitationsModel.active,
+            existingWorkoutNames: dataVM.userWorkouts.map(\.name),
+            existingProgramName: dataVM.dynamicProgramState?.program.name
+        )
+    }
+
+    private func presentRoutineImportResult() {
+        if routineImportCoordinator.preview != nil {
+            routineImportError = nil
+            showRoutineImportPreview = true
+        } else {
+            routineImportError = routineImportCoordinator.errorMessage
+            showRoutineImportPreview = false
+        }
+    }
+
+    private func confirmRoutineImport() {
+        do {
+            let plan = try routineImportCoordinator.makeCommitPlan(
+                library: dataVM.globalExercises,
+                existingWorkoutNames: dataVM.userWorkouts.map(\.name)
+            )
+            var workouts = dataVM.userWorkouts
+            var exercises = dataVM.globalExercises
+            RoutineSharingCommitApplier.apply(plan, workouts: &workouts, exercises: &exercises)
+            dataVM.globalExercises = exercises
+            dataVM.userWorkouts = workouts
+            _ = dataVM.saveExercises()
+            _ = dataVM.saveWorkouts()
+            if let state = RoutineSharingCommitApplier.programState(from: plan) {
+                dataVM.setDynamicProgramState(state)
+            }
+            routineImportCoordinator.persistConfirmedSideEffects(
+                plan: plan,
+                library: dataVM.globalExercises
+            )
+            routineImportCoordinator.reset()
+            showRoutineImportPreview = false
+            routineImportError = nil
+            refreshRoutineShareExports()
+        } catch let error as RoutineSharingError {
+            routineImportCoordinator.errorMessage = error.errorDescription
+        } catch {
+            routineImportCoordinator.errorMessage = RoutineSharingError.malformedJSON.errorDescription
+        }
     }
 
     private func handleProgramsRow(_ row: PlanProgramsRowPresentation) {

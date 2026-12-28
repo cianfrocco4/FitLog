@@ -56,6 +56,8 @@ extension Notification.Name {
     static let fitlogWorkoutCompleted = Notification.Name("fitlogWorkoutCompleted")
     /// Posted after today's readiness snapshot is saved, so Coach can refresh its local tip.
     static let fitlogReadinessDidUpdate = Notification.Name("fitlogReadinessDidUpdate")
+    /// Opens Plan and presents a routine / program import preview. `object` is the import `URL`.
+    static let fitlogOpenRoutineImport = Notification.Name("fitlogOpenRoutineImport")
     /// Opens History → Sessions and pushes session detail. `object` is the session `UUID`.
     static let fitlogOpenHistorySession = Notification.Name("fitlogOpenHistorySession")
     /// Opens Home → Readiness detail (e.g. readiness widget tap).
@@ -79,9 +81,19 @@ enum FitLogDeepLink: Equatable {
     case readiness
     /// UI-test / living-user screenshot harness: switch the root tab. Ignored in production.
     case uitestTab(FitlogRootTab)
+    /// Opens Plan and previews a shared routine or program. Payload is validated later.
+    case importRoutine
 
     init?(url: URL) {
-        guard url.scheme?.lowercased() == "fitlog" else { return nil }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "carbide" {
+            guard url.host?.lowercased() == "import" else { return nil }
+            let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard path.isEmpty else { return nil }
+            self = .importRoutine
+            return
+        }
+        guard scheme == "fitlog" else { return nil }
         switch url.host?.lowercased() {
         case "quick-log":
             self = .quickLog
@@ -89,6 +101,10 @@ enum FitLogDeepLink: Equatable {
             self = .open
         case "readiness":
             self = .readiness
+        case "import":
+            let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard path.isEmpty else { return nil }
+            self = .importRoutine
         case "uitest":
             let parts = url.pathComponents.filter { $0 != "/" }
             guard parts.count >= 2,

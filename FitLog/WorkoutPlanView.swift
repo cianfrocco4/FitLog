@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// View-only display order; persisted order is unchanged.
 enum ExerciseDisplayOrder: String, CaseIterable {
@@ -81,6 +82,8 @@ struct WorkoutPlanView: View {
     @State private var planFinisherQuickAddLogCountBefore: Int?
     @State private var templateSaveTick = 0
     @State private var templateReorderTick = 0
+    @State private var routineShareFileURL: URL?
+    @State private var routineShareError: String?
 
     private struct CardioPrescriptionEditItem: Identifiable {
         let id: UUID
@@ -213,6 +216,16 @@ struct WorkoutPlanView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
+                    if let routineShareFileURL {
+                        ShareLink(item: routineShareFileURL) {
+                            Label("Share routine file", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button {
+                        copyRoutineShareLink()
+                    } label: {
+                        Label("Copy share link", systemImage: "link")
+                    }
                     Picker("View", selection: $displayOrder) {
                         ForEach(ExerciseDisplayOrder.allCases, id: \.self) { order in
                             Text(order.rawValue).tag(order)
@@ -227,6 +240,18 @@ struct WorkoutPlanView: View {
             }
         }
         .workoutBottomScrollClearance()
+        .onAppear(perform: refreshRoutineShareFile)
+        .onChange(of: workout) { _, _ in
+            refreshRoutineShareFile()
+        }
+        .alert("Share link", isPresented: Binding(
+            get: { routineShareError != nil },
+            set: { if !$0 { routineShareError = nil } }
+        )) {
+            Button("OK", role: .cancel) { routineShareError = nil }
+        } message: {
+            Text(routineShareError ?? "")
+        }
         .sheet(item: $addExercisePresentation) { mode in
             switch mode {
             case .quickAdd:
@@ -952,6 +977,32 @@ struct WorkoutPlanView: View {
             suggestionsResult = .success(list)
         } catch {
             suggestionsResult = .failure(error)
+        }
+    }
+
+    private func refreshRoutineShareFile() {
+        let document = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: dataVM.globalExercises,
+            sidecar: UserDefaultsRoutineSupersetSidecarStore()
+        )
+        routineShareFileURL = try? RoutineSharingExportService.jsonFile(for: document)
+    }
+
+    private func copyRoutineShareLink() {
+        let document = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: dataVM.globalExercises,
+            sidecar: UserDefaultsRoutineSupersetSidecarStore()
+        )
+        do {
+            let url = try RoutineShareLinkCodec.makeURL(for: document)
+            UIPasteboard.general.string = url.absoluteString
+            routineShareError = nil
+        } catch let error as RoutineSharingError {
+            routineShareError = error.errorDescription
+        } catch {
+            routineShareError = RoutineSharingError.oversizedShareLink.errorDescription
         }
     }
 }

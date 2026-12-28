@@ -19,6 +19,7 @@
 - Today's readiness score computed on-device from training load plus optional Apple Health sleep, HRV, and resting heart rate
 - Templates, splits, custom exercises, cardio logging, full workout history, PR share cards, and free CSV export (Export Workouts (CSV) in History and More)
 - Workout history CSV import with a preview before merging and 1-tap undo
+- Routine and program import / sharing as versioned JSON or a carbide:// share link, with a preview before anything is saved
 - Persistent Injuries & limitations profile with safer exercise swaps and training guardrails (general fitness guidance, not medical advice)
 - Consistency Lock, which pauses your streak and holds progression during travel or recovery
 - Local JSON snapshots and recovery tools stored on the device

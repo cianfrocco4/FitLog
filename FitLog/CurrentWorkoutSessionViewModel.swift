@@ -151,6 +151,11 @@ final class CurrentWorkoutSessionViewModel {
             session.activeExerciseIds = [firstId]
         }
         session.completedExerciseIds = []
+        let libraryID: UUID = {
+            if case .workout(let id) = sessionPlanOrigin { return id }
+            return workout.id
+        }()
+        UserDefaultsRoutineSupersetSidecarStore().apply(to: &session, libraryWorkoutID: libraryID)
         beginInProgressSession(session)
     }
 
