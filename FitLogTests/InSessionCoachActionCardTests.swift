@@ -213,6 +213,27 @@ struct InSessionCoachActionValidatorTests {
         )
         #expect(action?.targetWeightLb == 175)
     }
+
+    @Test func kilogramTargetStillConvertsThroughKilogramIncrements() {
+        var kgContext = context
+        kgContext.displayUnit = .kilograms
+        let action = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(
+                kind: .adjustTarget,
+                targetWeight: 80,
+                targetReps: 8,
+                unit: "kg",
+                weightIsStoredPounds: false
+            ),
+            catalog: catalog,
+            context: kgContext,
+            currentExercise: bench
+        )
+        let stored = WeightStoreConversion.storedPounds(displayValue: 80, unit: .kilograms)
+        let snapped = InSessionCoachActionValidator.snap(stored, exercise: bench, unit: .kilograms)
+        #expect(action?.targetWeightLb == snapped)
+        #expect(action?.targetWeightLb != 175)
+    }
 }
 
 @Suite

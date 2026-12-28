@@ -95,7 +95,11 @@ enum InSessionCoachActionValidator {
                 stored = WeightStoreConversion.storedPounds(displayValue: targetWeight, unit: unit)
             }
             guard stored >= InSessionCoachBounds.minWeightLb, stored <= InSessionCoachBounds.maxWeightLb else { return nil }
-            weightLb = snap(stored, exercise: currentExercise, unit: context.displayUnit)
+            // Stored-pound targets are already in the persistence unit. Snap them
+            // on the pound increment so a kilogram display context cannot rewrite
+            // 175 lb into 80 kg and back to 176.37 lb.
+            let snapUnit: WeightDisplayUnit = payload.weightIsStoredPounds ? .pounds : unit
+            weightLb = snap(stored, exercise: currentExercise, unit: snapUnit)
         }
         if let targetReps = payload.targetReps {
             guard (InSessionCoachBounds.minReps...InSessionCoachBounds.maxReps).contains(targetReps) else { return nil }
