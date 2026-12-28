@@ -254,6 +254,123 @@ struct RampInTests {
         #expect(aiProgram.blocks[0].weeklyTemplates[0].slots[0].sets == 4)
     }
 
+    @Test func overlayPreservesAllCardioRowShapes() {
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+
+        let prescription = CardioPrescription(kind: .steadyState, targetDurationSec: 600)
+        let libraryCardio = Exercise(
+            id: UUID(),
+            name: "Outdoor Run",
+            description: "Run",
+            targetedMuscles: [],
+            exerciseRole: .accessory,
+            modality: .cardio
+        )
+        let strength = benchPress()
+
+        let direct = WorkoutExercise(
+            id: UUID(),
+            exercise: strength,
+            recommendedSets: 4,
+            recommendedReps: "8-12",
+            cardioPrescription: prescription
+        )
+        let flexible = WorkoutExercise(
+            id: UUID(),
+            resolution: .flexible(
+                SlotBlueprint(
+                    label: "Cardio finisher",
+                    targetedMuscles: [],
+                    recommendedSets: 3,
+                    recommendedReps: "1",
+                    cardioPrescription: prescription
+                )
+            ),
+            recommendedSets: 3,
+            recommendedReps: "1"
+        )
+        let libraryOnly = WorkoutExercise(
+            id: UUID(),
+            exercise: libraryCardio,
+            recommendedSets: 2,
+            recommendedReps: "1"
+        )
+        let strengthRow = WorkoutExercise(
+            id: UUID(),
+            exercise: strength,
+            recommendedSets: 4,
+            recommendedReps: "8-12"
+        )
+
+        #expect(direct.cardioPrescription != nil)
+        #expect(flexible.cardioPrescription == nil)
+        #expect(flexible.effectiveCardioPrescription != nil)
+        #expect(libraryOnly.cardioPrescription == nil)
+        #expect(libraryOnly.effectiveCardioPrescription == nil)
+
+        var workout = Workout(
+            id: UUID(),
+            name: "Mixed",
+            exercises: [direct, flexible, libraryOnly, strengthRow]
+        )
+        let library = [strength, libraryCardio]
+        RampInProgramOverlay.apply(to: &workout, envelope: envelope, library: library)
+        #expect(workout.exercises[0].recommendedSets == 4)
+        #expect(workout.exercises[1].recommendedSets == 3)
+        #expect(workout.exercises[2].recommendedSets == 2)
+        #expect(workout.exercises[3].recommendedSets == 2)
+
+        func prefills(count: Int) -> [LoggedSet] {
+            (0..<count).map { _ in
+                LoggedSet(
+                    id: UUID(),
+                    weight: 0,
+                    reps: 1,
+                    restTime: 60,
+                    timestamp: Date(),
+                    setType: .working
+                )
+            }
+        }
+
+        var session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(
+                id: UUID(),
+                name: "Mixed",
+                exercises: [direct, flexible, libraryOnly, strengthRow]
+            ),
+            startTime: Date(),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: direct, loggedSets: [], prefilledSets: prefills(count: 4)),
+                ExerciseLog(id: UUID(), workoutExercise: flexible, loggedSets: [], prefilledSets: prefills(count: 3)),
+                ExerciseLog(id: UUID(), workoutExercise: libraryOnly, loggedSets: [], prefilledSets: prefills(count: 2)),
+                ExerciseLog(id: UUID(), workoutExercise: strengthRow, loggedSets: [], prefilledSets: prefills(count: 4))
+            ]
+        )
+        let programmed = session.workout
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &session,
+            programmedWorkout: programmed,
+            envelope: envelope,
+            library: library
+        )
+        #expect(session.workout.exercises[0].recommendedSets == 4)
+        #expect(session.workout.exercises[1].recommendedSets == 3)
+        #expect(session.workout.exercises[2].recommendedSets == 2)
+        #expect(session.workout.exercises[3].recommendedSets == 2)
+        #expect(session.exerciseLogs[0].workoutExercise.recommendedSets == 4)
+        #expect(session.exerciseLogs[1].workoutExercise.recommendedSets == 3)
+        #expect(session.exerciseLogs[2].workoutExercise.recommendedSets == 2)
+        #expect(session.exerciseLogs[0].prefilledSets.count == 4)
+        #expect(session.exerciseLogs[1].prefilledSets.count == 3)
+        #expect(session.exerciseLogs[2].prefilledSets.count == 2)
+        #expect(session.exerciseLogs[3].prefilledSets.count == 2)
+    }
+
     @Test func repeatSessionOverlayTrimsVolumeWithoutDoubleReducingLibrarySets() {
         var envelope = RampInEnvelopeV1.empty
         envelope.isEnabled = true

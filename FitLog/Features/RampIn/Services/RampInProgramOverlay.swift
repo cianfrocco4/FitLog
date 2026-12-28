@@ -32,10 +32,14 @@ enum RampInProgramOverlay {
         preview(program, envelope: envelope)
     }
 
-    static func apply(to workout: inout Workout, envelope: RampInEnvelopeV1) {
+    static func apply(
+        to workout: inout Workout,
+        envelope: RampInEnvelopeV1,
+        library: [Exercise] = []
+    ) {
         guard envelope.isActive else { return }
         for index in workout.exercises.indices {
-            if workout.exercises[index].cardioPrescription != nil { continue }
+            if isCardioRow(workout.exercises[index], library: library) { continue }
             let programmed = max(1, workout.exercises[index].recommendedSets)
             workout.exercises[index].recommendedSets = RampInCueMath.trimmedWorkingSets(
                 programmedSets: programmed,
@@ -45,22 +49,32 @@ enum RampInProgramOverlay {
         }
     }
 
+    /// Direct row prescription, flexible-slot blueprint prescription, or library cardio modality.
+    static func isCardioRow(_ workoutExercise: WorkoutExercise, library: [Exercise]) -> Bool {
+        CardioWorkoutExerciseHelpers.isCardioLoggingRow(workoutExercise, exercises: library)
+    }
+
     /// Applies the same session overlay used by `startWorkout` to a repeated session.
     /// Restores library programmed volume first so an already-ramped snapshot is not trimmed twice.
     /// When Ramp-in is no longer active, programmed volume is restored and prefills stay as copied.
     static func applyRepeatSessionOverlay(
         to session: inout WorkoutSession,
         programmedWorkout: Workout? = nil,
-        envelope: RampInEnvelopeV1
+        envelope: RampInEnvelopeV1,
+        library: [Exercise] = []
     ) {
-        restoreProgrammedRecommendedSets(from: programmedWorkout, onto: &session)
+        restoreProgrammedRecommendedSets(
+            from: programmedWorkout,
+            onto: &session,
+            library: library
+        )
         if envelope.isActive {
             // Without a library match, the snapshot may already be ramped. Trimming again
             // would compound the reduction, so only re-apply when programmed volume is known.
             if programmedWorkout != nil {
-                apply(to: &session.workout, envelope: envelope)
+                apply(to: &session.workout, envelope: envelope, library: library)
             }
-            syncRepeatedLogs(with: session.workout, onto: &session)
+            syncRepeatedLogs(with: session.workout, onto: &session, library: library)
         } else if programmedWorkout != nil {
             syncRecommendedSetsOntoLogs(with: session.workout, onto: &session)
         }
@@ -68,13 +82,14 @@ enum RampInProgramOverlay {
 
     private static func restoreProgrammedRecommendedSets(
         from programmedWorkout: Workout?,
-        onto session: inout WorkoutSession
+        onto session: inout WorkoutSession,
+        library: [Exercise]
     ) {
         guard let programmedWorkout else { return }
         var claimedExerciseIDs = Set<UUID>()
         for index in session.workout.exercises.indices {
             let current = session.workout.exercises[index]
-            guard current.cardioPrescription == nil else { continue }
+            guard !isCardioRow(current, library: library) else { continue }
             guard let match = matchingProgrammedExercise(
                 current,
                 at: index,
@@ -90,7 +105,7 @@ enum RampInProgramOverlay {
         claimedExerciseIDs.removeAll()
         for index in session.exerciseLogs.indices {
             let current = session.exerciseLogs[index].workoutExercise
-            guard current.cardioPrescription == nil else { continue }
+            guard !isCardioRow(current, library: library) else { continue }
             let rowIndex = session.workout.exercises.firstIndex(where: { $0.id == current.id }) ?? index
             guard let match = matchingProgrammedExercise(
                 current,
@@ -165,18 +180,27 @@ enum RampInProgramOverlay {
         }
     }
 
-    private static func syncRepeatedLogs(with workout: Workout, onto session: inout WorkoutSession) {
+    private static func syncRepeatedLogs(
+        with workout: Workout,
+        onto session: inout WorkoutSession,
+        library: [Exercise]
+    ) {
         syncRecommendedSetsOntoLogs(with: workout, onto: &session)
         for index in session.exerciseLogs.indices {
             trimWorkingPrefills(
                 &session.exerciseLogs[index],
-                to: session.exerciseLogs[index].workoutExercise.recommendedSets
+                to: session.exerciseLogs[index].workoutExercise.recommendedSets,
+                library: library
             )
         }
     }
 
-    private static func trimWorkingPrefills(_ log: inout ExerciseLog, to recommendedSets: Int) {
-        guard log.workoutExercise.cardioPrescription == nil else { return }
+    private static func trimWorkingPrefills(
+        _ log: inout ExerciseLog,
+        to recommendedSets: Int,
+        library: [Exercise]
+    ) {
+        guard !isCardioRow(log.workoutExercise, library: library) else { return }
         let target = max(1, recommendedSets)
         var keptWorking = 0
         log.prefilledSets = log.prefilledSets.filter { set in

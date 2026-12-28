@@ -152,7 +152,7 @@ final class CurrentWorkoutSessionViewModel {
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
         var workout = workout
-        RampInRuntime.applyWorkoutOverlay(to: &workout)
+        RampInRuntime.applyWorkoutOverlay(to: &workout, library: dataManager.globalExercises)
         let logs = workout.exercises.map { ex in
             UnilateralLogging.stampedLog(
                 workoutExercise: ex,
@@ -2171,7 +2171,8 @@ final class CurrentWorkoutSessionViewModel {
             ?? dataManager.workout(id: session.workout.id)
         RampInRuntime.applyRepeatSessionOverlay(
             to: &session,
-            programmedWorkout: programmedWorkout
+            programmedWorkout: programmedWorkout,
+            library: dataManager.globalExercises
         )
     }
 
