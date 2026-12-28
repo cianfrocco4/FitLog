@@ -2488,7 +2488,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 draftStore.rpeByLogId[lid] = rpe
             }
         }
-        if let last = template ?? matchingPriorPrefillSet(for: log) ?? log.loggedSets.last {
+        if let last = template ?? matchingPriorPrefillSet(for: log) ?? lastLoggedSetForInlinePrefill(for: log) {
             if let entry = last.unilateral {
                 applyUnilateralEntryToDraft(entry, logId: lid)
             }
@@ -2793,11 +2793,22 @@ struct CurrentWorkoutPullUpSheet: View {
             let w = WeightStoreConversion.displayValue(storedPounds: prior.weight, unit: unit)
             return (clampDisplayWeightForUser(w), prior.reps)
         }
-        if let last = exerciseLog.loggedSets.last {
+        if let last = lastLoggedSetForInlinePrefill(for: exerciseLog) {
             let w = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
             return (clampDisplayWeightForUser(w), last.reps)
         }
         return (0, 0)
+    }
+
+    /// Last in-session row that can seed the upcoming inline draft.
+    /// Working drafts skip warm-ups so a Coach ramp cannot become the next working load
+    /// when there is no repeat template and no prior session.
+    private func lastLoggedSetForInlinePrefill(for log: ExerciseLog) -> LoggedSet? {
+        let upcomingType = draftStore.setTypeByLogId[log.id] ?? .working
+        if upcomingType == .warmup {
+            return log.loggedSets.last(where: { $0.setType == .warmup })
+        }
+        return log.loggedSets.last(where: { $0.setType != .warmup })
     }
 
     private func suggestedRestSecondsForNextSet(exerciseLog: ExerciseLog, exerciseIndex: Int) -> Int {
