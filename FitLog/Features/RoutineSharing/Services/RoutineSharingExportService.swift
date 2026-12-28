@@ -13,8 +13,11 @@ enum RoutineSharingExportService {
     static let legacyWeightConfigKey = "carbideTargetWeight"
     static let legacyWeightUnitConfigKey = "carbideTargetWeightUnit"
 
-    static func isImportedTargetField(_ name: String) -> Bool {
-        name == weightConfigKey
+    /// Imported loads live in `Weight` / `Weight unit` (or the legacy carbide keys).
+    /// A custom setup field with those names stays visible unless the row is an imported target.
+    static func isImportedTargetField(_ name: String, in row: WorkoutExercise) -> Bool {
+        guard isImportedWeightTarget(from: row) else { return false }
+        return name == weightConfigKey
             || name == weightUnitConfigKey
             || name == legacyWeightConfigKey
             || name == legacyWeightUnitConfigKey

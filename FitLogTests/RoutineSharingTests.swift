@@ -407,6 +407,110 @@ struct RoutineSharingTests {
         #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.isEmpty == true)
     }
 
+    @Test func importedTargetsPrefillDespiteUnrelatedExerciseHistory() throws {
+        let dm = try makeDataManager()
+        let bench = catalogExercise("Barbell Bench Press")
+        let prior = makeWorkout(
+            name: "Old Push",
+            exercises: [(bench, 3, "8-12", 90, nil)]
+        )
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        defer { vm.cancelWorkout() }
+
+        vm.startWorkout(prior)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 90))
+        vm.stopWorkout()
+
+        let imported = try importedBenchWorkout(library: bench, weight: 135)
+        vm.startWorkout(imported)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.count == 3)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 135)
+    }
+
+    @Test func importedProgramDayKeepsItsOwnTargetAfterEarlierDay() throws {
+        let dm = try makeDataManager()
+        let bench = catalogExercise("Barbell Bench Press")
+        let preview = RoutineSharingImportService.preview(
+            document: RoutineSharingDocument(
+                schemaVersion: 1,
+                kind: .program,
+                name: "Bench Block",
+                exportedAt: nil,
+                sessionsPerWeek: 2,
+                weeks: [
+                    RoutineSharingWeek(
+                        weekIndex: 1,
+                        name: "Week 1",
+                        days: [
+                            RoutineSharingDay(
+                                name: "Day 1",
+                                exercises: [
+                                    RoutineSharingExercise(
+                                        name: bench.name,
+                                        sets: 3,
+                                        reps: "8-12",
+                                        weight: 135,
+                                        weightUnit: .lb
+                                    )
+                                ]
+                            ),
+                            RoutineSharingDay(
+                                name: "Day 2",
+                                exercises: [
+                                    RoutineSharingExercise(
+                                        name: bench.name,
+                                        sets: 3,
+                                        reps: "5",
+                                        weight: 155,
+                                        weightUnit: .lb
+                                    )
+                                ]
+                            )
+                        ]
+                    )
+                ]
+            ),
+            library: [bench],
+            remapStore: isolatedRemapStore()
+        )
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: [],
+            collisionResolution: nil
+        )
+        #expect(plan.workouts.count == 2)
+        let day1 = plan.workouts[0]
+        let day2 = plan.workouts[1]
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        defer { vm.cancelWorkout() }
+
+        vm.startWorkout(day1)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 135)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 135, reps: 8, restTime: 90))
+        vm.stopWorkout()
+
+        vm.startWorkout(day2)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.count == 3)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 155)
+    }
+
+    @Test func warmupOnlyImportedSessionStillPrefillsNextStart() throws {
+        let dm = try makeDataManager()
+        let bench = catalogExercise("Barbell Bench Press")
+        let workout = try importedBenchWorkout(library: bench, weight: 135)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        defer { vm.cancelWorkout() }
+
+        vm.startWorkout(workout)
+        #expect(vm.logSet(exerciseIndex: 0, weight: 95, reps: 8, restTime: 60, setType: .warmup))
+        vm.stopWorkout()
+
+        vm.startWorkout(workout)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSets.count == 3)
+        #expect(vm.currentSession?.exerciseLogs[0].prefilledSetForUpcomingLog()?.weight == 135)
+    }
+
     @Test func customWeightSetupFieldDoesNotSeedImportedPrefills() {
         var row = WorkoutExercise(
             id: UUID(),
@@ -418,6 +522,18 @@ struct RoutineSharingTests {
         row.recommendedConfigBySet = Array(repeating: ["Weight": "135"], count: 3)
         #expect(RoutineSharingExportService.prefilledSets(from: row).isEmpty)
         #expect(!RoutineSharingExportService.isImportedWeightTarget(from: row))
+        #expect(!RoutineSharingExportService.isImportedTargetField("Weight", in: row))
+        #expect(!RoutineSharingExportService.isImportedTargetField("Weight unit", in: row))
+    }
+
+    @Test func importedWeightTargetFieldsStayOutOfSetup() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let workout = try importedBenchWorkout(library: bench, weight: 135)
+        let row = try #require(workout.exercises.first)
+        #expect(RoutineSharingExportService.isImportedWeightTarget(from: row))
+        #expect(RoutineSharingExportService.isImportedTargetField("Weight", in: row))
+        #expect(RoutineSharingExportService.isImportedTargetField("Weight unit", in: row))
+        #expect(!RoutineSharingExportService.isImportedTargetField("Grip", in: row))
     }
 
     @Test func programExportKeepsSeparateSupersetsDistinct() throws {
@@ -612,6 +728,32 @@ struct RoutineSharingTests {
     }
 
     // MARK: - Fixtures
+
+    private func importedBenchWorkout(library bench: Exercise, weight: Double) throws -> Workout {
+        let preview = RoutineSharingImportService.preview(
+            document: sampleRoutine(
+                exercises: [
+                    RoutineSharingExercise(
+                        name: bench.name,
+                        sets: 3,
+                        reps: "8-12",
+                        weight: weight,
+                        weightUnit: .lb,
+                        restSeconds: 90
+                    )
+                ]
+            ),
+            library: [bench],
+            remapStore: isolatedRemapStore()
+        )
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: [],
+            collisionResolution: nil
+        )
+        return try #require(plan.workouts.first)
+    }
 
     private func sampleRoutine(
         name: String = "Imported Push",

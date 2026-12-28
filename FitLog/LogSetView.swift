@@ -543,7 +543,7 @@ struct LogSetView: View {
 
                 if let we = workoutExercise {
                     let setupFields = we.configurationFields.filter {
-                        !RoutineSharingExportService.isImportedTargetField($0)
+                        !RoutineSharingExportService.isImportedTargetField($0, in: we)
                     }
                     if !setupFields.isEmpty {
                         Section("Configuration") {

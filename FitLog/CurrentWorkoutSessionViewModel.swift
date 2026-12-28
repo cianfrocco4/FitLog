@@ -140,7 +140,11 @@ final class CurrentWorkoutSessionViewModel {
             UnilateralLogging.stampedLog(
                 workoutExercise: ex,
                 exercises: dataManager.globalExercises,
-                prefilledSets: importedPrefillSets(for: ex)
+                prefilledSets: importedPrefillSets(
+                    for: ex,
+                    in: workout,
+                    sessionPlanOrigin: sessionPlanOrigin
+                )
             )
         }
         var session = WorkoutSession(
@@ -163,20 +167,34 @@ final class CurrentWorkoutSessionViewModel {
         beginInProgressSession(session)
     }
 
-    /// Imported targets seed the first session only. Later starts use last performance.
-    private func importedPrefillSets(for row: WorkoutExercise) -> [LoggedSet] {
-        if hasPriorLoggedSets(for: row) { return [] }
+    /// Imported targets seed this workout until it has a completed working set.
+    /// Unrelated history and warmup-only sessions still receive the prescribed load.
+    private func importedPrefillSets(
+        for row: WorkoutExercise,
+        in workout: Workout,
+        sessionPlanOrigin: WorkoutPlanRef?
+    ) -> [LoggedSet] {
+        if hasPriorWorkingSets(for: row, in: workout, sessionPlanOrigin: sessionPlanOrigin) {
+            return []
+        }
         return RoutineSharingExportService.prefilledSets(from: row)
     }
 
-    private func hasPriorLoggedSets(for row: WorkoutExercise) -> Bool {
+    private func hasPriorWorkingSets(
+        for row: WorkoutExercise,
+        in workout: Workout,
+        sessionPlanOrigin: WorkoutPlanRef?
+    ) -> Bool {
         var matchIds = Set<UUID>()
         if let exerciseId = row.exerciseId { matchIds.insert(exerciseId) }
         if let snapshotId = row.snapshot?.exerciseId { matchIds.insert(snapshotId) }
         guard !matchIds.isEmpty else { return false }
         return dataManager.completedSessions.contains { session in
-            session.exerciseLogs.contains { log in
-                guard !log.loggedSets.isEmpty else { return false }
+            guard completedSession(session, belongsTo: workout, origin: sessionPlanOrigin) else {
+                return false
+            }
+            return session.exerciseLogs.contains { log in
+                guard log.loggedSets.contains(where: { $0.setType != .warmup }) else { return false }
                 if let exerciseId = log.workoutExercise.exerciseId, matchIds.contains(exerciseId) {
                     return true
                 }
@@ -186,6 +204,19 @@ final class CurrentWorkoutSessionViewModel {
                 return false
             }
         }
+    }
+
+    private func completedSession(
+        _ session: WorkoutSession,
+        belongsTo workout: Workout,
+        origin: WorkoutPlanRef?
+    ) -> Bool {
+        guard session.endTime != nil else { return false }
+        if session.workout.id == workout.id { return true }
+        let libraryId = origin?.libraryWorkoutId ?? workout.id
+        if session.sessionPlanOrigin?.libraryWorkoutId == libraryId { return true }
+        if session.sessionPlanOrigin == nil, session.workout.id == libraryId { return true }
+        return false
     }
 
     private func beginInProgressSession(_ session: WorkoutSession) {
