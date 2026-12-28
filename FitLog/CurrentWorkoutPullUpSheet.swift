@@ -687,7 +687,6 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
-    @State private var unilateralFocusRequest: UnilateralSetEntryField?
     @State private var inlineLogSuccessTick = 0
     @State private var exerciseSwipeTick = 0
     @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
@@ -1979,10 +1978,8 @@ struct CurrentWorkoutPullUpSheet: View {
             numericFieldFocus = .inlineReps(id)
         case .inlineLeftWeight(let id):
             numericFieldFocus = .inlineLeftReps(id)
-            unilateralFocusRequest = .leftReps
         case .inlineRightWeight(let id):
             numericFieldFocus = .inlineRightReps(id)
-            unilateralFocusRequest = .rightReps
         case .editWeight:
             numericFieldFocus = .editReps
         case .editLeftWeight:
@@ -3265,7 +3262,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     case .rightReps: numericFieldFocus = .inlineRightReps(logId)
                     }
                 },
-                focusRequest: unilateralFocusRequest
+                focusRequest: unilateralRequestedFocus(for: logId)
             )
             .simultaneousGesture(
                 TapGesture().onEnded {
@@ -5780,6 +5777,16 @@ struct CurrentWorkoutPullUpSheet: View {
             .foregroundStyle(FitlogPalette.secondaryText)
             .frame(width: 28, alignment: .leading)
             .accessibilityLabel("Set \(log.loggedSets.count + 1)")
+    }
+
+    private func unilateralRequestedFocus(for logId: UUID) -> UnilateralSetEntryField? {
+        switch numericFieldFocus {
+        case .inlineLeftWeight(let id) where id == logId: return .leftWeight
+        case .inlineLeftReps(let id) where id == logId: return .leftReps
+        case .inlineRightWeight(let id) where id == logId: return .rightWeight
+        case .inlineRightReps(let id) where id == logId: return .rightReps
+        default: return nil
+        }
     }
 
     private func showsInlineSteppers(for logId: UUID) -> Bool {
