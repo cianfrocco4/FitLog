@@ -10,6 +10,7 @@ import SwiftUI
 struct ActiveWorkoutExerciseDetailSheet: View {
     let exercise: Exercise?
     let exerciseId: UUID?
+    let workoutExerciseId: UUID
     let displayName: String
     let completedSessions: [WorkoutSession]
 
@@ -29,13 +30,9 @@ struct ActiveWorkoutExerciseDetailSheet: View {
         var id: String { rawValue }
     }
 
-    private var focusedExerciseIndex: Int {
-        guard let logs = currentVM.currentSession?.exerciseLogs else { return 0 }
-        if let exerciseId,
-           let index = logs.firstIndex(where: { $0.workoutExercise.exerciseId == exerciseId }) {
-            return index
-        }
-        return 0
+    /// Stable row identity. Catalog `exerciseId` changes after a Coach swap.
+    private var focusedExerciseIndex: Int? {
+        currentVM.currentSession?.exerciseLogs.firstIndex(where: { $0.workoutExercise.id == workoutExerciseId })
     }
 
     var body: some View {
@@ -57,10 +54,18 @@ struct ActiveWorkoutExerciseDetailSheet: View {
                 case .history:
                     historyPane
                 case .coach:
-                    ActiveWorkoutCoachPane(
-                        exerciseIndex: focusedExerciseIndex,
-                        viewModel: coachViewModel
-                    )
+                    if let focusedExerciseIndex {
+                        ActiveWorkoutCoachPane(
+                            exerciseIndex: focusedExerciseIndex,
+                            viewModel: coachViewModel
+                        )
+                    } else {
+                        ContentUnavailableView(
+                            "Exercise unavailable",
+                            systemImage: "figure.strengthtraining.traditional",
+                            description: Text("This exercise is no longer in the current workout.")
+                        )
+                    }
                 }
             }
             .background(FitlogPalette.canvas)

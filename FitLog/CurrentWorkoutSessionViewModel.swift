@@ -1096,10 +1096,16 @@ final class CurrentWorkoutSessionViewModel {
         exerciseIndex: Int
     ) -> Bool {
         guard var session = currentSession, session.endTime == nil else { return false }
+        let priorExerciseId = session.exerciseLogs.indices.contains(exerciseIndex)
+            ? session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+            : nil
         guard InSessionCoachSessionMutator.apply(action, to: &session, exerciseIndex: exerciseIndex) else {
             return false
         }
         currentSession = session
+        if action.kind == .swapExercise, let priorExerciseId {
+            dataManager.reconcilePersonalRecords(forExerciseId: priorExerciseId, activeSession: session)
+        }
         recordWorkoutActivity()
         saveActiveSession()
         return true

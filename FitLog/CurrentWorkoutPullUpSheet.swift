@@ -33,6 +33,7 @@ private struct ActiveWorkoutExerciseDetailPresentation: Identifiable {
     let id = UUID()
     let exercise: Exercise?
     let exerciseId: UUID?
+    let workoutExerciseId: UUID
     let displayName: String
 }
 
@@ -1345,6 +1346,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 ActiveWorkoutExerciseDetailSheet(
                     exercise: presentation.exercise,
                     exerciseId: presentation.exerciseId,
+                    workoutExerciseId: presentation.workoutExerciseId,
                     displayName: presentation.displayName,
                     completedSessions: dataVM.completedSessions
                 )
@@ -3384,6 +3386,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         exerciseDetailPresentation = ActiveWorkoutExerciseDetailPresentation(
                             exercise: libraryExercise(for: log),
                             exerciseId: log.workoutExercise.exerciseId ?? libraryExercise(for: log)?.id,
+                            workoutExerciseId: log.workoutExercise.id,
                             displayName: exerciseName
                         )
                     } label: {

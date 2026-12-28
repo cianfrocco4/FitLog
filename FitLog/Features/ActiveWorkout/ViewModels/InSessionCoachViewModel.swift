@@ -47,8 +47,14 @@ final class InSessionCoachViewModel {
         await send()
     }
 
+    func conversationTurns() -> [(role: String, content: String)] {
+        messages.map { message in
+            (role: message.isUser ? "user" : "assistant", content: message.text)
+        }
+    }
+
     func send(
-        using replyProvider: ((String, String) async throws -> String)? = nil
+        using replyProvider: (([(role: String, content: String)], String) async throws -> String)? = nil
     ) async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
@@ -70,7 +76,7 @@ final class InSessionCoachViewModel {
         do {
             let raw: String
             if let replyProvider {
-                raw = try await replyProvider(text, snapshot)
+                raw = try await replyProvider(conversationTurns(), snapshot)
             } else {
                 raw = "I can help with \(liveContext.exerciseName). Ask about a swap, the next set, or warm-ups."
             }

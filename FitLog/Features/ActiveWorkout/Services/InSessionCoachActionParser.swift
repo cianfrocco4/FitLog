@@ -207,7 +207,7 @@ enum InSessionCoachActionParser {
             unit: unit,
             warmupCount: warmupCount,
             warmupSets: warmupSets,
-            weightIsStoredPounds: storedPounds != nil && displayWeight == nil
+            weightIsStoredPounds: storedPounds != nil
         )
     }
 

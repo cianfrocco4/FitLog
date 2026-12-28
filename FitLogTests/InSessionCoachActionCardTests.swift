@@ -62,6 +62,16 @@ struct InSessionCoachActionParserTests {
         #expect(parsed.payload?.exerciseId == toId)
         #expect(parsed.displayText == "Swap it.")
     }
+
+    @Test func targetWeightLbWinsWhenDisplayWeightIsAlsoPresent() {
+        let parsed = InSessionCoachActionParser.parse(
+            """
+            {"reply":"Hold 175.","inSessionAction":{"type":"adjust_target","targetWeightLb":175,"targetWeight":175,"targetReps":8}}
+            """
+        )
+        #expect(parsed.payload?.weightIsStoredPounds == true)
+        #expect(parsed.payload?.targetWeight == 175)
+    }
 }
 
 @Suite
@@ -170,6 +180,23 @@ struct InSessionCoachActionValidatorTests {
         )
         #expect(plain.action == nil)
         #expect(plain.displayText == "Brace before you press.")
+    }
+
+    @Test func storedPoundTargetIsNotReconvertedForKilogramDisplay() {
+        var kgContext = context
+        kgContext.displayUnit = .kilograms
+        let action = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(
+                kind: .adjustTarget,
+                targetWeight: 175,
+                targetReps: 8,
+                weightIsStoredPounds: true
+            ),
+            catalog: catalog,
+            context: kgContext,
+            currentExercise: bench
+        )
+        #expect(action?.targetWeightLb == 175)
     }
 }
 
@@ -321,6 +348,112 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(log.loggedSets.allSatisfy { $0.setType == .warmup })
         #expect(fixture.vm.remainingRestTime == 0)
         #expect(!fixture.vm.isRestCountdownActive)
+    }
+
+    @Test func swapKeepsSupersetPartnerAndDoesNotStealFocus() throws {
+        let fixture = try makeFixture()
+        let partnerId = UUID()
+        var session = fixture.session
+        let partnerWE = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: partnerId, nameAtTimeOfLog: "Barbell Row")),
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        session.workout.exercises.append(partnerWE)
+        session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: partnerWE, loggedSets: []))
+        session.activeExerciseIds = [fixture.bench.id, partnerId]
+        fixture.vm.currentSession = session
+
+        let action = InSessionCoachValidatedAction(
+            kind: .swapExercise,
+            summary: "Swap to Dumbbell Bench Press · 3×8",
+            swapExercise: fixture.dumbbellBench,
+            remainingSetCount: 3,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.dumbbellBench.id, partnerId])
+    }
+
+    @Test func addWarmupsReplacesLeadingRampAndAdvancesWarmupPrefills() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        session.exerciseLogs[0].loggedSets = [
+            LoggedSet(id: UUID(), weight: 45, reps: 10, restTime: 60, timestamp: Date(), setType: .warmup)
+        ]
+        session.exerciseLogs[0].prefilledSets = [
+            LoggedSet(id: UUID(), weight: 45, reps: 10, restTime: 60, timestamp: Date(), setType: .warmup),
+            LoggedSet(id: UUID(), weight: 185, reps: 8, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        fixture.vm.currentSession = session
+
+        let action = InSessionCoachValidatedAction(
+            kind: .addWarmupSets,
+            summary: "Add 2 warm-up sets · 95 lb, 135 lb",
+            warmupSets: [
+                WarmupSetPrescription(weightLb: 95, reps: 8),
+                WarmupSetPrescription(weightLb: 135, reps: 5)
+            ]
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.loggedSets.map(\.weight) == [95, 135])
+        #expect(log.prefilledSetCursor == 1)
+        #expect(log.prefilledSetForUpcomingLog()?.setType == .working)
+    }
+
+    @Test func liveContextSkipsWarmupPrefillForWorkingTarget() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        session.exerciseLogs[0].prefilledSets = [
+            LoggedSet(id: UUID(), weight: 95, reps: 8, restTime: 60, timestamp: Date(), setType: .warmup),
+            LoggedSet(id: UUID(), weight: 185, reps: 8, restTime: 90, timestamp: Date(), setType: .working)
+        ]
+        fixture.vm.currentSession = session
+        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        #expect(context.currentTargetWeightLb == 185)
+        #expect(context.currentTargetReps == 8)
+    }
+
+    @Test func adjustTargetDoesNotAddASetAfterCompletion() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 0))
+        }
+        let action = InSessionCoachValidatedAction(
+            kind: .adjustTarget,
+            summary: "Adjust remaining sets to 175 lb × 8",
+            remainingSetCount: 0,
+            targetWeightLb: 175,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.workingSetCount == 3)
+        #expect(log.prefilledSets.isEmpty)
+        #expect(log.workoutExercise.recommendedReps == "8")
+    }
+
+    @Test func conversationTurnsIncludePriorCoachReplies() async throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let viewModel = InSessionCoachViewModel()
+        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        viewModel.refresh(context: context, catalog: fixture.catalog)
+        viewModel.draft = "Should I swap?"
+        await viewModel.send { conversation, _ in
+            #expect(conversation.count == 1)
+            return "Yes, dumbbells are open."
+        }
+        viewModel.draft = "Use that swap."
+        await viewModel.send { conversation, _ in
+            #expect(conversation.map(\.role) == ["user", "assistant", "user"])
+            #expect(conversation.last?.content == "Use that swap.")
+            return "Apply the dumbbell swap."
+        }
+        #expect(viewModel.conversationTurns().count == 4)
     }
 
     private struct Fixture {

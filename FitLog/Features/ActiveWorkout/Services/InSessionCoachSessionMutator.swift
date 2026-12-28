@@ -24,10 +24,10 @@ enum InSessionCoachSessionMutator {
         let log = session.exerciseLogs[exerciseIndex]
         let exerciseId = log.workoutExercise.exerciseId
         let exercise = exerciseId.flatMap { id in catalog.first(where: { $0.id == id }) }
-        let upcoming = log.prefilledSetForUpcomingLog()
+        let upcomingWorking = upcomingWorkingPrefill(for: log)
         let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 })
-        let targetWeight = upcoming?.weight ?? lastWorking?.weight
-        let targetReps = upcoming?.reps ?? lastWorking?.reps ?? parsedReps(log.workoutExercise.recommendedReps)
+        let targetWeight = lastWorking?.weight ?? upcomingWorking?.weight
+        let targetReps = lastWorking?.reps ?? upcomingWorking?.reps ?? parsedReps(log.workoutExercise.recommendedReps)
         return InSessionCoachLiveContext(
             exerciseIndex: exerciseIndex,
             exerciseId: exerciseId,
@@ -90,12 +90,15 @@ enum InSessionCoachSessionMutator {
         let workoutExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.id
         let priorExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
 
+        if let priorExerciseId, priorExerciseId != snap.exerciseId {
+            if let activeIndex = session.activeExerciseIds.firstIndex(of: priorExerciseId) {
+                session.activeExerciseIds[activeIndex] = snap.exerciseId
+            }
+            session.completedExerciseIds.removeAll { $0 == priorExerciseId }
+        }
+
         if let workoutIndex = session.workout.exercises.firstIndex(where: { $0.id == workoutExerciseId }) {
             var workoutExercise = session.workout.exercises[workoutIndex]
-            if let priorExerciseId, priorExerciseId != snap.exerciseId {
-                session.activeExerciseIds.removeAll { $0 == priorExerciseId }
-                session.completedExerciseIds.removeAll { $0 == priorExerciseId }
-            }
             workoutExercise.resolution = .concrete(snap)
             workoutExercise.recommendedSets = preservedRecommendedSets(
                 remainingSetCount: remainingSetCount,
@@ -124,13 +127,6 @@ enum InSessionCoachSessionMutator {
         session.exerciseLogs[exerciseIndex].loggedSets = []
         session.exerciseLogs[exerciseIndex].prefilledSets = []
         session.exerciseLogs[exerciseIndex].prefilledSetCursor = 0
-
-        if let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId {
-            session.activeExerciseIds = ActiveExerciseRound.makingPrimary(
-                exerciseId,
-                in: session.activeExerciseIds.filter { $0 != priorExerciseId }
-            )
-        }
         return true
     }
 
@@ -145,14 +141,16 @@ enum InSessionCoachSessionMutator {
         guard weightLb != nil || reps != nil else { return false }
 
         var log = session.exerciseLogs[exerciseIndex]
-        let remaining = max(remainingSetCount(for: log), 1)
+        let remaining = remainingSetCount(for: log)
+        let upcomingWorking = upcomingWorkingPrefill(for: log)
+        let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 })
         let resolvedWeight = weightLb
-            ?? log.prefilledSetForUpcomingLog()?.weight
-            ?? log.loggedSets.last(where: { $0.setType != .warmup })?.weight
+            ?? lastWorking?.weight
+            ?? upcomingWorking?.weight
             ?? 0
         let resolvedReps = reps
-            ?? log.prefilledSetForUpcomingLog()?.reps
-            ?? log.loggedSets.last(where: { $0.reps > 0 })?.reps
+            ?? lastWorking?.reps
+            ?? upcomingWorking?.reps
             ?? parsedReps(log.workoutExercise.recommendedReps)
             ?? 8
         guard (InSessionCoachBounds.minReps...InSessionCoachBounds.maxReps).contains(resolvedReps) else { return false }
@@ -162,6 +160,11 @@ enum InSessionCoachSessionMutator {
             if let workoutIndex = session.workout.exercises.firstIndex(where: { $0.id == log.workoutExercise.id }) {
                 session.workout.exercises[workoutIndex].recommendedReps = "\(reps)"
             }
+        }
+
+        guard remaining > 0 else {
+            session.exerciseLogs[exerciseIndex] = log
+            return true
         }
 
         let rest = log.workoutExercise.defaultRestTime
@@ -187,6 +190,14 @@ enum InSessionCoachSessionMutator {
         exerciseIndex: Int
     ) -> Bool {
         guard session.exerciseLogs.indices.contains(exerciseIndex), !sets.isEmpty else { return false }
+        var log = session.exerciseLogs[exerciseIndex]
+        if WarmupWorkingWeightResolver.leadingWarmupCount(in: log) > 0 {
+            var remaining = log.loggedSets
+            while remaining.first?.setType == .warmup {
+                remaining.removeFirst()
+            }
+            log.loggedSets = remaining
+        }
         let inserted: [LoggedSet] = sets.map { prescription in
             LoggedSet(
                 id: UUID(),
@@ -197,12 +208,28 @@ enum InSessionCoachSessionMutator {
                 setType: .warmup
             )
         }
-        session.exerciseLogs[exerciseIndex].loggedSets.insert(contentsOf: inserted, at: 0)
+        log.loggedSets.insert(contentsOf: inserted, at: 0)
+        advancePrefillCursorPastWarmupTemplates(&log)
+        session.exerciseLogs[exerciseIndex] = log
         if session.activeExerciseIds.isEmpty,
            let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId {
             session.activeExerciseIds = [exerciseId]
         }
         return true
+    }
+
+    static func upcomingWorkingPrefill(for log: ExerciseLog) -> LoggedSet? {
+        guard log.prefilledSets.indices.contains(log.prefilledSetCursor) else { return nil }
+        return log.prefilledSets[log.prefilledSetCursor...].first {
+            $0.setType != .warmup && $0.reps > 0
+        }
+    }
+
+    private static func advancePrefillCursorPastWarmupTemplates(_ log: inout ExerciseLog) {
+        while log.prefilledSets.indices.contains(log.prefilledSetCursor),
+              log.prefilledSets[log.prefilledSetCursor].setType == .warmup {
+            log.prefilledSetCursor += 1
+        }
     }
 
     private static func preservedRecommendedSets(remainingSetCount: Int, current: Int) -> Int {

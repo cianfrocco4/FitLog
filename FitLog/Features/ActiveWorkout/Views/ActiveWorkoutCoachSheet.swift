@@ -159,9 +159,9 @@ struct ActiveWorkoutCoachPane: View {
             return
         }
         refreshContext()
-        await viewModel.send { text, snapshot in
+        await viewModel.send { conversation, snapshot in
             try await aiService.coachChat(
-                conversation: [(role: "user", content: text)],
+                conversation: conversation,
                 contextSnapshot: snapshot,
                 includeStructuredActions: false
             )
