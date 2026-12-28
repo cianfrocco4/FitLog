@@ -1318,7 +1318,11 @@ struct CurrentWorkoutPullUpSheet: View {
                     .environment(trainingLimitationsModel)
                 }
             }
-            .sheet(isPresented: $showPRCompareSheet) {
+            .sheet(isPresented: $showPRCompareSheet, onDismiss: {
+                if let event = celebratedPREvent {
+                    scheduleCelebratedPRDismiss(for: event)
+                }
+            }) {
                 if let event = celebratedPREvent {
                     PRCompareSheet(event: event, unit: userPreferences.weightDisplayUnit)
                         .presentationDetents([.medium])
@@ -1470,11 +1474,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 AccessibilityNotification.Announcement(
                     PersonalRecordAnnouncement.message(title: event.title, detail: event.detail)
                 ).post()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
-                    if celebratedPREvent?.id == event.id, !showPRCompareSheet {
-                        celebratedPREvent = nil
-                    }
-                }
+                scheduleCelebratedPRDismiss(for: event)
             }
             .onAppear {
                 handlePullUpAppear()
@@ -1795,6 +1795,10 @@ struct CurrentWorkoutPullUpSheet: View {
                 )
             }
             currentVM.cancelRestTimer()
+        }
+        if undo.kind == .logged || undo.kind == .dropSegment {
+            showPRCompareSheet = false
+            celebratedPREvent = nil
         }
         pendingUndoSet = nil
         let exerciseIndex = currentVM.currentSession.flatMap { session in
@@ -5889,7 +5893,11 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
-                "Set \(chronologicalSetNumber), \(set.weightRepsDisplaySummary(displayUnit: unit))"
+                loggedSetRowAccessibilityLabel(
+                    chronologicalSetNumber: chronologicalSetNumber,
+                    set: set,
+                    unit: unit
+                )
             )
             .accessibilityHint("Edits this logged set")
         }
@@ -6037,6 +6045,32 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {
         LoggedSetEffortLabel.text(storedRPE: set.rpe, style: userPreferences.effortInputStyle)
+    }
+
+    private func loggedSetRowAccessibilityLabel(
+        chronologicalSetNumber: Int,
+        set: LoggedSet,
+        unit: WeightDisplayUnit
+    ) -> String {
+        var parts = [
+            "Set \(chronologicalSetNumber)",
+            set.weightRepsDisplaySummary(displayUnit: unit),
+        ]
+        if WorkoutSetTypeCycle.compactBadge(for: set.setType) != nil || set.setTypeBadgeLabel != nil {
+            parts.append(set.setType.logPickerLabel)
+        }
+        if let effort = loggedSetRpeLabel(set) {
+            parts.append(effort)
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private func scheduleCelebratedPRDismiss(for event: PersonalRecordEvent) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+            if celebratedPREvent?.id == event.id, !showPRCompareSheet {
+                celebratedPREvent = nil
+            }
+        }
     }
 
     /// Shows the recommended configuration for each set in this workout, if any.

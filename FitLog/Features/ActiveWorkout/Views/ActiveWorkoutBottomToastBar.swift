@@ -17,28 +17,19 @@ struct ActiveWorkoutBottomToastBar: View {
 
     var body: some View {
         HStack(spacing: CarbideSpacing.sm) {
-            Button {
-                if resolved.includesPersonalRecord {
+            if resolved.includesPersonalRecord {
+                Button {
                     onOpenPersonalRecord?()
+                } label: {
+                    toastTitle
                 }
-            } label: {
-                Text(resolved.title)
-                    .carbideBody()
-                    .fontWeight(.semibold)
-                    .foregroundStyle(FitlogPalette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .carbideTapTarget()
+                .buttonStyle(.plain)
+                .accessibilityLabel(resolved.title)
+                .accessibilityHint("Shows the personal record comparison")
+            } else {
+                toastTitle
+                    .accessibilityLabel(resolved.title)
             }
-            .buttonStyle(.plain)
-            .disabled(!resolved.includesPersonalRecord)
-            .accessibilityLabel(resolved.title)
-            .accessibilityHint(
-                resolved.includesPersonalRecord
-                    ? "Shows the personal record comparison"
-                    : "Workout confirmation"
-            )
 
             if resolved.showsUndo, let onUndo {
                 Button("Undo", action: onUndo)
@@ -70,6 +61,17 @@ struct ActiveWorkoutBottomToastBar: View {
         .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
         .padding(.vertical, CarbideSpacing.xs)
         .accessibilityElement(children: .contain)
+    }
+
+    private var toastTitle: some View {
+        Text(resolved.title)
+            .carbideBody()
+            .fontWeight(.semibold)
+            .foregroundStyle(FitlogPalette.primaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .carbideTapTarget()
     }
 }
 
