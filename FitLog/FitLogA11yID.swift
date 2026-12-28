@@ -143,6 +143,8 @@ enum FitLogA11yID {
     static let activeWorkoutOverflow = "fitlog.workout.overflow"
     static let activeWorkoutExerciseOverflow = "fitlog.workout.exercise.overflow"
     static let inlineCompleteSet = "fitlog.workout.inline.complete"
+    static let inlineTimeSetTimer = "fitlog.workout.inline.timeTimer"
+    static let emptySessionAddExercise = "fitlog.workout.empty.addExercise"
     static let inlineTargetCue = "fitlog.workout.inline.targetCue"
     static let inlineWeightMinusLarge = "fitlog.workout.inline.weight.minusLarge"
     static let inlineWeightMinusSmall = "fitlog.workout.inline.weight.minusSmall"

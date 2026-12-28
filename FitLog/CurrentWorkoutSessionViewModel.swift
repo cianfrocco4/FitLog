@@ -134,6 +134,21 @@ final class CurrentWorkoutSessionViewModel {
         reconcilePendingLiveActivityRestCommand()
     }
     
+    /// Starts a blank in-progress session so Home Screen Quick workout can open immediately.
+    func startEmptyWorkout() {
+        guard !isInProgress else { return }
+        let workout = Workout(id: UUID(), name: "Quick workout", exercises: [])
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: workout,
+            startTime: Date(),
+            endTime: nil,
+            exerciseLogs: [],
+            sessionPlanOrigin: nil
+        )
+        beginInProgressSession(session)
+    }
+
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
         let logs = workout.exercises.map { ex in

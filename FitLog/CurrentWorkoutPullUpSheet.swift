@@ -697,6 +697,8 @@ struct CurrentWorkoutPullUpSheet: View {
 
     /// Inline quick-log draft per exercise log (stable across reorder).
     @State private var draftStore = SetEntryDraftStore()
+    /// Timed-hold clock. Mutates on start/pause/reset only — never once per second.
+    @State private var timeSetTimer = InlineTimeSetTimerState()
 
     /// Inline edit for an existing set (array indices; stable until list mutates).
     @State private var editingSetExerciseIndex: Int?
@@ -1111,9 +1113,24 @@ struct CurrentWorkoutPullUpSheet: View {
 
                         } else {
                             Section {
-                                Text("No exercises in current session")
-                                    .foregroundStyle(.secondary)
-                                    .listRowInsets(EdgeInsets(top: CarbideSpacing.sm, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.sm, trailing: CarbideSpacing.screenHorizontalMargin))
+                                VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
+                                    Text("No exercises in current session")
+                                        .carbideBody()
+                                        .foregroundStyle(FitlogPalette.secondaryText)
+                                    Button {
+                                        showQuickAddExercise = true
+                                    } label: {
+                                        Text("Add exercise")
+                                            .carbideRowTitle()
+                                            .foregroundStyle(FitlogPalette.accent)
+                                            .carbideTapTarget()
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Add exercise")
+                                    .accessibilityHint("Opens the exercise picker")
+                                    .accessibilityIdentifier(FitLogA11yID.emptySessionAddExercise)
+                                }
+                                .listRowInsets(EdgeInsets(top: CarbideSpacing.sm, leading: CarbideSpacing.screenHorizontalMargin, bottom: CarbideSpacing.sm, trailing: CarbideSpacing.screenHorizontalMargin))
                             }
                         }
 
@@ -1177,6 +1194,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         }
                         exerciseDetailMoreExpandedLogId = nil
                         initializeInlineDraftIfNeeded(forExpandedIndex: newValue)
+                        resetTimeSetTimerForExerciseSwitch(expandedIndex: newValue)
                         guard let idx = newValue,
                               let logs = currentVM.currentSession?.exerciseLogs,
                               idx < logs.count else { return }
@@ -1287,7 +1305,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
                 contextualBannerAboveExercise
 
-                if let logs = currentVM.currentSession?.exerciseLogs, !logs.isEmpty {
+                if let logs = currentVM.currentSession?.exerciseLogs {
                     exercisePillStrip(logs: logs)
                 }
 
@@ -1558,6 +1576,7 @@ struct CurrentWorkoutPullUpSheet: View {
             .onDisappear {
                 pendingSwapRetryTask?.cancel()
                 pendingSwapRetryTask = nil
+                timeSetTimer.reset()
             }
             .onChange(of: currentVM.showRestCompleteAlert) { _, isShowing in
                 guard isShowing else { return }
@@ -2669,7 +2688,12 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func canCompleteInlineSet(exerciseIndex: Int, log: ExerciseLog, logId: UUID) -> Bool {
-        InlineSetCompletionPolicy.canComplete(
+        if (draftStore.setTypeByLogId[logId] ?? .working) == .timed,
+           timeSetTimer.logId == logId,
+           timeSetTimer.hasHoldProgress(at: Date()) {
+            return true
+        }
+        return InlineSetCompletionPolicy.canComplete(
             draft: currentInlineCompletionDraft(log: log, logId: logId),
             previous: upcomingPrevFallback(exerciseIndex: exerciseIndex, log: log, logId: logId)
         )
@@ -2823,13 +2847,107 @@ struct CurrentWorkoutPullUpSheet: View {
         )
     }
 
+    private func resetTimeSetTimerForExerciseSwitch(expandedIndex: Int?) {
+        let nextLogId: UUID? = {
+            guard let expandedIndex,
+                  let logs = currentVM.currentSession?.exerciseLogs,
+                  logs.indices.contains(expandedIndex)
+            else { return nil }
+            return logs[expandedIndex].id
+        }()
+        timeSetTimer.resetIfSwitching(to: nextLogId)
+    }
+
+    private func applyTimedHoldSecondsIfNeeded(logId: UUID) {
+        guard (draftStore.setTypeByLogId[logId] ?? .working) == .timed else { return }
+        guard timeSetTimer.logId == logId || timeSetTimer.hasHoldProgress(at: Date()) else { return }
+        let seconds = timeSetTimer.loggedSeconds(
+            at: Date(),
+            manualDraftSeconds: draftStore.repsByLogId[logId] ?? 0
+        )
+        guard seconds > 0 else { return }
+        draftStore.repsByLogId[logId] = seconds
+        draftStore.repsTextByLogId[logId] = formattedInlineReps(seconds)
+    }
+
+    @ViewBuilder
+    private func inlineRepsOrTimedHoldControl(
+        logId: UUID,
+        repsTextBinding: Binding<String>,
+        fieldPadding: EdgeInsets,
+        minWidth: CGFloat,
+        showsRepsCaption: Bool
+    ) -> some View {
+        let isTimed = (draftStore.setTypeByLogId[logId] ?? .working) == .timed
+        if isTimed, timeSetTimer.isManualEditing, timeSetTimer.logId == logId || timeSetTimer.logId == nil {
+            TextField("Sec", text: repsTextBinding)
+                .keyboardType(.numberPad)
+                .focused($numericFieldFocus, equals: .inlineReps(logId))
+                .multilineTextAlignment(.center)
+                .carbideTabularNumericPill()
+                .frame(minWidth: minWidth, minHeight: 36)
+                .padding(fieldPadding)
+                .background(FitlogPalette.subtleFill)
+                .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                .accessibilityLabel("Hold seconds")
+                .inlineNumericPillHitTarget {
+                    numericFieldFocus = .inlineReps(logId)
+                }
+        } else if isTimed {
+            IsolatedInlineTimeSetTimerButton(
+                snapshot: timeSetTimer.logId == logId || timeSetTimer.logId == nil
+                    ? timeSetTimer.snapshot()
+                    : InlineTimeSetTimerSnapshot(accumulatedSeconds: 0, runningSince: nil),
+                onToggle: {
+                    timeSetTimer.toggle(at: Date(), logId: logId)
+                },
+                onEditSeconds: {
+                    timeSetTimer.beginManualEditing(at: Date())
+                    timeSetTimer.logId = logId
+                    let seconds = max(
+                        timeSetTimer.elapsedSeconds(at: Date()),
+                        draftStore.repsByLogId[logId] ?? 0
+                    )
+                    if seconds > 0 {
+                        draftStore.repsByLogId[logId] = seconds
+                        draftStore.repsTextByLogId[logId] = formattedInlineReps(seconds)
+                    }
+                    numericFieldFocus = .inlineReps(logId)
+                }
+            )
+        } else {
+            TextField("Reps", text: repsTextBinding)
+                .keyboardType(.numberPad)
+                .focused($numericFieldFocus, equals: .inlineReps(logId))
+                .multilineTextAlignment(.center)
+                .carbideTabularNumericPill()
+                .frame(minWidth: minWidth, minHeight: 36)
+                .padding(fieldPadding)
+                .background(FitlogPalette.subtleFill)
+                .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                .accessibilityLabel("Reps")
+                .inlineNumericPillHitTarget {
+                    numericFieldFocus = .inlineReps(logId)
+                }
+            if showsRepsCaption {
+                Text("reps")
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.secondaryText)
+            }
+        }
+    }
+
     private func inlineRepsTextBinding(logId: UUID) -> Binding<String> {
         Binding(
             get: { draftStore.repsTextByLogId[logId] ?? "" },
             set: { raw in
                 draftStore.repsTextByLogId[logId] = raw
                 if let value = parseInlineInt(raw) {
-                    draftStore.repsByLogId[logId] = min(50, max(0, value))
+                    let cap = InlineSetStepperMath.maxCount(for: draftStore.setTypeByLogId[logId] ?? .working)
+                    draftStore.repsByLogId[logId] = min(cap, max(0, value))
+                    if (draftStore.setTypeByLogId[logId] ?? .working) == .timed {
+                        timeSetTimer.applyManualSeconds(draftStore.repsByLogId[logId] ?? 0, logId: logId)
+                    }
                 } else if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     draftStore.repsByLogId[logId] = 0
                 }
@@ -2957,6 +3075,7 @@ struct CurrentWorkoutPullUpSheet: View {
               exerciseIndex < logs.count,
               logs[exerciseIndex].id == logId
         else { return }
+        applyTimedHoldSecondsIfNeeded(logId: logId)
         applyInlinePrevFallbackIfNeeded(exerciseIndex: exerciseIndex, logId: logId)
         let exerciseLog = logs[exerciseIndex]
         let isUnilateral = UnilateralLogging.isUnilateral(log: exerciseLog, exercises: dataVM.globalExercises)
@@ -3009,6 +3128,7 @@ struct CurrentWorkoutPullUpSheet: View {
             )
             draftStore.setTypeByLogId[logId] = .working
             draftStore.explicitSetTypeLogIds.remove(logId)
+            timeSetTimer.reset()
             return
         }
 
@@ -3046,6 +3166,7 @@ struct CurrentWorkoutPullUpSheet: View {
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
         draftStore.explicitSetTypeLogIds.remove(logId)
+        timeSetTimer.reset()
         syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
         triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
         inlineLogSuccessTick += 1
@@ -4502,6 +4623,9 @@ struct CurrentWorkoutPullUpSheet: View {
                 let previousType = draftStore.setTypeByLogId[logId] ?? .working
                 draftStore.setTypeByLogId[logId] = newType
                 draftStore.explicitSetTypeLogIds.insert(logId)
+                if previousType == .timed || newType == .timed {
+                    timeSetTimer.reset()
+                }
                 if (previousType == .warmup) != (newType == .warmup) {
                     resyncInlineDraftAfterSetTypeChange(logId: logId)
                 }
@@ -4809,21 +4933,13 @@ struct CurrentWorkoutPullUpSheet: View {
                         logId: logId,
                         unit: unit
                     )
-                    TextField("Reps", text: repsTextBinding)
-                        .keyboardType(.numberPad)
-                        .focused($numericFieldFocus, equals: .inlineReps(logId))
-                        .multilineTextAlignment(.center)
-                        .carbideTabularNumericPill()
-                        .frame(minWidth: 52, minHeight: 36)
-                        .padding(fieldPadding)
-                        .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
-                        .inlineNumericPillHitTarget {
-                            numericFieldFocus = .inlineReps(logId)
-                        }
-                    Text("reps")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    inlineRepsOrTimedHoldControl(
+                        logId: logId,
+                        repsTextBinding: repsTextBinding,
+                        fieldPadding: fieldPadding,
+                        minWidth: 52,
+                        showsRepsCaption: true
+                    )
                     inlineEffortColumn(logId: logId)
                     Button {
                         fitlogDismissKeyboard()
@@ -4940,19 +5056,13 @@ struct CurrentWorkoutPullUpSheet: View {
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineWeight(logId)
                         }
-                    TextField("Reps", text: repsTextBinding)
-                        .keyboardType(.numberPad)
-                        .focused($numericFieldFocus, equals: .inlineReps(logId))
-                        .multilineTextAlignment(.center)
-                        .carbideTabularNumericPill()
-                        .frame(minWidth: 36, minHeight: 36)
-                        .padding(fieldPadding)
-                        .background(FitlogPalette.subtleFill)
-                        .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
-                        .accessibilityLabel("Reps")
-                        .inlineNumericPillHitTarget {
-                            numericFieldFocus = .inlineReps(logId)
-                        }
+                    inlineRepsOrTimedHoldControl(
+                        logId: logId,
+                        repsTextBinding: repsTextBinding,
+                        fieldPadding: fieldPadding,
+                        minWidth: 36,
+                        showsRepsCaption: false
+                    )
                     inlineEffortColumn(logId: logId)
                     Button {
                         fitlogDismissKeyboard()

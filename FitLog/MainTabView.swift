@@ -307,6 +307,14 @@ struct MainTabView: View {
             pending: $pendingQuickLogRepeatReplace,
             onAfterReplace: { presentCurrentWorkoutPullUp() }
         )
+        .onReceive(NotificationCenter.default.publisher(for: .fitlogQuickWorkoutShortcut)) { _ in
+            handleQuickWorkoutShortcut()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                handleQuickWorkoutShortcut()
+            }
+        }
         .onOpenURL { url in
             guard let link = FitLogDeepLink(url: url) else { return }
             switch link {
@@ -502,6 +510,22 @@ struct MainTabView: View {
         }
         refreshTrialRecapPresentation()
         Task { await WeeklyRecapNotificationScheduler.sync() }
+        handleQuickWorkoutShortcut()
+    }
+
+    /// Long-press Quick workout: resume an active session, otherwise start a blank one.
+    private func handleQuickWorkoutShortcut() {
+        guard let type = QuickWorkoutShortcutInbox.shared.consume() else { return }
+        switch QuickWorkoutShortcutRouter.route(type: type, isWorkoutInProgress: currentVM.isInProgress) {
+        case .resumeActiveWorkout:
+            rootTab = .home
+            presentCurrentWorkoutPullUp()
+        case .startEmptyWorkout:
+            rootTab = .home
+            currentVM.startEmptyWorkout()
+        case .ignored:
+            break
+        }
     }
 
     private var trialRecapPresentationBlocked: Bool {

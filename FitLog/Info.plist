@@ -43,5 +43,18 @@
 			</array>
 		</dict>
 	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.carbide.quickWorkout</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Quick workout</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Start an empty session</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>bolt.fill</string>
+		</dict>
+	</array>
 </dict>
 </plist>
