@@ -87,6 +87,15 @@ enum FitLogA11yID {
     static let limitationAffectedPreview = "fitlog.limitations.affectedPreview"
     static let easeBackInOfferSheet = "fitlog.easeBackIn.offer"
     static let easeBackInActiveBanner = "fitlog.easeBackIn.banner"
+    static let trainingPresetsView = "fitlog.trainingPresets.view"
+    static let trainingPresetsSection = "fitlog.trainingPresets.section"
+    static let trainingPresetsDisclaimer = "fitlog.trainingPresets.disclaimer"
+    static let trainingPresetGuardrailCue = "fitlog.trainingPresets.guardrail"
+    static let moreTrainingPresetsRow = "fitlog.more.trainingPresets"
+
+    static func trainingPresetOption(_ rawValue: String) -> String {
+        "fitlog.trainingPresets.option.\(rawValue)"
+    }
     static let exerciseSkipReasonSheet = "fitlog.workout.skipReason"
     static let homeConsistencyLockPrompt = "fitlog.home.consistencyLockPrompt"
     static let homeReadinessHero = "fitlog.home.readinessHero"

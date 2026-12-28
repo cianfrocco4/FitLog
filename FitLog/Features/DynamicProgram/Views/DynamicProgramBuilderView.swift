@@ -91,6 +91,7 @@ struct DynamicProgramBuilderView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @State private var confirmClearDynamicProgram = false
@@ -238,6 +239,7 @@ struct DynamicProgramBuilderView: View {
             }
             .environment(trainingLimitationsModel)
             .environment(easeBackInRampModel)
+            .environment(conservativeTrainingPresetModel)
         }
         .sheet(isPresented: $showSavedPresetBrowser) {
             SplitPresetBrowser { name, days, sessions, weekdays in
@@ -1308,4 +1310,5 @@ struct DynamicProgramBuilderView: View {
     .environment(EntitlementStore())
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+    .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
 }

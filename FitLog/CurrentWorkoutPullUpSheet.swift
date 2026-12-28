@@ -60,6 +60,7 @@ private struct ResolveSlotExerciseSheet: View {
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
@@ -177,10 +178,17 @@ private struct ResolveSlotExerciseSheet: View {
             displayName: { dataVM.resolvedDisplayName(for: $0) },
             priorSubstitutionID: priorSubstitution?.exerciseId
         )
-        let pinnedPriorId: UUID? = (!searchActive && partitioned.shouldPinPriorSubstitution)
+        let presetPartitioned = ConservativeTrainingPresetSwapRanker.apply(
+            limitationResult: partitioned,
+            kind: conservativeTrainingPresetModel.kind,
+            library: dataVM.globalExercises,
+            baseline: baseline,
+            displayName: { dataVM.resolvedDisplayName(for: $0) }
+        )
+        let pinnedPriorId: UUID? = (!searchActive && presetPartitioned.shouldPinPriorSubstitution)
             ? priorSubstitution?.exerciseId
             : nil
-        return partitioned.recommended.filter { pinnedPriorId == nil || $0.exercise.id != pinnedPriorId }
+        return presetPartitioned.recommended.filter { pinnedPriorId == nil || $0.exercise.id != pinnedPriorId }
     }
 
     private var swapPartition: LimitationSwapRanker.Result {
@@ -216,6 +224,16 @@ private struct ResolveSlotExerciseSheet: View {
             searchActive: searchActive,
             displayName: { dataVM.resolvedDisplayName(for: $0) },
             priorSubstitutionID: priorSubstitution?.exerciseId
+        )
+    }
+
+    private var presetSwapPartition: ConservativeTrainingPresetSwapRanker.Result {
+        ConservativeTrainingPresetSwapRanker.apply(
+            limitationResult: swapPartition,
+            kind: conservativeTrainingPresetModel.kind,
+            library: dataVM.globalExercises,
+            baseline: exerciseBeingSwapped,
+            displayName: { dataVM.resolvedDisplayName(for: $0) }
         )
     }
 
@@ -264,6 +282,7 @@ private struct ResolveSlotExerciseSheet: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
             }
     }
@@ -284,6 +303,17 @@ private struct ResolveSlotExerciseSheet: View {
         if LimitationActiveLookup.isConstrained(swappedOutLimitationMatch) {
             Section {
                 LimitationSwapBanner(onManage: { showTrainingLimitations = true })
+            }
+        }
+        if conservativeTrainingPresetModel.isActive,
+           let baseline = exerciseBeingSwapped,
+           ConservativeTrainingPresetMatcher.isFlagged(
+            exercise: baseline,
+            displayName: dataVM.resolvedDisplayName(for: baseline),
+            kind: conservativeTrainingPresetModel.kind
+           ) {
+            Section {
+                ConservativeTrainingPresetSwapBanner()
             }
         }
         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -321,6 +351,7 @@ private struct ResolveSlotExerciseSheet: View {
         }
 
         limitationFlaggedSwapSections
+        presetFlaggedSwapSections
     }
 
     @ViewBuilder
@@ -384,6 +415,23 @@ private struct ResolveSlotExerciseSheet: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var presetFlaggedSwapSections: some View {
+        let flagged = presetSwapPartition.presetFlagged
+        if !flagged.isEmpty {
+            Section(ConservativeTrainingPresetCopy.flaggedSection) {
+                ForEach(flagged, id: \.exercise.id) { item in
+                    swapSuggestionButton(
+                        item.exercise,
+                        showsLastSwap: item.exercise.id == priorSubstitution?.exerciseId,
+                        badge: swapPartition.badges[item.exercise.id]
+                    )
+                }
+                ConservativeTrainingPresetDisclaimerText()
             }
         }
     }
@@ -532,6 +580,9 @@ private struct ResolveSlotExerciseSheet: View {
                     if let resolvedBadge {
                         LimitationBadge(model: resolvedBadge)
                     }
+                    if presetSwapPartition.presetFlagged.contains(where: { $0.exercise.id == ex.id }) {
+                        ConservativeTrainingPresetBadge()
+                    }
                 }
                 Spacer(minLength: CarbideSpacing.xs)
                 if showsLastSwap {
@@ -609,6 +660,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @Environment(ExerciseFormGuideService.self) private var formGuideService
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.undoManager) private var undoManager
@@ -993,6 +1045,14 @@ struct CurrentWorkoutPullUpSheet: View {
                                                     .listRowBackground(FitlogPalette.canvas)
                                             } else if let easeNotice = easeBackInNotice(for: log) {
                                                 EaseBackInNoticeView(notice: easeNotice)
+                                                    .moveDisabled(true)
+                                                    .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
+                                                    .listRowSeparator(.hidden)
+                                                    .listRowBackground(FitlogPalette.canvas)
+                                            }
+
+                                            if let presetNotice = conservativePresetNotice(for: log) {
+                                                ConservativeTrainingPresetNoticeView(notice: presetNotice)
                                                     .moveDisabled(true)
                                                     .listRowInsets(EdgeInsets(top: 2, leading: CarbideSpacing.screenHorizontalMargin, bottom: 2, trailing: CarbideSpacing.screenHorizontalMargin))
                                                     .listRowSeparator(.hidden)
@@ -1561,6 +1621,7 @@ struct CurrentWorkoutPullUpSheet: View {
         }
         .environment(trainingLimitationsModel)
         .environment(easeBackInRampModel)
+        .environment(conservativeTrainingPresetModel)
         .environment(dataVM)
     }
 
@@ -1662,6 +1723,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
                 .environment(dataVM)
                 .environment(trainingLimitationsModel)
+                .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .onAppear {
                     guard sel.generation == swapSheetGeneration,
                           swapSheetExerciseIndex == sel.index else { return }
@@ -3970,24 +4033,76 @@ struct CurrentWorkoutPullUpSheet: View {
             incrementConfiguration: currentLoadIncrementConfiguration(),
             matchedLimitations: matched
         )
-        guard !LimitationActiveLookup.isConstrained(match) else { return limitation }
-        let rampOutcome = EaseBackInOverloadAdjuster.apply(
-            recommendation: limitation.recommendation,
-            ramp: matchingEaseBackInRamp(for: log),
-            lastTopWeightLb: lastTop,
+        let afterRamp: LimitationOverloadAdjuster.Outcome
+        if LimitationActiveLookup.isConstrained(match) {
+            afterRamp = limitation
+        } else {
+            let rampOutcome = EaseBackInOverloadAdjuster.apply(
+                recommendation: limitation.recommendation,
+                ramp: matchingEaseBackInRamp(for: log),
+                lastTopWeightLb: lastTop,
+                lastReps: snapshot?.lastReps ?? recommendation.targetReps,
+                lastSets: snapshot?.workingSets.count,
+                displayUnit: userPreferences.weightDisplayUnit,
+                exercise: exercise,
+                incrementConfiguration: currentLoadIncrementConfiguration()
+            )
+            if rampOutcome.notice != nil {
+                afterRamp = LimitationOverloadAdjuster.Outcome(
+                    recommendation: rampOutcome.recommendation,
+                    notice: limitation.notice,
+                    suppressBeatPrevious: rampOutcome.suppressBeatPrevious,
+                    suppressIncreaseSuggestions: rampOutcome.suppressIncreaseSuggestions,
+                    offerSwap: false
+                )
+            } else {
+                afterRamp = limitation
+            }
+        }
+        return applyConservativePreset(
+            to: afterRamp,
+            log: log,
+            lastTop: lastTop,
             lastReps: snapshot?.lastReps ?? recommendation.targetReps,
             lastSets: snapshot?.workingSets.count,
+            exercise: exercise
+        )
+    }
+
+    private func applyConservativePreset(
+        to outcome: LimitationOverloadAdjuster.Outcome,
+        log: ExerciseLog,
+        lastTop: Double,
+        lastReps: Int,
+        lastSets: Int?,
+        exercise: Exercise?
+    ) -> LimitationOverloadAdjuster.Outcome {
+        let preset = ConservativeTrainingPresetOverloadAdjuster.apply(
+            recommendation: outcome.recommendation,
+            kind: conservativeTrainingPresetModel.kind,
+            lastTopWeightLb: lastTop,
+            lastReps: lastReps,
+            lastSets: lastSets,
             displayUnit: userPreferences.weightDisplayUnit,
             exercise: exercise,
+            displayName: dataVM.displayName(for: log.workoutExercise),
+            library: dataVM.globalExercises,
             incrementConfiguration: currentLoadIncrementConfiguration()
         )
-        guard rampOutcome.notice != nil else { return limitation }
+        guard conservativeTrainingPresetModel.isActive else { return outcome }
+        let flagged = exercise.map {
+            ConservativeTrainingPresetMatcher.isFlagged(
+                exercise: $0,
+                displayName: dataVM.displayName(for: log.workoutExercise),
+                kind: conservativeTrainingPresetModel.kind
+            )
+        } ?? false
         return LimitationOverloadAdjuster.Outcome(
-            recommendation: rampOutcome.recommendation,
-            notice: limitation.notice,
-            suppressBeatPrevious: rampOutcome.suppressBeatPrevious,
-            suppressIncreaseSuggestions: rampOutcome.suppressIncreaseSuggestions,
-            offerSwap: false
+            recommendation: preset.recommendation,
+            notice: outcome.notice,
+            suppressBeatPrevious: outcome.suppressBeatPrevious || preset.suppressBeatPrevious,
+            suppressIncreaseSuggestions: outcome.suppressIncreaseSuggestions || preset.suppressIncreaseSuggestions,
+            offerSwap: outcome.offerSwap || flagged
         )
     }
 
@@ -4048,6 +4163,17 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func storedReadiness(dayKey: String) -> ReadinessScore? {
         dataVM.readinessStore.load(dayKey: dayKey)
+    }
+
+    private func conservativePresetNotice(for log: ExerciseLog) -> ConservativeTrainingPresetNotice? {
+        guard conservativeTrainingPresetModel.isActive else { return nil }
+        guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
+        return ConservativeTrainingPresetMatcher.notice(
+            for: exercise,
+            displayName: dataVM.displayName(for: log.workoutExercise),
+            library: dataVM.globalExercises,
+            kind: conservativeTrainingPresetModel.kind
+        )
     }
 
     private func limitationNotice(for log: ExerciseLog) -> LimitationNotice? {

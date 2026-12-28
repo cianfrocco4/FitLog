@@ -19,6 +19,7 @@ struct AthleteStatusSummarySheet: View {
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
 
     var body: some View {
         NavigationStack {
@@ -38,6 +39,7 @@ struct AthleteStatusSummarySheet: View {
                     .accessibilityLabel(presentation.sheetAccessibilitySummary)
 
                     limitationsSection
+                    presetSection
                     lockSection
 
                     Text(AthleteStatusPresentation.disclaimer)
@@ -100,6 +102,7 @@ struct AthleteStatusSummarySheet: View {
                 TrainingLimitationsView(exerciseLibrary: exerciseLibrary, displayName: displayName)
                     .environment(trainingLimitationsModel)
                     .environment(easeBackInRampModel)
+                    .environment(conservativeTrainingPresetModel)
             } label: {
                 Text(LimitationCopy.manageLimitations)
                     .carbideRowTitle()
@@ -109,6 +112,43 @@ struct AthleteStatusSummarySheet: View {
             }
             .accessibilityLabel(LimitationCopy.manageLimitations)
             .accessibilityHint("Opens injuries and limitations")
+            hairline
+        }
+    }
+
+    private var presetSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader(ConservativeTrainingPresetCopy.sectionTitle)
+            Text(
+                conservativeTrainingPresetModel.isActive
+                    ? ConservativeTrainingPresetCopy.athleteStatusActive(conservativeTrainingPresetModel.kind)
+                    : ConservativeTrainingPresetCopy.athleteStatusOff
+            )
+            .carbideBody()
+            .foregroundStyle(FitlogPalette.primaryText)
+            .padding(.vertical, CarbideSpacing.rowVerticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(
+                conservativeTrainingPresetModel.isActive
+                    ? ConservativeTrainingPresetCopy.athleteStatusActive(conservativeTrainingPresetModel.kind)
+                    : ConservativeTrainingPresetCopy.athleteStatusOff
+            )
+            hairline
+
+            NavigationLink {
+                ConservativeTrainingPresetSettingsView()
+                    .environment(conservativeTrainingPresetModel)
+            } label: {
+                Text(ConservativeTrainingPresetCopy.managePresets)
+                    .carbideRowTitle()
+                    .foregroundStyle(FitlogPalette.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .carbideTapTarget()
+            }
+            .accessibilityLabel(ConservativeTrainingPresetCopy.managePresets)
+            .accessibilityHint(ConservativeTrainingPresetCopy.moreRowHint)
+            ConservativeTrainingPresetDisclaimerText()
+                .padding(.vertical, CarbideSpacing.xs)
             hairline
         }
     }
@@ -180,6 +220,7 @@ struct AthleteStatusSummarySheet: View {
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+    .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
 }
 
 #Preview("Athlete Status combined dark") {
@@ -196,6 +237,7 @@ struct AthleteStatusSummarySheet: View {
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(ConsistencyLockModel(store: InMemoryConsistencyLockStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+    .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
     .preferredColorScheme(.dark)
 }
 #endif

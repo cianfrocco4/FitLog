@@ -17,6 +17,7 @@ struct MoreTabRootView: View {
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @State private var showAthleteStatus = false
 
     var body: some View {
@@ -58,6 +59,22 @@ struct MoreTabRootView: View {
                     .accessibilityLabel(MoreTabPresentation.injuriesAndLimitations)
                     .accessibilityHint(InjuryLimitationCopy.moreRowHint)
                     .accessibilityAddTraits(.isButton)
+                    NavigationLink {
+                        ConservativeTrainingPresetSettingsView()
+                    } label: {
+                        MoreHairlineRow(
+                            title: MoreTabPresentation.trainingPresets,
+                            systemImage: "figure.cooldown",
+                            value: conservativeTrainingPresetModel.isActive
+                                ? conservativeTrainingPresetModel.kind.displayTitle
+                                : ConservativeTrainingPresetCopy.offTitle,
+                            showsChevron: false
+                        )
+                    }
+                    .accessibilityLabel(MoreTabPresentation.trainingPresets)
+                    .accessibilityHint(ConservativeTrainingPresetCopy.moreRowHint)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier(FitLogA11yID.moreTrainingPresetsRow)
                     NavigationLink {
                         ConsistencyLockView()
                     } label: {
@@ -191,6 +208,7 @@ struct MoreTabRootView: View {
                 .environment(trainingLimitationsModel)
                 .environment(consistencyLockModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
             }
         }
     }

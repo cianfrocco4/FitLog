@@ -14,6 +14,7 @@ struct CoachContextSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @State private var showTrainingLimitations = false
 
     var body: some View {
@@ -75,6 +76,7 @@ struct CoachContextSheet: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
             }
         }
     }

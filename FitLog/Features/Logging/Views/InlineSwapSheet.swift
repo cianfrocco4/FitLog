@@ -24,6 +24,7 @@ struct InlineSwapSheet: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @State private var searchText = ""
     @State private var equipmentChip: ExerciseEquipmentChip = .all
     @State private var pendingSwapExercise: Exercise?
@@ -71,11 +72,21 @@ struct InlineSwapSheet: View {
         )
     }
 
+    private var presetPartition: ConservativeTrainingPresetSwapRanker.Result {
+        ConservativeTrainingPresetSwapRanker.apply(
+            limitationResult: limitationPartition,
+            kind: conservativeTrainingPresetModel.kind,
+            library: allExercises,
+            baseline: baselineExercise,
+            displayName: { displayNames[$0.id] ?? $0.name }
+        )
+    }
+
     /// Pinned above the ranked list when search is empty, so it is not listed twice.
     /// Order follows `LimitationSwapRanker` so sided limitations can prefer unilateral work.
     private var exercisesForRanking: [Exercise] {
         let allowed = Set(filteredExercises.map(\.id))
-        let recommended = limitationPartition.recommended
+        let recommended = presetPartition.recommended
             .map(\.exercise)
             .filter { allowed.contains($0.id) }
         guard !searchActive,
@@ -110,7 +121,7 @@ struct InlineSwapSheet: View {
             return sorted.isEmpty ? [] : [("All exercises", sorted)]
         }
         let scoreByID = Dictionary(
-            uniqueKeysWithValues: limitationPartition.recommended.map { ($0.exercise.id, $0.score) }
+            uniqueKeysWithValues: presetPartition.recommended.map { ($0.exercise.id, $0.score) }
         )
         let tiers = ["Strong matches", "Good matches", "Partial matches", "Weaker matches"]
         var sections: [(String, [Exercise])] = []
@@ -206,6 +217,18 @@ struct InlineSwapSheet: View {
                     }
                 }
 
+                if conservativeTrainingPresetModel.isActive,
+                   let baseline = baselineExercise,
+                   ConservativeTrainingPresetMatcher.isFlagged(
+                    exercise: baseline,
+                    displayName: displayNames[baseline.id] ?? baseline.name,
+                    kind: conservativeTrainingPresetModel.kind
+                   ) {
+                    Section {
+                        ConservativeTrainingPresetSwapBanner()
+                    }
+                }
+
                 if !searchActive,
                    let prior = priorSubstitution,
                    priorSubstitutionMatchesEquipmentFilter,
@@ -226,7 +249,7 @@ struct InlineSwapSheet: View {
 
                 limitationFlaggedSections
 
-                if rankedSections.isEmpty, limitationPartition.flaggedAvoid.isEmpty {
+                if rankedSections.isEmpty, limitationPartition.flaggedAvoid.isEmpty, presetPartition.presetFlagged.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
@@ -262,6 +285,7 @@ struct InlineSwapSheet: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
             }
         }
@@ -345,6 +369,9 @@ struct InlineSwapSheet: View {
                 if let limitationBadge = limitationPartition.badges[exercise.id] {
                     LimitationBadge(model: limitationBadge)
                 }
+                if presetPartition.presetFlagged.contains(where: { $0.exercise.id == exercise.id }) {
+                    ConservativeTrainingPresetBadge()
+                }
                 if let score, let badge = ExerciseSwapSimilarity.fitBadge(score: score) {
                     Text(badge)
                         .font(.caption2.weight(.semibold))
@@ -375,9 +402,21 @@ struct InlineSwapSheet: View {
     @ViewBuilder
     private var limitationFlaggedSections: some View {
         let flagged = limitationPartition.flaggedAvoid.map(\.exercise)
-        if limitationPartition.isEmptyRecommended, !searchActive {
+        let presetFlagged = presetPartition.presetFlagged.map(\.exercise)
+        if presetPartition.isEmptyRecommended, !searchActive {
             Section {
                 LimitationSwapEmptyState()
+            }
+        }
+        if !presetFlagged.isEmpty {
+            Section(ConservativeTrainingPresetCopy.flaggedSection) {
+                ForEach(presetFlagged) { exercise in
+                    swapRow(
+                        exercise: exercise,
+                        showsLastSwap: exercise.id == priorSubstitution?.exerciseId
+                    )
+                }
+                ConservativeTrainingPresetDisclaimerText()
             }
         }
         if !flagged.isEmpty {

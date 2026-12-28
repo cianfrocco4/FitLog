@@ -14,6 +14,7 @@ struct TrainingLimitationsView: View {
 
     @Environment(TrainingLimitationsModel.self) private var model
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editorItem: EditorItem?
     @State private var pendingDelete: TrainingLimitation?
@@ -47,6 +48,9 @@ struct TrainingLimitationsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 heroSection
+
+                ConservativeTrainingPresetSettingsSection()
+                hairline
 
                 if !model.dueForReview().isEmpty {
                     checkInSection
@@ -414,6 +418,7 @@ private struct EditorItem: Identifiable {
         TrainingLimitationsView(exerciseLibrary: StrengthExerciseSeed.allExercises())
             .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
             .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+            .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
     }
 }
 
@@ -434,6 +439,7 @@ private struct EditorItem: Identifiable {
                 )
             )
             .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+            .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
     }
     .preferredColorScheme(.dark)
 }
@@ -443,6 +449,7 @@ private struct EditorItem: Identifiable {
         TrainingLimitationsView(exerciseLibrary: StrengthExerciseSeed.allExercises())
             .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
             .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+            .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
     }
     .environment(\.dynamicTypeSize, .accessibility2)
 }

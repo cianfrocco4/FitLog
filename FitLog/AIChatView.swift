@@ -17,6 +17,7 @@ struct AIChatView: View {
     @EnvironmentObject private var dayMonitor: CalendarDayMonitor
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
 
@@ -96,6 +97,7 @@ struct AIChatView: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
             }
             .sheet(isPresented: $showPaywall) {
