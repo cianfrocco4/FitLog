@@ -65,9 +65,12 @@ final class CurrentWorkoutSessionViewModel {
     /// Bumped when rest starts/cancels so in-flight MainActor timer Tasks from a prior countdown are ignored.
     private var restEpoch: UInt64 = 0
     /// Wall-clock start for the active rest countdown (Live Activity progress uses this with `restEndsAt`).
-    private var restStartedAt: Date?
+    private(set) var restStartedAt: Date?
     /// Wall-clock end for the active rest countdown (avoids backlog Tasks subtracting multiple seconds).
-    private var restEndsAt: Date?
+    /// Leaf rest views tick from this date so the sheet does not observe `remainingRestTime`.
+    private(set) var restEndsAt: Date?
+    /// True while a rest countdown is running. Changes only when rest starts, adjusts, or ends.
+    var isRestCountdownActive: Bool { restEndsAt != nil }
     /// Exercise row that started the current rest, used for Live Activity labels.
     private var restExerciseIndex: Int?
     /// Bumped when rest is skipped so the workout sheet can apply pending auto-advance.
@@ -82,9 +85,9 @@ final class CurrentWorkoutSessionViewModel {
     private var wasTimerRunning = false
     
     /// Total time the workout has been paused (accumulated).
-    private var totalPausedDuration: TimeInterval = 0
+    private(set) var totalPausedDuration: TimeInterval = 0
     /// When the user tapped Pause (nil when running).
-    private var workoutPausedAt: Date?
+    private(set) var workoutPausedAt: Date?
     /// Tracks the most recent user activity within an active workout (logging sets, pausing, etc.).
     private var lastActivityDate: Date?
     /// Identifier for the pending \"workout still active\" reminder notification, so it can be rescheduled.
@@ -1219,7 +1222,8 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
-    /// Updates weight/reps (and optional type) on an existing logged set (inline edit). Does not re-run PR detection or rest timer.
+    /// Updates weight/reps (and optional type) on an existing logged set (inline edit).
+    /// Saving edits never starts or restarts the rest timer. Only newly logged sets start rest.
     func updateSet(exerciseIndex: Int, setIndex: Int, weight: Double, reps: Int, setType: ExerciseSetType? = nil) {
         guard var session = currentSession,
               exerciseIndex < session.exerciseLogs.count,

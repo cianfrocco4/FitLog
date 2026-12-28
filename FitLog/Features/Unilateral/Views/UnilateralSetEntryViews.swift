@@ -8,6 +8,27 @@
 
 import SwiftUI
 
+enum UnilateralSetEntryField: Hashable {
+    case leftWeight
+    case leftReps
+    case rightWeight
+    case rightReps
+
+    var side: ExerciseSide {
+        switch self {
+        case .leftWeight, .leftReps: return .left
+        case .rightWeight, .rightReps: return .right
+        }
+    }
+
+    var isWeight: Bool {
+        switch self {
+        case .leftWeight, .rightWeight: return true
+        case .leftReps, .rightReps: return false
+        }
+    }
+}
+
 struct UnilateralSetEntryFields: View {
     let unitLabel: String
     @Binding var leftWeightText: String
@@ -21,15 +42,9 @@ struct UnilateralSetEntryFields: View {
     var leftWarning: String? = nil
     var rightWarning: String? = nil
     var onFieldFocus: (() -> Void)? = nil
+    var onFocusedFieldChange: ((UnilateralSetEntryField?) -> Void)? = nil
 
-    @FocusState private var focusedField: Field?
-
-    private enum Field: Hashable {
-        case leftWeight
-        case leftReps
-        case rightWeight
-        case rightReps
-    }
+    @FocusState private var focusedField: UnilateralSetEntryField?
 
     init(
         unitLabel: String,
@@ -43,7 +58,8 @@ struct UnilateralSetEntryFields: View {
         onRightRepsChange: @escaping (String) -> Void,
         leftWarning: String? = nil,
         rightWarning: String? = nil,
-        onFieldFocus: (() -> Void)? = nil
+        onFieldFocus: (() -> Void)? = nil,
+        onFocusedFieldChange: ((UnilateralSetEntryField?) -> Void)? = nil
     ) {
         self.unitLabel = unitLabel
         self._leftWeightText = leftWeightText
@@ -57,6 +73,7 @@ struct UnilateralSetEntryFields: View {
         self.leftWarning = leftWarning
         self.rightWarning = rightWarning
         self.onFieldFocus = onFieldFocus
+        self.onFocusedFieldChange = onFocusedFieldChange
     }
 
     var body: some View {
@@ -79,6 +96,7 @@ struct UnilateralSetEntryFields: View {
             )
         }
         .onChange(of: focusedField) { _, newFocus in
+            onFocusedFieldChange?(newFocus)
             if newFocus != nil {
                 onFieldFocus?()
             }
@@ -104,11 +122,12 @@ struct UnilateralSetEntryFields: View {
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 44, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                     .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) weight, \(unitLabel)", warning: warning))
                     .focused($focusedField, equals: side == .left ? .leftWeight : .rightWeight)
                     .inlineNumericPillHitTarget {
@@ -122,11 +141,12 @@ struct UnilateralSetEntryFields: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 36, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                     .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) reps", warning: warning))
                     .focused($focusedField, equals: side == .left ? .leftReps : .rightReps)
                     .inlineNumericPillHitTarget {

@@ -13,12 +13,16 @@ struct InlineDropSetQuickAddButton: View {
     var body: some View {
         Button(action: onTap) {
             Text("+ Drop")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.purple)
+                .carbideCaption()
+                .fontWeight(.semibold)
+                .foregroundStyle(FitlogPalette.primaryText)
                 .padding(.horizontal, CarbideSpacing.pillHorizontalPadding)
                 .padding(.vertical, CarbideSpacing.pillVerticalPadding)
                 .carbideTapTarget()
-                .background(Color.purple.opacity(0.12), in: Capsule())
+                .background(
+                    FitlogPalette.accent.opacity(InlineSetTypeBadgeContrast.dropButtonTintOpacity),
+                    in: Capsule()
+                )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add drop set")
@@ -37,7 +41,7 @@ struct InlineDropSetMiniRow: View {
         HStack(spacing: CarbideSpacing.xs) {
             Text("↳ Drop")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.purple)
+                .foregroundStyle(FitlogPalette.primaryText)
             TextField("Wt", value: $weightDisplay, format: .number.precision(.fractionLength(0...2)))
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
@@ -64,7 +68,7 @@ struct InlineDropSetMiniRow: View {
             Button(action: onConfirm) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(reps > 0 ? Color.purple : Color.secondary)
+                    .foregroundStyle(reps > 0 ? FitlogPalette.accent : FitlogPalette.secondaryText)
                     .carbideTapTarget()
             }
             .buttonStyle(.plain)
@@ -75,7 +79,10 @@ struct InlineDropSetMiniRow: View {
                 .accessibilityLabel("Cancel drop set")
         }
         .padding(CarbideSpacing.xs)
-        .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous))
+        .background(
+            FitlogPalette.accent.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: CarbideRadius.cardCompact, style: .continuous)
+        )
     }
 }
 
@@ -90,7 +97,7 @@ struct NestedDropSetSubRow: View {
         HStack(spacing: CarbideSpacing.xs) {
             Text("↳ Drop")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.purple)
+                .foregroundStyle(FitlogPalette.primaryText)
             Text(summary)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
