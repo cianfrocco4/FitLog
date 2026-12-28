@@ -12,9 +12,12 @@
 #
 # Guardrails: first attempt only, unassigned jobs only, not-acquired
 # annotation required, skip when a newer iOS CI run already exists for the
-# same head branch, rerun-failed-jobs once. Attempt 2 cannot retrigger
-# this path, so it cannot loop. A stale rerun would share the ios-ci
-# concurrency group with the current pull request head and cancel it.
+# same concurrency identity, rerun-failed-jobs once. Attempt 2 cannot
+# retrigger this path, so it cannot loop. A stale rerun would share the
+# ios-ci concurrency group with the current pull request head and cancel it.
+# Match newer runs by event plus head repository and pull request, not by
+# head_branch alone: workflow_dispatch and another fork PR can reuse a
+# branch name without sharing github.ref.
 name: iOS CI retry
 
 on:
@@ -144,41 +147,75 @@ jobs:
           done <<< "${candidates}"
 
           run_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")"
-          head_branch="$(RUN_JSON="${run_json}" python3 - <<'PY'
+          run_identity="$(RUN_JSON="${run_json}" python3 - <<'PY'
           import json, os
           payload = json.loads(os.environ["RUN_JSON"])
+          print(payload.get("event") or "")
           print(payload.get("head_branch") or "")
           PY
           )"
-          if [[ -z "${head_branch}" ]]; then
-            echo "Skipping retry: missing head_branch on run ${RUN_ID}."
+          event="$(printf '%s\n' "${run_identity}" | sed -n '1p')"
+          head_branch="$(printf '%s\n' "${run_identity}" | sed -n '2p')"
+          if [[ -z "${event}" || -z "${head_branch}" ]]; then
+            echo "Skipping retry: missing event or head_branch on run ${RUN_ID}."
             exit 0
           fi
 
           newer_runs="$(
             gh api --method GET "repos/${REPO}/actions/workflows/ios-ci.yml/runs" \
               -f "branch=${head_branch}" \
+              -f "event=${event}" \
               -f per_page=20
           )"
           newer_verdict="$(
-            RUN_ID="${RUN_ID}" RUNS_JSON="${newer_runs}" python3 - <<'PY'
+            RUN_ID="${RUN_ID}" RUN_JSON="${run_json}" RUNS_JSON="${newer_runs}" python3 - <<'PY'
           import json
           import os
 
           run_id = int(os.environ["RUN_ID"])
+          origin = json.loads(os.environ["RUN_JSON"])
           payload = json.loads(os.environ["RUNS_JSON"])
+
+          def repo_name(run):
+              repo = run.get("head_repository") or {}
+              return repo.get("full_name") or ""
+
+          def pr_numbers(run):
+              return {
+                  int(pr.get("number"))
+                  for pr in (run.get("pull_requests") or [])
+                  if pr.get("number") is not None
+              }
+
+          def same_concurrency_identity(origin_run, candidate):
+              if (candidate.get("event") or "") != (origin_run.get("event") or ""):
+                  return False
+              origin_repo = repo_name(origin_run)
+              candidate_repo = repo_name(candidate)
+              if origin_repo and candidate_repo and origin_repo != candidate_repo:
+                  return False
+              if (candidate.get("head_branch") or "") != (origin_run.get("head_branch") or ""):
+                  return False
+              origin_prs = pr_numbers(origin_run)
+              candidate_prs = pr_numbers(candidate)
+              if origin_prs and candidate_prs and origin_prs.isdisjoint(candidate_prs):
+                  return False
+              return True
+
           newer = [
               run for run in (payload.get("workflow_runs") or [])
               if int(run.get("id") or 0) > run_id
+              and same_concurrency_identity(origin, run)
           ]
           if newer:
               newest = max(newer, key=lambda run: int(run.get("id") or 0))
               print(
-                  "skip:newer-run id=%s sha=%s status=%s"
+                  "skip:newer-run id=%s sha=%s status=%s event=%s"
                   % (
                       newest.get("id"),
                       (newest.get("head_sha") or "")[:8],
                       newest.get("status"),
+                      newest.get("event"),
                   )
               )
           else:
