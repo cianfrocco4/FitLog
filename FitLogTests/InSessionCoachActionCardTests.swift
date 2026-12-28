@@ -447,6 +447,43 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(log.loggedSets.map(\.weight) == [95, 135])
         #expect(log.prefilledSetCursor == 1)
         #expect(log.prefilledSetForUpcomingLog()?.setType == .working)
+
+        let restored = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousSetType: .working,
+            previousWeightLb: 185,
+            previousReps: 8
+        )
+        #expect(restored.weightLb == 185)
+        #expect(restored.reps == 8)
+
+        let fallback = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousSetType: .warmup,
+            previousWeightLb: 95,
+            previousReps: 8
+        )
+        #expect(fallback.weightLb == 185)
+        #expect(fallback.reps == 8)
+    }
+
+    @Test func workingDraftAfterWarmupApplyDoesNotCopyWarmupLoad() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        session.exerciseLogs[0].loggedSets = [
+            LoggedSet(id: UUID(), weight: 95, reps: 8, restTime: 60, timestamp: Date(), setType: .warmup),
+            LoggedSet(id: UUID(), weight: 135, reps: 5, restTime: 60, timestamp: Date(), setType: .warmup)
+        ]
+        let log = session.exerciseLogs[0]
+        let draft = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousSetType: .working,
+            previousWeightLb: nil,
+            previousReps: nil
+        )
+        #expect(draft.weightLb == 0)
+        #expect(draft.reps == 8)
+        #expect(draft.weightLb != 135)
     }
 
     @Test func liveContextSkipsWarmupPrefillForWorkingTarget() throws {

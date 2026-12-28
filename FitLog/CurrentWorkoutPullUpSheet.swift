@@ -2428,8 +2428,38 @@ struct CurrentWorkoutPullUpSheet: View {
     // MARK: - Inline quick log & edit
 
     private func refreshInlineDraftAfterCoachApply() {
-        guard let logId = currentVM.lastCoachApplyLogId else { return }
+        guard let logId = currentVM.lastCoachApplyLogId,
+              let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
+        else { return }
+
+        let previousType = draftStore.setTypeByLogId[logId]
+        let previousDisplayWeight = draftStore.weightByLogId[logId]
+        let previousReps = draftStore.repsByLogId[logId]
+        let previousWeightLb = previousDisplayWeight.map {
+            WeightStoreConversion.storedPounds(displayValue: $0, unit: userPreferences.weightDisplayUnit)
+        }
+
         draftStore.clear(logId: logId)
+
+        if log.loggedSets.last?.setType == .warmup {
+            let draft = InSessionCoachSessionMutator.workingDraftAfterApply(
+                for: log,
+                previousSetType: previousType ?? .working,
+                previousWeightLb: previousWeightLb,
+                previousReps: previousReps
+            )
+            let display = WeightStoreConversion.displayValue(
+                storedPounds: draft.weightLb,
+                unit: userPreferences.weightDisplayUnit
+            )
+            draftStore.weightByLogId[logId] = clampDisplayWeightForUser(display)
+            draftStore.repsByLogId[logId] = draft.reps
+            draftStore.setTypeByLogId[logId] = .working
+            seedInlineText(for: logId)
+            draftStore.initializedLogIds.insert(logId)
+            return
+        }
+
         initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
     }
 

@@ -229,6 +229,27 @@ enum InSessionCoachSessionMutator {
         }
     }
 
+    /// Working-set draft after a Coach Apply. Never copies a just-inserted warm-up load.
+    static func workingDraftAfterApply(
+        for log: ExerciseLog,
+        previousSetType: ExerciseSetType?,
+        previousWeightLb: Double?,
+        previousReps: Int?
+    ) -> (weightLb: Double, reps: Int) {
+        if let previousSetType, previousSetType != .warmup,
+           let previousWeightLb, let previousReps, previousReps > 0 {
+            return (previousWeightLb, previousReps)
+        }
+        if let upcoming = upcomingWorkingPrefill(for: log) {
+            return (upcoming.weight, upcoming.reps)
+        }
+        if let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 }) {
+            return (lastWorking.weight, lastWorking.reps)
+        }
+        let reps = parsedReps(log.workoutExercise.recommendedReps) ?? 8
+        return (0, reps)
+    }
+
     private static func advancePrefillCursorPastWarmupTemplates(_ log: inout ExerciseLog) {
         while log.prefilledSets.indices.contains(log.prefilledSetCursor),
               log.prefilledSets[log.prefilledSetCursor].setType == .warmup {
