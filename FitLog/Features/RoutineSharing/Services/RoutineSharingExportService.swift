@@ -155,12 +155,13 @@ enum RoutineSharingExportService {
         assignments: [RoutineSupersetAssignment]
     ) -> RoutineSharingExercise {
         let assignment = assignment(for: row, index: index, in: assignments)
+        let exportedWeight = shareableWeight(from: row)
         return RoutineSharingExercise(
             name: displayName(for: row, library: library),
             sets: max(1, row.recommendedSets),
             reps: row.recommendedReps.isEmpty ? "8-12" : row.recommendedReps,
-            weight: targetWeight(from: row),
-            weightUnit: targetWeightUnit(from: row),
+            weight: exportedWeight?.weight,
+            weightUnit: exportedWeight?.unit,
             restSeconds: row.defaultRestTime,
             supersetGroup: assignment.map { groupLetter(for: $0.groupId, in: assignments) },
             supersetOrder: assignment?.orderInGroup,
@@ -276,6 +277,16 @@ enum RoutineSharingExportService {
             return unit
         }
         return .lb
+    }
+
+    /// Drops stored loads that import validation would reject, so sharing still works.
+    private static func shareableWeight(
+        from row: WorkoutExercise
+    ) -> (weight: Double, unit: RoutineSharingWeightUnit)? {
+        guard let weight = targetWeight(from: row) else { return nil }
+        let unit = targetWeightUnit(from: row) ?? .lb
+        guard RoutineSharingCodec.isShareableWeight(weight, unit: unit) else { return nil }
+        return (weight, unit)
     }
 
     private static func firstRepCount(_ reps: String) -> Int {

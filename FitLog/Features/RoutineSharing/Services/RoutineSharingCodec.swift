@@ -146,14 +146,20 @@ enum RoutineSharingCodec {
         return copy
     }
 
+    static func isShareableWeight(_ weight: Double, unit: RoutineSharingWeightUnit) -> Bool {
+        guard weight.isFinite, weight >= 0 else { return false }
+        switch unit {
+        case .lb:
+            return weight <= maxWeightPounds
+        case .kg:
+            return weight <= maxWeightKilograms
+        }
+    }
+
     private static func validateWeight(_ exercise: RoutineSharingExercise) throws {
         guard let weight = exercise.weight else { return }
-        guard weight.isFinite, weight >= 0 else {
-            throw RoutineSharingError.invalidStructure("“\(exercise.name)” has an invalid target weight.")
-        }
         let unit = exercise.weightUnit ?? .lb
-        let limit = unit == .kg ? maxWeightKilograms : maxWeightPounds
-        guard weight <= limit else {
+        guard isShareableWeight(weight, unit: unit) else {
             throw RoutineSharingError.invalidStructure("“\(exercise.name)” has an invalid target weight.")
         }
     }

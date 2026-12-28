@@ -722,7 +722,15 @@ struct PlanCalendarView: View {
             routineShareProgramLink = nil
             return
         }
-        routineShareProgramURL = try? RoutineSharingExportService.jsonFile(for: document)
+        do {
+            routineShareProgramURL = try RoutineSharingExportService.jsonFile(for: document)
+        } catch let error as RoutineSharingError {
+            routineShareProgramURL = nil
+            routineImportError = error.errorDescription
+        } catch {
+            routineShareProgramURL = nil
+            routineImportError = "Could not prepare this program for sharing."
+        }
         routineShareProgramLink = try? RoutineShareLinkCodec.makeURL(for: document).absoluteString
     }
 

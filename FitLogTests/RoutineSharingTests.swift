@@ -526,6 +526,38 @@ struct RoutineSharingTests {
         #expect(!RoutineSharingExportService.isImportedTargetField("Weight unit", in: row))
     }
 
+    @Test func exportOmitsInvalidStoredWeightsSoSharingStillWorks() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        var workout = makeWorkout(
+            name: "Push A",
+            exercises: [(bench, 3, "8-12", 90, nil)]
+        )
+        workout.exercises[0].recommendedConfigBySet = Array(
+            repeating: [
+                RoutineSharingExportService.weightConfigKey: "-5",
+                RoutineSharingExportService.weightUnitConfigKey: "lb"
+            ],
+            count: 3
+        )
+        let exported = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: [bench],
+            sidecar: isolatedSidecar()
+        )
+        #expect(exported.weeks[0].days[0].exercises[0].weight == nil)
+        let data = try RoutineSharingCodec.encode(exported)
+        let decoded = try RoutineSharingCodec.decode(data)
+        #expect(decoded.name == "Push A")
+        #expect(decoded.weeks[0].days[0].exercises[0].weight == nil)
+
+        let invalidImport = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: bench.name, sets: 3, reps: "8-12", weight: 10_001, weightUnit: .lb)]
+        )
+        #expect(throws: RoutineSharingError.invalidStructure("“\(bench.name)” has an invalid target weight.")) {
+            try RoutineSharingCodec.encode(invalidImport)
+        }
+    }
+
     @Test func importedWeightTargetFieldsStayOutOfSetup() throws {
         let bench = catalogExercise("Barbell Bench Press")
         let workout = try importedBenchWorkout(library: bench, weight: 135)
