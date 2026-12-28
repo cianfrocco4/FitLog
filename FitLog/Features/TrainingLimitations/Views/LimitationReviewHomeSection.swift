@@ -11,6 +11,7 @@ import SwiftUI
 struct LimitationReviewHomeSection: View {
     @Environment(TrainingLimitationsModel.self) private var model
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
 
     var body: some View {
         let due = model.dueForReview()
@@ -61,6 +62,7 @@ struct LimitationReviewHomeSection: View {
             )
         )
         .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+        .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
         .padding()
 }
 #endif

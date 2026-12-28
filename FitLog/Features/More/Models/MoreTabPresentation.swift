@@ -28,6 +28,7 @@ enum MoreTabSection: String, CaseIterable, Identifiable, Sendable {
 
 enum MoreTabPresentation {
     static let injuriesAndLimitations = "Injuries & limitations"
+    static let trainingPresets = "Training presets"
     static let consistencyLock = "Consistency Lock"
     static let exerciseLibrary = "Exercise library"
     static let loadIncrements = "Load increments"
@@ -47,7 +48,7 @@ enum MoreTabPresentation {
     static func rowTitles(in section: MoreTabSection) -> [String] {
         switch section {
         case .training:
-            return [injuriesAndLimitations, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts]
+            return [injuriesAndLimitations, trainingPresets, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts]
         case .accountAndPremium:
             return [account, subscription]
         case .data:

@@ -11,6 +11,7 @@ struct DailyAdjustSheet: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openCurrentWorkoutSheet) private var openCurrentWorkoutSheet
@@ -178,6 +179,7 @@ struct DailyAdjustSheet: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
             }
             .sheet(item: presentedHealthGuidanceKind) { kind in

@@ -16,6 +16,7 @@ struct CoachConversationView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @State private var showPaywall = false
     @State private var showInjuryLimitations = false
     @State private var paywallTrigger: PremiumFeature = .aiCoach
@@ -72,6 +73,7 @@ struct CoachConversationView: View {
             }
             .environment(trainingLimitationsModel)
             .environment(easeBackInRampModel)
+            .environment(conservativeTrainingPresetModel)
         }
     }
 
@@ -405,4 +407,5 @@ struct CoachConversationView: View {
     .environment(EntitlementStore())
     .environment(TrainingLimitationsModel(store: InMemoryLimitationStore()))
     .environment(EaseBackInRampModel(store: InMemoryEaseBackInRampStore()))
+    .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
 }

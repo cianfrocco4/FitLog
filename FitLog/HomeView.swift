@@ -18,6 +18,7 @@ struct HomeView: View {
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
+    @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @State private var showTrainingLimitations = false
     @State private var showConsistencyLock = false
     @State private var showAthleteStatus = false
@@ -1191,6 +1192,7 @@ struct HomeView: View {
                 .environment(trainingLimitationsModel)
                 .environment(consistencyLockModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showTrainingLimitations) {
@@ -1202,6 +1204,7 @@ struct HomeView: View {
                 }
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
+                .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
                 .carbideInactiveEditMode()
             }
@@ -1238,6 +1241,7 @@ struct HomeView: View {
                 HomeLimitationCheckInSheet(onDismiss: { showLimitationCheckInSheet = false })
                     .environment(trainingLimitationsModel)
                     .environment(easeBackInRampModel)
+                    .environment(conservativeTrainingPresetModel)
                     .carbideInactiveEditMode()
             }
             .sheet(isPresented: $showNewExercise) {

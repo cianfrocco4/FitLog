@@ -30,6 +30,7 @@ struct FitLogApp: App {
     @State private var trainingLimitationsModel: TrainingLimitationsModel
     @State private var consistencyLockModel: ConsistencyLockModel
     @State private var easeBackInRampModel: EaseBackInRampModel
+    @State private var conservativeTrainingPresetModel: ConservativeTrainingPresetModel
 
     /// Live container backing `dataVM`; replaced after a successful disk restore from backup.
     @State private var activeModelContainer: ModelContainer
@@ -64,6 +65,7 @@ struct FitLogApp: App {
         _trainingLimitationsModel = State(initialValue: TrainingLimitationsModel())
         _consistencyLockModel = State(initialValue: ConsistencyLockModel())
         _easeBackInRampModel = State(initialValue: EaseBackInRampModel())
+        _conservativeTrainingPresetModel = State(initialValue: ConservativeTrainingPresetModel())
     }
 
     var body: some Scene {
@@ -87,6 +89,7 @@ struct FitLogApp: App {
                         .environment(trainingLimitationsModel)
                         .environment(consistencyLockModel)
                         .environment(easeBackInRampModel)
+                        .environment(conservativeTrainingPresetModel)
                         .environmentObject(dayMonitor)
                         .environmentObject(userPreferences)
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
@@ -94,15 +97,18 @@ struct FitLogApp: App {
                             trainingLimitationsModel.reload()
                             consistencyLockModel.reload()
                             easeBackInRampModel.reload()
+                            conservativeTrainingPresetModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidRestoreUserBackup)) { _ in
                             trainingLimitationsModel.reload()
                             consistencyLockModel.reload()
                             easeBackInRampModel.reload()
+                            conservativeTrainingPresetModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                             consistencyLockModel.reload()
                             easeBackInRampModel.reload()
+                            conservativeTrainingPresetModel.reload()
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogPurchaseFailed)) { _ in
                             userPreferences.recordPurchaseFailure()

@@ -358,6 +358,7 @@ final class AppDataBackupService {
         UserDefaultsCSVExerciseRemapStore().clear()
         UserDefaultsEaseBackInRampStore().clear()
         UserDefaultsExerciseSkipReasonStore().clear()
+        UserDefaultsConservativeTrainingPresetStore().clear()
     }
 
     // MARK: - Private
