@@ -501,6 +501,12 @@ final class CurrentWorkoutSessionViewModel {
         session.exerciseLogs.append(
             UnilateralLogging.stampedLog(workoutExercise: we, exercises: dataManager.globalExercises)
         )
+        if let exId = we.exerciseId {
+            session.activeExerciseIds = ActiveExerciseRound.afterAddingExerciseToWorkout(
+                exId,
+                in: session.activeExerciseIds
+            )
+        }
         currentSession = session
         recordWorkoutActivity()
         saveActiveSession()

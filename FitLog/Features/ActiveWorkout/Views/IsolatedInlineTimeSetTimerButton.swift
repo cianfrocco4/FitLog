@@ -13,8 +13,12 @@ struct IsolatedInlineTimeSetTimerButton: View {
     let onToggle: () -> Void
     let onEditSeconds: () -> Void
 
+    /// Long-press editing and the button action can both succeed; skip the
+    /// release toggle so manual seconds stay open.
+    @State private var ignoreToggleAfterLongPress = false
+
     var body: some View {
-        Button(action: onToggle) {
+        Button(action: handleToggle) {
             Group {
                 if snapshot.isRunning {
                     TimelineView(
@@ -44,7 +48,7 @@ struct IsolatedInlineTimeSetTimerButton: View {
         .buttonStyle(.plain)
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                onEditSeconds()
+                beginEditingFromLongPress()
             }
         )
         .accessibilityLabel(accessibilityLabelText)
@@ -52,6 +56,19 @@ struct IsolatedInlineTimeSetTimerButton: View {
         .accessibilityIdentifier(FitLogA11yID.inlineTimeSetTimer)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Edit seconds", onEditSeconds)
+    }
+
+    private func handleToggle() {
+        if ignoreToggleAfterLongPress {
+            ignoreToggleAfterLongPress = false
+            return
+        }
+        onToggle()
+    }
+
+    private func beginEditingFromLongPress() {
+        ignoreToggleAfterLongPress = true
+        onEditSeconds()
     }
 
     private var accessibilityLabelText: String {

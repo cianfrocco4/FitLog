@@ -35,7 +35,7 @@ struct InlineTimeSetTimerState: Equatable, Sendable {
 
     func elapsedSeconds(at now: Date) -> Int {
         let live = runningSince.map { max(0, now.timeIntervalSince($0)) } ?? 0
-        return max(0, Int(accumulatedSeconds + live))
+        return min(InlineSetStepperMath.maxTimedSeconds, max(0, Int(accumulatedSeconds + live)))
     }
 
     func formattedElapsed(at now: Date) -> String {
@@ -123,7 +123,7 @@ struct InlineTimeSetTimerSnapshot: Equatable, Sendable {
 
     func elapsedSeconds(at now: Date) -> Int {
         let live = runningSince.map { max(0, now.timeIntervalSince($0)) } ?? 0
-        return max(0, Int(accumulatedSeconds + live))
+        return min(InlineSetStepperMath.maxTimedSeconds, max(0, Int(accumulatedSeconds + live)))
     }
 
     func formattedElapsed(at now: Date) -> String {
