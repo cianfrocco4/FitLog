@@ -122,6 +122,10 @@ private struct FitlogAISplitCoachPrefillKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
+private struct FitlogOpenInSessionCoachKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// When non-nil, child views can switch tabs via the binding (e.g. open Plan after applying a split).
     var fitlogRootTabSelection: Binding<FitlogRootTab>? {
@@ -139,5 +143,11 @@ extension EnvironmentValues {
     var fitlogAISplitCoachPrefill: String? {
         get { self[FitlogAISplitCoachPrefillKey.self] }
         set { self[FitlogAISplitCoachPrefillKey.self] = newValue }
+    }
+
+    /// When set, Ask Coach from the logger History pane stays in the workout Coach half-sheet.
+    var fitlogOpenInSessionCoach: (() -> Void)? {
+        get { self[FitlogOpenInSessionCoachKey.self] }
+        set { self[FitlogOpenInSessionCoachKey.self] = newValue }
     }
 }

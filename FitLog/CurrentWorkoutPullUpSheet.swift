@@ -1350,6 +1350,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 )
                 .environment(formGuideService)
                 .environment(dataVM)
+                .environment(currentVM)
                 .environment(entitlementStore)
                 .environmentObject(aiService)
                 .environmentObject(userPreferences)

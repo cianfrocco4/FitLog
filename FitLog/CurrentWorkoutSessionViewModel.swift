@@ -1088,6 +1088,43 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
+    /// Applies a confirmed in-session Coach action to the live session.
+    /// Does not start or restart the rest timer.
+    @discardableResult
+    func applyInSessionCoachAction(
+        _ action: InSessionCoachValidatedAction,
+        exerciseIndex: Int
+    ) -> Bool {
+        guard var session = currentSession, session.endTime == nil else { return false }
+        guard InSessionCoachSessionMutator.apply(action, to: &session, exerciseIndex: exerciseIndex) else {
+            return false
+        }
+        currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+        return true
+    }
+
+    func inSessionCoachLiveContext(
+        exerciseIndex: Int,
+        displayUnit: WeightDisplayUnit
+    ) -> InSessionCoachLiveContext? {
+        guard let session = currentSession else { return nil }
+        let name: String
+        if session.exerciseLogs.indices.contains(exerciseIndex) {
+            name = dataManager.displayName(for: session.exerciseLogs[exerciseIndex].workoutExercise)
+        } else {
+            name = "Exercise"
+        }
+        return InSessionCoachSessionMutator.liveContext(
+            session: session,
+            exerciseIndex: exerciseIndex,
+            catalog: dataManager.globalExercises,
+            displayUnit: displayUnit,
+            displayName: name
+        )
+    }
+
     func pairSuperset(sourceIndex: Int, partnerIndex: Int) {
         guard var session = currentSession else { return }
         SupersetPairing.pair(sourceIndex: sourceIndex, partnerIndex: partnerIndex, in: &session)

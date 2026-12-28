@@ -1,0 +1,373 @@
+//
+//  InSessionCoachActionCardTests.swift
+//  FitLogTests
+//
+
+import Foundation
+import SwiftData
+import Testing
+@testable import FitLog
+
+@Suite
+struct InSessionCoachActionParserTests {
+    @Test func parsesSwapAdjustAndWarmupBlocksAndKeepsProseClean() {
+        let swap = InSessionCoachActionParser.parse(
+            """
+            Dumbbells are open.
+
+            ```json
+            {"schemaVersion":1,"reply":"Dumbbells are open.","inSessionAction":{"type":"swap_exercise","exerciseName":"Dumbbell Bench Press"}}
+            ```
+            """
+        )
+        #expect(swap.displayText == "Dumbbells are open.")
+        #expect(swap.payload?.kind == .swapExercise)
+        #expect(swap.payload?.exerciseName == "Dumbbell Bench Press")
+        #expect(!swap.displayText.contains("inSessionAction"))
+        #expect(!swap.displayText.contains("```"))
+
+        let adjust = InSessionCoachActionParser.parse(
+            """
+            {"schemaVersion":1,"reply":"Nudge the next sets up.","inSessionAction":{"type":"adjust_target","targetWeight":175,"targetReps":8,"unit":"lb"}}
+            """
+        )
+        #expect(adjust.displayText == "Nudge the next sets up.")
+        #expect(adjust.payload?.kind == .adjustTarget)
+        #expect(adjust.payload?.targetWeight == 175)
+        #expect(adjust.payload?.targetReps == 8)
+
+        let warmups = InSessionCoachActionParser.parse(
+            """
+            Ramp in first.
+            ```json
+            {"schemaVersion":1,"reply":"Ramp in first.","inSessionAction":{"type":"add_warmup_sets","warmupCount":2,"warmupSets":[{"weight":95,"reps":8},{"weight":135,"reps":5}]}}
+            ```
+            """
+        )
+        #expect(warmups.displayText == "Ramp in first.")
+        #expect(warmups.payload?.kind == .addWarmupSets)
+        #expect(warmups.payload?.warmupSets.count == 2)
+        #expect(warmups.payload?.warmupSets.first?.weight == 95)
+    }
+
+    @Test func mapsV13SwapAndAdjustmentKinds() {
+        let toId = UUID()
+        let raw = """
+        ```json
+        {"schemaVersion":1,"reply":"Swap it.","actions":[{"kind":"swap_exercise","title":"Swap","payload":{"toExerciseId":"\(toId.uuidString)","toExerciseName":"Dumbbell Bench Press"}}]}
+        ```
+        """
+        let parsed = InSessionCoachActionParser.parse(raw)
+        #expect(parsed.payload?.kind == .swapExercise)
+        #expect(parsed.payload?.exerciseId == toId)
+        #expect(parsed.displayText == "Swap it.")
+    }
+}
+
+@Suite
+struct InSessionCoachActionValidatorTests {
+    private let bench = Exercise(
+        id: UUID(),
+        name: "Barbell Bench Press",
+        description: "Press",
+        targetedMuscles: [.chest]
+    )
+    private let dumbbellBench = Exercise(
+        id: UUID(),
+        name: "Dumbbell Bench Press",
+        description: "Flat dumbbell press",
+        targetedMuscles: [.chest]
+    )
+
+    private var catalog: [Exercise] { [bench, dumbbellBench] }
+
+    private var context: InSessionCoachLiveContext {
+        InSessionCoachLiveContext(
+            exerciseIndex: 0,
+            exerciseId: bench.id,
+            exerciseName: bench.name,
+            equipmentLabel: "barbell",
+            displayUnit: .pounds,
+            remainingSetCount: 3,
+            recommendedSets: 3,
+            workingSetCount: 0,
+            currentTargetWeightLb: 185,
+            currentTargetReps: 8,
+            recommendedReps: "8"
+        )
+    }
+
+    @Test func acceptsCatalogSwapByCaseInsensitiveName() {
+        let payload = InSessionCoachActionPayload(
+            kind: .swapExercise,
+            exerciseName: "dumbbell bench press"
+        )
+        let action = InSessionCoachActionValidator.validate(
+            payload: payload,
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(action?.swapExercise?.id == dumbbellBench.id)
+        #expect(action?.summary.contains("Dumbbell Bench Press") == true)
+    }
+
+    @Test func unknownExerciseMalformedJSONAndOutOfRangeFallBackToPlainText() {
+        let unknown = InSessionCoachActionValidator.ingest(
+            raw: """
+            Try this instead.
+            ```json
+            {"reply":"Try this instead.","inSessionAction":{"type":"swap_exercise","exerciseName":"Hallucinated Press 9000"}}
+            ```
+            """,
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(unknown.action == nil)
+        #expect(unknown.displayText == "Try this instead.")
+        #expect(!unknown.displayText.contains("{"))
+
+        let malformed = InSessionCoachActionValidator.ingest(
+            raw: "Keep the bar path tight. ```json {\"inSessionAction\": ",
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(malformed.action == nil)
+        #expect(malformed.displayText.contains("Keep the bar path tight."))
+        #expect(!malformed.displayText.contains("```json"))
+
+        let badReps = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(kind: .adjustTarget, targetWeight: 175, targetReps: 0, unit: "lb"),
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(badReps == nil)
+
+        let badWeight = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(kind: .adjustTarget, targetWeight: 9000, targetReps: 8, unit: "lb"),
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(badWeight == nil)
+
+        let badWarmups = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(kind: .addWarmupSets, warmupCount: 0),
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(badWarmups == nil)
+
+        let plain = InSessionCoachActionValidator.ingest(
+            raw: "Brace before you press.",
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(plain.action == nil)
+        #expect(plain.displayText == "Brace before you press.")
+    }
+}
+
+@Suite
+struct InSessionCoachPromptChipTests {
+    @Test func generatesThreeChipsAnchoredToActiveExercise() {
+        let context = InSessionCoachLiveContext(
+            exerciseIndex: 0,
+            exerciseId: UUID(),
+            exerciseName: "Barbell Bench Press",
+            equipmentLabel: "barbell",
+            displayUnit: .pounds,
+            remainingSetCount: 2,
+            recommendedSets: 3,
+            workingSetCount: 1,
+            currentTargetWeightLb: 185,
+            currentTargetReps: 8,
+            recommendedReps: "8"
+        )
+        let chips = InSessionCoachPromptChipGenerator.chips(for: context)
+        #expect(chips.count == 3)
+        #expect(chips.map(\.title) == [
+            "Equipment taken — swap",
+            "Push next set?",
+            "Add warm-up sets"
+        ])
+        #expect(chips.allSatisfy { $0.prompt.contains("Barbell Bench Press") })
+    }
+}
+
+@Suite
+struct InSessionCoachActionCardContrastTests {
+    @Test func actionCardAndApplyCTAMeetContrastInLightAndDark() {
+        let floor = InSessionCoachActionCardContrast.minimumContrastRatio
+        #expect(floor == 4.5)
+        #expect(InSessionCoachActionCardContrast.cardTextContrast(isLight: true) >= floor)
+        #expect(InSessionCoachActionCardContrast.cardTextContrast(isLight: false) >= floor)
+        #expect(InSessionCoachActionCardContrast.applyCTAContrast(isLight: true) >= floor)
+        #expect(InSessionCoachActionCardContrast.applyCTAContrast(isLight: false) >= floor)
+        #expect(InSessionCoachActionCardContrast.appliedLabelContrast(isLight: true) >= floor)
+        #expect(InSessionCoachActionCardContrast.appliedLabelContrast(isLight: false) >= floor)
+    }
+}
+
+@Suite @MainActor
+struct InSessionCoachApplyAndMutationTests {
+    @Test func applyIsIdempotentForTheSameMessage() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let viewModel = InSessionCoachViewModel()
+        let context = try #require(
+            fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds)
+        )
+        viewModel.refresh(context: context, catalog: fixture.catalog)
+        viewModel.ingestAssistantReply(
+            """
+            Add a short ramp.
+            ```json
+            {"reply":"Add a short ramp.","inSessionAction":{"type":"add_warmup_sets","warmupCount":2}}
+            ```
+            """,
+            context: context
+        )
+        let message = try #require(viewModel.messages.last)
+        #expect(message.action?.kind == .addWarmupSets)
+
+        let first = viewModel.apply(messageId: message.id) { action in
+            fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0)
+        }
+        let warmupCount = fixture.vm.currentSession?.exerciseLogs[0].warmupSetCount ?? 0
+        #expect(first)
+        #expect(warmupCount == 2)
+        #expect(viewModel.isApplied(messageId: message.id))
+
+        let second = viewModel.apply(messageId: message.id) { action in
+            fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0)
+        }
+        #expect(!second)
+        #expect(fixture.vm.currentSession?.exerciseLogs[0].warmupSetCount == warmupCount)
+    }
+
+    @Test func swapPreservesRemainingSetCount() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 90))
+        let remainingBefore = InSessionCoachSessionMutator.remainingSetCount(
+            for: try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        )
+        #expect(remainingBefore == 2)
+
+        let action = InSessionCoachValidatedAction(
+            kind: .swapExercise,
+            summary: "Swap to Dumbbell Bench Press · 2×8",
+            swapExercise: fixture.dumbbellBench,
+            remainingSetCount: remainingBefore,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.workoutExercise.exerciseId == fixture.dumbbellBench.id)
+        #expect(log.loggedSets.isEmpty)
+        #expect(InSessionCoachSessionMutator.remainingSetCount(for: log) == remainingBefore)
+        #expect(log.workoutExercise.recommendedSets == remainingBefore)
+    }
+
+    @Test func adjustTargetUpdatesUpcomingPrefillWithoutChangingLoggedSetsOrRest() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 185, reps: 8, restTime: 90))
+        let logged = try #require(fixture.vm.currentSession?.exerciseLogs[0].loggedSets)
+        let restEnds = fixture.vm.restEndsAt
+        #expect(fixture.vm.isRestCountdownActive)
+
+        let action = InSessionCoachValidatedAction(
+            kind: .adjustTarget,
+            summary: "Adjust remaining sets to 175 lb × 8",
+            remainingSetCount: 2,
+            targetWeightLb: 175,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.loggedSets.map(\.id) == logged.map(\.id))
+        #expect(log.loggedSets.map(\.weight) == logged.map(\.weight))
+        #expect(log.prefilledSetForUpcomingLog()?.weight == 175)
+        #expect(log.prefilledSetForUpcomingLog()?.reps == 8)
+        #expect(fixture.vm.restEndsAt == restEnds)
+        #expect(fixture.vm.isRestCountdownActive)
+    }
+
+    @Test func addWarmupSetsInsertsExpectedWarmups() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let sets = [
+            WarmupSetPrescription(weightLb: 95, reps: 8),
+            WarmupSetPrescription(weightLb: 135, reps: 5)
+        ]
+        let action = InSessionCoachValidatedAction(
+            kind: .addWarmupSets,
+            summary: "Add 2 warm-up sets · 95 lb, 135 lb",
+            warmupSets: sets
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        #expect(log.warmupSetCount == 2)
+        #expect(log.loggedSets.map(\.weight) == [95, 135])
+        #expect(log.loggedSets.allSatisfy { $0.setType == .warmup })
+        #expect(fixture.vm.remainingRestTime == 0)
+        #expect(!fixture.vm.isRestCountdownActive)
+    }
+
+    private struct Fixture {
+        let dm: DataManager
+        let vm: CurrentWorkoutSessionViewModel
+        let session: WorkoutSession
+        let bench: Exercise
+        let dumbbellBench: Exercise
+        var catalog: [Exercise] { [bench, dumbbellBench] }
+    }
+
+    private func makeFixture() throws -> Fixture {
+        let container = try makeInMemoryContainer()
+        let dm = DataManager(modelContainer: container)
+        let bench = Exercise(
+            id: UUID(),
+            name: "Barbell Bench Press",
+            description: "Press",
+            targetedMuscles: [.chest]
+        )
+        let dumbbellBench = Exercise(
+            id: UUID(),
+            name: "Dumbbell Bench Press",
+            description: "Flat dumbbell press",
+            targetedMuscles: [.chest]
+        )
+        dm.globalExercises = [bench, dumbbellBench]
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        let we = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(from: bench)),
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [we]),
+            startTime: Date(),
+            exerciseLogs: [ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: [])],
+            activeExerciseIds: [bench.id]
+        )
+        return Fixture(dm: dm, vm: vm, session: session, bench: bench, dumbbellBench: dumbbellBench)
+    }
+
+    private func makeInMemoryContainer() throws -> ModelContainer {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: [config])
+    }
+}
