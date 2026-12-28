@@ -234,6 +234,24 @@ struct InSessionCoachActionValidatorTests {
         #expect(action?.targetWeightLb == snapped)
         #expect(action?.targetWeightLb != 175)
     }
+
+    @Test func displayTargetSnapsOnTheUsersDisplayUnit() {
+        let action = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(
+                kind: .adjustTarget,
+                targetWeight: 80,
+                targetReps: 8,
+                unit: "kg",
+                weightIsStoredPounds: false
+            ),
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        let stored = WeightStoreConversion.storedPounds(displayValue: 80, unit: .kilograms)
+        let snappedOnDisplayUnit = InSessionCoachActionValidator.snap(stored, exercise: bench, unit: .pounds)
+        #expect(action?.targetWeightLb == snappedOnDisplayUnit)
+    }
 }
 
 @Suite

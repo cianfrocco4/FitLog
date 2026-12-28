@@ -98,7 +98,7 @@ enum InSessionCoachActionValidator {
             // Stored-pound targets are already in the persistence unit. Snap them
             // on the pound increment so a kilogram display context cannot rewrite
             // 175 lb into 80 kg and back to 176.37 lb.
-            let snapUnit: WeightDisplayUnit = payload.weightIsStoredPounds ? .pounds : unit
+            let snapUnit: WeightDisplayUnit = payload.weightIsStoredPounds ? .pounds : context.displayUnit
             weightLb = snap(stored, exercise: currentExercise, unit: snapUnit)
         }
         if let targetReps = payload.targetReps {
