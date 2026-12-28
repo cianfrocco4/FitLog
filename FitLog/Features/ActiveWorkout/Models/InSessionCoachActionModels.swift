@@ -161,19 +161,23 @@ struct InSessionCoachMessage: Identifiable, Equatable, Sendable {
     var text: String
     var action: InSessionCoachValidatedAction?
     var isApplied: Bool
+    /// Local failure copy is shown in the pane but omitted from later Coach turns.
+    var isFailureNotice: Bool
 
     init(
         id: UUID = UUID(),
         isUser: Bool,
         text: String,
         action: InSessionCoachValidatedAction? = nil,
-        isApplied: Bool = false
+        isApplied: Bool = false,
+        isFailureNotice: Bool = false
     ) {
         self.id = id
         self.isUser = isUser
         self.text = text
         self.action = action
         self.isApplied = isApplied
+        self.isFailureNotice = isFailureNotice
     }
 }
 

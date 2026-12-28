@@ -43,6 +43,10 @@ final class CurrentWorkoutSessionViewModel {
     var pendingPullUpFocus: PendingPullUpFocus?
     /// Opens the existing swap sheet for this exercise index after the pull-up appears.
     var pendingSwapExerciseIndex: Int?
+    /// Bumped after a confirmed in-session Coach Apply so the logger can refresh its draft.
+    private(set) var coachApplyEpoch: UInt64 = 0
+    /// Log row mutated by the latest Coach Apply.
+    private(set) var lastCoachApplyLogId: UUID?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
     /// Brief toast after a working set auto-advances inside a persistent superset.
@@ -1105,6 +1109,10 @@ final class CurrentWorkoutSessionViewModel {
         currentSession = session
         if action.kind == .swapExercise, let priorExerciseId {
             dataManager.reconcilePersonalRecords(forExerciseId: priorExerciseId, activeSession: session)
+        }
+        if session.exerciseLogs.indices.contains(exerciseIndex) {
+            lastCoachApplyLogId = session.exerciseLogs[exerciseIndex].id
+            coachApplyEpoch += 1
         }
         recordWorkoutActivity()
         saveActiveSession()

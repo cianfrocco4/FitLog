@@ -48,8 +48,9 @@ final class InSessionCoachViewModel {
     }
 
     func conversationTurns() -> [(role: String, content: String)] {
-        messages.map { message in
-            (role: message.isUser ? "user" : "assistant", content: message.text)
+        messages.compactMap { message in
+            guard !message.isFailureNotice else { return nil }
+            return (role: message.isUser ? "user" : "assistant", content: message.text)
         }
     }
 
@@ -86,7 +87,8 @@ final class InSessionCoachViewModel {
             messages.append(
                 InSessionCoachMessage(
                     isUser: false,
-                    text: "Coach could not answer just now. Try again."
+                    text: "Coach could not answer just now. Try again.",
+                    isFailureNotice: true
                 )
             )
         }

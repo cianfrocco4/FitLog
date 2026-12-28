@@ -92,7 +92,11 @@ enum InSessionCoachSessionMutator {
 
         if let priorExerciseId, priorExerciseId != snap.exerciseId {
             if let activeIndex = session.activeExerciseIds.firstIndex(of: priorExerciseId) {
-                session.activeExerciseIds[activeIndex] = snap.exerciseId
+                if session.activeExerciseIds.contains(snap.exerciseId) {
+                    session.activeExerciseIds.remove(at: activeIndex)
+                } else {
+                    session.activeExerciseIds[activeIndex] = snap.exerciseId
+                }
             }
             session.completedExerciseIds.removeAll { $0 == priorExerciseId }
         }

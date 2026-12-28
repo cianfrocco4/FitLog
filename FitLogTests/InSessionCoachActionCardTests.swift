@@ -376,6 +376,31 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.dumbbellBench.id, partnerId])
     }
 
+    @Test func swapOntoExistingPartnerDoesNotDuplicateActiveIds() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        let partnerWE = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(from: fixture.dumbbellBench)),
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        session.workout.exercises.append(partnerWE)
+        session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: partnerWE, loggedSets: []))
+        session.activeExerciseIds = [fixture.bench.id, fixture.dumbbellBench.id]
+        fixture.vm.currentSession = session
+
+        let action = InSessionCoachValidatedAction(
+            kind: .swapExercise,
+            summary: "Swap to Dumbbell Bench Press · 3×8",
+            swapExercise: fixture.dumbbellBench,
+            remainingSetCount: 3,
+            targetReps: 8
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.dumbbellBench.id])
+    }
+
     @Test func addWarmupsReplacesLeadingRampAndAdvancesWarmupPrefills() throws {
         let fixture = try makeFixture()
         var session = fixture.session
@@ -454,6 +479,23 @@ struct InSessionCoachApplyAndMutationTests {
             return "Apply the dumbbell swap."
         }
         #expect(viewModel.conversationTurns().count == 4)
+    }
+
+    @Test func conversationTurnsOmitFailureNotices() async throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let viewModel = InSessionCoachViewModel()
+        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        viewModel.refresh(context: context, catalog: fixture.catalog)
+        viewModel.draft = "Should I swap?"
+        struct Boom: Error {}
+        await viewModel.send { _, _ in throw Boom() }
+        #expect(viewModel.messages.contains(where: \.isFailureNotice))
+        viewModel.draft = "Try again with a swap."
+        await viewModel.send { conversation, _ in
+            #expect(!conversation.contains(where: { $0.content.contains("could not answer") }))
+            return "Dumbbells are open."
+        }
     }
 
     private struct Fixture {

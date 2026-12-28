@@ -1459,6 +1459,9 @@ struct CurrentWorkoutPullUpSheet: View {
             .onChange(of: currentVM.pendingSwapExerciseIndex) { _, _ in
                 consumePendingSwapIfNeeded()
             }
+            .onChange(of: currentVM.coachApplyEpoch) { _, _ in
+                refreshInlineDraftAfterCoachApply()
+            }
             .onDisappear {
                 pendingSwapRetryTask?.cancel()
                 pendingSwapRetryTask = nil
@@ -2423,6 +2426,12 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     // MARK: - Inline quick log & edit
+
+    private func refreshInlineDraftAfterCoachApply() {
+        guard let logId = currentVM.lastCoachApplyLogId else { return }
+        draftStore.clear(logId: logId)
+        initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
+    }
 
     private func initializeInlineDraftIfNeeded(forExpandedIndex newValue: Int?) {
         guard let idx = newValue,
