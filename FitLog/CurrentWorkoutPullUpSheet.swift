@@ -5822,9 +5822,11 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func unilateralStepperSide(for logId: UUID) -> ExerciseSide {
         switch numericFieldFocus {
-        case .inlineLeftWeight(let id), .inlineLeftReps(let id) where id == logId:
+        case .inlineLeftWeight(let id) where id == logId,
+             .inlineLeftReps(let id) where id == logId:
             return .left
-        case .inlineRightWeight(let id), .inlineRightReps(let id) where id == logId:
+        case .inlineRightWeight(let id) where id == logId,
+             .inlineRightReps(let id) where id == logId:
             return .right
         default:
             return unilateralLastSideByLogId[logId] ?? .left
