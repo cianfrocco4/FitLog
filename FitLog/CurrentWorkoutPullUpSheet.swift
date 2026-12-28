@@ -557,8 +557,35 @@ private enum PullUpNumericFieldFocus: Hashable {
     case inlineAdded(UUID)
     case inlineAssisted(UUID)
     case inlineReps(UUID)
+    case inlineLeftWeight(UUID)
+    case inlineLeftReps(UUID)
+    case inlineRightWeight(UUID)
+    case inlineRightReps(UUID)
     case editWeight
     case editReps
+    case editLeftWeight
+    case editLeftReps
+    case editRightWeight
+    case editRightReps
+
+    var logId: UUID? {
+        switch self {
+        case .inlineWeight(let id), .inlineAdded(let id), .inlineAssisted(let id), .inlineReps(let id),
+             .inlineLeftWeight(let id), .inlineLeftReps(let id), .inlineRightWeight(let id), .inlineRightReps(let id):
+            return id
+        case .editWeight, .editReps, .editLeftWeight, .editLeftReps, .editRightWeight, .editRightReps:
+            return nil
+        }
+    }
+
+    var keyboardFocusKind: ActiveWorkoutKeyboardFocusKind {
+        switch self {
+        case .inlineWeight, .inlineAdded, .inlineAssisted, .inlineLeftWeight, .inlineRightWeight, .editWeight, .editLeftWeight, .editRightWeight:
+            return .weight
+        case .inlineReps, .inlineLeftReps, .inlineRightReps, .editReps, .editLeftReps, .editRightReps:
+            return .reps
+        }
+    }
 }
 
 private struct PlateCalculatorInlinePick: Identifiable {
@@ -658,6 +685,9 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var celebratedPREvent: PersonalRecordEvent?
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
+    @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
+    @State private var unilateralFocusedField: UnilateralSetEntryField?
+    @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
     @State private var inlineLogSuccessTick = 0
     @State private var exerciseSwipeTick = 0
     @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
@@ -673,16 +703,47 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var supersetAdvanceHapticTick = 0
 
     private struct PendingUndoSet: Identifiable {
+        enum Kind {
+            case deleted
+            case logged
+            case dropSegment
+        }
+
         let id: UUID
         let exerciseIndex: Int
         let insertAt: Int
         let set: LoggedSet
+        let kind: Kind
+        let previousSet: LoggedSet?
+        let activeExerciseIds: [UUID]
+        let completedExerciseIds: [UUID]
+        let expandedExerciseIndex: Int?
+        let supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
+        let dropIndex: Int?
 
-        init(exerciseIndex: Int, insertAt: Int, set: LoggedSet) {
+        init(
+            exerciseIndex: Int,
+            insertAt: Int,
+            set: LoggedSet,
+            kind: Kind = .deleted,
+            previousSet: LoggedSet? = nil,
+            activeExerciseIds: [UUID] = [],
+            completedExerciseIds: [UUID] = [],
+            expandedExerciseIndex: Int? = nil,
+            supersetTagsByLogId: [UUID: ExerciseSupersetTag?] = [:],
+            dropIndex: Int? = nil
+        ) {
             self.id = UUID()
             self.exerciseIndex = exerciseIndex
             self.insertAt = insertAt
             self.set = set
+            self.kind = kind
+            self.previousSet = previousSet
+            self.activeExerciseIds = activeExerciseIds
+            self.completedExerciseIds = completedExerciseIds
+            self.expandedExerciseIndex = expandedExerciseIndex
+            self.supersetTagsByLogId = supersetTagsByLogId
+            self.dropIndex = dropIndex
         }
     }
 
@@ -1034,16 +1095,16 @@ struct CurrentWorkoutPullUpSheet: View {
                                     cancelEditingSet()
                                 }
                                     .carbideKeyboardToolbarTextButton()
-                                Spacer()
+                                keyboardAccessoryBar
                                 Button("Save") {
                                     fitlogDismissKeyboard()
                                     numericFieldFocus = nil
                                     confirmEditingSet()
                                 }
                                     .carbideKeyboardToolbarTextButton()
-                                .disabled(editReps <= 0)
+                                .disabled(editSaveDisabled)
                             } else {
-                                Spacer()
+                                keyboardAccessoryBar
                                 Button("Done") {
                                     fitlogDismissKeyboard()
                                     numericFieldFocus = nil
@@ -1053,9 +1114,17 @@ struct CurrentWorkoutPullUpSheet: View {
                         }
                     }
                     .onChange(of: numericFieldFocus) { _, newFocus in
+                        if newFocus != nil {
+                            DispatchQueue.main.async {
+                                fitlogSelectAllFocusedText()
+                            }
+                        }
                         // Moving to the next-set row (or any other field) leaves edit mode.
                         guard editingSetId != nil, let newFocus else { return }
-                        if newFocus != .editWeight, newFocus != .editReps {
+                        switch newFocus {
+                        case .editWeight, .editReps, .editLeftWeight, .editLeftReps, .editRightWeight, .editRightReps:
+                            break
+                        default:
                             clearEditingSet()
                         }
                     }
@@ -1138,10 +1207,20 @@ struct CurrentWorkoutPullUpSheet: View {
                     ActiveWorkoutMergedHeader(
                         presentation: .make(
                             workoutTitle: session.workout.name,
-                            elapsedFormatted: currentVM.workoutElapsedFormatted,
-                            remainingRestSeconds: currentVM.remainingRestTime,
+                            elapsedFormatted: "",
+                            remainingRestSeconds: 0,
                             isPaused: currentVM.isWorkoutPaused,
-                            isSheetExpanded: sheetDetent == FitlogWorkoutSheetDetent.expanded
+                            isSheetExpanded: sheetDetent == FitlogWorkoutSheetDetent.expanded,
+                            isRestActive: currentVM.isRestCountdownActive
+                        ),
+                        elapsedSnapshot: ActiveWorkoutElapsedTimerSnapshot(
+                            startTime: session.startTime,
+                            totalPausedDuration: currentVM.totalPausedDuration,
+                            pausedAt: currentVM.workoutPausedAt
+                        ),
+                        restSnapshot: ActiveWorkoutRestTimerSnapshot(
+                            endsAt: currentVM.restEndsAt,
+                            totalSeconds: currentVM.restCountdownTotalSeconds
                         ),
                         onPauseResume: {
                             if currentVM.isWorkoutPaused {
@@ -1298,6 +1377,9 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             .sheet(item: $exerciseRestPresentation) { presentation in
                 exerciseRestSheet(exerciseIndex: presentation.exerciseIndex)
+            }
+            .sheet(item: $exerciseOptionsPresentation) { presentation in
+                exerciseOptionsSheet(exerciseIndex: presentation.exerciseIndex)
             }
     }
 
@@ -1640,17 +1722,17 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func undoDeletionSnackBar(undo: PendingUndoSet) -> some View {
         HStack(spacing: 14) {
-            Text("Set removed")
-                .font(.subheadline.weight(.semibold))
+            Text(undoSnackBarTitle(undo.kind))
+                .carbideBody()
+                .fontWeight(.semibold)
+                .foregroundStyle(FitlogPalette.primaryText)
             Spacer()
             Button("Undo") {
-                currentVM.insertLoggedSet(undo.set, exerciseIndex: undo.exerciseIndex, at: undo.insertAt)
-                pendingUndoSet = nil
-                resyncInlineDraftAfterSetCountChange(exerciseIndex: undo.exerciseIndex)
+                applyPendingUndo(undo)
             }
             .buttonStyle(.borderedProminent)
-            .accessibilityLabel("Undo delete set")
-            .accessibilityHint("Restores the set you removed")
+            .accessibilityLabel(undoSnackBarAccessibilityLabel(undo.kind))
+            .accessibilityHint(undoSnackBarAccessibilityHint(undo.kind))
         }
         .padding(.horizontal, 18)
         .padding(.vertical, CarbideSpacing.rowVerticalPadding)
@@ -1658,6 +1740,297 @@ struct CurrentWorkoutPullUpSheet: View {
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
         .padding(.bottom, CarbideSpacing.xs)
+    }
+
+    private func undoSnackBarTitle(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Set logged"
+        case .dropSegment: return "Drop logged"
+        case .deleted: return "Set removed"
+        }
+    }
+
+    private func undoSnackBarAccessibilityLabel(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Undo log set"
+        case .dropSegment: return "Undo drop"
+        case .deleted: return "Undo delete set"
+        }
+    }
+
+    private func undoSnackBarAccessibilityHint(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Deletes the set you just logged"
+        case .dropSegment: return "Removes the drop you just added"
+        case .deleted: return "Restores the set you removed"
+        }
+    }
+
+    private func applyPendingUndo(_ undo: PendingUndoSet) {
+        switch undo.kind {
+        case .deleted:
+            currentVM.insertLoggedSet(undo.set, exerciseIndex: undo.exerciseIndex, at: undo.insertAt)
+        case .logged:
+            _ = currentVM.deleteSet(id: undo.set.id)
+            currentVM.cancelRestTimer()
+            currentVM.restoreWorkoutRound(
+                activeExerciseIds: undo.activeExerciseIds,
+                completedExerciseIds: undo.completedExerciseIds,
+                supersetTagsByLogId: undo.supersetTagsByLogId
+            )
+            if let expanded = undo.expandedExerciseIndex {
+                expandedExerciseIndex = expanded
+            }
+            supersetAdvanceToastMessage = nil
+        case .dropSegment:
+            if let dropIndex = undo.dropIndex {
+                _ = currentVM.removeDropSegment(
+                    setId: undo.set.id,
+                    dropIndex: dropIndex,
+                    restoringSetType: undo.previousSet?.setType ?? .working
+                )
+            }
+            currentVM.cancelRestTimer()
+        }
+        pendingUndoSet = nil
+        let exerciseIndex = currentVM.currentSession.flatMap { session in
+            LoggedSetUndoLookup.location(of: undo.set.id, in: session.exerciseLogs)?.exerciseIndex
+        } ?? undo.exerciseIndex
+        resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
+    }
+
+    private func presentLoggedSetUndoIfPossible(
+        exerciseIndex: Int,
+        previousSetCount: Int,
+        previousSet: LoggedSet? = nil,
+        roundSnapshot: (
+            active: [UUID],
+            completed: [UUID],
+            expanded: Int?,
+            tags: [UUID: ExerciseSupersetTag?]
+        )? = nil
+    ) {
+        guard let session = currentVM.currentSession,
+              session.exerciseLogs.indices.contains(exerciseIndex)
+        else { return }
+        let logs = session.exerciseLogs
+        let currentCount = logs[exerciseIndex].loggedSets.count
+        if previousSet == nil {
+            guard currentCount > previousSetCount,
+                  let last = logs[exerciseIndex].loggedSets.last
+            else { return }
+            scheduleUndo(
+                PendingUndoSet(
+                    exerciseIndex: exerciseIndex,
+                    insertAt: currentCount - 1,
+                    set: last,
+                    kind: .logged,
+                    activeExerciseIds: roundSnapshot?.active ?? session.activeExerciseIds,
+                    completedExerciseIds: roundSnapshot?.completed ?? session.completedExerciseIds,
+                    expandedExerciseIndex: roundSnapshot?.expanded ?? expandedExerciseIndex,
+                    supersetTagsByLogId: roundSnapshot?.tags ?? currentSupersetTags()
+                )
+            )
+            return
+        }
+        guard let previousSet,
+              let last = logs[exerciseIndex].loggedSets.last,
+              last.id == previousSet.id,
+              last.dropSegments.count > previousSet.dropSegments.count
+        else { return }
+        scheduleUndo(
+            PendingUndoSet(
+                exerciseIndex: exerciseIndex,
+                insertAt: currentCount - 1,
+                set: last,
+                kind: .dropSegment,
+                previousSet: previousSet,
+                dropIndex: previousSet.dropSegments.count
+            )
+        )
+    }
+
+    private func scheduleUndo(_ undo: PendingUndoSet) {
+        pendingUndoSet = undo
+        let undoId = undo.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if pendingUndoSet?.id == undoId {
+                pendingUndoSet = nil
+            }
+        }
+    }
+
+    private func currentRoundSnapshot() -> (
+        active: [UUID],
+        completed: [UUID],
+        expanded: Int?,
+        tags: [UUID: ExerciseSupersetTag?]
+    ) {
+        (
+            currentVM.currentSession?.activeExerciseIds ?? [],
+            currentVM.currentSession?.completedExerciseIds ?? [],
+            expandedExerciseIndex,
+            currentSupersetTags()
+        )
+    }
+
+    private func currentSupersetTags() -> [UUID: ExerciseSupersetTag?] {
+        Dictionary(
+            uniqueKeysWithValues: (currentVM.currentSession?.exerciseLogs ?? []).map { ($0.id, $0.supersetTag) }
+        )
+    }
+
+    private func isBarbellExercise(_ log: ExerciseLog) -> Bool {
+        if let exercise = libraryExercise(for: log) {
+            return EquipmentLoadIncrementResolver.profile(for: exercise) == .barbell
+        }
+        let name = dataVM.displayName(for: log.workoutExercise).lowercased()
+        return name.contains("barbell") || name.contains("bench press") || name.contains("squat") || name.contains("deadlift")
+    }
+
+    private var keyboardAccessoryBar: some View {
+        let focusKind = numericFieldFocus?.keyboardFocusKind ?? .other
+        let log = focusedKeyboardLog
+        let increment = keyboardWeightIncrement(for: log)
+        let presentation = ActiveWorkoutKeyboardAccessoryPresentation.make(
+            focusKind: focusKind,
+            effortStyle: userPreferences.effortInputStyle,
+            weightIncrement: increment,
+            isBarbell: log.map(isBarbellExercise) ?? false,
+            isEditing: editingSetId != nil
+        )
+        return ActiveWorkoutKeyboardAccessoryBar(
+            presentation: presentation,
+            onPlates: {
+                guard let log else { return }
+                fitlogDismissKeyboard()
+                numericFieldFocus = nil
+                plateCalculatorInlinePick = PlateCalculatorInlinePick(logId: log.id)
+            },
+            onAdjustWeight: { delta in
+                adjustKeyboardWeight(delta: delta)
+            },
+            onNext: {
+                advanceKeyboardFocusToReps()
+            },
+            onEffort: {
+                guard let logId = log?.id else { return }
+                if draftStore.rpeExpandedLogIds.contains(logId) {
+                    draftStore.rpeExpandedLogIds.remove(logId)
+                } else {
+                    draftStore.rpeExpandedLogIds.insert(logId)
+                }
+            },
+            onAdjustReps: { delta in
+                adjustKeyboardReps(delta: delta)
+            },
+            onLogSet: {
+                logFocusedKeyboardSet()
+            }
+        )
+    }
+
+    private var focusedKeyboardLog: ExerciseLog? {
+        guard let logs = currentVM.currentSession?.exerciseLogs else { return nil }
+        if let logId = numericFieldFocus?.logId {
+            return logs.first { $0.id == logId }
+        }
+        if let index = expandedExerciseIndex, logs.indices.contains(index) {
+            return logs[index]
+        }
+        return nil
+    }
+
+    private func keyboardWeightIncrement(for log: ExerciseLog?) -> Double {
+        let unit = userPreferences.weightDisplayUnit
+        guard let log, let exercise = libraryExercise(for: log) else {
+            return InlineSetStepperMath.largeWeightStep(unit: unit)
+        }
+        return EquipmentLoadIncrementResolver.resolvedIncrementDisplay(
+            exercise: exercise,
+            unit: unit,
+            configuration: currentLoadIncrementConfiguration()
+        )
+    }
+
+    private func adjustKeyboardWeight(delta: Double) {
+        if editingSetId != nil {
+            switch numericFieldFocus {
+            case .editLeftWeight:
+                editLeftWeightDisplay = clampSignedNetDisplayForUser(editLeftWeightDisplay + delta)
+            case .editRightWeight:
+                editRightWeightDisplay = clampSignedNetDisplayForUser(editRightWeightDisplay + delta)
+            default:
+                editWeightDisplay = clampSignedNetDisplayForUser(editWeightDisplay + delta)
+            }
+            return
+        }
+        guard let logId = numericFieldFocus?.logId ?? focusedKeyboardLog?.id else { return }
+        switch numericFieldFocus {
+        case .inlineLeftWeight:
+            adjustUnilateralWeight(logId: logId, side: .left, delta: delta)
+        case .inlineRightWeight:
+            adjustUnilateralWeight(logId: logId, side: .right, delta: delta)
+        case .inlineAdded:
+            adjustInlineWeight(logId: logId, delta: delta, bodyweightAdded: true)
+        case .inlineAssisted:
+            adjustInlineAssisted(logId: logId, delta: delta)
+        default:
+            adjustInlineWeight(logId: logId, delta: delta)
+        }
+    }
+
+    private func adjustKeyboardReps(delta: Int) {
+        if editingSetId != nil {
+            switch numericFieldFocus {
+            case .editLeftReps:
+                editLeftReps = max(0, editLeftReps + delta)
+            case .editRightReps:
+                editRightReps = max(0, editRightReps + delta)
+            default:
+                editReps = max(0, editReps + delta)
+            }
+            return
+        }
+        guard let logId = numericFieldFocus?.logId ?? focusedKeyboardLog?.id else { return }
+        switch numericFieldFocus {
+        case .inlineLeftReps:
+            adjustUnilateralReps(logId: logId, side: .left, delta: delta)
+        case .inlineRightReps:
+            adjustUnilateralReps(logId: logId, side: .right, delta: delta)
+        default:
+            adjustInlineReps(logId: logId, delta: delta)
+        }
+    }
+
+    private func advanceKeyboardFocusToReps() {
+        switch numericFieldFocus {
+        case .inlineWeight(let id), .inlineAdded(let id), .inlineAssisted(let id):
+            numericFieldFocus = .inlineReps(id)
+        case .inlineLeftWeight(let id):
+            numericFieldFocus = .inlineLeftReps(id)
+        case .inlineRightWeight(let id):
+            numericFieldFocus = .inlineRightReps(id)
+        case .editWeight:
+            numericFieldFocus = .editReps
+        case .editLeftWeight:
+            numericFieldFocus = .editLeftReps
+        case .editRightWeight:
+            numericFieldFocus = .editRightReps
+        default:
+            break
+        }
+    }
+
+    private func logFocusedKeyboardSet() {
+        guard editingSetId == nil,
+              let logs = currentVM.currentSession?.exerciseLogs,
+              let log = focusedKeyboardLog,
+              let index = logs.firstIndex(where: { $0.id == log.id })
+        else { return }
+        fitlogDismissKeyboard()
+        numericFieldFocus = nil
+        inlineQuickLog(exerciseIndex: index, logId: log.id)
     }
 
     private func advanceExpandedExercise(by delta: Int) {
@@ -1875,7 +2248,7 @@ struct CurrentWorkoutPullUpSheet: View {
         // Persistent supersets advance inside the ViewModel as soon as the working set is logged.
         guard !isSupersetLoggingContext(exerciseIndex: index) else { return }
 
-        if currentVM.remainingRestTime <= 0 {
+        if !currentVM.isRestCountdownActive {
             moveOnFromExercise(at: index, markFinished: !isSupersetLoggingContext(exerciseIndex: index))
         } else {
             pendingAutoAdvanceLogId = log.id
@@ -2199,6 +2572,16 @@ struct CurrentWorkoutPullUpSheet: View {
         )
     }
 
+    private func adjustInlineAssisted(logId: UUID, delta: Double) {
+        InlineSetDraftMutations.adjustAssisted(
+            store: draftStore,
+            logId: logId,
+            delta: delta,
+            unit: userPreferences.weightDisplayUnit,
+            formatWeight: formattedInlineWeight
+        )
+    }
+
     private func adjustInlineReps(logId: UUID, delta: Int) {
         InlineSetDraftMutations.adjustReps(
             store: draftStore,
@@ -2453,6 +2836,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let exerciseName = dataVM.displayName(for: exerciseLog.workoutExercise)
         if chosenType == .dropSet, !exerciseLog.loggedSets.isEmpty {
             let lastIndex = exerciseLog.loggedSets.count - 1
+            let previousSet = exerciseLog.loggedSets[lastIndex]
+            let previousCount = exerciseLog.loggedSets.count
             let dropEntry = isUnilateral ? currentUnilateralDraft(logId: logId) : nil
             let didAppend = currentVM.appendDropSegment(
                 exerciseIndex: exerciseIndex,
@@ -2463,6 +2848,11 @@ struct CurrentWorkoutPullUpSheet: View {
             guard didAppend else { return }
             syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
             triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
+            presentLoggedSetUndoIfPossible(
+                exerciseIndex: exerciseIndex,
+                previousSetCount: previousCount,
+                previousSet: previousSet
+            )
             inlineLogSuccessTick += 1
             announceInlineLogSuccess(
                 exerciseName: exerciseName,
@@ -2488,6 +2878,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let unilateralEntry: UnilateralSetEntry? = isUnilateral
             ? currentUnilateralDraft(logId: logId)
             : nil
+        let previousSetCount = exerciseLog.loggedSets.count
+        let roundSnapshot = currentRoundSnapshot()
         let didLog = currentVM.logSet(
             exerciseIndex: exerciseIndex,
             weight: stored,
@@ -2500,6 +2892,11 @@ struct CurrentWorkoutPullUpSheet: View {
             unilateral: unilateralEntry
         )
         guard didLog else { return }
+        presentLoggedSetUndoIfPossible(
+            exerciseIndex: exerciseIndex,
+            previousSetCount: previousSetCount,
+            roundSnapshot: roundSnapshot
+        )
         // Warm-up, AMRAP, failure and timed are exceptions, not defaults: the chip returns to
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
@@ -2885,7 +3282,22 @@ struct CurrentWorkoutPullUpSheet: View {
                 rightWarning: limitationSideWarning(for: log, side: .right),
                 onFieldFocus: {
                     revealedStepperLogId = logId
-                }
+                },
+                onFocusedFieldChange: { field in
+                    unilateralFocusedField = field
+                    if let field {
+                        unilateralLastSideByLogId[logId] = field.side
+                        switch field {
+                        case .leftWeight: numericFieldFocus = .inlineLeftWeight(logId)
+                        case .leftReps: numericFieldFocus = .inlineLeftReps(logId)
+                        case .rightWeight: numericFieldFocus = .inlineRightWeight(logId)
+                        case .rightReps: numericFieldFocus = .inlineRightReps(logId)
+                        }
+                    } else {
+                        clearUnilateralNumericFocusIfNeeded(logId: logId)
+                    }
+                },
+                focusRequest: unilateralRequestedFocus(for: logId)
             )
             .simultaneousGesture(
                 TapGesture().onEnded {
@@ -2893,19 +3305,28 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             )
             if showsInlineSteppers(for: logId) {
-                unilateralStepperRow(
-                    logId: logId,
-                    side: .left,
+                let side = unilateralStepperSide(for: logId)
+                Text(side.shortLabel)
+                    .carbideCaption()
+                    .fontWeight(.bold)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityLabel("\(side.displayName) steppers")
+                InlineSetStepperBar(
                     unit: unit,
-                    weight: draftStore.leftWeightByLogId[logId] ?? 0,
-                    reps: draftStore.leftRepsByLogId[logId] ?? 0
-                )
-                unilateralStepperRow(
-                    logId: logId,
-                    side: .right,
-                    unit: unit,
-                    weight: draftStore.rightWeightByLogId[logId] ?? 0,
-                    reps: draftStore.rightRepsByLogId[logId] ?? 0
+                    displayWeight: side == .left
+                        ? (draftStore.leftWeightByLogId[logId] ?? 0)
+                        : (draftStore.rightWeightByLogId[logId] ?? 0),
+                    reps: side == .left
+                        ? (draftStore.leftRepsByLogId[logId] ?? 0)
+                        : (draftStore.rightRepsByLogId[logId] ?? 0),
+                    repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
+                    identifierPrefix: "fitlog.workout.inline.\(side.rawValue)",
+                    onAdjustWeight: { delta in
+                        adjustUnilateralWeight(logId: logId, side: side, delta: delta)
+                    },
+                    onAdjustReps: { delta in
+                        adjustUnilateralReps(logId: logId, side: side, delta: delta)
+                    }
                 )
             }
         }
@@ -2918,35 +3339,6 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    private func unilateralStepperRow(
-        logId: UUID,
-        side: ExerciseSide,
-        unit: WeightDisplayUnit,
-        weight: Double,
-        reps: Int
-    ) -> some View {
-        VStack(alignment: .leading, spacing: CarbideSpacing.xxs) {
-            Text(side.shortLabel)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(FitlogPalette.secondaryText)
-                .accessibilityHidden(true)
-            InlineSetStepperBar(
-                unit: unit,
-                displayWeight: weight,
-                reps: reps,
-                repsCaption: (draftStore.setTypeByLogId[logId] ?? .working) == .timed ? "seconds" : "reps",
-                identifierPrefix: "fitlog.workout.inline.\(side.rawValue)",
-                onAdjustWeight: { delta in
-                    adjustUnilateralWeight(logId: logId, side: side, delta: delta)
-                },
-                onAdjustReps: { delta in
-                    adjustUnilateralReps(logId: logId, side: side, delta: delta)
-                }
-            )
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(side.displayName) steppers")
-    }
 
     private func isSupersetLoggingContext(exerciseIndex: Int) -> Bool {
         guard let session = currentVM.currentSession,
@@ -3082,31 +3474,28 @@ struct CurrentWorkoutPullUpSheet: View {
 
     @ViewBuilder
     private func focusedExerciseActionsBar(log: ExerciseLog, exerciseIndex: Int) -> some View {
-        let slotId = currentVM.currentSession?.workout
-            .templateSlotId(forWorkoutExerciseRow: log.workoutExercise.id)
         let warmupAvailability = warmupButtonAvailability(for: log)
         WorkoutExerciseActionsBar(
             exerciseName: dataVM.displayName(for: log.workoutExercise),
             canRepeatLastSet: !log.loggedSets.isEmpty,
-            supersetToggleTitle: statusSupersetToggleTitle(for: log),
-            showsEndSupersetRound: isSupersetRoundActive,
-            canChangePlanSlot: slotId != nil,
             showsWarmupButton: warmupAvailability.shows,
             warmupEnabled: warmupAvailability.enabled,
             warmupDisabledHint: warmupAvailability.hint,
             showsSupersetButton: log.workoutExercise.exerciseId != nil,
             isPairedInSuperset: log.supersetTag != nil,
-            isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
-            isCompleted: isExerciseCompleted(log),
-            onToggleUnilateral: {
-                toggleUnilateral(for: log, exerciseIndex: exerciseIndex)
-            },
             onSwap: { presentSwapSheet(at: exerciseIndex) },
             onSkip: { requestSkipOrEarlyEnd(log: log, isSkip: true) },
             onRepeatLastSet: {
+                let previousSetCount = log.loggedSets.count
+                let roundSnapshot = currentRoundSnapshot()
                 currentVM.repeatLastSet(exerciseIndex: exerciseIndex)
                 syncInlineDraftAfterLog(for: log.id, exerciseIndex: exerciseIndex)
                 triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
+                presentLoggedSetUndoIfPossible(
+                    exerciseIndex: exerciseIndex,
+                    previousSetCount: previousSetCount,
+                    roundSnapshot: roundSnapshot
+                )
             },
             onWarmup: {
                 warmupCalculatorPresentation = WarmupCalculatorPresentationToken(exerciseIndex: exerciseIndex)
@@ -3117,65 +3506,88 @@ struct CurrentWorkoutPullUpSheet: View {
             onOpenRest: {
                 exerciseRestPresentation = ExerciseRestPresentation(exerciseIndex: exerciseIndex)
             },
-            onFocusExercise: {
-                guard let exId = log.workoutExercise.exerciseId else { return }
-                currentVM.setPrimaryExercise(exerciseId: exId)
-            },
-            onToggleSuperset: {
-                guard let exId = log.workoutExercise.exerciseId else { return }
-                currentVM.toggleSupersetExercise(exerciseId: exId)
-            },
-            onEndSupersetRound: { currentVM.endSupersetRound() },
-            onMarkCompleted: {
-                requestSkipOrEarlyEnd(log: log, isSkip: false)
-            },
-            onUndoCompleted: {
-                guard let exId = log.workoutExercise.exerciseId else { return }
-                currentVM.markExerciseNotCompleted(exerciseId: exId)
-            },
-            onChangePlanSlot: {
-                guard let slotId else { return }
-                resolveSlotSelection = ResolveSlotWE(
-                    workoutExerciseId: log.workoutExercise.id,
-                    templateSlotId: slotId,
-                    isSwapExercise: true
-                )
-            },
-            onRemove: {
-                removeExerciseAtListIndex(exerciseIndex, rowId: log.workoutExercise.id)
-            },
-            bodyweightMode: draftStore.bodyweightModeLogIds.contains(log.id),
-            onToggleBodyweight: {
-                setInlineBodyweightMode(
-                    logId: log.id,
-                    enabled: !draftStore.bodyweightModeLogIds.contains(log.id)
-                )
-            },
-            onPlates: {
-                fitlogDismissKeyboard()
-                numericFieldFocus = nil
-                plateCalculatorInlinePick = PlateCalculatorInlinePick(logId: log.id)
-            },
-            onNotes: {
-                exerciseDetailMoreExpandedLogId = log.id
-            },
-            onFullLog: {
-                let bwMode = draftStore.bodyweightModeLogIds.contains(log.id)
-                fitlogDismissKeyboard()
-                numericFieldFocus = nil
-                logSetSheetSelection = LogSetSheetSelection(
-                    exerciseIndex: exerciseIndex,
-                    prefillDisplayWeight: bwMode ? inlineNetDisplayWeight(for: log.id) : draftStore.weightByLogId[log.id],
-                    prefillReps: draftStore.repsByLogId[log.id],
-                    prefillBodyweightMode: bwMode,
-                    prefillUnilateral: {
-                        guard UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) else { return nil }
-                        seedUnilateralDraftIfNeeded(log: log)
-                        return currentUnilateralDraft(logId: log.id)
-                    }()
-                )
+            onExerciseOptions: {
+                exerciseOptionsPresentation = ActiveWorkoutExerciseOptionsPresentation(exerciseIndex: exerciseIndex)
             }
         )
+    }
+
+    @ViewBuilder
+    private func exerciseOptionsSheet(exerciseIndex: Int) -> some View {
+        if let logs = currentVM.currentSession?.exerciseLogs,
+           logs.indices.contains(exerciseIndex) {
+            let log = logs[exerciseIndex]
+            let slotId = currentVM.currentSession?.workout
+                .templateSlotId(forWorkoutExerciseRow: log.workoutExercise.id)
+            ActiveWorkoutExerciseOptionsSheet(
+                exerciseName: dataVM.displayName(for: log.workoutExercise),
+                isCompleted: isExerciseCompleted(log),
+                isUnilateral: UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
+                bodyweightMode: draftStore.bodyweightModeLogIds.contains(log.id),
+                showsBodyweight: true,
+                showsPlates: isBarbellExercise(log),
+                showsPlanSlot: slotId != nil,
+                showsEndSupersetRound: isSupersetRoundActive,
+                showsFocus: log.workoutExercise.exerciseId != nil,
+                onDone: { requestSkipOrEarlyEnd(log: log, isSkip: false) },
+                onUndoDone: {
+                    guard let exId = log.workoutExercise.exerciseId else { return }
+                    currentVM.markExerciseNotCompleted(exerciseId: exId)
+                },
+                onRest: {
+                    exerciseRestPresentation = ExerciseRestPresentation(exerciseIndex: exerciseIndex)
+                },
+                onToggleBodyweight: {
+                    setInlineBodyweightMode(
+                        logId: log.id,
+                        enabled: !draftStore.bodyweightModeLogIds.contains(log.id)
+                    )
+                },
+                onPlates: {
+                    fitlogDismissKeyboard()
+                    numericFieldFocus = nil
+                    plateCalculatorInlinePick = PlateCalculatorInlinePick(logId: log.id)
+                },
+                onNotes: {
+                    exerciseDetailMoreExpandedLogId = log.id
+                },
+                onFullLog: {
+                    let bwMode = draftStore.bodyweightModeLogIds.contains(log.id)
+                    fitlogDismissKeyboard()
+                    numericFieldFocus = nil
+                    logSetSheetSelection = LogSetSheetSelection(
+                        exerciseIndex: exerciseIndex,
+                        prefillDisplayWeight: bwMode ? inlineNetDisplayWeight(for: log.id) : draftStore.weightByLogId[log.id],
+                        prefillReps: draftStore.repsByLogId[log.id],
+                        prefillBodyweightMode: bwMode,
+                        prefillUnilateral: {
+                            guard UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) else { return nil }
+                            seedUnilateralDraftIfNeeded(log: log)
+                            return currentUnilateralDraft(logId: log.id)
+                        }()
+                    )
+                },
+                onFocus: {
+                    guard let exId = log.workoutExercise.exerciseId else { return }
+                    currentVM.setPrimaryExercise(exerciseId: exId)
+                },
+                onToggleUnilateral: {
+                    toggleUnilateral(for: log, exerciseIndex: exerciseIndex)
+                },
+                onChangePlanSlot: {
+                    guard let slotId else { return }
+                    resolveSlotSelection = ResolveSlotWE(
+                        workoutExerciseId: log.workoutExercise.id,
+                        templateSlotId: slotId,
+                        isSwapExercise: true
+                    )
+                },
+                onEndSupersetRound: { currentVM.endSupersetRound() },
+                onRemove: {
+                    removeExerciseAtListIndex(exerciseIndex, rowId: log.workoutExercise.id)
+                }
+            )
+        }
     }
 
     private func setupFields(for log: ExerciseLog) -> [ExerciseSetupField] {
@@ -4372,6 +4784,17 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                     .accessibilityIdentifier(FitLogA11yID.inlineCompleteSet)
                 }
+                if case .inlineWeight(let focusedId) = numericFieldFocus, focusedId == logId,
+                   let plateLine = InlineBarbellPlateBreakdown.line(
+                    isBarbell: isBarbellExercise(log),
+                    enteredWeight: draftStore.weightByLogId[logId] ?? 0,
+                    unit: unit
+                   ) {
+                    Text(plateLine)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .accessibilityLabel(plateLine)
+                }
                 if showsInlineSteppers(for: logId) {
                     InlineSetStepperBar(
                         unit: unit,
@@ -5009,6 +5432,15 @@ struct CurrentWorkoutPullUpSheet: View {
         } else {
             editSetType = .working
         }
+        DispatchQueue.main.async {
+            if set.unilateral != nil {
+                numericFieldFocus = .editLeftWeight
+            } else if set.weight == 0 {
+                numericFieldFocus = .editReps
+            } else {
+                numericFieldFocus = .editWeight
+            }
+        }
     }
 
     private var editSaveDisabled: Bool {
@@ -5078,21 +5510,25 @@ struct CurrentWorkoutPullUpSheet: View {
                     .frame(width: 16, alignment: .leading)
                 TextField("Wt", value: $editLeftWeightDisplay, format: .number.precision(.fractionLength(0...2)))
                     .keyboardType(.decimalPad)
+                    .focused($numericFieldFocus, equals: .editLeftWeight)
                     .multilineTextAlignment(.trailing)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 52, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(fieldPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel("Left weight")
                 TextField("Reps", value: $editLeftReps, format: .number)
                     .keyboardType(.numberPad)
+                    .focused($numericFieldFocus, equals: .editLeftReps)
                     .multilineTextAlignment(.center)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 44, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(fieldPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel("Left reps")
             }
             HStack(spacing: CarbideSpacing.xs) {
@@ -5101,21 +5537,25 @@ struct CurrentWorkoutPullUpSheet: View {
                     .frame(width: 16, alignment: .leading)
                 TextField("Wt", value: $editRightWeightDisplay, format: .number.precision(.fractionLength(0...2)))
                     .keyboardType(.decimalPad)
+                    .focused($numericFieldFocus, equals: .editRightWeight)
                     .multilineTextAlignment(.trailing)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 52, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(fieldPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel("Right weight")
                 TextField("Reps", value: $editRightReps, format: .number)
                     .keyboardType(.numberPad)
+                    .focused($numericFieldFocus, equals: .editRightReps)
                     .multilineTextAlignment(.center)
                     .carbideTabularNumericPill()
-                    .frame(minWidth: 44, minHeight: 36)
+                    .frame(minWidth: CarbideHitTarget.minimum, minHeight: CarbideHitTarget.minimum)
                     .padding(fieldPadding)
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
+                    .carbideTapTarget()
                     .accessibilityLabel("Right reps")
             }
         }
@@ -5157,7 +5597,7 @@ struct CurrentWorkoutPullUpSheet: View {
         ActiveWorkoutBannerArbitration.visibleBanner(
             unresolvedCount: unresolvedSlotCount,
             restCompleteMessage: restCompleteBannerMessage,
-            restTimerActive: currentVM.remainingRestTime > 0,
+            restTimerActive: currentVM.isRestCountdownActive,
             sessionLoggedSetCount: sessionLoggedSetCount,
             hasPrimaryExercise: primaryExerciseLogIndex != nil
         )
@@ -5380,10 +5820,45 @@ struct CurrentWorkoutPullUpSheet: View {
             .accessibilityLabel("Set \(log.loggedSets.count + 1)")
     }
 
+    private func unilateralStepperSide(for logId: UUID) -> ExerciseSide {
+        switch numericFieldFocus {
+        case .inlineLeftWeight(let id) where id == logId,
+             .inlineLeftReps(let id) where id == logId:
+            return .left
+        case .inlineRightWeight(let id) where id == logId,
+             .inlineRightReps(let id) where id == logId:
+            return .right
+        default:
+            return unilateralLastSideByLogId[logId] ?? .left
+        }
+    }
+
+    private func clearUnilateralNumericFocusIfNeeded(logId: UUID) {
+        switch numericFieldFocus {
+        case .inlineLeftWeight(let id), .inlineLeftReps(let id), .inlineRightWeight(let id), .inlineRightReps(let id):
+            if id == logId {
+                numericFieldFocus = nil
+            }
+        default:
+            break
+        }
+    }
+
+    private func unilateralRequestedFocus(for logId: UUID) -> UnilateralSetEntryField? {
+        switch numericFieldFocus {
+        case .inlineLeftWeight(let id) where id == logId: return .leftWeight
+        case .inlineLeftReps(let id) where id == logId: return .leftReps
+        case .inlineRightWeight(let id) where id == logId: return .rightWeight
+        case .inlineRightReps(let id) where id == logId: return .rightReps
+        default: return nil
+        }
+    }
+
     private func showsInlineSteppers(for logId: UUID) -> Bool {
         if revealedStepperLogId == logId { return true }
         switch numericFieldFocus {
-        case .inlineWeight(let id), .inlineReps(let id), .inlineAdded(let id), .inlineAssisted(let id):
+        case .inlineWeight(let id), .inlineReps(let id), .inlineAdded(let id), .inlineAssisted(let id),
+             .inlineLeftWeight(let id), .inlineLeftReps(let id), .inlineRightWeight(let id), .inlineRightReps(let id):
             return id == logId
         default:
             return false
@@ -5656,18 +6131,19 @@ struct CurrentWorkoutPullUpSheet: View {
         return HStack(spacing: CarbideSpacing.xs) {
             if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
                 Text(badge)
-                    .font(.caption2.weight(.bold))
+                    .carbideCaption()
+                    .fontWeight(.bold)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(chipColor(for: set.setType).opacity(0.18))
-                    .foregroundStyle(chipColor(for: set.setType))
+                    .background(chipColor(for: set.setType).opacity(InlineSetTypeBadgeContrast.badgeTintOpacity))
+                    .foregroundStyle(FitlogPalette.primaryText)
                     .clipShape(Capsule())
                     .accessibilityLabel(set.setType.logPickerLabel)
             }
             if let rpeLabel = loggedSetRpeLabel(set) {
                 Text(rpeLabel)
                     .carbideCaption()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(FitlogPalette.secondaryText)
             }
             Text("Rest: \(set.restTime)s")
                 .carbideCaption()
@@ -5684,11 +6160,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {
-        guard let r = set.rpe else { return nil }
-        if abs(r.truncatingRemainder(dividingBy: 1)) < 0.001 {
-            return "RPE \(Int(r))"
-        }
-        return String(format: "RPE %.1f", r)
+        LoggedSetEffortLabel.text(storedRPE: set.rpe, style: userPreferences.effortInputStyle)
     }
 
     /// Shows the recommended configuration for each set in this workout, if any.
@@ -5788,10 +6260,10 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func chipColor(for setType: ExerciseSetType) -> Color {
         switch setType {
-        case .warmup: return .orange
-        case .dropSet: return .purple
-        case .failure: return .red
-        case .timed: return .cyan
+        case .warmup: return FitlogPalette.caution
+        case .dropSet: return FitlogPalette.accent
+        case .failure: return FitlogPalette.destructive
+        case .timed: return FitlogPalette.accent
         case .amrap: return FitlogPalette.highlight
         case .working: return .secondary
         case .intervalWork: return FitlogPalette.chartSecondary
@@ -5800,12 +6272,6 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
-    /// Only offers removal when a round actually exists — a lone focused exercise is not a superset.
-    private func statusSupersetToggleTitle(for log: ExerciseLog) -> String {
-        isSupersetRoundActive && isExerciseActive(log)
-            ? "Remove from superset round"
-            : "Add to superset round"
-    }
 }
 
 // MARK: - Finish guard dialogs (extracted for Swift type-checker)

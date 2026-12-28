@@ -32,10 +32,10 @@ struct InlineSetTypeBadge: View {
             Text(WorkoutSetTypeCycle.rowBadge(for: selection))
                 .carbideCaption()
                 .fontWeight(.bold)
-                .foregroundStyle(badgeColor)
+                .foregroundStyle(FitlogPalette.primaryText)
                 .padding(.horizontal, CarbideSpacing.xs)
                 .carbideTapTarget()
-                .background(badgeColor.opacity(0.16), in: Capsule())
+                .background(badgeTint.opacity(InlineSetTypeBadgeContrast.badgeTintOpacity), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -46,7 +46,7 @@ struct InlineSetTypeBadge: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private var badgeColor: Color {
+    private var badgeTint: Color {
         switch selection {
         case .warmup: return FitlogPalette.caution
         case .dropSet: return FitlogPalette.accent

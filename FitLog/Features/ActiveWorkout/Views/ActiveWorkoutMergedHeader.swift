@@ -10,6 +10,8 @@ import SwiftUI
 
 struct ActiveWorkoutMergedHeader: View {
     let presentation: ActiveWorkoutHeaderPresentation
+    var elapsedSnapshot: ActiveWorkoutElapsedTimerSnapshot? = nil
+    var restSnapshot: ActiveWorkoutRestTimerSnapshot? = nil
     let onPauseResume: () -> Void
     let onWorkoutNotes: () -> Void
     let onReorder: () -> Void
@@ -28,12 +30,18 @@ struct ActiveWorkoutMergedHeader: View {
                     .accessibilityAddTraits(.isHeader)
 
                 HStack(spacing: CarbideSpacing.xs) {
-                    Text(presentation.elapsedFormatted)
-                        .carbideTabularNumericPill()
-                        .foregroundStyle(FitlogPalette.primaryText)
-                        .accessibilityLabel("Elapsed \(presentation.elapsedFormatted)")
+                    if let elapsedSnapshot {
+                        IsolatedElapsedTimerText(snapshot: elapsedSnapshot)
+                    } else {
+                        Text(presentation.elapsedFormatted)
+                            .carbideTabularNumericPill()
+                            .foregroundStyle(FitlogPalette.primaryText)
+                            .accessibilityLabel("Elapsed \(presentation.elapsedFormatted)")
+                    }
 
-                    if let restPillText = presentation.restPillText {
+                    if let restSnapshot, restSnapshot.isActive {
+                        IsolatedRestTimerPill(snapshot: restSnapshot)
+                    } else if let restPillText = presentation.restPillText {
                         Text(restPillText)
                             .carbideCaption()
                             .foregroundStyle(FitlogPalette.primaryText)

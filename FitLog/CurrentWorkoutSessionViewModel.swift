@@ -65,9 +65,12 @@ final class CurrentWorkoutSessionViewModel {
     /// Bumped when rest starts/cancels so in-flight MainActor timer Tasks from a prior countdown are ignored.
     private var restEpoch: UInt64 = 0
     /// Wall-clock start for the active rest countdown (Live Activity progress uses this with `restEndsAt`).
-    private var restStartedAt: Date?
+    private(set) var restStartedAt: Date?
     /// Wall-clock end for the active rest countdown (avoids backlog Tasks subtracting multiple seconds).
-    private var restEndsAt: Date?
+    /// Leaf rest views tick from this date so the sheet does not observe `remainingRestTime`.
+    private(set) var restEndsAt: Date?
+    /// True while a rest countdown is running. Changes only when rest starts, adjusts, or ends.
+    var isRestCountdownActive: Bool { restEndsAt != nil }
     /// Exercise row that started the current rest, used for Live Activity labels.
     private var restExerciseIndex: Int?
     /// Bumped when rest is skipped so the workout sheet can apply pending auto-advance.
@@ -82,9 +85,9 @@ final class CurrentWorkoutSessionViewModel {
     private var wasTimerRunning = false
     
     /// Total time the workout has been paused (accumulated).
-    private var totalPausedDuration: TimeInterval = 0
+    private(set) var totalPausedDuration: TimeInterval = 0
     /// When the user tapped Pause (nil when running).
-    private var workoutPausedAt: Date?
+    private(set) var workoutPausedAt: Date?
     /// Tracks the most recent user activity within an active workout (logging sets, pausing, etc.).
     private var lastActivityDate: Date?
     /// Identifier for the pending \"workout still active\" reminder notification, so it can be rescheduled.
@@ -1219,7 +1222,8 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
-    /// Updates weight/reps (and optional type) on an existing logged set (inline edit). Does not re-run PR detection or rest timer.
+    /// Updates weight/reps (and optional type) on an existing logged set (inline edit).
+    /// Saving edits never starts or restarts the rest timer. Only newly logged sets start rest.
     func updateSet(exerciseIndex: Int, setIndex: Int, weight: Double, reps: Int, setType: ExerciseSetType? = nil) {
         guard var session = currentSession,
               exerciseIndex < session.exerciseLogs.count,
@@ -1614,6 +1618,59 @@ final class CurrentWorkoutSessionViewModel {
         let emptySet = LoggedSet(id: UUID(), weight: 0.0, reps: 0, restTime: 90, timestamp: Date(), isWarmup: false, configuration: [:], dropSegments: [], rpe: nil)
         session.exerciseLogs[toExerciseIndex].loggedSets.append(emptySet)
         currentSession = session
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
+    /// Deletes a logged set by identity so a later insert cannot shift Undo onto another row.
+    @discardableResult
+    func deleteSet(id: UUID) -> Bool {
+        guard let session = currentSession,
+              let location = LoggedSetUndoLookup.location(of: id, in: session.exerciseLogs)
+        else { return false }
+        deleteSet(exerciseIndex: location.exerciseIndex, setIndex: location.setIndex)
+        return true
+    }
+
+    /// Removes the drop at `dropIndex`, keeping later weight/reps edits and any newer drops.
+    @discardableResult
+    func removeDropSegment(setId: UUID, dropIndex: Int, restoringSetType: ExerciseSetType) -> Bool {
+        guard var session = currentSession,
+              let location = LoggedSetUndoLookup.location(of: setId, in: session.exerciseLogs)
+        else { return false }
+        var set = session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex]
+        guard set.dropSegments.indices.contains(dropIndex) else { return false }
+        set.dropSegments.remove(at: dropIndex)
+        if set.dropSegments.isEmpty {
+            set.setType = restoringSetType == .dropSet ? .working : restoringSetType
+        }
+        session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex] = set
+        currentSession = session
+        recordWorkoutActivity()
+        if let exId = session.exerciseLogs[location.exerciseIndex].workoutExercise.exerciseId {
+            dataManager.reconcilePersonalRecords(forExerciseId: exId, activeSession: session)
+        }
+        saveActiveSession()
+        return true
+    }
+
+    /// Restores the active / completed round and superset tags after undoing a newly logged set.
+    func restoreWorkoutRound(
+        activeExerciseIds: [UUID],
+        completedExerciseIds: [UUID],
+        supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
+    ) {
+        guard var session = currentSession else { return }
+        session.activeExerciseIds = activeExerciseIds
+        session.completedExerciseIds = completedExerciseIds
+        for index in session.exerciseLogs.indices {
+            let logId = session.exerciseLogs[index].id
+            if supersetTagsByLogId.keys.contains(logId) {
+                session.exerciseLogs[index].supersetTag = supersetTagsByLogId[logId] ?? nil
+            }
+        }
+        currentSession = session
+        supersetAdvanceNotice = nil
         recordWorkoutActivity()
         saveActiveSession()
     }

@@ -57,11 +57,13 @@ struct ActiveWorkoutHeaderPresentation: Equatable, Sendable {
         elapsedFormatted: String,
         remainingRestSeconds: Int,
         isPaused: Bool,
-        isSheetExpanded: Bool
+        isSheetExpanded: Bool,
+        isRestActive: Bool? = nil
     ) -> ActiveWorkoutHeaderPresentation {
         let trimmedTitle = workoutTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmedTitle.isEmpty ? "Workout" : trimmedTitle
-        let restPillText: String? = remainingRestSeconds > 0 ? "Rest \(remainingRestSeconds)s" : nil
+        let restActive = isRestActive ?? (remainingRestSeconds > 0)
+        let restPillText: String? = remainingRestSeconds > 0 ? "Rest \(remainingRestSeconds)s" : (restActive ? "Rest" : nil)
         let overflowActions: [ActiveWorkoutHeaderOverflowAction] = [
             .pauseResume,
             .workoutNotes,
@@ -86,7 +88,7 @@ struct ActiveWorkoutHeaderPresentation: Equatable, Sendable {
             finishHitTarget: finishHitTargetPoints,
             isPaused: isPaused,
             showsStackedRestTimerBar: false,
-            showsRestSkipControls: remainingRestSeconds > 0
+            showsRestSkipControls: restActive
         )
     }
 

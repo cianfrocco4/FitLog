@@ -2,8 +2,8 @@
 //  ActiveWorkoutExerciseMenuPresentation.swift
 //  FitLog
 //
-//  Focused-exercise overflow: Swap, Skip, Repeat last, Warm-up, Superset,
-//  Rest, and completion live in one menu beside the exercise title.
+//  Focused-exercise overflow stays at seven concise items. Deeper setup
+//  lives in the Exercise options half-sheet.
 //
 
 import Foundation
@@ -15,11 +15,7 @@ enum ActiveWorkoutExerciseMenuAction: String, Equatable, Sendable, CaseIterable 
     case warmup
     case superset
     case rest
-    case completion
-    case bodyweight
-    case plates
-    case notes
-    case fullLog
+    case exerciseOptions
 
     var title: String {
         switch self {
@@ -29,11 +25,7 @@ enum ActiveWorkoutExerciseMenuAction: String, Equatable, Sendable, CaseIterable 
         case .warmup: return "Warm-up"
         case .superset: return "Superset"
         case .rest: return "Rest"
-        case .completion: return "Done"
-        case .bodyweight: return "Bodyweight"
-        case .plates: return "Plates"
-        case .notes: return "Notes"
-        case .fullLog: return "Full log"
+        case .exerciseOptions: return "Exercise options"
         }
     }
 }
@@ -41,9 +33,11 @@ enum ActiveWorkoutExerciseMenuAction: String, Equatable, Sendable, CaseIterable 
 struct ActiveWorkoutExerciseMenuPresentation: Equatable, Sendable {
     let exerciseName: String
     let actions: [ActiveWorkoutExerciseMenuAction]
-    let completionTitle: String
     let overflowAccessibilityLabel: String
     let hitTarget: Double
+    let maximumTopLevelItems: Int
+
+    static let maximumTopLevelItems = 7
 
     static let requiredActions: [ActiveWorkoutExerciseMenuAction] = [
         .swap,
@@ -52,30 +46,32 @@ struct ActiveWorkoutExerciseMenuPresentation: Equatable, Sendable {
         .warmup,
         .superset,
         .rest,
-        .completion,
-        .bodyweight,
-        .plates,
-        .notes,
-        .fullLog
+        .exerciseOptions
     ]
 
     static func make(
         exerciseName: String,
         isCompleted: Bool
     ) -> ActiveWorkoutExerciseMenuPresentation {
-        ActiveWorkoutExerciseMenuPresentation(
+        _ = isCompleted
+        return ActiveWorkoutExerciseMenuPresentation(
             exerciseName: exerciseName,
             actions: requiredActions,
-            completionTitle: isCompleted ? "Undo done" : "Done",
             overflowAccessibilityLabel: "More actions for \(exerciseName)",
-            hitTarget: 44
+            hitTarget: 44,
+            maximumTopLevelItems: maximumTopLevelItems
         )
     }
 
     func title(for action: ActiveWorkoutExerciseMenuAction) -> String {
-        if action == .completion {
-            return completionTitle
+        action.title
+    }
+
+    var hasDuplicateSupersetEntries: Bool {
+        let titles = actions.map(\.title)
+        let supersetTitles = titles.filter {
+            $0.localizedCaseInsensitiveContains("superset")
         }
-        return action.title
+        return supersetTitles.count > 1
     }
 }
