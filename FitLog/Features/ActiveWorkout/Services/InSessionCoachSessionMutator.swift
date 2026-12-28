@@ -28,6 +28,11 @@ enum InSessionCoachSessionMutator {
         let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 })
         let targetWeight = upcomingWorking?.weight ?? lastWorking?.weight
         let targetReps = upcomingWorking?.reps ?? lastWorking?.reps ?? parsedReps(log.workoutExercise.recommendedReps)
+        let occupiedExerciseIds = Set(
+            session.exerciseLogs.enumerated().compactMap { index, other in
+                index == exerciseIndex ? nil : other.workoutExercise.exerciseId
+            }
+        )
         return InSessionCoachLiveContext(
             exerciseIndex: exerciseIndex,
             exerciseId: exerciseId,
@@ -40,7 +45,8 @@ enum InSessionCoachSessionMutator {
             currentTargetWeightLb: targetWeight,
             currentTargetReps: targetReps,
             recommendedReps: log.workoutExercise.recommendedReps,
-            defaultRestTime: log.workoutExercise.defaultRestTime
+            defaultRestTime: log.workoutExercise.defaultRestTime,
+            occupiedExerciseIds: occupiedExerciseIds
         )
     }
 
@@ -89,15 +95,13 @@ enum InSessionCoachSessionMutator {
         let snap = ExerciseSnapshot(from: exercise)
         let workoutExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.id
         let priorExerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+        let targetAlreadyInSession = session.exerciseLogs.enumerated().contains { index, log in
+            index != exerciseIndex && log.workoutExercise.exerciseId == snap.exerciseId
+        }
+        guard !targetAlreadyInSession else { return false }
 
         if let priorExerciseId, priorExerciseId != snap.exerciseId {
-            if let activeIndex = session.activeExerciseIds.firstIndex(of: priorExerciseId) {
-                if session.activeExerciseIds.contains(snap.exerciseId) {
-                    session.activeExerciseIds.remove(at: activeIndex)
-                } else {
-                    session.activeExerciseIds[activeIndex] = snap.exerciseId
-                }
-            }
+            replaceActiveExerciseId(priorExerciseId, with: snap.exerciseId, in: &session)
             session.completedExerciseIds.removeAll { $0 == priorExerciseId }
         }
 
@@ -229,6 +233,30 @@ enum InSessionCoachSessionMutator {
         while log.prefilledSets.indices.contains(log.prefilledSetCursor),
               log.prefilledSets[log.prefilledSetCursor].setType == .warmup {
             log.prefilledSetCursor += 1
+        }
+    }
+
+    /// Replaces `prior` in the active round without inserting a second copy of `next`.
+    private static func replaceActiveExerciseId(
+        _ prior: UUID,
+        with next: UUID,
+        in session: inout WorkoutSession
+    ) {
+        guard let activeIndex = session.activeExerciseIds.firstIndex(of: prior) else { return }
+        if session.activeExerciseIds.contains(next) {
+            let priorWasPrimary = activeIndex == 0
+            session.activeExerciseIds.remove(at: activeIndex)
+            if priorWasPrimary {
+                session.activeExerciseIds = ActiveExerciseRound.makingPrimary(
+                    next,
+                    in: session.activeExerciseIds
+                )
+            }
+            if session.activeExerciseIds.isEmpty {
+                session.activeExerciseIds = [next]
+            }
+        } else {
+            session.activeExerciseIds[activeIndex] = next
         }
     }
 

@@ -22,6 +22,7 @@ final class InSessionCoachViewModel {
     private var liveContext: InSessionCoachLiveContext?
     private var catalog: [Exercise] = []
     private var currentExercise: Exercise?
+    private static let failedReplyText = "Coach could not answer just now. Try again."
 
     var canSend: Bool {
         !isSending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -48,10 +49,23 @@ final class InSessionCoachViewModel {
     }
 
     func conversationTurns() -> [(role: String, content: String)] {
-        messages.compactMap { message in
-            guard !message.isFailureNotice else { return nil }
-            return (role: message.isUser ? "user" : "assistant", content: message.text)
+        var turns: [(role: String, content: String)] = []
+        var index = 0
+        while index < messages.count {
+            let message = messages[index]
+            if message.isUser {
+                let next = index + 1 < messages.count ? messages[index + 1] : nil
+                if let next, next.isFailureNotice {
+                    index += 2
+                    continue
+                }
+                turns.append((role: "user", content: message.text))
+            } else if !message.isFailureNotice {
+                turns.append((role: "assistant", content: message.text))
+            }
+            index += 1
         }
+        return turns
     }
 
     func send(
@@ -83,11 +97,11 @@ final class InSessionCoachViewModel {
             }
             ingestAssistantReply(raw, context: liveContext)
         } catch {
-            errorBanner = "Coach could not answer just now. Try again."
+            errorBanner = Self.failedReplyText
             messages.append(
                 InSessionCoachMessage(
                     isUser: false,
-                    text: "Coach could not answer just now. Try again.",
+                    text: Self.failedReplyText,
                     isFailureNotice: true
                 )
             )

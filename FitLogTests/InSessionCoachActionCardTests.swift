@@ -122,6 +122,21 @@ struct InSessionCoachActionValidatorTests {
         #expect(action?.summary.contains("Dumbbell Bench Press") == true)
     }
 
+    @Test func rejectsSwapOntoExerciseAlreadyInTheSession() {
+        var occupiedContext = context
+        occupiedContext.occupiedExerciseIds = [dumbbellBench.id]
+        let action = InSessionCoachActionValidator.validate(
+            payload: InSessionCoachActionPayload(
+                kind: .swapExercise,
+                exerciseName: "Dumbbell Bench Press"
+            ),
+            catalog: catalog,
+            context: occupiedContext,
+            currentExercise: bench
+        )
+        #expect(action == nil)
+    }
+
     @Test func unknownExerciseMalformedJSONAndOutOfRangeFallBackToPlainText() {
         let unknown = InSessionCoachActionValidator.ingest(
             raw: """
@@ -240,6 +255,8 @@ struct InSessionCoachActionCardContrastTests {
         #expect(InSessionCoachActionCardContrast.appliedLabelContrast(isLight: false) >= floor)
     }
 }
+
+private struct InSessionCoachTestSendError: Error {}
 
 @Suite @MainActor
 struct InSessionCoachApplyAndMutationTests {
@@ -376,7 +393,7 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.dumbbellBench.id, partnerId])
     }
 
-    @Test func swapOntoExistingPartnerDoesNotDuplicateActiveIds() throws {
+    @Test func swapOntoSupersetPartnerIsRejectedAndKeepsUniqueActiveIds() throws {
         let fixture = try makeFixture()
         var session = fixture.session
         let partnerWE = WorkoutExercise(
@@ -389,6 +406,8 @@ struct InSessionCoachApplyAndMutationTests {
         session.exerciseLogs.append(ExerciseLog(id: UUID(), workoutExercise: partnerWE, loggedSets: []))
         session.activeExerciseIds = [fixture.bench.id, fixture.dumbbellBench.id]
         fixture.vm.currentSession = session
+        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        #expect(context.occupiedExerciseIds.contains(fixture.dumbbellBench.id))
 
         let action = InSessionCoachValidatedAction(
             kind: .swapExercise,
@@ -397,8 +416,10 @@ struct InSessionCoachApplyAndMutationTests {
             remainingSetCount: 3,
             targetReps: 8
         )
-        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
-        #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.dumbbellBench.id])
+        #expect(!fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(fixture.vm.currentSession?.exerciseLogs[0].workoutExercise.exerciseId == fixture.bench.id)
+        #expect(fixture.vm.currentSession?.activeExerciseIds == [fixture.bench.id, fixture.dumbbellBench.id])
+        #expect(Set(fixture.vm.currentSession?.activeExerciseIds ?? []).count == 2)
     }
 
     @Test func addWarmupsReplacesLeadingRampAndAdvancesWarmupPrefills() throws {
@@ -481,21 +502,28 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(viewModel.conversationTurns().count == 4)
     }
 
-    @Test func conversationTurnsOmitFailureNotices() async throws {
+    @Test func conversationTurnsSkipFailedCoachReplies() async throws {
         let fixture = try makeFixture()
         fixture.vm.currentSession = fixture.session
         let viewModel = InSessionCoachViewModel()
         let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
         viewModel.refresh(context: context, catalog: fixture.catalog)
         viewModel.draft = "Should I swap?"
-        struct Boom: Error {}
-        await viewModel.send { _, _ in throw Boom() }
-        #expect(viewModel.messages.contains(where: \.isFailureNotice))
-        viewModel.draft = "Try again with a swap."
-        await viewModel.send { conversation, _ in
-            #expect(!conversation.contains(where: { $0.content.contains("could not answer") }))
-            return "Dumbbells are open."
+        await viewModel.send { _, _ in
+            throw InSessionCoachTestSendError()
         }
+        #expect(viewModel.messages.count == 2)
+        #expect(viewModel.messages.contains(where: \.isFailureNotice))
+        #expect(viewModel.errorBanner == "Coach could not answer just now. Try again.")
+
+        viewModel.draft = "Use that swap."
+        await viewModel.send { conversation, _ in
+            #expect(conversation.map(\.role) == ["user"])
+            #expect(conversation.map(\.content) == ["Use that swap."])
+            return "Apply the dumbbell swap."
+        }
+        #expect(viewModel.conversationTurns().map(\.content) == ["Use that swap.", "Apply the dumbbell swap."])
+        #expect(!viewModel.conversationTurns().contains { $0.content.contains("could not answer") })
     }
 
     private struct Fixture {

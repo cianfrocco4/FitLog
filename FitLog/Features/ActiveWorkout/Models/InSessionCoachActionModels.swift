@@ -125,6 +125,8 @@ struct InSessionCoachLiveContext: Equatable, Sendable {
     var currentTargetReps: Int?
     var recommendedReps: String
     var defaultRestTime: Int
+    /// Exercise ids already present on other rows in the live session.
+    var occupiedExerciseIds: Set<UUID>
 
     init(
         exerciseIndex: Int,
@@ -138,7 +140,8 @@ struct InSessionCoachLiveContext: Equatable, Sendable {
         currentTargetWeightLb: Double?,
         currentTargetReps: Int?,
         recommendedReps: String,
-        defaultRestTime: Int = 90
+        defaultRestTime: Int = 90,
+        occupiedExerciseIds: Set<UUID> = []
     ) {
         self.exerciseIndex = exerciseIndex
         self.exerciseId = exerciseId
@@ -152,6 +155,7 @@ struct InSessionCoachLiveContext: Equatable, Sendable {
         self.currentTargetReps = currentTargetReps
         self.recommendedReps = recommendedReps
         self.defaultRestTime = defaultRestTime
+        self.occupiedExerciseIds = occupiedExerciseIds
     }
 }
 

@@ -58,6 +58,9 @@ enum InSessionCoachActionValidator {
         if let currentId = context.exerciseId, resolved.id == currentId {
             return nil
         }
+        if context.occupiedExerciseIds.contains(resolved.id) {
+            return nil
+        }
 
         let remaining = max(0, context.remainingSetCount)
         let reps = payload.targetReps ?? context.currentTargetReps ?? parsedReps(context.recommendedReps) ?? 8
