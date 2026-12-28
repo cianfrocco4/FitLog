@@ -119,6 +119,14 @@ struct InlineTimeSetTimerState: Equatable, Sendable {
         return min(raw, InlineSetStepperMath.maxTimedSeconds)
     }
 
+    /// Manual editor seed. Matches `loggedSeconds` when this timer owns `logId`.
+    func manualEditSeconds(at now: Date, logId: UUID, draftSeconds: Int) -> Int {
+        if owns(logId) {
+            return loggedSeconds(at: now, manualDraftSeconds: draftSeconds)
+        }
+        return min(max(0, draftSeconds), InlineSetStepperMath.maxTimedSeconds)
+    }
+
     func hasHoldProgress(at now: Date) -> Bool {
         isRunning || elapsedSeconds(at: now) > 0
     }

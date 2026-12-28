@@ -103,6 +103,34 @@ import Testing
         #expect(!timer.owns(UUID()))
     }
 
+    @Test func timer_manualEditorSeedMatchesLoggedHoldWhenDraftIsStale() {
+        let logId = UUID()
+        var timer = InlineTimeSetTimerState()
+        let start = Date(timeIntervalSince1970: 6_000)
+        let priorDraft = 60
+
+        timer.start(at: start, logId: logId)
+        timer.pause(at: start.addingTimeInterval(25))
+        timer.beginManualEditing(at: start.addingTimeInterval(25))
+
+        let editorSeconds = timer.manualEditSeconds(
+            at: start.addingTimeInterval(25),
+            logId: logId,
+            draftSeconds: priorDraft
+        )
+        timer.applyManualSeconds(editorSeconds, logId: logId)
+
+        #expect(editorSeconds == 25)
+        #expect(timer.elapsedSeconds(at: start.addingTimeInterval(40)) == 25)
+        #expect(
+            timer.loggedSeconds(
+                at: start.addingTimeInterval(40),
+                manualDraftSeconds: editorSeconds
+            ) == 25
+        )
+        #expect(editorSeconds != priorDraft)
+    }
+
     @Test func timer_stepperSecondsReplaceElapsedHold() {
         let logId = UUID()
         var timer = InlineTimeSetTimerState()
@@ -205,6 +233,7 @@ import Testing
         #expect(leaf.contains("ignoreToggleAfterLongPress"))
         #expect(sheet.contains("timeSetTimer.owns(logId)"))
         #expect(sheet.contains("applyStepperSeconds"))
+        #expect(sheet.contains("manualEditSeconds"))
     }
 
     private func sourceFile(_ relativePath: String) throws -> String? {

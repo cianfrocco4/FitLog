@@ -2913,16 +2913,16 @@ struct CurrentWorkoutPullUpSheet: View {
                     timeSetTimer.toggle(at: Date(), logId: logId)
                 },
                 onEditSeconds: {
-                    timeSetTimer.beginManualEditing(at: Date())
-                    timeSetTimer.logId = logId
-                    let seconds = max(
-                        timeSetTimer.elapsedSeconds(at: Date()),
-                        draftStore.repsByLogId[logId] ?? 0
+                    let now = Date()
+                    timeSetTimer.beginManualEditing(at: now)
+                    let seconds = timeSetTimer.manualEditSeconds(
+                        at: now,
+                        logId: logId,
+                        draftSeconds: draftStore.repsByLogId[logId] ?? 0
                     )
-                    if seconds > 0 {
-                        draftStore.repsByLogId[logId] = seconds
-                        draftStore.repsTextByLogId[logId] = formattedInlineReps(seconds)
-                    }
+                    timeSetTimer.applyManualSeconds(seconds, logId: logId)
+                    draftStore.repsByLogId[logId] = seconds
+                    draftStore.repsTextByLogId[logId] = formattedInlineReps(seconds)
                     numericFieldFocus = .inlineReps(logId)
                 }
             )
