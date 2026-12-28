@@ -43,6 +43,7 @@ struct UnilateralSetEntryFields: View {
     var rightWarning: String? = nil
     var onFieldFocus: (() -> Void)? = nil
     var onFocusedFieldChange: ((UnilateralSetEntryField?) -> Void)? = nil
+    var focusRequest: UnilateralSetEntryField? = nil
 
     @FocusState private var focusedField: UnilateralSetEntryField?
 
@@ -59,7 +60,8 @@ struct UnilateralSetEntryFields: View {
         leftWarning: String? = nil,
         rightWarning: String? = nil,
         onFieldFocus: (() -> Void)? = nil,
-        onFocusedFieldChange: ((UnilateralSetEntryField?) -> Void)? = nil
+        onFocusedFieldChange: ((UnilateralSetEntryField?) -> Void)? = nil,
+        focusRequest: UnilateralSetEntryField? = nil
     ) {
         self.unitLabel = unitLabel
         self._leftWeightText = leftWeightText
@@ -74,6 +76,7 @@ struct UnilateralSetEntryFields: View {
         self.rightWarning = rightWarning
         self.onFieldFocus = onFieldFocus
         self.onFocusedFieldChange = onFocusedFieldChange
+        self.focusRequest = focusRequest
     }
 
     var body: some View {
@@ -100,6 +103,10 @@ struct UnilateralSetEntryFields: View {
             if newFocus != nil {
                 onFieldFocus?()
             }
+        }
+        .onChange(of: focusRequest) { _, requested in
+            guard let requested, focusedField != requested else { return }
+            focusedField = requested
         }
     }
 

@@ -687,6 +687,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
+    @State private var unilateralFocusRequest: UnilateralSetEntryField?
     @State private var inlineLogSuccessTick = 0
     @State private var exerciseSwipeTick = 0
     @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
@@ -705,6 +706,7 @@ struct CurrentWorkoutPullUpSheet: View {
         enum Kind {
             case deleted
             case logged
+            case dropSegment
         }
 
         let id: UUID
@@ -712,13 +714,30 @@ struct CurrentWorkoutPullUpSheet: View {
         let insertAt: Int
         let set: LoggedSet
         let kind: Kind
+        let previousSet: LoggedSet?
+        let activeExerciseIds: [UUID]
+        let completedExerciseIds: [UUID]
+        let expandedExerciseIndex: Int?
 
-        init(exerciseIndex: Int, insertAt: Int, set: LoggedSet, kind: Kind = .deleted) {
+        init(
+            exerciseIndex: Int,
+            insertAt: Int,
+            set: LoggedSet,
+            kind: Kind = .deleted,
+            previousSet: LoggedSet? = nil,
+            activeExerciseIds: [UUID] = [],
+            completedExerciseIds: [UUID] = [],
+            expandedExerciseIndex: Int? = nil
+        ) {
             self.id = UUID()
             self.exerciseIndex = exerciseIndex
             self.insertAt = insertAt
             self.set = set
             self.kind = kind
+            self.previousSet = previousSet
+            self.activeExerciseIds = activeExerciseIds
+            self.completedExerciseIds = completedExerciseIds
+            self.expandedExerciseIndex = expandedExerciseIndex
         }
     }
 
@@ -1697,7 +1716,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func undoDeletionSnackBar(undo: PendingUndoSet) -> some View {
         HStack(spacing: 14) {
-            Text(undo.kind == .logged ? "Set logged" : "Set removed")
+            Text(undoSnackBarTitle(undo.kind))
                 .carbideBody()
                 .fontWeight(.semibold)
                 .foregroundStyle(FitlogPalette.primaryText)
@@ -1706,12 +1725,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 applyPendingUndo(undo)
             }
             .buttonStyle(.borderedProminent)
-            .accessibilityLabel(undo.kind == .logged ? "Undo log set" : "Undo delete set")
-            .accessibilityHint(
-                undo.kind == .logged
-                    ? "Deletes the set you just logged"
-                    : "Restores the set you removed"
-            )
+            .accessibilityLabel(undoSnackBarAccessibilityLabel(undo.kind))
+            .accessibilityHint(undoSnackBarAccessibilityHint(undo.kind))
         }
         .padding(.horizontal, 18)
         .padding(.vertical, CarbideSpacing.rowVerticalPadding)
@@ -1721,29 +1736,103 @@ struct CurrentWorkoutPullUpSheet: View {
         .padding(.bottom, CarbideSpacing.xs)
     }
 
+    private func undoSnackBarTitle(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Set logged"
+        case .dropSegment: return "Drop logged"
+        case .deleted: return "Set removed"
+        }
+    }
+
+    private func undoSnackBarAccessibilityLabel(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Undo log set"
+        case .dropSegment: return "Undo drop"
+        case .deleted: return "Undo delete set"
+        }
+    }
+
+    private func undoSnackBarAccessibilityHint(_ kind: PendingUndoSet.Kind) -> String {
+        switch kind {
+        case .logged: return "Deletes the set you just logged"
+        case .dropSegment: return "Removes the drop you just added"
+        case .deleted: return "Restores the set you removed"
+        }
+    }
+
     private func applyPendingUndo(_ undo: PendingUndoSet) {
         switch undo.kind {
         case .deleted:
             currentVM.insertLoggedSet(undo.set, exerciseIndex: undo.exerciseIndex, at: undo.insertAt)
         case .logged:
-            currentVM.deleteSet(exerciseIndex: undo.exerciseIndex, setIndex: undo.insertAt)
+            _ = currentVM.deleteSet(id: undo.set.id)
+            currentVM.cancelRestTimer()
+            currentVM.restoreWorkoutRound(
+                activeExerciseIds: undo.activeExerciseIds,
+                completedExerciseIds: undo.completedExerciseIds
+            )
+            if let expanded = undo.expandedExerciseIndex {
+                expandedExerciseIndex = expanded
+            }
+            supersetAdvanceToastMessage = nil
+        case .dropSegment:
+            if let previousSet = undo.previousSet {
+                _ = currentVM.replaceLoggedSet(previousSet)
+            }
             currentVM.cancelRestTimer()
         }
         pendingUndoSet = nil
-        resyncInlineDraftAfterSetCountChange(exerciseIndex: undo.exerciseIndex)
+        let exerciseIndex = currentVM.currentSession.flatMap { session in
+            LoggedSetUndoLookup.location(of: undo.set.id, in: session.exerciseLogs)?.exerciseIndex
+        } ?? undo.exerciseIndex
+        resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
     }
 
-    private func presentLoggedSetUndoIfPossible(exerciseIndex: Int) {
-        guard let logs = currentVM.currentSession?.exerciseLogs,
-              logs.indices.contains(exerciseIndex),
-              let last = logs[exerciseIndex].loggedSets.last
+    private func presentLoggedSetUndoIfPossible(
+        exerciseIndex: Int,
+        previousSetCount: Int,
+        previousSet: LoggedSet? = nil,
+        roundSnapshot: (active: [UUID], completed: [UUID], expanded: Int?)? = nil
+    ) {
+        guard let session = currentVM.currentSession,
+              session.exerciseLogs.indices.contains(exerciseIndex)
         else { return }
-        let undo = PendingUndoSet(
-            exerciseIndex: exerciseIndex,
-            insertAt: logs[exerciseIndex].loggedSets.count - 1,
-            set: last,
-            kind: .logged
+        let logs = session.exerciseLogs
+        let currentCount = logs[exerciseIndex].loggedSets.count
+        if previousSet == nil {
+            guard currentCount > previousSetCount,
+                  let last = logs[exerciseIndex].loggedSets.last
+            else { return }
+            scheduleUndo(
+                PendingUndoSet(
+                    exerciseIndex: exerciseIndex,
+                    insertAt: currentCount - 1,
+                    set: last,
+                    kind: .logged,
+                    activeExerciseIds: roundSnapshot?.active ?? session.activeExerciseIds,
+                    completedExerciseIds: roundSnapshot?.completed ?? session.completedExerciseIds,
+                    expandedExerciseIndex: roundSnapshot?.expanded ?? expandedExerciseIndex
+                )
+            )
+            return
+        }
+        guard let previousSet,
+              let last = logs[exerciseIndex].loggedSets.last,
+              last.id == previousSet.id,
+              last.dropSegments.count > previousSet.dropSegments.count
+        else { return }
+        scheduleUndo(
+            PendingUndoSet(
+                exerciseIndex: exerciseIndex,
+                insertAt: currentCount - 1,
+                set: last,
+                kind: .dropSegment,
+                previousSet: previousSet
+            )
         )
+    }
+
+    private func scheduleUndo(_ undo: PendingUndoSet) {
         pendingUndoSet = undo
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -1751,6 +1840,14 @@ struct CurrentWorkoutPullUpSheet: View {
                 pendingUndoSet = nil
             }
         }
+    }
+
+    private func currentRoundSnapshot() -> (active: [UUID], completed: [UUID], expanded: Int?) {
+        (
+            currentVM.currentSession?.activeExerciseIds ?? [],
+            currentVM.currentSession?.completedExerciseIds ?? [],
+            expandedExerciseIndex
+        )
     }
 
     private func isBarbellExercise(_ log: ExerciseLog) -> Bool {
@@ -1769,7 +1866,8 @@ struct CurrentWorkoutPullUpSheet: View {
             focusKind: focusKind,
             effortStyle: userPreferences.effortInputStyle,
             weightIncrement: increment,
-            isBarbell: log.map(isBarbellExercise) ?? false
+            isBarbell: log.map(isBarbellExercise) ?? false,
+            isEditing: editingSetId != nil
         )
         return ActiveWorkoutKeyboardAccessoryBar(
             presentation: presentation,
@@ -1845,6 +1943,8 @@ struct CurrentWorkoutPullUpSheet: View {
             adjustUnilateralWeight(logId: logId, side: .right, delta: delta)
         case .inlineAdded:
             adjustInlineWeight(logId: logId, delta: delta, bodyweightAdded: true)
+        case .inlineAssisted:
+            adjustInlineAssisted(logId: logId, delta: delta)
         default:
             adjustInlineWeight(logId: logId, delta: delta)
         }
@@ -1879,8 +1979,10 @@ struct CurrentWorkoutPullUpSheet: View {
             numericFieldFocus = .inlineReps(id)
         case .inlineLeftWeight(let id):
             numericFieldFocus = .inlineLeftReps(id)
+            unilateralFocusRequest = .leftReps
         case .inlineRightWeight(let id):
             numericFieldFocus = .inlineRightReps(id)
+            unilateralFocusRequest = .rightReps
         case .editWeight:
             numericFieldFocus = .editReps
         case .editLeftWeight:
@@ -2442,6 +2544,16 @@ struct CurrentWorkoutPullUpSheet: View {
         )
     }
 
+    private func adjustInlineAssisted(logId: UUID, delta: Double) {
+        InlineSetDraftMutations.adjustAssisted(
+            store: draftStore,
+            logId: logId,
+            delta: delta,
+            unit: userPreferences.weightDisplayUnit,
+            formatWeight: formattedInlineWeight
+        )
+    }
+
     private func adjustInlineReps(logId: UUID, delta: Int) {
         InlineSetDraftMutations.adjustReps(
             store: draftStore,
@@ -2696,6 +2808,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let exerciseName = dataVM.displayName(for: exerciseLog.workoutExercise)
         if chosenType == .dropSet, !exerciseLog.loggedSets.isEmpty {
             let lastIndex = exerciseLog.loggedSets.count - 1
+            let previousSet = exerciseLog.loggedSets[lastIndex]
+            let previousCount = exerciseLog.loggedSets.count
             let dropEntry = isUnilateral ? currentUnilateralDraft(logId: logId) : nil
             let didAppend = currentVM.appendDropSegment(
                 exerciseIndex: exerciseIndex,
@@ -2706,7 +2820,11 @@ struct CurrentWorkoutPullUpSheet: View {
             guard didAppend else { return }
             syncInlineDraftAfterLog(for: logId, exerciseIndex: exerciseIndex)
             triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
-            presentLoggedSetUndoIfPossible(exerciseIndex: exerciseIndex)
+            presentLoggedSetUndoIfPossible(
+                exerciseIndex: exerciseIndex,
+                previousSetCount: previousCount,
+                previousSet: previousSet
+            )
             inlineLogSuccessTick += 1
             announceInlineLogSuccess(
                 exerciseName: exerciseName,
@@ -2732,6 +2850,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let unilateralEntry: UnilateralSetEntry? = isUnilateral
             ? currentUnilateralDraft(logId: logId)
             : nil
+        let previousSetCount = exerciseLog.loggedSets.count
+        let roundSnapshot = currentRoundSnapshot()
         let didLog = currentVM.logSet(
             exerciseIndex: exerciseIndex,
             weight: stored,
@@ -2744,7 +2864,11 @@ struct CurrentWorkoutPullUpSheet: View {
             unilateral: unilateralEntry
         )
         guard didLog else { return }
-        presentLoggedSetUndoIfPossible(exerciseIndex: exerciseIndex)
+        presentLoggedSetUndoIfPossible(
+            exerciseIndex: exerciseIndex,
+            previousSetCount: previousSetCount,
+            roundSnapshot: roundSnapshot
+        )
         // Warm-up, AMRAP, failure and timed are exceptions, not defaults: the chip returns to
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
@@ -3140,15 +3264,15 @@ struct CurrentWorkoutPullUpSheet: View {
                     case .rightWeight: numericFieldFocus = .inlineRightWeight(logId)
                     case .rightReps: numericFieldFocus = .inlineRightReps(logId)
                     }
-                }
+                },
+                focusRequest: unilateralFocusRequest
             )
             .simultaneousGesture(
                 TapGesture().onEnded {
                     revealedStepperLogId = logId
                 }
             )
-            if showsInlineSteppers(for: logId) {
-                let side = unilateralFocusedField?.side ?? .left
+            if let side = unilateralFocusedField?.side {
                 InlineSetStepperBar(
                     unit: unit,
                     displayWeight: side == .left
@@ -3324,10 +3448,16 @@ struct CurrentWorkoutPullUpSheet: View {
             onSwap: { presentSwapSheet(at: exerciseIndex) },
             onSkip: { requestSkipOrEarlyEnd(log: log, isSkip: true) },
             onRepeatLastSet: {
+                let previousSetCount = log.loggedSets.count
+                let roundSnapshot = currentRoundSnapshot()
                 currentVM.repeatLastSet(exerciseIndex: exerciseIndex)
                 syncInlineDraftAfterLog(for: log.id, exerciseIndex: exerciseIndex)
                 triggerHighlightForLastSet(exerciseIndex: exerciseIndex)
-                presentLoggedSetUndoIfPossible(exerciseIndex: exerciseIndex)
+                presentLoggedSetUndoIfPossible(
+                    exerciseIndex: exerciseIndex,
+                    previousSetCount: previousSetCount,
+                    roundSnapshot: roundSnapshot
+                )
             },
             onWarmup: {
                 warmupCalculatorPresentation = WarmupCalculatorPresentationToken(exerciseIndex: exerciseIndex)

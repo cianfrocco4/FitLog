@@ -99,6 +99,22 @@ enum InlineSetDraftMutations {
         }
     }
 
+    static func adjustAssisted(
+        store: SetEntryDraftStore,
+        logId: UUID,
+        delta: Double,
+        unit: WeightDisplayUnit,
+        formatWeight: (Double) -> String
+    ) {
+        let next = InlineSetStepperMath.adjustedWeight(
+            store.bodyweightAssistedByLogId[logId] ?? 0,
+            delta: delta,
+            unit: unit
+        )
+        store.bodyweightAssistedByLogId[logId] = next
+        store.bodyweightAssistedTextByLogId[logId] = formatWeight(next)
+    }
+
     static func adjustReps(
         store: SetEntryDraftStore,
         logId: UUID,

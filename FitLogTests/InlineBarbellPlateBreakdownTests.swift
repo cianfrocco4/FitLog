@@ -81,5 +81,16 @@ import Testing
             isBarbell: false
         )
         #expect(rpe.effortLabel == "RPE")
+
+        let editing = ActiveWorkoutKeyboardAccessoryPresentation.make(
+            focusKind: .reps,
+            effortStyle: .rir,
+            weightIncrement: 5,
+            isBarbell: true,
+            isEditing: true
+        )
+        #expect(editing.showsRepIncrements)
+        #expect(!editing.showsLogSet)
+        #expect(!editing.showsEffort)
     }
 }

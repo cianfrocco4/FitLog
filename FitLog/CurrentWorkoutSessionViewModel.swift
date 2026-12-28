@@ -1622,6 +1622,43 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
+    /// Deletes a logged set by identity so a later insert cannot shift Undo onto another row.
+    @discardableResult
+    func deleteSet(id: UUID) -> Bool {
+        guard let session = currentSession,
+              let location = LoggedSetUndoLookup.location(of: id, in: session.exerciseLogs)
+        else { return false }
+        deleteSet(exerciseIndex: location.exerciseIndex, setIndex: location.setIndex)
+        return true
+    }
+
+    /// Restores a previously captured logged set, including drop segments.
+    @discardableResult
+    func replaceLoggedSet(_ set: LoggedSet) -> Bool {
+        guard var session = currentSession,
+              let location = LoggedSetUndoLookup.location(of: set.id, in: session.exerciseLogs)
+        else { return false }
+        session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex] = set
+        currentSession = session
+        recordWorkoutActivity()
+        if let exId = session.exerciseLogs[location.exerciseIndex].workoutExercise.exerciseId {
+            dataManager.reconcilePersonalRecords(forExerciseId: exId, activeSession: session)
+        }
+        saveActiveSession()
+        return true
+    }
+
+    /// Restores the active / completed round after undoing a newly logged set.
+    func restoreWorkoutRound(activeExerciseIds: [UUID], completedExerciseIds: [UUID]) {
+        guard var session = currentSession else { return }
+        session.activeExerciseIds = activeExerciseIds
+        session.completedExerciseIds = completedExerciseIds
+        currentSession = session
+        supersetAdvanceNotice = nil
+        recordWorkoutActivity()
+        saveActiveSession()
+    }
+
     func deleteSet(exerciseIndex: Int, setIndex: Int) {
         guard var session = currentSession, exerciseIndex < session.exerciseLogs.count, setIndex < session.exerciseLogs[exerciseIndex].loggedSets.count else { return }
 

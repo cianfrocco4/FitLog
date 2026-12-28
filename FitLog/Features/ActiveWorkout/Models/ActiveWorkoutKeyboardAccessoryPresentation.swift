@@ -34,13 +34,14 @@ struct ActiveWorkoutKeyboardAccessoryPresentation: Equatable, Sendable {
         focusKind: ActiveWorkoutKeyboardFocusKind,
         effortStyle: EffortInputStyle,
         weightIncrement: Double,
-        isBarbell: Bool
+        isBarbell: Bool,
+        isEditing: Bool = false
     ) -> ActiveWorkoutKeyboardAccessoryPresentation {
         switch focusKind {
         case .weight:
             return ActiveWorkoutKeyboardAccessoryPresentation(
                 focusKind: .weight,
-                showsPlates: isBarbell,
+                showsPlates: isBarbell && !isEditing,
                 showsWeightIncrements: true,
                 showsNext: true,
                 showsEffort: false,
@@ -57,10 +58,10 @@ struct ActiveWorkoutKeyboardAccessoryPresentation: Equatable, Sendable {
                 showsPlates: false,
                 showsWeightIncrements: false,
                 showsNext: false,
-                showsEffort: true,
+                showsEffort: !isEditing,
                 effortLabel: effortStyle.label,
                 showsRepIncrements: true,
-                showsLogSet: true,
+                showsLogSet: !isEditing,
                 weightIncrement: weightIncrement,
                 minimumContrastRatio: minimumContrastRatio,
                 minimumHitTarget: minimumHitTarget
