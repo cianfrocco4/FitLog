@@ -1632,15 +1632,15 @@ final class CurrentWorkoutSessionViewModel {
         return true
     }
 
-    /// Removes only the drop that Undo is reverting, keeping later weight/reps edits.
+    /// Removes the drop at `dropIndex`, keeping later weight/reps edits and any newer drops.
     @discardableResult
-    func removeLastDropSegment(setId: UUID, restoringSetType: ExerciseSetType) -> Bool {
+    func removeDropSegment(setId: UUID, dropIndex: Int, restoringSetType: ExerciseSetType) -> Bool {
         guard var session = currentSession,
               let location = LoggedSetUndoLookup.location(of: setId, in: session.exerciseLogs)
         else { return false }
         var set = session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex]
-        guard !set.dropSegments.isEmpty else { return false }
-        set.dropSegments.removeLast()
+        guard set.dropSegments.indices.contains(dropIndex) else { return false }
+        set.dropSegments.remove(at: dropIndex)
         if set.dropSegments.isEmpty {
             set.setType = restoringSetType == .dropSet ? .working : restoringSetType
         }

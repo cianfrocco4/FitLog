@@ -687,7 +687,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
-    @State private var unilateralLastSide: ExerciseSide?
+    @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
     @State private var inlineLogSuccessTick = 0
     @State private var exerciseSwipeTick = 0
     @State private var exerciseDetailPresentation: ActiveWorkoutExerciseDetailPresentation?
@@ -719,6 +719,7 @@ struct CurrentWorkoutPullUpSheet: View {
         let completedExerciseIds: [UUID]
         let expandedExerciseIndex: Int?
         let supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
+        let dropIndex: Int?
 
         init(
             exerciseIndex: Int,
@@ -729,7 +730,8 @@ struct CurrentWorkoutPullUpSheet: View {
             activeExerciseIds: [UUID] = [],
             completedExerciseIds: [UUID] = [],
             expandedExerciseIndex: Int? = nil,
-            supersetTagsByLogId: [UUID: ExerciseSupersetTag?] = [:]
+            supersetTagsByLogId: [UUID: ExerciseSupersetTag?] = [:],
+            dropIndex: Int? = nil
         ) {
             self.id = UUID()
             self.exerciseIndex = exerciseIndex
@@ -741,6 +743,7 @@ struct CurrentWorkoutPullUpSheet: View {
             self.completedExerciseIds = completedExerciseIds
             self.expandedExerciseIndex = expandedExerciseIndex
             self.supersetTagsByLogId = supersetTagsByLogId
+            self.dropIndex = dropIndex
         }
     }
 
@@ -1780,10 +1783,13 @@ struct CurrentWorkoutPullUpSheet: View {
             }
             supersetAdvanceToastMessage = nil
         case .dropSegment:
-            _ = currentVM.removeLastDropSegment(
-                setId: undo.set.id,
-                restoringSetType: undo.previousSet?.setType ?? .working
-            )
+            if let dropIndex = undo.dropIndex {
+                _ = currentVM.removeDropSegment(
+                    setId: undo.set.id,
+                    dropIndex: dropIndex,
+                    restoringSetType: undo.previousSet?.setType ?? .working
+                )
+            }
             currentVM.cancelRestTimer()
         }
         pendingUndoSet = nil
@@ -1838,7 +1844,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 insertAt: currentCount - 1,
                 set: last,
                 kind: .dropSegment,
-                previousSet: previousSet
+                previousSet: previousSet,
+                dropIndex: previousSet.dropSegments.count
             )
         )
     }
@@ -3279,7 +3286,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 onFocusedFieldChange: { field in
                     unilateralFocusedField = field
                     if let field {
-                        unilateralLastSide = field.side
+                        unilateralLastSideByLogId[logId] = field.side
                         switch field {
                         case .leftWeight: numericFieldFocus = .inlineLeftWeight(logId)
                         case .leftReps: numericFieldFocus = .inlineLeftReps(logId)
@@ -3298,7 +3305,12 @@ struct CurrentWorkoutPullUpSheet: View {
                 }
             )
             if showsInlineSteppers(for: logId) {
-                let side = unilateralFocusedField?.side ?? unilateralLastSide ?? .left
+                let side = unilateralStepperSide(for: logId)
+                Text(side.shortLabel)
+                    .carbideCaption()
+                    .fontWeight(.bold)
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .accessibilityLabel("\(side.displayName) steppers")
                 InlineSetStepperBar(
                     unit: unit,
                     displayWeight: side == .left
@@ -5806,6 +5818,17 @@ struct CurrentWorkoutPullUpSheet: View {
             .foregroundStyle(FitlogPalette.secondaryText)
             .frame(width: 28, alignment: .leading)
             .accessibilityLabel("Set \(log.loggedSets.count + 1)")
+    }
+
+    private func unilateralStepperSide(for logId: UUID) -> ExerciseSide {
+        switch numericFieldFocus {
+        case .inlineLeftWeight(let id), .inlineLeftReps(let id) where id == logId:
+            return .left
+        case .inlineRightWeight(let id), .inlineRightReps(let id) where id == logId:
+            return .right
+        default:
+            return unilateralLastSideByLogId[logId] ?? .left
+        }
     }
 
     private func clearUnilateralNumericFocusIfNeeded(logId: UUID) {
