@@ -41,6 +41,106 @@ final class SetEntryDraftStore {
     var rightWeightTextByLogId: [UUID: String] = [:]
     var rightRepsTextByLogId: [UUID: String] = [:]
 
+    /// Captures every inline field `clear(logId:)` removes so a warm-up Apply can put the working draft back.
+    struct Snapshot: Equatable {
+        var logId: UUID
+        var weight: Double?
+        var reps: Int?
+        var weightText: String?
+        var repsText: String?
+        var initialized: Bool
+        var bodyweightMode: Bool
+        var bodyweightAdded: Double?
+        var bodyweightAssisted: Double?
+        var bodyweightAddedText: String?
+        var bodyweightAssistedText: String?
+        var rpe: Double?
+        var rpeExpanded: Bool
+        var setType: ExerciseSetType?
+        var explicitSetType: Bool
+        var configuration: [String: String]?
+        var leftWeight: Double?
+        var leftReps: Int?
+        var rightWeight: Double?
+        var rightReps: Int?
+        var leftWeightText: String?
+        var leftRepsText: String?
+        var rightWeightText: String?
+        var rightRepsText: String?
+    }
+
+    func snapshot(logId: UUID) -> Snapshot {
+        Snapshot(
+            logId: logId,
+            weight: weightByLogId[logId],
+            reps: repsByLogId[logId],
+            weightText: weightTextByLogId[logId],
+            repsText: repsTextByLogId[logId],
+            initialized: initializedLogIds.contains(logId),
+            bodyweightMode: bodyweightModeLogIds.contains(logId),
+            bodyweightAdded: bodyweightAddedByLogId[logId],
+            bodyweightAssisted: bodyweightAssistedByLogId[logId],
+            bodyweightAddedText: bodyweightAddedTextByLogId[logId],
+            bodyweightAssistedText: bodyweightAssistedTextByLogId[logId],
+            rpe: rpeByLogId[logId],
+            rpeExpanded: rpeExpandedLogIds.contains(logId),
+            setType: setTypeByLogId[logId],
+            explicitSetType: explicitSetTypeLogIds.contains(logId),
+            configuration: configurationByLogId[logId],
+            leftWeight: leftWeightByLogId[logId],
+            leftReps: leftRepsByLogId[logId],
+            rightWeight: rightWeightByLogId[logId],
+            rightReps: rightRepsByLogId[logId],
+            leftWeightText: leftWeightTextByLogId[logId],
+            leftRepsText: leftRepsTextByLogId[logId],
+            rightWeightText: rightWeightTextByLogId[logId],
+            rightRepsText: rightRepsTextByLogId[logId]
+        )
+    }
+
+    func restore(_ snapshot: Snapshot) {
+        let logId = snapshot.logId
+        weightByLogId[logId] = snapshot.weight
+        repsByLogId[logId] = snapshot.reps
+        weightTextByLogId[logId] = snapshot.weightText
+        repsTextByLogId[logId] = snapshot.repsText
+        if snapshot.initialized {
+            initializedLogIds.insert(logId)
+        } else {
+            initializedLogIds.remove(logId)
+        }
+        if snapshot.bodyweightMode {
+            bodyweightModeLogIds.insert(logId)
+        } else {
+            bodyweightModeLogIds.remove(logId)
+        }
+        bodyweightAddedByLogId[logId] = snapshot.bodyweightAdded
+        bodyweightAssistedByLogId[logId] = snapshot.bodyweightAssisted
+        bodyweightAddedTextByLogId[logId] = snapshot.bodyweightAddedText
+        bodyweightAssistedTextByLogId[logId] = snapshot.bodyweightAssistedText
+        rpeByLogId[logId] = snapshot.rpe
+        if snapshot.rpeExpanded {
+            rpeExpandedLogIds.insert(logId)
+        } else {
+            rpeExpandedLogIds.remove(logId)
+        }
+        setTypeByLogId[logId] = snapshot.setType
+        if snapshot.explicitSetType {
+            explicitSetTypeLogIds.insert(logId)
+        } else {
+            explicitSetTypeLogIds.remove(logId)
+        }
+        configurationByLogId[logId] = snapshot.configuration
+        leftWeightByLogId[logId] = snapshot.leftWeight
+        leftRepsByLogId[logId] = snapshot.leftReps
+        rightWeightByLogId[logId] = snapshot.rightWeight
+        rightRepsByLogId[logId] = snapshot.rightReps
+        leftWeightTextByLogId[logId] = snapshot.leftWeightText
+        leftRepsTextByLogId[logId] = snapshot.leftRepsText
+        rightWeightTextByLogId[logId] = snapshot.rightWeightText
+        rightRepsTextByLogId[logId] = snapshot.rightRepsText
+    }
+
     func clear(logId: UUID) {
         weightByLogId.removeValue(forKey: logId)
         repsByLogId.removeValue(forKey: logId)

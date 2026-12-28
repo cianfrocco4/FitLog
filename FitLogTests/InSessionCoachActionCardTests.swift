@@ -508,6 +508,42 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(log.loggedSets.allSatisfy { $0.setType == .warmup })
     }
 
+    @Test func warmupDraftSnapshotRestoresBodyweightAndUnilateralFields() {
+        let store = SetEntryDraftStore()
+        let logId = UUID()
+        store.weightByLogId[logId] = 0
+        store.repsByLogId[logId] = 8
+        store.initializedLogIds.insert(logId)
+        store.bodyweightModeLogIds.insert(logId)
+        store.bodyweightAddedByLogId[logId] = 25
+        store.bodyweightAssistedByLogId[logId] = 0
+        store.bodyweightAddedTextByLogId[logId] = "25"
+        store.leftWeightByLogId[logId] = 40
+        store.leftRepsByLogId[logId] = 8
+        store.rightWeightByLogId[logId] = 40
+        store.rightRepsByLogId[logId] = 7
+        store.setTypeByLogId[logId] = .working
+
+        let snapshot = store.snapshot(logId: logId)
+        store.clear(logId: logId)
+        #expect(store.repsByLogId[logId] == nil)
+        #expect(!store.bodyweightModeLogIds.contains(logId))
+        #expect(store.leftRepsByLogId[logId] == nil)
+
+        store.restore(snapshot)
+        let restoredReps = store.repsByLogId[logId]
+        let restoredAdded = store.bodyweightAddedByLogId[logId]
+        let restoredLeftReps = store.leftRepsByLogId[logId]
+        let restoredRightReps = store.rightRepsByLogId[logId]
+        let bodyweightMode = store.bodyweightModeLogIds.contains(logId)
+        #expect(restoredReps == 8)
+        #expect(bodyweightMode)
+        #expect(restoredAdded == 25)
+        #expect(restoredLeftReps == 8)
+        #expect(restoredRightReps == 7)
+        #expect(store.initializedLogIds.contains(logId))
+    }
+
     @Test func workingDraftAfterTargetApplyUsesUpdatedPrefill() throws {
         let fixture = try makeFixture()
         var session = fixture.session
