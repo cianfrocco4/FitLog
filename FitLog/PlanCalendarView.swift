@@ -112,24 +112,33 @@ struct PlanCalendarView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    PlanSegmentPickerView(segment: planSegmentBinding)
-                    if planSegmentState.showsSchedule {
-                        scheduleSegmentContent
-                    } else {
-                        programsSegmentContent
-                    }
+            planCalendarSheets
+        }
+    }
+
+    private var planCalendarScroll: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                PlanSegmentPickerView(segment: planSegmentBinding)
+                if planSegmentState.showsSchedule {
+                    scheduleSegmentContent
+                } else {
+                    programsSegmentContent
                 }
             }
-            .refreshable {
-                await MainActor.run {
-                    dataVM.reconcileSkippedCycleTrainingDays()
-                    rebuildResolvedDayCache()
-                    dataVM.publishWidgetSnapshot()
-                }
+        }
+        .refreshable {
+            await MainActor.run {
+                dataVM.reconcileSkippedCycleTrainingDays()
+                rebuildResolvedDayCache()
+                dataVM.publishWidgetSnapshot()
             }
-            .workoutBottomScrollClearance()
+        }
+        .workoutBottomScrollClearance()
+    }
+
+    private var planCalendarLifecycle: some View {
+        planCalendarScroll
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenProgramBuilder)) { _ in
                 planSegmentState.select(.programsAndRoutines)
                 showProgramBuilder = true
@@ -175,6 +184,10 @@ struct PlanCalendarView: View {
             .onChange(of: weekStripWeekOffset) { _, _ in
                 rebuildResolvedDayCache()
             }
+    }
+
+    private var planCalendarChrome: some View {
+        planCalendarLifecycle
             .navigationTitle("Plan")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -219,6 +232,10 @@ struct PlanCalendarView: View {
                     }
                 }
             }
+    }
+
+    private var planCalendarSheets: some View {
+        planCalendarChrome
             .sheet(item: Binding(
                 get: { daySheetDate.map { DaySheetItem(date: $0) } },
                 set: { daySheetDate = $0?.date }
@@ -274,28 +291,7 @@ struct PlanCalendarView: View {
                 PlanCalendarTipSheet()
             }
             .sheet(isPresented: $showMissedDayRescheduleSheet) {
-                if let proposal = planMissedDayEvaluation.recommended {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayReschedulePresentation.diff(from: proposal),
-                        onApply: applyPlanMissedDayReschedule,
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
-                } else {
-                    MissedDayRescheduleDiffSheet(
-                        presentation: MissedDayRescheduleDiffPresentation(
-                            title: MissedDayReschedulePresentation.sheetTitle,
-                            summary: "No missed sessions to reschedule.",
-                            kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
-                            rows: [],
-                            applyTitle: MissedDayReschedulePresentation.applyTitle,
-                            canApply: false,
-                            emptyMessage: "No missed sessions to reschedule.",
-                            accessibilityLabel: "No missed sessions to reschedule."
-                        ),
-                        onApply: {},
-                        onDismiss: { showMissedDayRescheduleSheet = false }
-                    )
-                }
+                planMissedDayRescheduleSheet
             }
             .sensoryFeedback(.success, trigger: missedDayRescheduleFeedbackSerial)
             .sensoryFeedback(.success, trigger: dragRescheduleFeedbackSerial)
@@ -314,6 +310,31 @@ struct PlanCalendarView: View {
                         }
                 }
             }
+    }
+
+    @ViewBuilder
+    private var planMissedDayRescheduleSheet: some View {
+        if let proposal = planMissedDayEvaluation.recommended {
+            MissedDayRescheduleDiffSheet(
+                presentation: MissedDayReschedulePresentation.diff(from: proposal),
+                onApply: applyPlanMissedDayReschedule,
+                onDismiss: { showMissedDayRescheduleSheet = false }
+            )
+        } else {
+            MissedDayRescheduleDiffSheet(
+                presentation: MissedDayRescheduleDiffPresentation(
+                    title: MissedDayReschedulePresentation.sheetTitle,
+                    summary: "No missed sessions to reschedule.",
+                    kindLabel: MissedDayReschedulePresentation.kindLabel(.noOp),
+                    rows: [],
+                    applyTitle: MissedDayReschedulePresentation.applyTitle,
+                    canApply: false,
+                    emptyMessage: "No missed sessions to reschedule.",
+                    accessibilityLabel: "No missed sessions to reschedule."
+                ),
+                onApply: {},
+                onDismiss: { showMissedDayRescheduleSheet = false }
+            )
         }
     }
 
