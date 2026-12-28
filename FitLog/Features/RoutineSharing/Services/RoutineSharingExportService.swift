@@ -232,7 +232,8 @@ enum RoutineSharingExportService {
                 weight: storedPounds,
                 reps: reps,
                 restTime: row.defaultRestTime,
-                timestamp: Date()
+                timestamp: Date(),
+                setType: .working
             )
         }
     }
