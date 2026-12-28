@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.4` is the current Carbide listing, and `1.5` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.5` is the current Carbide listing, and `1.6` is the upcoming Carbide release.**
 
-The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.5` What’s New for the upcoming **1.5** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.6` What’s New for the upcoming **1.6** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -60,17 +60,17 @@ Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `t
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **140 characters.** For the 1.5 version.
+Updates anytime without a new binary. **164 characters.** For the 1.6 version.
 
 ```
-New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
+New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.5** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.6** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
@@ -188,7 +188,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.5**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.6**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -211,7 +211,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, the `1.4` block when the marketing version is `1.4`, and the `1.5` block when the marketing version is `1.5`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, the `1.4` block when the marketing version is `1.4`, the `1.5` block when the marketing version is `1.5`, and the `1.6` block when the marketing version is `1.6`.
 
 ```
 Carbide 1.1
@@ -287,11 +287,31 @@ A calmer Home, faster set logging, and a clearer view of your week.
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.6
+
+Staged draft for marketing version **1.6** only. `scripts/asc-release` selects this block when the marketing version is `1.6`.
+
+```
+Carbide 1.6
+
+A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+
+• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
+• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
+• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
+• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
+• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
+• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ---
 
 ## App Review notes (paste into ASC)
 
-Paste into App Review Information → Notes for the **1.5** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+Paste into App Review Information → Notes for the **1.6** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
 
 ```
 Carbide — Review Notes (1.3)
@@ -367,10 +387,10 @@ planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,
 
 ## Promotional text (es-MX)
 
-**152 characters.**
+**169 characters.**
 
 ```
-Nuevo: Inicio más tranquilo con Ritmo semanal, registro de series en línea, arrastrar para reprogramar en Plan, gráficas interactivas y resumen semanal.
+Nuevo: entrenamiento activo más simple, tarjetas de Coach para aplicar con un toque, importación CSV que recuerda tus ejercicios y exportación de análisis con IA gratis.
 ```
 
 ## Description (es-MX)
@@ -446,6 +466,24 @@ Un Inicio más tranquilo, registro de series más rápido y una vista más clara
 La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
 ```
 
+## What’s new (release notes) – 1.6 (es-MX)
+
+```
+Carbide 1.6
+
+Un entrenamiento activo más simple, sugerencias de Coach con un toque y formas más fáciles de traer y revisar tu entrenamiento.
+
+• Entrenamiento activo más simple: encabezado compacto, la serie 1 lista sin desplazarte y series rellenadas de la última vez
+• Pregúntale a Coach durante el entrenamiento y aplica con un toque un cambio, objetivo o calentamiento sugerido (Premium)
+• La importación de entrenamientos en CSV agrupa los ejercicios como Coincidentes, Sugeridos o Sin coincidencia y recuerda tus asignaciones
+• Exportación de análisis con IA gratis: copia o comparte un resumen en Markdown o JSON para tu propio asistente de IA
+• La opción Retoma poco a poco recomienda mantener o reducir la carga durante 2 o 3 sesiones después de resolver una limitación
+• Omite un ejercicio con un motivo de un toque: Dolor / limitación, Equipo ocupado, Tiempo u Otro
+• "Prueba Premium gratis" en Inicio y Plan para usuarios gratuitos elegibles; el menú + de Inicio ahora solo tiene acciones para crear
+
+La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
+```
+
 ### en-GB
 
 United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling and add `barbell`, `programme`, `weights`, `sets`, and `planner`.
@@ -476,10 +514,10 @@ tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overlo
 
 ## Promotional text (en-GB)
 
-**140 characters.**
+**164 characters.**
 
 ```
-New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
+New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
 ```
 
 ## Description (en-GB)
@@ -557,6 +595,24 @@ A calmer Home, faster set logging, and a clearer view of your week.
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.6 (en-GB)
+
+```
+Carbide 1.6
+
+A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+
+• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
+• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
+• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
+• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
+• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
+• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ### en-CA
 
 Canada. Identical to the proven `en-US` set. Canadian English uses the same spelling.
@@ -587,10 +643,10 @@ tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,pr
 
 ## Promotional text (en-CA)
 
-**140 characters.**
+**164 characters.**
 
 ```
-New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
+New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
 ```
 
 ## Description (en-CA)
@@ -666,6 +722,24 @@ A calmer Home, faster set logging, and a clearer view of your week.
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.6 (en-CA)
+
+```
+Carbide 1.6
+
+A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+
+• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
+• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
+• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
+• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
+• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
+• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
 ### en-AU
 
 Australia. Subtitle keeps "program". Keywords add `barbell`, `weights`, `sets`, and `planner`. Description uses "programme builder", matching the approved draft.
@@ -696,10 +770,10 @@ tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overlo
 
 ## Promotional text (en-AU)
 
-**140 characters.**
+**164 characters.**
 
 ```
-New: a calmer Home with Weekly Rhythm, inline set logging, drag-to-reschedule in Plan, scrubbable History charts, and a Sunday weekly recap.
+New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
 ```
 
 ## Description (en-AU)
@@ -773,6 +847,24 @@ A calmer Home, faster set logging, and a clearer view of your week.
 • Interactive first-win onboarding with a Day-1 preview and CSV workout import
 • Sunday weekly recap of your sessions, volume, and personal records
 • Dark-mode contrast polish
+
+Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+## What’s new (release notes) – 1.6 (en-AU)
+
+```
+Carbide 1.6
+
+A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+
+• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
+• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
+• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
+• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
+• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
+• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
