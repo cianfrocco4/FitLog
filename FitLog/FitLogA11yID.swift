@@ -170,4 +170,7 @@ enum FitLogA11yID {
     static func equipmentChip(_ chip: ExerciseEquipmentChip) -> String {
         chip.accessibilityIdentifier
     }
+    static let routineSharingPreview = "fitlog.routineSharing.preview"
+    static let routineSharingConfirm = "fitlog.routineSharing.confirm"
+    static let routineSharingPlanControls = "fitlog.routineSharing.planControls"
 }

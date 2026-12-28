@@ -152,7 +152,15 @@ final class CurrentWorkoutSessionViewModel {
     func startWorkout(_ workout: Workout, sessionPlanOrigin: WorkoutPlanRef? = nil) {
         guard !workout.exercises.isEmpty else { return }
         let logs = workout.exercises.map { ex in
-            UnilateralLogging.stampedLog(workoutExercise: ex, exercises: dataManager.globalExercises)
+            UnilateralLogging.stampedLog(
+                workoutExercise: ex,
+                exercises: dataManager.globalExercises,
+                prefilledSets: importedPrefillSets(
+                    for: ex,
+                    in: workout,
+                    sessionPlanOrigin: sessionPlanOrigin
+                )
+            )
         }
         var session = WorkoutSession(
             id: UUID(),
@@ -166,7 +174,64 @@ final class CurrentWorkoutSessionViewModel {
             session.activeExerciseIds = [firstId]
         }
         session.completedExerciseIds = []
+        let libraryID: UUID = {
+            if case .workout(let id) = sessionPlanOrigin { return id }
+            return workout.id
+        }()
+        UserDefaultsRoutineSupersetSidecarStore().apply(to: &session, libraryWorkoutID: libraryID)
         beginInProgressSession(session)
+    }
+
+    /// Imported targets seed this workout until it has a completed working set.
+    /// Unrelated history and warmup-only sessions still receive the prescribed load.
+    private func importedPrefillSets(
+        for row: WorkoutExercise,
+        in workout: Workout,
+        sessionPlanOrigin: WorkoutPlanRef?
+    ) -> [LoggedSet] {
+        if hasPriorWorkingSets(for: row, in: workout, sessionPlanOrigin: sessionPlanOrigin) {
+            return []
+        }
+        return RoutineSharingExportService.prefilledSets(from: row)
+    }
+
+    private func hasPriorWorkingSets(
+        for row: WorkoutExercise,
+        in workout: Workout,
+        sessionPlanOrigin: WorkoutPlanRef?
+    ) -> Bool {
+        var matchIds = Set<UUID>()
+        if let exerciseId = row.exerciseId { matchIds.insert(exerciseId) }
+        if let snapshotId = row.snapshot?.exerciseId { matchIds.insert(snapshotId) }
+        guard !matchIds.isEmpty else { return false }
+        return dataManager.completedSessions.contains { session in
+            guard completedSession(session, belongsTo: workout, origin: sessionPlanOrigin) else {
+                return false
+            }
+            return session.exerciseLogs.contains { log in
+                guard log.loggedSets.contains(where: { $0.setType != .warmup }) else { return false }
+                if let exerciseId = log.workoutExercise.exerciseId, matchIds.contains(exerciseId) {
+                    return true
+                }
+                if let snapshotId = log.workoutExercise.snapshot?.exerciseId, matchIds.contains(snapshotId) {
+                    return true
+                }
+                return false
+            }
+        }
+    }
+
+    private func completedSession(
+        _ session: WorkoutSession,
+        belongsTo workout: Workout,
+        origin: WorkoutPlanRef?
+    ) -> Bool {
+        guard session.endTime != nil else { return false }
+        if session.workout.id == workout.id { return true }
+        let libraryId = origin?.libraryWorkoutId ?? workout.id
+        if session.sessionPlanOrigin?.libraryWorkoutId == libraryId { return true }
+        if session.sessionPlanOrigin == nil, session.workout.id == libraryId { return true }
+        return false
     }
 
     private func beginInProgressSession(_ session: WorkoutSession) {
@@ -1001,8 +1066,12 @@ final class CurrentWorkoutSessionViewModel {
                 sessionId: session.id
             )
         }
+        let upcomingTemplate = session.exerciseLogs[exerciseIndex].prefilledSetForUpcomingLog()
         session.exerciseLogs[exerciseIndex].loggedSets.append(set)
-        session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
+        // Imported targets are working-set templates. A warmup must not consume them.
+        if resolvedSetType != .warmup || upcomingTemplate?.setType == .warmup {
+            session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
+        }
         let isAlreadyActive = session.activeExerciseIds.contains(exId)
         if isAlreadyActive {
             SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session, loggedExerciseId: exId)

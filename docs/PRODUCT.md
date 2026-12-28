@@ -66,6 +66,7 @@ Verified from [`FitLog/Features/`](../FitLog/Features/) plus the matching root v
 | Injury / training limitations | Limitation profile used by planning and Coach cards | `Features/InjuryLimitations/`, `Features/TrainingLimitations/` |
 | Missed-day rescheduling | One-tap reschedule of a missed planned day | `Features/MissedDayReschedule/` |
 | CSV import / export | Competitor CSV import with preview; free workout CSV export from History and More (`WorkoutCSVExportSettingsRow`). Free on-device AI Analysis Export (Markdown / JSON) lives on Data & Integrations. Data & Integrations archive / sessions CSV share path is gated by `PremiumFeature.dataExport` | `Features/DataIntegrations/`, `Features/History/Views/WorkoutCSVExportControls.swift`, `FitLog/DataAndIntegrationsView.swift` |
+| Routine & program sharing | Versioned JSON and `carbide://import` share links for a routine or multi-week program, with a pre-commit preview, #165 mapping memory, and limitation flags | `Features/RoutineSharing/`, [`docs/ROUTINE_SHARING_FORMAT.md`](ROUTINE_SHARING_FORMAT.md) |
 | Share cards | Summary, PR, and milestone cards | `Features/ActiveWorkout/Views/WorkoutShareCardView.swift` |
 | Onboarding | First-run welcome, path choice, weekly rhythm | `Features/Onboarding/` |
 | Account | Optional Sign in with Apple, Delete Account, Erase all app data | `Features/Account/` |

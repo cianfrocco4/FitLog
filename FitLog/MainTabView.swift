@@ -328,6 +328,9 @@ struct MainTabView: View {
             case .uitestTab(let tab):
                 guard FitLogUITestLaunch.isActive else { return }
                 rootTab = tab
+            case .importRoutine:
+                rootTab = .plan
+                NotificationCenter.default.post(name: .fitlogOpenRoutineImport, object: url)
             }
         }
     }

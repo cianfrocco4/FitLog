@@ -541,10 +541,15 @@ struct LogSetView: View {
                     Text("Drop set (optional)")
                 }
 
-                if let we = workoutExercise, !we.configurationFields.isEmpty {
-                    Section("Configuration") {
-                        ForEach(we.configurationFields, id: \.self) { field in
-                            TextField(field, text: bindingForField(field))
+                if let we = workoutExercise {
+                    let setupFields = we.configurationFields.filter {
+                        !RoutineSharingExportService.isImportedTargetField($0, in: we)
+                    }
+                    if !setupFields.isEmpty {
+                        Section("Configuration") {
+                            ForEach(setupFields, id: \.self) { field in
+                                TextField(field, text: bindingForField(field))
+                            }
                         }
                     }
                 }

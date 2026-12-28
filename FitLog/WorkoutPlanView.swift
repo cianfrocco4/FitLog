@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// View-only display order; persisted order is unchanged.
 enum ExerciseDisplayOrder: String, CaseIterable {
@@ -81,6 +82,8 @@ struct WorkoutPlanView: View {
     @State private var planFinisherQuickAddLogCountBefore: Int?
     @State private var templateSaveTick = 0
     @State private var templateReorderTick = 0
+    @State private var routineShareFileURL: URL?
+    @State private var routineShareError: String?
 
     private struct CardioPrescriptionEditItem: Identifiable {
         let id: UUID
@@ -155,6 +158,10 @@ struct WorkoutPlanView: View {
     }
 
     var body: some View {
+        planPresentation
+    }
+
+    private var planLists: some View {
         Group {
             if displayOrder == .byMuscleGroup {
                 listWithSections
@@ -162,233 +169,234 @@ struct WorkoutPlanView: View {
                 listFlat
             }
         }
-        .carbideOwnedEditMode()
-        .navigationTitle(workout.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(hidesPlanChromeForActiveWorkout ? .hidden : .automatic, for: .navigationBar)
-        .sensoryFeedback(.success, trigger: templateSaveTick)
-        .sensoryFeedback(.selection, trigger: templateReorderTick)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                if let onDone = creationFlowOnDone {
-                    Button("Done") {
-                        if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: true) {
-                            templateSaveTick += 1
+    }
+
+    private var planChrome: some View {
+        planLists
+            .carbideOwnedEditMode()
+            .navigationTitle(workout.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(hidesPlanChromeForActiveWorkout ? .hidden : .automatic, for: .navigationBar)
+            .sensoryFeedback(.success, trigger: templateSaveTick)
+            .sensoryFeedback(.selection, trigger: templateReorderTick)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    if let onDone = creationFlowOnDone {
+                        Button("Done") {
+                            if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: true) {
+                                templateSaveTick += 1
+                            }
+                            onDone()
                         }
-                        onDone()
+                            .carbideToolbarTextButton()
                     }
-                        .carbideToolbarTextButton()
+                    CarbideToolbarEditButton()
                 }
-                CarbideToolbarEditButton()
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(isThisLibrarySessionActive ? "Finish" : "Start") {
-                    if isThisLibrarySessionActive {
-                        handlePlanStopTap()
-                    } else {
-                        guard !workout.exercises.isEmpty else { return }
-                        currentVM.startWorkoutResolvingConflict(
-                            workoutForSessionStart,
-                            sessionPlanOrigin: .workout(workout.id)
-                        ) {
-                            pendingWorkoutReplace = $0
-                        }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(isThisLibrarySessionActive ? .red : .green)
-                .disabled(!isThisLibrarySessionActive && workout.exercises.isEmpty)
-                .accessibilityLabel(isThisLibrarySessionActive ? "Finish workout" : "Start workout")
-                .accessibilityHint(
-                    isThisLibrarySessionActive
-                        ? "Starts finish checks; saves to history if you confirm"
-                        : "Starts this workout as your active session"
-                )
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        newWorkoutName = workout.name
-                        showRenameAlert = true
-                    } label: {
-                        Label("Rename", systemImage: "pencil")
-                    }
-                    Picker("View", selection: $displayOrder) {
-                        ForEach(ExerciseDisplayOrder.allCases, id: \.self) { order in
-                            Text(order.rawValue).tag(order)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(isThisLibrarySessionActive ? "Finish" : "Start") {
+                        if isThisLibrarySessionActive {
+                            handlePlanStopTap()
+                        } else {
+                            guard !workout.exercises.isEmpty else { return }
+                            currentVM.startWorkoutResolvingConflict(
+                                workoutForSessionStart,
+                                sessionPlanOrigin: .workout(workout.id)
+                            ) {
+                                pendingWorkoutReplace = $0
+                            }
                         }
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    .buttonStyle(.borderedProminent)
+                    .tint(isThisLibrarySessionActive ? .red : .green)
+                    .disabled(!isThisLibrarySessionActive && workout.exercises.isEmpty)
+                    .accessibilityLabel(isThisLibrarySessionActive ? "Finish workout" : "Start workout")
+                    .accessibilityHint(
+                        isThisLibrarySessionActive
+                            ? "Starts finish checks; saves to history if you confirm"
+                            : "Starts this workout as your active session"
+                    )
                 }
-                .accessibilityLabel("Workout options")
-                .accessibilityHint("Rename workout or change exercise list view")
+                ToolbarItem(placement: .topBarTrailing) {
+                    planOptionsMenu
+                }
             }
+            .workoutBottomScrollClearance()
+    }
+
+    private var planOptionsMenu: some View {
+        Menu {
+            Button {
+                newWorkoutName = workout.name
+                showRenameAlert = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            if let routineShareFileURL {
+                ShareLink(item: routineShareFileURL) {
+                    Label("Share routine file", systemImage: "square.and.arrow.up")
+                }
+            }
+            Button {
+                copyRoutineShareLink()
+            } label: {
+                Label("Copy share link", systemImage: "link")
+            }
+            Picker("View", selection: $displayOrder) {
+                ForEach(ExerciseDisplayOrder.allCases, id: \.self) { order in
+                    Text(order.rawValue).tag(order)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "ellipsis.circle")
         }
-        .workoutBottomScrollClearance()
-        .sheet(item: $addExercisePresentation) { mode in
-            switch mode {
-            case .quickAdd:
-                PlanQuickAddExerciseSheet(
+        .accessibilityLabel("Workout options")
+        .accessibilityHint("Rename workout or change exercise list view")
+    }
+
+    private var planPresentation: some View {
+        planChrome
+            .modifier(
+                WorkoutPlanRoutineShareModifier(
+                    workout: workout,
+                    routineShareError: $routineShareError,
+                    refresh: refreshRoutineShareFile
+                )
+            )
+            .sheet(item: $addExercisePresentation) { mode in
+                switch mode {
+                case .quickAdd:
+                    PlanQuickAddExerciseSheet(
+                        workoutId: workout.id,
+                        currentVM: currentVM,
+                        presentation: $addExercisePresentation
+                    )
+                    .environment(dataVM)
+                    .environmentObject(aiService)
+                case .fullAdd(let prefillId):
+                    AddExerciseSheet(workout: workout, currentVM: currentVM, presetExerciseId: prefillId)
+                        .environment(dataVM)
+                        .environmentObject(aiService)
+                }
+            }
+            .alert("Rename Workout", isPresented: $showRenameAlert) {
+                TextField("New name", text: $newWorkoutName)
+                Button("Cancel", role: .cancel) { }
+                Button("Save") {
+                    let trimmed = newWorkoutName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let didRename = !trimmed.isEmpty && trimmed != workout.name
+                    dataVM.renameWorkout(workout, newName: newWorkoutName)
+                    if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: didRename) {
+                        templateSaveTick += 1
+                    }
+                }
+            }
+            .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
+            .navigationDestination(item: $openSlotEditorNavigation) { nav in
+                FlexibleSlotEditorView(workoutId: workout.id, slotId: nav.id, autoFocusLabelOnAppear: true)
+                    .environment(dataVM)
+                    .onDisappear {
+                        if openSlotEditorNavigation?.id == nav.id {
+                            openSlotEditorNavigation = nil
+                        }
+                    }
+            }
+            .task(id: progressionRefreshKey) {
+                refreshProgressionSuggestions()
+            }
+            .sheet(isPresented: $showAIExerciseSuggestSheet) {
+                AISuggestExercisesFillSheet(
                     workoutId: workout.id,
-                    currentVM: currentVM,
-                    presentation: $addExercisePresentation
+                    currentVM: currentVM
                 )
                 .environment(dataVM)
                 .environmentObject(aiService)
-            case .fullAdd(let prefillId):
-                AddExerciseSheet(workout: workout, currentVM: currentVM, presetExerciseId: prefillId)
-                    .environment(dataVM)
-                    .environmentObject(aiService)
+                .environment(entitlementStore)
             }
-        }
-        .alert("Rename Workout", isPresented: $showRenameAlert) {
-            TextField("New name", text: $newWorkoutName)
-            Button("Cancel", role: .cancel) { }
-            Button("Save") {
-                let trimmed = newWorkoutName.trimmingCharacters(in: .whitespacesAndNewlines)
-                let didRename = !trimmed.isEmpty && trimmed != workout.name
-                dataVM.renameWorkout(workout, newName: newWorkoutName)
-                if InteractionHapticPolicy.shouldConfirmTemplateSave(didPersistChange: didRename) {
-                    templateSaveTick += 1
+            .sheet(isPresented: $showCardioBuilder) {
+                NavigationStack {
+                    CardioWorkoutBuilderView(workoutId: workout.id, dataManager: dataVM)
+                        .environment(dataVM)
                 }
             }
-        }
-        .workoutReplaceConflictConfirmation(currentVM: currentVM, pending: $pendingWorkoutReplace)
-        .navigationDestination(item: $openSlotEditorNavigation) { nav in
-            FlexibleSlotEditorView(workoutId: workout.id, slotId: nav.id, autoFocusLabelOnAppear: true)
-                .environment(dataVM)
-                .onDisappear {
-                    if openSlotEditorNavigation?.id == nav.id {
-                        openSlotEditorNavigation = nil
+            .sheet(isPresented: $showCardioExercisePicker) {
+                CardioExercisePickerSheet { exercise in
+                    let rx = defaultCardioPrescription(for: exercise)
+                    _ = dataVM.addCardioExercise(to: workout, exercise: exercise, prescription: rx)
+                    if let updated = dataVM.workout(id: workout.id) {
+                        workout = updated
+                        currentVM.syncExercises(withUpdatedWorkout: updated)
                     }
                 }
-        }
-        .task(id: progressionRefreshKey) {
-            refreshProgressionSuggestions()
-        }
-        .sheet(isPresented: $showAIExerciseSuggestSheet) {
-            AISuggestExercisesFillSheet(
-                workoutId: workout.id,
-                currentVM: currentVM
-            )
-            .environment(dataVM)
-            .environmentObject(aiService)
-            .environment(entitlementStore)
-        }
-        .sheet(isPresented: $showCardioBuilder) {
-            NavigationStack {
-                CardioWorkoutBuilderView(workoutId: workout.id, dataManager: dataVM)
-                    .environment(dataVM)
+                .environment(dataVM)
             }
-        }
-        .sheet(isPresented: $showCardioExercisePicker) {
-            CardioExercisePickerSheet { exercise in
-                let rx = defaultCardioPrescription(for: exercise)
-                _ = dataVM.addCardioExercise(to: workout, exercise: exercise, prescription: rx)
-                if let updated = dataVM.workout(id: workout.id) {
-                    workout = updated
-                    currentVM.syncExercises(withUpdatedWorkout: updated)
+            .sheet(item: $cardioPrescriptionEdit) { item in
+                CardioRowPrescriptionEditorSheet(
+                    workoutId: workout.id,
+                    rowId: item.id,
+                    exerciseName: item.exerciseName,
+                    prescription: item.prescription
+                )
+                .environment(dataVM)
+            }
+            .modifier(planFinishDialogs)
+            .sheet(isPresented: $showPlanFinisherQuickAdd) {
+                if let session = currentVM.currentSession {
+                    SessionQuickAddExerciseSheet(
+                        workout: session.workout,
+                        currentVM: currentVM,
+                        dataVM: dataVM
+                    )
+                    .environmentObject(aiService)
                 }
             }
-            .environment(dataVM)
-        }
-        .sheet(item: $cardioPrescriptionEdit) { item in
-            CardioRowPrescriptionEditorSheet(
-                workoutId: workout.id,
-                rowId: item.id,
-                exerciseName: item.exerciseName,
-                prescription: item.prescription
-            )
-            .environment(dataVM)
-        }
-        .confirmationDialog(
-            "Finish without logging any sets?",
-            isPresented: $showPlanFinishEmptyConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Finish anyway", role: .destructive) {
-                currentVM.finishWorkoutFromUI(showCompletionSummary: true)
-                planCardioFinisherOffered = false
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog(
-            "Some exercises have no logged sets",
-            isPresented: $showPlanFinishUnresolvedConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Finish anyway", role: .destructive) {
-                proceedPlanStopAfterUnresolvedCheck()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(planUnresolvedExerciseNames.joined(separator: ", "))
-        }
-        .confirmationDialog(
-            "Add a cardio finisher?",
-            isPresented: $showPlanCardioFinisherOffer,
-            titleVisibility: .visible
-        ) {
-            Button("Quick 10 min") {
-                if let template = CardioQuickAddTemplate.all.first,
-                   let exercise = template.resolveExercise(in: dataVM.globalExercises),
-                   currentVM.appendCardioExerciseToSession(exercise: exercise, prescription: template.prescription) {
+            .onChange(of: showPlanFinisherQuickAdd) { _, isPresented in
+                guard !isPresented, let before = planFinisherQuickAddLogCountBefore else { return }
+                planFinisherQuickAddLogCountBefore = nil
+                let after = currentVM.currentSession?.exerciseLogs.count ?? 0
+                if after > before {
                     planCardioFinisherOffered = true
                     if let idx = currentVM.currentSession?.exerciseLogs.indices.last {
                         openPullUpToExerciseLogIndex?(idx)
                     }
-                } else {
-                    showPlanCardioResolveFailureAlert = true
                 }
             }
-            .accessibilityLabel("Quick 10 minute cardio finisher")
-            .accessibilityHint("Adds a 10 minute zone 2 cardio exercise to this workout.")
-            Button("Choose exercise…") {
+    }
+
+    private var planFinishDialogs: WorkoutPlanFinishDialogsModifier {
+        WorkoutPlanFinishDialogsModifier(
+            showPlanFinishEmptyConfirm: $showPlanFinishEmptyConfirm,
+            showPlanFinishUnresolvedConfirm: $showPlanFinishUnresolvedConfirm,
+            showPlanCardioFinisherOffer: $showPlanCardioFinisherOffer,
+            showPlanCardioResolveFailureAlert: $showPlanCardioResolveFailureAlert,
+            planUnresolvedExerciseNames: planUnresolvedExerciseNames,
+            onFinishEmpty: {
+                currentVM.finishWorkoutFromUI(showCompletionSummary: true)
+                planCardioFinisherOffered = false
+            },
+            onFinishUnresolved: proceedPlanStopAfterUnresolvedCheck,
+            onQuickCardioFinisher: applyQuickPlanCardioFinisher,
+            onChooseCardioFinisher: {
                 planFinisherQuickAddLogCountBefore = currentVM.currentSession?.exerciseLogs.count
                 showPlanFinisherQuickAdd = true
-            }
-            .accessibilityLabel("Choose cardio exercise")
-            .accessibilityHint("Opens the exercise picker to add a cardio finisher.")
-            Button("Skip") {
+            },
+            onSkipCardioFinisher: {
                 planCardioFinisherOffered = true
                 currentVM.finishWorkoutFromUI(showCompletionSummary: true)
             }
-            .accessibilityLabel("Skip cardio finisher")
-            .accessibilityHint("Finishes the workout without adding cardio.")
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Optional cardio after your main work. You can log it now or skip and finish.")
-        }
-        .alert(
-            "No cardio exercises",
-            isPresented: $showPlanCardioResolveFailureAlert
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Add a cardio exercise to your library first, then try again.")
-        }
-        .sheet(isPresented: $showPlanFinisherQuickAdd) {
-            if let session = currentVM.currentSession {
-                SessionQuickAddExerciseSheet(
-                    workout: session.workout,
-                    currentVM: currentVM,
-                    dataVM: dataVM
-                )
-                .environmentObject(aiService)
+        )
+    }
+
+    private func applyQuickPlanCardioFinisher() {
+        if let template = CardioQuickAddTemplate.all.first,
+           let exercise = template.resolveExercise(in: dataVM.globalExercises),
+           currentVM.appendCardioExerciseToSession(exercise: exercise, prescription: template.prescription) {
+            planCardioFinisherOffered = true
+            if let idx = currentVM.currentSession?.exerciseLogs.indices.last {
+                openPullUpToExerciseLogIndex?(idx)
             }
-        }
-        .onChange(of: showPlanFinisherQuickAdd) { _, isPresented in
-            guard !isPresented, let before = planFinisherQuickAddLogCountBefore else { return }
-            planFinisherQuickAddLogCountBefore = nil
-            let after = currentVM.currentSession?.exerciseLogs.count ?? 0
-            if after > before {
-                planCardioFinisherOffered = true
-                if let idx = currentVM.currentSession?.exerciseLogs.indices.last {
-                    openPullUpToExerciseLogIndex?(idx)
-                }
-            }
+        } else {
+            showPlanCardioResolveFailureAlert = true
         }
     }
 
@@ -953,6 +961,115 @@ struct WorkoutPlanView: View {
         } catch {
             suggestionsResult = .failure(error)
         }
+    }
+
+    private func refreshRoutineShareFile() {
+        let document = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: dataVM.globalExercises,
+            sidecar: UserDefaultsRoutineSupersetSidecarStore()
+        )
+        routineShareFileURL = try? RoutineSharingExportService.jsonFile(for: document)
+    }
+
+    private func copyRoutineShareLink() {
+        let document = RoutineSharingExportService.exportRoutine(
+            workout,
+            library: dataVM.globalExercises,
+            sidecar: UserDefaultsRoutineSupersetSidecarStore()
+        )
+        do {
+            let url = try RoutineShareLinkCodec.makeURL(for: document)
+            UIPasteboard.general.string = url.absoluteString
+            routineShareError = nil
+        } catch let error as RoutineSharingError {
+            routineShareError = error.errorDescription
+        } catch {
+            routineShareError = RoutineSharingError.oversizedShareLink.errorDescription
+        }
+    }
+}
+
+private struct WorkoutPlanRoutineShareModifier: ViewModifier {
+    let workout: Workout
+    @Binding var routineShareError: String?
+    let refresh: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: refresh)
+            .onChange(of: workout) { _, _ in
+                refresh()
+            }
+            .alert("Share link", isPresented: Binding(
+                get: { routineShareError != nil },
+                set: { if !$0 { routineShareError = nil } }
+            )) {
+                Button("OK", role: .cancel) { routineShareError = nil }
+            } message: {
+                Text(routineShareError ?? "")
+            }
+    }
+}
+
+private struct WorkoutPlanFinishDialogsModifier: ViewModifier {
+    @Binding var showPlanFinishEmptyConfirm: Bool
+    @Binding var showPlanFinishUnresolvedConfirm: Bool
+    @Binding var showPlanCardioFinisherOffer: Bool
+    @Binding var showPlanCardioResolveFailureAlert: Bool
+    let planUnresolvedExerciseNames: [String]
+    let onFinishEmpty: () -> Void
+    let onFinishUnresolved: () -> Void
+    let onQuickCardioFinisher: () -> Void
+    let onChooseCardioFinisher: () -> Void
+    let onSkipCardioFinisher: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(
+                "Finish without logging any sets?",
+                isPresented: $showPlanFinishEmptyConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Finish anyway", role: .destructive, action: onFinishEmpty)
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog(
+                "Some exercises have no logged sets",
+                isPresented: $showPlanFinishUnresolvedConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Finish anyway", role: .destructive, action: onFinishUnresolved)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(planUnresolvedExerciseNames.joined(separator: ", "))
+            }
+            .confirmationDialog(
+                "Add a cardio finisher?",
+                isPresented: $showPlanCardioFinisherOffer,
+                titleVisibility: .visible
+            ) {
+                Button("Quick 10 min", action: onQuickCardioFinisher)
+                    .accessibilityLabel("Quick 10 minute cardio finisher")
+                    .accessibilityHint("Adds a 10 minute zone 2 cardio exercise to this workout.")
+                Button("Choose exercise…", action: onChooseCardioFinisher)
+                    .accessibilityLabel("Choose cardio exercise")
+                    .accessibilityHint("Opens the exercise picker to add a cardio finisher.")
+                Button("Skip", action: onSkipCardioFinisher)
+                    .accessibilityLabel("Skip cardio finisher")
+                    .accessibilityHint("Finishes the workout without adding cardio.")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Optional cardio after your main work. You can log it now or skip and finish.")
+            }
+            .alert(
+                "No cardio exercises",
+                isPresented: $showPlanCardioResolveFailureAlert
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Add a cardio exercise to your library first, then try again.")
+            }
     }
 }
 
