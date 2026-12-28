@@ -89,6 +89,7 @@ final class RampInModel {
     /// Counts a qualifying completed workout once per session ID.
     func recordCompletedSession(_ session: WorkoutSession, asOf now: Date = Date()) {
         guard session.isCompleted else { return }
+        guard sessionHasLoggedTraining(session) else { return }
         guard envelope.isActive else { return }
         if envelope.countedSessionIDs.contains(session.id) { return }
         envelope.countedSessionIDs.append(session.id)
@@ -115,5 +116,14 @@ final class RampInModel {
     private func persist() {
         envelope.schemaVersion = RampInEnvelopeV1.currentSchemaVersion
         try? store.saveEnvelope(envelope)
+    }
+
+    /// Empty finishes, warmup-only logs, and accidental starts are not Ramp-in sessions.
+    private func sessionHasLoggedTraining(_ session: WorkoutSession) -> Bool {
+        session.exerciseLogs.contains { log in
+            log.loggedSets.contains { set in
+                set.countsTowardRecommendedSets || set.countsTowardCardioTotals
+            }
+        }
     }
 }

@@ -214,13 +214,18 @@ struct MoreTabRootView: View {
     }
 
     private var moreTrainingPresetsValue: String {
-        if rampInModel.isActive {
+        let rampActive = rampInModel.isActive
+        let presetActive = conservativeTrainingPresetModel.isActive
+        switch (rampActive, presetActive) {
+        case (true, true):
+            return "\(RampInCopy.featureTitle) · \(conservativeTrainingPresetModel.kind.displayTitle)"
+        case (true, false):
             return RampInCopy.featureTitle
-        }
-        if conservativeTrainingPresetModel.isActive {
+        case (false, true):
             return conservativeTrainingPresetModel.kind.displayTitle
+        case (false, false):
+            return ConservativeTrainingPresetCopy.offTitle
         }
-        return ConservativeTrainingPresetCopy.offTitle
     }
 
     private var moreAthleteStatus: AthleteStatusPresentation {

@@ -45,6 +45,87 @@ enum RampInProgramOverlay {
         }
     }
 
+    /// Applies the same session overlay used by `startWorkout` to a repeated session.
+    /// Restores library programmed volume first so an already-ramped snapshot is not trimmed twice.
+    static func applyRepeatSessionOverlay(
+        to session: inout WorkoutSession,
+        programmedWorkout: Workout? = nil,
+        envelope: RampInEnvelopeV1
+    ) {
+        guard envelope.isActive else { return }
+        restoreProgrammedRecommendedSets(from: programmedWorkout, onto: &session)
+        apply(to: &session.workout, envelope: envelope)
+        syncRepeatedLogs(with: session.workout, onto: &session)
+    }
+
+    private static func restoreProgrammedRecommendedSets(
+        from programmedWorkout: Workout?,
+        onto session: inout WorkoutSession
+    ) {
+        guard let programmedWorkout else { return }
+        for index in session.workout.exercises.indices {
+            let current = session.workout.exercises[index]
+            guard current.cardioPrescription == nil else { continue }
+            guard let match = matchingProgrammedExercise(current, in: programmedWorkout) else { continue }
+            session.workout.exercises[index].recommendedSets = max(
+                current.recommendedSets,
+                match.recommendedSets
+            )
+        }
+        for index in session.exerciseLogs.indices {
+            let current = session.exerciseLogs[index].workoutExercise
+            guard current.cardioPrescription == nil else { continue }
+            guard let match = matchingProgrammedExercise(current, in: programmedWorkout) else { continue }
+            session.exerciseLogs[index].workoutExercise.recommendedSets = max(
+                current.recommendedSets,
+                match.recommendedSets
+            )
+        }
+    }
+
+    private static func matchingProgrammedExercise(
+        _ exercise: WorkoutExercise,
+        in workout: Workout
+    ) -> WorkoutExercise? {
+        if let match = workout.exercises.first(where: { $0.id == exercise.id }) {
+            return match
+        }
+        guard let exerciseId = exercise.exerciseId else { return nil }
+        return workout.exercises.first(where: { $0.exerciseId == exerciseId })
+    }
+
+    private static func syncRepeatedLogs(with workout: Workout, onto session: inout WorkoutSession) {
+        let recommendedByID = Dictionary(
+            uniqueKeysWithValues: workout.exercises.map { ($0.id, $0.recommendedSets) }
+        )
+        for index in session.exerciseLogs.indices {
+            let workoutExerciseID = session.exerciseLogs[index].workoutExercise.id
+            if let recommended = recommendedByID[workoutExerciseID] {
+                session.exerciseLogs[index].workoutExercise.recommendedSets = recommended
+            }
+            trimWorkingPrefills(
+                &session.exerciseLogs[index],
+                to: session.exerciseLogs[index].workoutExercise.recommendedSets
+            )
+        }
+    }
+
+    private static func trimWorkingPrefills(_ log: inout ExerciseLog, to recommendedSets: Int) {
+        guard log.workoutExercise.cardioPrescription == nil else { return }
+        let target = max(1, recommendedSets)
+        var keptWorking = 0
+        log.prefilledSets = log.prefilledSets.filter { set in
+            if set.setType == .warmup || set.cardioMetrics != nil {
+                return true
+            }
+            if keptWorking < target {
+                keptWorking += 1
+                return true
+            }
+            return false
+        }
+    }
+
     static func originalSetsMatch(_ lhs: DynamicProgram, _ rhs: DynamicProgram) -> Bool {
         lhs.blocks.map { block in
             block.weeklyTemplates.map { template in

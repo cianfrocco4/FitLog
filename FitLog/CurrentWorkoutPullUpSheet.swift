@@ -4251,6 +4251,10 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func rampInNotice(for log: ExerciseLog) -> RampInNotice? {
         guard rampInModel.isActive else { return nil }
+        guard !CardioWorkoutExerciseHelpers.isCardioLoggingRow(
+            log.workoutExercise,
+            exercises: dataVM.globalExercises
+        ) else { return nil }
         guard let exercise = libraryExercise(for: log) ?? fallbackOverloadExercise(for: log) else { return nil }
         let now = Date()
         let dayKey = TrainingProgramState.dayKey(for: now)

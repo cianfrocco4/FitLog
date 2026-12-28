@@ -2145,7 +2145,12 @@ final class CurrentWorkoutSessionViewModel {
         now: Date = Date(),
         onNeedReplaceConfirmation: @escaping (PendingWorkoutReplace) -> Void
     ) {
-        let repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: now)
+        var repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: now)
+        let libraryID = completed.sessionPlanOrigin?.libraryWorkoutId ?? completed.workout.id
+        RampInRuntime.applyRepeatSessionOverlay(
+            to: &repeated,
+            programmedWorkout: dataManager.workout(id: libraryID)
+        )
         switch resolveStartingResumedSession(repeated) {
         case .performStart:
             beginInProgressSession(repeated)

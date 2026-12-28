@@ -70,6 +70,23 @@ struct RampInTests {
         #expect(model.remainingSessions == 2)
     }
 
+    @Test func emptyAndWarmupOnlySessionsDoNotAdvanceRamp() {
+        let model = RampInModel(store: InMemoryRampInStore())
+        model.turnOn(sessionCount: .three)
+
+        model.recordCompletedSession(emptyCompletedSession())
+        #expect(model.completedSessions == 0)
+        #expect(model.remainingSessions == 3)
+
+        model.recordCompletedSession(warmupOnlyCompletedSession())
+        #expect(model.completedSessions == 0)
+        #expect(model.isActive)
+
+        model.recordCompletedSession(completedSession())
+        #expect(model.completedSessions == 1)
+        #expect(model.remainingSessions == 2)
+    }
+
     @Test func turnOffIsImmediateAndReversible() {
         let model = RampInModel(store: InMemoryRampInStore())
         model.turnOn(sessionCount: .six)
@@ -236,6 +253,59 @@ struct RampInTests {
         #expect(aiProgram.blocks[0].weeklyTemplates[0].slots[0].sets == 4)
     }
 
+    @Test func repeatSessionOverlayTrimsVolumeWithoutDoubleReducingLibrarySets() {
+        var envelope = RampInEnvelopeV1.empty
+        envelope.isEnabled = true
+        envelope.sessionCount = .three
+        envelope.startedAt = Date()
+
+        let exercise = benchPress()
+        let workoutExercise = WorkoutExercise(
+            id: UUID(),
+            exercise: exercise,
+            recommendedSets: 4,
+            recommendedReps: "8-12"
+        )
+        let programmed = Workout(id: UUID(), name: "Push", exercises: [workoutExercise])
+        let start = Date()
+        let logged = (0..<4).map { offset in
+            LoggedSet(
+                id: UUID(),
+                weight: 135,
+                reps: 8,
+                restTime: 90,
+                timestamp: start.addingTimeInterval(Double(offset) * 90),
+                setType: offset == 0 ? .warmup : .working
+            )
+        }
+        var rampedExercise = workoutExercise
+        rampedExercise.recommendedSets = 2
+        let completed = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: programmed.id, name: "Push", exercises: [rampedExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: rampedExercise, loggedSets: logged)
+            ]
+        )
+
+        var repeated = WorkoutSession.repeatingFromCompletedSession(completed, now: start.addingTimeInterval(86_400))
+        #expect(repeated.workout.exercises[0].recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 3)
+
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &repeated,
+            programmedWorkout: programmed,
+            envelope: envelope
+        )
+        #expect(repeated.workout.exercises[0].recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].workoutExercise.recommendedSets == 2)
+        #expect(repeated.exerciseLogs[0].prefilledSets.filter { $0.setType == .warmup }.count == 1)
+        #expect(repeated.exerciseLogs[0].prefilledSets.filter { $0.setType == .working }.count == 2)
+        #expect(programmed.exercises[0].recommendedSets == 4)
+    }
+
     @Test func promptBlockIsBoundedAndEmptyWhenOff() {
         #expect(RampInPromptBlock.build(envelope: .empty) == "")
         var envelope = RampInEnvelopeV1.empty
@@ -246,8 +316,11 @@ struct RampInTests {
         #expect(block.contains(RampInPromptBlock.openingDelimiter))
         #expect(block.contains(RampInPromptBlock.closingDelimiter))
         #expect(block.contains("RPE 6–7") || block.contains("RPE 6-7"))
+        #expect(block.contains("Keep saved working-set volume intact"))
+        #expect(block.contains("1–2 fewer working sets") == false)
         #expect(block.count <= RampInPromptBlock.maxCharacters)
         #expect(RampInPromptBlock.guardrailInstruction.contains("not medical advice"))
+        #expect(RampInPromptBlock.guardrailInstruction.contains("saved working-set volume intact"))
         #expect(RampInCopy.subtitle.contains("3–6 sessions") || RampInCopy.subtitle.contains("3-6 sessions"))
         #expect(RampInCopy.featureTitle == "Ramp-in")
         #expect(RampInCopy.subtitle.localizedCaseInsensitiveContains("Returning from a break") == false)
@@ -289,6 +362,39 @@ struct RampInTests {
             workout: Workout(id: UUID(), name: "Push", exercises: [workoutExercise]),
             startTime: start,
             endTime: start.addingTimeInterval(1_800),
+            exerciseLogs: [log]
+        )
+    }
+
+    private func emptyCompletedSession() -> WorkoutSession {
+        let start = Date()
+        return WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Quick workout", exercises: []),
+            startTime: start,
+            endTime: start.addingTimeInterval(30),
+            exerciseLogs: []
+        )
+    }
+
+    private func warmupOnlyCompletedSession() -> WorkoutSession {
+        let start = Date()
+        let exercise = benchPress()
+        let workoutExercise = WorkoutExercise(id: UUID(), exercise: exercise, recommendedReps: "8-12")
+        let set = LoggedSet(
+            id: UUID(),
+            weight: 45,
+            reps: 8,
+            restTime: 60,
+            timestamp: start,
+            setType: .warmup
+        )
+        let log = ExerciseLog(id: UUID(), workoutExercise: workoutExercise, loggedSets: [set])
+        return WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [workoutExercise]),
+            startTime: start,
+            endTime: start.addingTimeInterval(300),
             exerciseLogs: [log]
         )
     }

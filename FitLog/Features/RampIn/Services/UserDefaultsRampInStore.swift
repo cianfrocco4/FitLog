@@ -124,4 +124,18 @@ enum RampInRuntime {
         guard envelope.isActive else { return }
         RampInProgramOverlay.apply(to: &workout, envelope: envelope)
     }
+
+    static func applyRepeatSessionOverlay(
+        to session: inout WorkoutSession,
+        programmedWorkout: Workout? = nil,
+        store: any RampInStoring = UserDefaultsRampInStore()
+    ) {
+        let envelope = store.loadEnvelope()
+        guard envelope.isActive else { return }
+        RampInProgramOverlay.applyRepeatSessionOverlay(
+            to: &session,
+            programmedWorkout: programmedWorkout,
+            envelope: envelope
+        )
+    }
 }
