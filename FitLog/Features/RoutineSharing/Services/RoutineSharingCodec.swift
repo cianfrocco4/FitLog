@@ -9,6 +9,9 @@ import Foundation
 
 enum RoutineSharingCodec {
     static let maxJSONBytes = 65_536
+    static let maxFileJSONBytes = 1_048_576
+    static let maxWeightPounds = 10_000.0
+    static let maxWeightKilograms = 5_000.0
 
     static func encode(_ document: RoutineSharingDocument) throws -> Data {
         let validated = try validate(document)
@@ -17,8 +20,39 @@ enum RoutineSharingCodec {
         return try encoder.encode(validated)
     }
 
+    /// Reads a JSON file only after its on-disk size is within the file-import cap.
+    static func data(fromFile url: URL) throws -> Data {
+        let values: URLResourceValues
+        do {
+            values = try url.resourceValues(forKeys: [.fileSizeKey])
+        } catch {
+            throw RoutineSharingError.unreadableFile
+        }
+        if let size = values.fileSize, size > maxFileJSONBytes {
+            throw RoutineSharingError.oversizedFile
+        }
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: url)
+        } catch {
+            throw RoutineSharingError.unreadableFile
+        }
+        defer { try? handle.close() }
+        let data: Data
+        do {
+            data = try handle.read(upToCount: maxFileJSONBytes + 1) ?? Data()
+        } catch {
+            throw RoutineSharingError.unreadableFile
+        }
+        guard data.count <= maxFileJSONBytes else {
+            throw RoutineSharingError.oversizedFile
+        }
+        return data
+    }
+
     static func decode(_ data: Data) throws -> RoutineSharingDocument {
         guard !data.isEmpty else { throw RoutineSharingError.malformedJSON }
+        guard data.count <= maxFileJSONBytes else { throw RoutineSharingError.oversizedFile }
         let decoded: RoutineSharingDocument
         do {
             decoded = try JSONDecoder().decode(RoutineSharingDocument.self, from: data)
@@ -79,6 +113,7 @@ enum RoutineSharingCodec {
                     if let rest = cleaned.restSeconds {
                         cleaned.restSeconds = min(max(0, rest), 600)
                     }
+                    try validateWeight(cleaned)
                     if let group = cleaned.supersetGroup?.trimmingCharacters(in: .whitespacesAndNewlines), !group.isEmpty {
                         cleaned.supersetGroup = group
                     } else {
@@ -109,5 +144,17 @@ enum RoutineSharingCodec {
         }
 
         return copy
+    }
+
+    private static func validateWeight(_ exercise: RoutineSharingExercise) throws {
+        guard let weight = exercise.weight else { return }
+        guard weight.isFinite, weight >= 0 else {
+            throw RoutineSharingError.invalidStructure("“\(exercise.name)” has an invalid target weight.")
+        }
+        let unit = exercise.weightUnit ?? .lb
+        let limit = unit == .kg ? maxWeightKilograms : maxWeightPounds
+        guard weight <= limit else {
+            throw RoutineSharingError.invalidStructure("“\(exercise.name)” has an invalid target weight.")
+        }
     }
 }

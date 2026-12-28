@@ -63,7 +63,7 @@ Nothing in this format is executed. Import always shows a preview and writes onl
 | `exercises[].name` | yes | Exercise name as exported. Import maps it through the #165 matcher. |
 | `exercises[].sets` | yes | Integer `1...20`. |
 | `exercises[].reps` | yes | Target reps, including ranges such as `8-12`. |
-| `exercises[].weight` | no | Target load. |
+| `exercises[].weight` | no | Target load. Must be finite and `>= 0`. Maximum `10000` lb or `5000` kg. |
 | `exercises[].weightUnit` | no | `lb` or `kg`. Defaults to `lb` when `weight` is present. |
 | `exercises[].restSeconds` | no | Rest target in seconds. Defaults to `90`. |
 | `exercises[].supersetGroup` | no | Shared label (`A`, `B`, …) for a superset or circuit. |
@@ -90,6 +90,7 @@ Safety limits:
 
 - Encoded payload length ≤ 24,000 characters.
 - Decoded / decompressed JSON ≤ 65,536 bytes.
+- JSON file import ≤ 1,048,576 bytes. The file size is checked before the file is read.
 - Payload alphabet is base64url plus the `j.` / `z.` prefix.
 - Only the `import` host is honored. Other hosts and schemes are ignored.
 - A corrupt, oversized, or truncated payload shows an error and imports nothing.
@@ -101,5 +102,6 @@ Large programs should be shared as a `.json` file when the link would exceed the
 1. Parse and validate the document. Fail closed.
 2. Show a preview: name, weeks/days, exercises, set/rep/weight/rest targets, superset badges, Matched / Suggested / Unmatched mapping, and active training-limitation flags.
 3. Mapping remaps stay in memory until Confirm. Confirmed remaps are saved to the #165 mapping-memory store.
-4. Confirm creates **new** library workouts. Existing routines and programs are never overwritten. A name collision requires an explicit “Create as new” choice.
-5. Starting an imported workout still runs the existing training-limitation checks (#147 / #163).
+4. Confirm creates **new** library workouts. Existing routines are never overwritten. A routine name collision requires an explicit “Create as new” choice.
+5. Carbide keeps one active program. Importing a program while another is active requires an explicit choice: **Replace active program** or **Import workouts only**. The preview never describes that import as creating a second active program copy.
+6. Starting an imported workout still runs the existing training-limitation checks (#147 / #163).

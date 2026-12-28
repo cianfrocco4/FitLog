@@ -12,10 +12,12 @@ struct RoutineSharingPreviewSheet: View {
     var library: [Exercise] = []
     var errorMessage: String? = nil
     var collisionConfirmed: Bool = false
+    var programImportMode: RoutineSharingProgramImportMode? = nil
     var onAcceptSuggestion: (CSVExerciseMappingRow) -> Void = { _ in }
     var onRemap: (CSVExerciseMappingRow, Exercise) -> Void = { _, _ in }
     var onCreateCustom: (CSVExerciseMappingRow, String) -> Void = { _, _ in }
     var onConfirmCollision: () -> Void = {}
+    var onChooseProgramImportMode: (RoutineSharingProgramImportMode) -> Void = { _ in }
     var onImport: () -> Void
     var onCancel: () -> Void = {}
 
@@ -36,6 +38,9 @@ struct RoutineSharingPreviewSheet: View {
                         limitationCard
                     }
                     mappingSection
+                    if preview.requiresActiveProgramChoice {
+                        activeProgramCard
+                    }
                     if preview.requiresNameCollisionConfirmation {
                         collisionCard
                     }
@@ -217,6 +222,39 @@ struct RoutineSharingPreviewSheet: View {
         }
     }
 
+    private var activeProgramCard: some View {
+        VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
+            Text("Program already active")
+                .carbideRowTitle()
+                .foregroundStyle(FitlogPalette.primaryText)
+            Text(activeProgramMessage)
+                .carbideCaption()
+                .foregroundStyle(FitlogPalette.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Replace active program") {
+                onChooseProgramImportMode(.replaceActiveProgram)
+            }
+            .buttonStyle(.bordered)
+            .carbideTapTarget()
+            .accessibilityHint("Saves the imported workouts and replaces the active program")
+            Button("Import workouts only") {
+                onChooseProgramImportMode(.importWorkoutsOnly)
+            }
+            .buttonStyle(.bordered)
+            .carbideTapTarget()
+            .accessibilityHint("Adds the imported workouts and keeps the current active program")
+            if let programImportMode {
+                Text(programImportModeCaption(programImportMode))
+                    .carbideCaption()
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(CarbideSpacing.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .carbideCardChrome()
+    }
+
     private var collisionCard: some View {
         VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
             Text("Name already in use")
@@ -227,14 +265,14 @@ struct RoutineSharingPreviewSheet: View {
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if collisionConfirmed {
-                Text("Import will create a new copy. Existing routines and programs stay unchanged.")
+                Text("Import will add new workouts. Existing routines stay unchanged.")
                     .carbideCaption()
                     .foregroundStyle(FitlogPalette.primaryText)
             } else {
                 Button("Create as new") { onConfirmCollision() }
                     .buttonStyle(.bordered)
                     .carbideTapTarget()
-                    .accessibilityHint("Keeps existing routines and imports a new copy")
+                    .accessibilityHint("Keeps existing routines and imports new workouts")
             }
         }
         .padding(CarbideSpacing.cardPadding)
@@ -256,15 +294,28 @@ struct RoutineSharingPreviewSheet: View {
     }
 
     private var canImport: Bool {
-        errorMessage == nil && (!preview.requiresNameCollisionConfirmation || collisionConfirmed)
+        errorMessage == nil
+            && (!preview.requiresNameCollisionConfirmation || collisionConfirmed)
+            && (!preview.requiresActiveProgramChoice || programImportMode != nil)
+    }
+
+    private var activeProgramMessage: String {
+        let name = preview.activeProgramName ?? "the current program"
+        return "“\(name)” is already the active program. Carbide keeps one active program, so choose whether to replace it or import the day workouts only."
+    }
+
+    private func programImportModeCaption(_ mode: RoutineSharingProgramImportMode) -> String {
+        switch mode {
+        case .replaceActiveProgram:
+            return "Import will save the day workouts and replace the active program."
+        case .importWorkoutsOnly:
+            return "Import will add the day workouts and keep the current active program."
+        }
     }
 
     private var collisionMessage: String {
-        if let program = preview.collidingProgramName {
-            return "“\(program)” is already an active program. Importing creates a new copy and does not overwrite it until you confirm."
-        }
         let names = preview.collidingWorkoutNames.joined(separator: ", ")
-        return "“\(names)” already exists. Importing creates a new copy and never overwrites the existing routine."
+        return "“\(names)” already exists. Importing adds new workouts and never overwrites the existing routine."
     }
 
     private func mappingCaption(for row: CSVExerciseMappingRow) -> String {
@@ -336,7 +387,7 @@ struct RoutineSharingPreviewSheet: View {
             mappingRows: [],
             limitationFlags: [],
             collidingWorkoutNames: [],
-            collidingProgramName: nil
+            activeProgramName: nil
         ),
         onImport: {}
     )

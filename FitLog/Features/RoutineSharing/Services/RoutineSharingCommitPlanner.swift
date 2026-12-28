@@ -12,10 +12,14 @@ enum RoutineSharingCommitPlanner {
         preview: RoutineSharingPreview,
         library: [Exercise],
         existingWorkoutNames: [String],
-        collisionResolution: RoutineSharingCollisionResolution?
+        collisionResolution: RoutineSharingCollisionResolution?,
+        programImportMode: RoutineSharingProgramImportMode? = nil
     ) throws -> RoutineSharingCommitPlan {
         if preview.requiresNameCollisionConfirmation, collisionResolution == nil {
             throw RoutineSharingError.nameCollisionNeedsConfirmation
+        }
+        if preview.requiresActiveProgramChoice, programImportMode == nil {
+            throw RoutineSharingError.activeProgramChoiceRequired
         }
 
         var workingLibrary = library
@@ -89,7 +93,9 @@ enum RoutineSharingCommitPlanner {
 
         let program: DynamicProgram?
         let materialized: [UUID: UUID]
-        if preview.document.kind == .program {
+        let keepImportedProgram = preview.document.kind == .program
+            && programImportMode != .importWorkoutsOnly
+        if keepImportedProgram {
             let built = makeProgram(
                 document: preview.document,
                 templatesByDay: templatesByDay

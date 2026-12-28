@@ -89,9 +89,11 @@ enum RoutineSharingError: LocalizedError, Equatable {
     case emptyStructure
     case invalidStructure(String)
     case oversizedShareLink
+    case oversizedFile
     case corruptShareLink
     case unreadableFile
     case nameCollisionNeedsConfirmation
+    case activeProgramChoiceRequired
     case nothingToImport
 
     var errorDescription: String? {
@@ -106,12 +108,16 @@ enum RoutineSharingError: LocalizedError, Equatable {
             return detail
         case .oversizedShareLink:
             return "This share link is too large. Ask for a JSON file instead."
+        case .oversizedFile:
+            return "This JSON file is too large to import."
         case .corruptShareLink:
             return "This share link is damaged or incomplete."
         case .unreadableFile:
             return "Could not read the selected file."
         case .nameCollisionNeedsConfirmation:
-            return "A routine or program with this name already exists. Confirm creating a new copy."
+            return "A routine with this name already exists. Confirm creating a new copy."
+        case .activeProgramChoiceRequired:
+            return "A program is already active. Choose whether to replace it or import the workouts only."
         case .nothingToImport:
             return "There is nothing to import."
         }
@@ -132,10 +138,15 @@ struct RoutineSharingPreview: Equatable, Sendable {
     var mappingRows: [CSVExerciseMappingRow]
     var limitationFlags: [RoutineSharingLimitationFlag]
     var collidingWorkoutNames: [String]
-    var collidingProgramName: String?
+    /// Name of the program already occupying the single active-program slot.
+    var activeProgramName: String?
 
     var requiresNameCollisionConfirmation: Bool {
-        !collidingWorkoutNames.isEmpty || collidingProgramName != nil
+        !collidingWorkoutNames.isEmpty
+    }
+
+    var requiresActiveProgramChoice: Bool {
+        document.kind == .program && activeProgramName != nil
     }
 
     var matchedMappingRows: [CSVExerciseMappingRow] {
@@ -153,6 +164,11 @@ struct RoutineSharingPreview: Equatable, Sendable {
 
 enum RoutineSharingCollisionResolution: Equatable, Sendable {
     case createAsNew
+}
+
+enum RoutineSharingProgramImportMode: Equatable, Sendable {
+    case replaceActiveProgram
+    case importWorkoutsOnly
 }
 
 struct RoutineSharingCommitPlan: Equatable, Sendable {

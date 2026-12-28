@@ -15,6 +15,7 @@ final class RoutineSharingImportCoordinator {
     var errorMessage: String?
     var mappingOverrides: [CSVExerciseMappingOverride] = []
     var collisionResolution: RoutineSharingCollisionResolution?
+    var programImportMode: RoutineSharingProgramImportMode?
     var source: RoutineSharingImportSource = .jsonFile
 
     private var remapStore: any CSVExerciseRemapStoring
@@ -37,6 +38,7 @@ final class RoutineSharingImportCoordinator {
         errorMessage = nil
         mappingOverrides = []
         collisionResolution = nil
+        programImportMode = nil
     }
 
     func loadJSON(
@@ -154,6 +156,10 @@ final class RoutineSharingImportCoordinator {
         collisionResolution = .createAsNew
     }
 
+    func chooseProgramImportMode(_ mode: RoutineSharingProgramImportMode) {
+        programImportMode = mode
+    }
+
     /// Builds a commit plan. Does not persist workouts, programs, or mapping memory.
     func makeCommitPlan(
         library: [Exercise],
@@ -164,7 +170,8 @@ final class RoutineSharingImportCoordinator {
             preview: preview,
             library: library,
             existingWorkoutNames: existingWorkoutNames,
-            collisionResolution: collisionResolution
+            collisionResolution: collisionResolution,
+            programImportMode: programImportMode
         )
     }
 
@@ -191,6 +198,7 @@ final class RoutineSharingImportCoordinator {
     private func load(_ work: () throws -> RoutineSharingPreview) {
         mappingOverrides = []
         collisionResolution = nil
+        programImportMode = nil
         do {
             preview = try work()
             errorMessage = nil

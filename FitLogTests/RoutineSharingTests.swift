@@ -599,6 +599,148 @@ struct RoutineSharingTests {
         #expect(exported.weeks[0].days[0].exercises.map(\.supersetOrder) == [0, 1, 0, 1])
     }
 
+    @Test func importingProgramWhileAnotherIsActiveRequiresAnExplicitChoice() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let document = sampleProgram(name: "Imported Block", exercise: bench)
+        let preview = RoutineSharingImportService.preview(
+            document: document,
+            library: [bench],
+            remapStore: isolatedRemapStore(),
+            existingProgramName: "Current Block"
+        )
+        #expect(preview.requiresActiveProgramChoice)
+        #expect(preview.activeProgramName == "Current Block")
+        #expect(!preview.requiresNameCollisionConfirmation)
+        #expect(throws: RoutineSharingError.activeProgramChoiceRequired) {
+            try RoutineSharingCommitPlanner.plan(
+                preview: preview,
+                library: [bench],
+                existingWorkoutNames: [],
+                collisionResolution: nil
+            )
+        }
+    }
+
+    @Test func replacingActiveProgramSavesImportedProgramState() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let dm = try makeDataManager()
+        dm.setDynamicProgramState(
+            DynamicProgramState(
+                program: DynamicProgram(name: "Current Block", blocks: [], defaultSessionsPerWeek: 3),
+                anchorDate: Date()
+            )
+        )
+        let preview = RoutineSharingImportService.preview(
+            document: sampleProgram(name: "Imported Block", exercise: bench),
+            library: [bench],
+            remapStore: isolatedRemapStore(),
+            existingProgramName: dm.dynamicProgramState?.program.name
+        )
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: dm.userWorkouts.map(\.name),
+            collisionResolution: nil,
+            programImportMode: .replaceActiveProgram
+        )
+        #expect(plan.program?.name == "Imported Block")
+        #expect(!plan.workouts.isEmpty)
+        var workouts = dm.userWorkouts
+        var exercises = dm.globalExercises
+        RoutineSharingCommitApplier.apply(plan, workouts: &workouts, exercises: &exercises)
+        dm.userWorkouts = workouts
+        if let state = RoutineSharingCommitApplier.programState(from: plan) {
+            dm.setDynamicProgramState(state)
+        }
+        #expect(dm.dynamicProgramState?.program.name == "Imported Block")
+        #expect(dm.userWorkouts.contains { $0.name == "Day 1" })
+    }
+
+    @Test func importingWorkoutsOnlyKeepsTheActiveProgram() throws {
+        let bench = catalogExercise("Barbell Bench Press")
+        let dm = try makeDataManager()
+        let active = DynamicProgramState(
+            program: DynamicProgram(name: "Current Block", blocks: [], defaultSessionsPerWeek: 3),
+            anchorDate: Date()
+        )
+        dm.setDynamicProgramState(active)
+        let preview = RoutineSharingImportService.preview(
+            document: sampleProgram(name: "Current Block", exercise: bench),
+            library: [bench],
+            remapStore: isolatedRemapStore(),
+            existingProgramName: dm.dynamicProgramState?.program.name
+        )
+        #expect(preview.requiresActiveProgramChoice)
+        let plan = try RoutineSharingCommitPlanner.plan(
+            preview: preview,
+            library: [bench],
+            existingWorkoutNames: dm.userWorkouts.map(\.name),
+            collisionResolution: nil,
+            programImportMode: .importWorkoutsOnly
+        )
+        #expect(plan.program == nil)
+        #expect(plan.workouts.contains { $0.name == "Day 1" })
+        var workouts = dm.userWorkouts
+        var exercises = dm.globalExercises
+        RoutineSharingCommitApplier.apply(plan, workouts: &workouts, exercises: &exercises)
+        dm.userWorkouts = workouts
+        if let state = RoutineSharingCommitApplier.programState(from: plan) {
+            dm.setDynamicProgramState(state)
+        }
+        #expect(dm.dynamicProgramState?.program.name == "Current Block")
+        #expect(dm.dynamicProgramState?.program.id == active.program.id)
+        #expect(dm.userWorkouts.contains { $0.name == "Day 1" })
+    }
+
+    @Test func oversizedJSONFileIsRejectedBeforeDecode() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oversized-routine-\(UUID().uuidString).json")
+        let payload = Data(repeating: 0x61, count: RoutineSharingCodec.maxFileJSONBytes + 1)
+        try payload.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: RoutineSharingError.oversizedFile) {
+            try RoutineSharingCodec.data(fromFile: url)
+        }
+        #expect(throws: RoutineSharingError.oversizedFile) {
+            try RoutineSharingCodec.decode(payload)
+        }
+    }
+
+    @Test func invalidTargetWeightsAreRejected() throws {
+        let negative = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Bench", sets: 3, reps: "8", weight: -5, weightUnit: .lb)]
+        )
+        #expect(throws: RoutineSharingError.invalidStructure("“Bench” has an invalid target weight.")) {
+            try RoutineSharingCodec.validate(negative)
+        }
+        let extremePounds = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Bench", sets: 3, reps: "8", weight: 10_001, weightUnit: .lb)]
+        )
+        #expect(throws: RoutineSharingError.invalidStructure("“Bench” has an invalid target weight.")) {
+            try RoutineSharingCodec.validate(extremePounds)
+        }
+        let extremeKilograms = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Bench", sets: 3, reps: "8", weight: 5_001, weightUnit: .kg)]
+        )
+        #expect(throws: RoutineSharingError.invalidStructure("“Bench” has an invalid target weight.")) {
+            try RoutineSharingCodec.validate(extremeKilograms)
+        }
+        var infinite = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Bench", sets: 3, reps: "8", weight: 135, weightUnit: .lb)]
+        )
+        infinite.weeks[0].days[0].exercises[0].weight = .infinity
+        #expect(throws: RoutineSharingError.invalidStructure("“Bench” has an invalid target weight.")) {
+            try RoutineSharingCodec.validate(infinite)
+        }
+        var nan = sampleRoutine(
+            exercises: [RoutineSharingExercise(name: "Bench", sets: 3, reps: "8", weight: 135, weightUnit: .lb)]
+        )
+        nan.weeks[0].days[0].exercises[0].weight = .nan
+        #expect(throws: RoutineSharingError.invalidStructure("“Bench” has an invalid target weight.")) {
+            try RoutineSharingCodec.validate(nan)
+        }
+    }
+
     @Test func jsonFileLargerThanShareLinkLimitStillDecodes() throws {
         var exercises: [RoutineSharingExercise] = []
         for index in 0..<200 {
@@ -753,6 +895,28 @@ struct RoutineSharingTests {
             collisionResolution: nil
         )
         return try #require(plan.workouts.first)
+    }
+
+    private func sampleProgram(name: String, exercise: Exercise) -> RoutineSharingDocument {
+        RoutineSharingDocument(
+            schemaVersion: 1,
+            kind: .program,
+            name: name,
+            exportedAt: nil,
+            sessionsPerWeek: 1,
+            weeks: [
+                RoutineSharingWeek(
+                    weekIndex: 1,
+                    name: "Week 1",
+                    days: [
+                        RoutineSharingDay(
+                            name: "Day 1",
+                            exercises: [RoutineSharingExercise(name: exercise.name, sets: 3, reps: "8")]
+                        )
+                    ]
+                )
+            ]
+        )
     }
 
     private func sampleRoutine(

@@ -79,21 +79,20 @@ enum RoutineSharingImportService {
                 || $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                     == document.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        let collidingProgram: String?
+        let activeProgramName: String?
         if document.kind == .program,
            let existingProgramName,
-           existingProgramName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            == document.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            collidingProgram = existingProgramName
+           !existingProgramName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            activeProgramName = existingProgramName
         } else {
-            collidingProgram = nil
+            activeProgramName = nil
         }
         return RoutineSharingPreview(
             document: document,
             mappingRows: mappingRows,
             limitationFlags: flags,
             collidingWorkoutNames: collidingWorkouts,
-            collidingProgramName: collidingProgram
+            activeProgramName: activeProgramName
         )
     }
 
