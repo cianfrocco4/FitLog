@@ -86,6 +86,7 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
     let workoutName: String
     let dateLine: String?
     let durationLine: String
+    let volumeTitle: String
     let volumeLine: String
     let setsLine: String
     let prCountLine: String?
@@ -114,13 +115,17 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
         let hiddenExercises = max(0, rows.count - visible.count)
         let highlights = Array(summary.personalRecordHighlights.prefix(prHighlightLimit))
         let hiddenPRs = max(0, summary.personalRecordHighlights.count - highlights.count)
+        let cardioOnly = isCardioOnly(summary)
 
         return WorkoutSummaryStoryCardModel(
             workoutName: summary.workoutName,
             dateLine: summary.completedAt.map(WorkoutShareFormatting.sessionDate),
             durationLine: duration(summary.durationSeconds),
-            volumeLine: volume(storedPounds: summary.totalVolumePounds, totalSets: summary.totalSets, unit: unit),
-            setsLine: setsLine(summary.totalSets),
+            volumeTitle: cardioOnly ? "Cardio" : "Volume",
+            volumeLine: cardioOnly
+                ? cardioResultLine(summary)
+                : volume(storedPounds: summary.totalVolumePounds, totalSets: summary.totalSets, unit: unit),
+            setsLine: setsLine(publishedSetCount(summary)),
             prCountLine: prCountLine(summary.personalRecordCount),
             prHighlights: highlights,
             morePRsLine: hiddenPRs > 0 ? WorkoutShareFormatting.morePRsPhrase(hiddenCount: hiddenPRs) : nil,
@@ -153,6 +158,29 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
         count == 1 ? "1 set" : "\(count) sets"
     }
 
+    /// Cardio-only sessions have no working sets or tonnage; publish duration and distance instead.
+    static func isCardioOnly(_ summary: WorkoutCompletionSummary) -> Bool {
+        summary.totalSets == 0 && summary.cardioSegmentCount > 0
+    }
+
+    static func cardioResultLine(_ summary: WorkoutCompletionSummary) -> String {
+        var parts = [CardioMetricsCalculator.formatDuration(seconds: summary.totalCardioDurationSeconds)]
+        if summary.totalCardioDistanceMeters > 0 {
+            parts.append(CardioMetricsCalculator.formatDistance(meters: summary.totalCardioDistanceMeters))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Header and Totals counts follow the same completed/timed/cardio rows the exercise list prints.
+    static func publishedSetCount(_ summary: WorkoutCompletionSummary) -> Int {
+        let rowSets = summary.exerciseBreakdown.reduce(0) { partial, line in
+            partial + max(line.completedSetCount, line.workingSetCount)
+        }
+        let counted = max(summary.totalSets, rowSets)
+        if counted > 0 { return counted }
+        return max(0, summary.cardioSegmentCount)
+    }
+
     /// Nil hides the PR row so a 0-PR workout stays quiet.
     static func prCountLine(_ count: Int) -> String? {
         WorkoutShareFormatting.prPhrase(count)
@@ -183,7 +211,10 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
             return "\(WorkoutShareFormatting.grouped(display)) \(unit.shortLabel) × \(reps)"
         }
         if line.volumePounds <= 0 {
-            return line.workingSetCount > 0 || line.completedSetCount > 0 ? "Bodyweight" : "Timed"
+            if line.workingSetCount > 0 || line.completedSetCount > 0 {
+                return "Bodyweight"
+            }
+            return "Warm-up"
         }
         return WorkoutShareFormatting.volume(storedPounds: line.volumePounds, unit: unit)
     }
@@ -193,6 +224,7 @@ struct WorkoutSummaryStoryCardModel: Equatable, Sendable {
         var parts = [
             workoutName,
             durationLine,
+            volumeTitle,
             volumeLine,
             setsLine,
             footerBrand,

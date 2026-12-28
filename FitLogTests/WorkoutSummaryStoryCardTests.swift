@@ -13,6 +13,7 @@ final class WorkoutSummaryStoryCardTests: XCTestCase {
         let pounds = WorkoutSummaryStoryCardModel.make(from: strengthSummary(), unit: .pounds)
         XCTAssertEqual(pounds.workoutName, "Push Day")
         XCTAssertEqual(pounds.durationLine, "45:00")
+        XCTAssertEqual(pounds.volumeTitle, "Volume")
         XCTAssertEqual(pounds.volumeLine, "4500 lb")
         XCTAssertEqual(pounds.setsLine, "12 sets")
         XCTAssertNil(pounds.prCountLine)
@@ -95,8 +96,89 @@ final class WorkoutSummaryStoryCardTests: XCTestCase {
         )
         XCTAssertEqual(timed.durationLine, "1:02:03")
         XCTAssertEqual(timed.volumeLine, "0 lb")
+        XCTAssertEqual(timed.setsLine, "3 sets")
         XCTAssertEqual(timed.exerciseRows.first?.setCountLabel, "3 sets")
         XCTAssertEqual(timed.exerciseRows.first?.topSetSummary, "1:15 hold")
+    }
+
+    func testCardioOnlyStoryCardPublishesDurationDistanceAndSegments() {
+        let summary = WorkoutCompletionSummary(
+            id: UUID(),
+            workoutName: "Morning Run",
+            durationSeconds: 1800,
+            totalSets: 0,
+            totalVolumePounds: 0,
+            exercisesWithSets: 1,
+            totalResolvedExercises: 1,
+            personalRecordCount: 0,
+            exerciseBreakdown: [
+                WorkoutCompletionExerciseLine(
+                    exerciseName: "Outdoor Run",
+                    workingSetCount: 1,
+                    volumePounds: 0,
+                    newPRSetCount: 0,
+                    cardioSummary: "30:00 · 5.00 km",
+                    completedSetCount: 1
+                )
+            ],
+            personalRecordHighlights: [],
+            totalCardioDurationSeconds: 1800,
+            totalCardioDistanceMeters: 5000,
+            cardioSegmentCount: 1,
+            completedAt: sampleDate
+        )
+        let model = WorkoutSummaryStoryCardModel.make(from: summary, unit: .pounds)
+        XCTAssertEqual(model.volumeTitle, "Cardio")
+        XCTAssertEqual(model.volumeLine, "30:00 · 5.00 km")
+        XCTAssertEqual(model.setsLine, "1 set")
+        XCTAssertEqual(model.exerciseRows.first?.setCountLabel, "1 set")
+        XCTAssertEqual(model.exerciseRows.first?.topSetSummary, "30:00 · 5.00 km")
+        XCTAssertFalse(model.volumeLine.contains("0 lb"))
+        XCTAssertFalse(model.setsLine.contains("0 sets"))
+
+        let noDistance = WorkoutCompletionSummary(
+            id: UUID(),
+            workoutName: "Indoor Ride",
+            durationSeconds: 1200,
+            totalSets: 0,
+            totalVolumePounds: 0,
+            exercisesWithSets: 1,
+            totalResolvedExercises: 1,
+            personalRecordCount: 0,
+            exerciseBreakdown: [],
+            personalRecordHighlights: [],
+            totalCardioDurationSeconds: 1200,
+            totalCardioDistanceMeters: 0,
+            cardioSegmentCount: 2,
+            completedAt: sampleDate
+        )
+        let ride = WorkoutSummaryStoryCardModel.make(from: noDistance, unit: .kilograms)
+        XCTAssertEqual(ride.volumeTitle, "Cardio")
+        XCTAssertEqual(ride.volumeLine, "20:00")
+        XCTAssertEqual(ride.setsLine, "2 sets")
+        XCTAssertFalse(ride.volumeLine.contains("0 kg"))
+    }
+
+    func testWarmupOnlyExerciseIsNotLabeledTimed() {
+        let warmupOnly = WorkoutSummaryStoryCardModel.make(
+            from: strengthSummary(
+                sets: 0,
+                volume: 0,
+                exercises: [
+                    WorkoutCompletionExerciseLine(
+                        exerciseName: "Barbell Bench Press",
+                        workingSetCount: 0,
+                        volumePounds: 0,
+                        newPRSetCount: 0,
+                        completedSetCount: 0
+                    )
+                ]
+            ),
+            unit: .pounds
+        )
+        XCTAssertEqual(warmupOnly.exerciseRows.first?.setCountLabel, "0 sets")
+        XCTAssertEqual(warmupOnly.exerciseRows.first?.topSetSummary, "Warm-up")
+        XCTAssertNotEqual(warmupOnly.exerciseRows.first?.topSetSummary, "Timed")
     }
 
     func testExerciseListTemplateTruncatesLongWorkouts() {

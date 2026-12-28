@@ -81,7 +81,7 @@ struct WorkoutSummaryStoryCardView: View {
 
     private var totalsContent: some View {
         VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
-            metricTile(title: "Volume", value: model.volumeLine, emphasized: true)
+            metricTile(title: model.volumeTitle, value: model.volumeLine, emphasized: true)
             HStack(alignment: .top, spacing: CarbideSpacing.xs) {
                 metricTile(title: "Duration", value: model.durationLine, emphasized: false)
                 metricTile(title: "Sets", value: model.setsLine, emphasized: false)
@@ -246,7 +246,14 @@ struct WorkoutSummaryStoryCardView: View {
     }
 
     private var accessibilitySummary: String {
-        var parts = [template.accessibilityName, model.workoutName, model.durationLine, model.volumeLine, model.setsLine]
+        var parts = [
+            template.accessibilityName,
+            model.workoutName,
+            model.durationLine,
+            model.volumeTitle,
+            model.volumeLine,
+            model.setsLine
+        ]
         if let pr = model.prCountLine {
             parts.append(pr)
         }
