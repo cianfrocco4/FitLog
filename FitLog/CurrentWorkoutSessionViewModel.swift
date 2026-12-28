@@ -1632,12 +1632,18 @@ final class CurrentWorkoutSessionViewModel {
         return true
     }
 
-    /// Restores a previously captured logged set, including drop segments.
+    /// Removes only the drop that Undo is reverting, keeping later weight/reps edits.
     @discardableResult
-    func replaceLoggedSet(_ set: LoggedSet) -> Bool {
+    func removeLastDropSegment(setId: UUID, restoringSetType: ExerciseSetType) -> Bool {
         guard var session = currentSession,
-              let location = LoggedSetUndoLookup.location(of: set.id, in: session.exerciseLogs)
+              let location = LoggedSetUndoLookup.location(of: setId, in: session.exerciseLogs)
         else { return false }
+        var set = session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex]
+        guard !set.dropSegments.isEmpty else { return false }
+        set.dropSegments.removeLast()
+        if set.dropSegments.isEmpty {
+            set.setType = restoringSetType == .dropSet ? .working : restoringSetType
+        }
         session.exerciseLogs[location.exerciseIndex].loggedSets[location.setIndex] = set
         currentSession = session
         recordWorkoutActivity()
@@ -1648,11 +1654,21 @@ final class CurrentWorkoutSessionViewModel {
         return true
     }
 
-    /// Restores the active / completed round after undoing a newly logged set.
-    func restoreWorkoutRound(activeExerciseIds: [UUID], completedExerciseIds: [UUID]) {
+    /// Restores the active / completed round and superset tags after undoing a newly logged set.
+    func restoreWorkoutRound(
+        activeExerciseIds: [UUID],
+        completedExerciseIds: [UUID],
+        supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
+    ) {
         guard var session = currentSession else { return }
         session.activeExerciseIds = activeExerciseIds
         session.completedExerciseIds = completedExerciseIds
+        for index in session.exerciseLogs.indices {
+            let logId = session.exerciseLogs[index].id
+            if supersetTagsByLogId.keys.contains(logId) {
+                session.exerciseLogs[index].supersetTag = supersetTagsByLogId[logId] ?? nil
+            }
+        }
         currentSession = session
         supersetAdvanceNotice = nil
         recordWorkoutActivity()

@@ -9,8 +9,22 @@ import Testing
 
 @Suite struct LoggedSetUndoLookupTests {
     @Test func lookup_findsSetAfterWarmupInsertShiftsIndexes() {
-        let first = LoggedSet(id: UUID(), weight: 135, reps: 8, restTime: 90, timestamp: Date())
-        let warmup = LoggedSet(id: UUID(), weight: 45, reps: 10, restTime: 60, timestamp: Date(), setType: .warmup)
+        let first = LoggedSet(
+            id: UUID(),
+            weight: 135,
+            reps: 8,
+            restTime: 90,
+            timestamp: Date(),
+            setType: .working
+        )
+        let warmup = LoggedSet(
+            id: UUID(),
+            weight: 45,
+            reps: 10,
+            restTime: 60,
+            timestamp: Date(),
+            setType: .warmup
+        )
         let workoutExercise = WorkoutExercise(
             id: UUID(),
             resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Bench Press")),

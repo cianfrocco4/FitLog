@@ -105,14 +105,8 @@ struct UnilateralSetEntryFields: View {
             }
         }
         .onChange(of: focusRequest) { _, requested in
-            if focusedField != requested {
-                focusedField = requested
-            }
-        }
-        .onAppear {
-            if let focusRequest, focusedField != focusRequest {
-                focusedField = focusRequest
-            }
+            guard let requested, focusedField != requested else { return }
+            focusedField = requested
         }
     }
 
