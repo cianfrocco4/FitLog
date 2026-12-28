@@ -16,6 +16,14 @@ struct WorkoutCompletionExerciseLine: Equatable, Identifiable {
     let newPRSetCount: Int
     /// Non-nil for cardio rows (duration/distance summary instead of volume).
     let cardioSummary: String?
+    /// Working + timed sets. Falls back to `workingSetCount` when a caller omits it.
+    let completedSetCount: Int
+    /// Heaviest working-set load in stored pounds. Nil for cardio, timed, or empty rows.
+    let topSetWeightPounds: Double?
+    /// Reps on the captured top set. Nil when the top set is timed or missing.
+    let topSetReps: Int?
+    /// Longest timed hold in seconds. Nil unless the exercise was timed-only.
+    let topSetDurationSeconds: Int?
 
     init(
         id: UUID = UUID(),
@@ -23,7 +31,11 @@ struct WorkoutCompletionExerciseLine: Equatable, Identifiable {
         workingSetCount: Int,
         volumePounds: Double,
         newPRSetCount: Int,
-        cardioSummary: String? = nil
+        cardioSummary: String? = nil,
+        completedSetCount: Int? = nil,
+        topSetWeightPounds: Double? = nil,
+        topSetReps: Int? = nil,
+        topSetDurationSeconds: Int? = nil
     ) {
         self.id = id
         self.exerciseName = exerciseName
@@ -31,6 +43,10 @@ struct WorkoutCompletionExerciseLine: Equatable, Identifiable {
         self.volumePounds = volumePounds
         self.newPRSetCount = newPRSetCount
         self.cardioSummary = cardioSummary
+        self.completedSetCount = completedSetCount ?? workingSetCount
+        self.topSetWeightPounds = topSetWeightPounds
+        self.topSetReps = topSetReps
+        self.topSetDurationSeconds = topSetDurationSeconds
     }
 }
 
@@ -289,6 +305,7 @@ extension DataManager {
             let workingSets = log.loggedSets.filter { $0.countsTowardVolumeTotals }
             let cardioSets = log.loggedSets.filter { $0.countsTowardCardioTotals }
             let volumeLb = workingSets.reduce(0.0) { $0 + max(0, $1.totalVolumeLoad) }
+            let topSet = WorkoutSummaryStoryTopSet.capture(from: log.loggedSets)
 
             if !cardioSets.isEmpty {
                 let duration = cardioSets.compactMap(\.cardioMetrics?.durationSec).reduce(0, +)
@@ -335,7 +352,8 @@ extension DataManager {
                             workingSetCount: cardioSets.count,
                             volumePounds: 0,
                             newPRSetCount: prSetCount,
-                            cardioSummary: summaryParts.isEmpty ? "\(cardioSets.count) segments" : summaryParts.joined(separator: " · ")
+                            cardioSummary: summaryParts.isEmpty ? "\(cardioSets.count) segments" : summaryParts.joined(separator: " · "),
+                            completedSetCount: cardioSets.count
                         )
                     )
                     continue
@@ -347,7 +365,11 @@ extension DataManager {
                         workingSetCount: workingSets.count + cardioSets.count,
                         volumePounds: volumeLb,
                         newPRSetCount: prSetCount,
-                        cardioSummary: summaryParts.isEmpty ? nil : summaryParts.joined(separator: " · ")
+                        cardioSummary: summaryParts.isEmpty ? nil : summaryParts.joined(separator: " · "),
+                        completedSetCount: workingSets.count + cardioSets.count,
+                        topSetWeightPounds: topSet.weightPounds,
+                        topSetReps: topSet.reps,
+                        topSetDurationSeconds: topSet.durationSeconds
                     )
                 )
                 continue
@@ -359,7 +381,11 @@ extension DataManager {
                         exerciseName: name,
                         workingSetCount: workingSets.count,
                         volumePounds: volumeLb,
-                        newPRSetCount: 0
+                        newPRSetCount: 0,
+                        completedSetCount: topSet.completedSetCount,
+                        topSetWeightPounds: topSet.weightPounds,
+                        topSetReps: topSet.reps,
+                        topSetDurationSeconds: topSet.durationSeconds
                     )
                 )
                 continue
@@ -393,7 +419,11 @@ extension DataManager {
                     exerciseName: name,
                     workingSetCount: workingSets.count,
                     volumePounds: volumeLb,
-                    newPRSetCount: prSetCount
+                    newPRSetCount: prSetCount,
+                    completedSetCount: topSet.completedSetCount,
+                    topSetWeightPounds: topSet.weightPounds,
+                    topSetReps: topSet.reps,
+                    topSetDurationSeconds: topSet.durationSeconds
                 )
             )
         }
@@ -523,7 +553,7 @@ struct WorkoutCompletionSummaryView: View {
                         displayUnit: userPreferences.weightDisplayUnit,
                         onShare: {
                             #if canImport(UIKit)
-                            beginImageShare()
+                            beginSummaryShare()
                             #endif
                         }
                     )
@@ -682,6 +712,11 @@ struct WorkoutCompletionSummaryView: View {
                         .ignoresSafeArea()
                 case .imagePreview:
                     WorkoutSharePreviewSheet(
+                        summary: summary,
+                        displayUnit: userPreferences.weightDisplayUnit
+                    )
+                case .summaryStory:
+                    WorkoutSummaryStoryPreviewSheet(
                         summary: summary,
                         displayUnit: userPreferences.weightDisplayUnit
                     )
@@ -848,6 +883,11 @@ struct WorkoutCompletionSummaryView: View {
         shareRoute = .imagePreview
     }
 
+    private func beginSummaryShare() {
+        holdReviewForShare()
+        shareRoute = .summaryStory
+    }
+
     private func holdReviewForShare() {
         reviewGate.shareBecameVisible()
         AppStoreReviewPrompting.live.setSharePresentationActive(true)
@@ -876,6 +916,7 @@ struct WorkoutCompletionSummaryView: View {
 private enum CompletionShareRoute: String, Identifiable {
     case text
     case imagePreview
+    case summaryStory
 
     var id: String { rawValue }
 }
