@@ -229,13 +229,24 @@ enum InSessionCoachSessionMutator {
         }
     }
 
-    /// Working-set draft after a Coach Apply. Never copies a warm-up load or a stale prior draft.
-    static func workingDraftAfterApply(for log: ExerciseLog) -> (weightLb: Double, reps: Int) {
+    /// Working-set draft after a Coach Apply. Never copies a warm-up load.
+    /// A warm-up Apply keeps the previous working draft when the session has no working target.
+    static func workingDraftAfterApply(
+        for log: ExerciseLog,
+        previousWorkingWeightLb: Double? = nil,
+        previousWorkingReps: Int? = nil,
+        preservePreviousWorkingDraft: Bool = false
+    ) -> (weightLb: Double, reps: Int) {
         if let upcoming = upcomingWorkingPrefill(for: log) {
             return (upcoming.weight, upcoming.reps)
         }
         if let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 }) {
             return (lastWorking.weight, lastWorking.reps)
+        }
+        if preservePreviousWorkingDraft,
+           let previousWorkingReps,
+           previousWorkingReps > 0 {
+            return (previousWorkingWeightLb ?? 0, previousWorkingReps)
         }
         let reps = parsedReps(log.workoutExercise.recommendedReps) ?? 8
         return (0, reps)

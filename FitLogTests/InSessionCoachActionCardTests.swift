@@ -465,6 +465,47 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(draft.weightLb == 0)
         #expect(draft.reps == 8)
         #expect(draft.weightLb != 135)
+
+        let preserved = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousWorkingWeightLb: 185,
+            previousWorkingReps: 8,
+            preservePreviousWorkingDraft: true
+        )
+        #expect(preserved.weightLb == 185)
+        #expect(preserved.reps == 8)
+        #expect(preserved.weightLb != 135)
+    }
+
+    @Test func warmupApplyKeepsWorkingDraftWhenSessionHasNoWorkingTarget() throws {
+        let fixture = try makeFixture()
+        var session = fixture.session
+        session.exerciseLogs[0].loggedSets = [
+            LoggedSet(id: UUID(), weight: 95, reps: 8, restTime: 60, timestamp: Date(), setType: .warmup),
+            LoggedSet(id: UUID(), weight: 135, reps: 5, restTime: 60, timestamp: Date(), setType: .warmup)
+        ]
+        fixture.vm.currentSession = session
+        let action = InSessionCoachValidatedAction(
+            kind: .addWarmupSets,
+            summary: "Add 2 warm-up sets · 95 lb, 135 lb",
+            warmupSets: [
+                WarmupSetPrescription(weightLb: 95, reps: 8),
+                WarmupSetPrescription(weightLb: 135, reps: 5)
+            ]
+        )
+        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(fixture.vm.lastCoachApplyKind == .addWarmupSets)
+        let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
+        let draft = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousWorkingWeightLb: 185,
+            previousWorkingReps: 8,
+            preservePreviousWorkingDraft: true
+        )
+        #expect(draft.weightLb == 185)
+        #expect(draft.reps == 8)
+        #expect(log.prefilledSets.isEmpty)
+        #expect(log.loggedSets.allSatisfy { $0.setType == .warmup })
     }
 
     @Test func workingDraftAfterTargetApplyUsesUpdatedPrefill() throws {
@@ -514,11 +555,20 @@ struct InSessionCoachApplyAndMutationTests {
         #expect(log.workoutExercise.recommendedReps == "8")
     }
 
-    @Test func conversationTurnsIncludePriorCoachReplies() async throws {
-        let fixture = try makeFixture()
+    @Test func conversationTurnsIncludePriorCoachReplies() async {
+        let fixture: Fixture
+        do {
+            fixture = try makeFixture()
+        } catch {
+            Issue.record("Could not make fixture: \(error)")
+            return
+        }
         fixture.vm.currentSession = fixture.session
         let viewModel = InSessionCoachViewModel()
-        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        guard let context = fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds) else {
+            Issue.record("Missing live Coach context")
+            return
+        }
         viewModel.refresh(context: context, catalog: fixture.catalog)
         viewModel.draft = "Should I swap?"
         var firstConversation: [(role: String, content: String)] = []
@@ -526,31 +576,45 @@ struct InSessionCoachApplyAndMutationTests {
             firstConversation = conversation
             return "Yes, dumbbells are open."
         }
-        #expect(firstConversation.count == 1)
+        let firstCount = firstConversation.count
+        #expect(firstCount == 1)
         viewModel.draft = "Use that swap."
         var secondConversation: [(role: String, content: String)] = []
         await viewModel.send { conversation, _ in
             secondConversation = conversation
             return "Apply the dumbbell swap."
         }
-        #expect(secondConversation.map(\.role) == ["user", "assistant", "user"])
-        #expect(secondConversation.last?.content == "Use that swap.")
-        #expect(viewModel.conversationTurns().count == 4)
+        let secondRoles = secondConversation.map(\.role)
+        let secondLastContent = secondConversation.last?.content
+        let turnCount = viewModel.conversationTurns().count
+        #expect(secondRoles == ["user", "assistant", "user"])
+        #expect(secondLastContent == "Use that swap.")
+        #expect(turnCount == 4)
     }
 
-    @Test func conversationTurnsSkipFailedCoachReplies() async throws {
-        let fixture = try makeFixture()
+    @Test func conversationTurnsSkipFailedCoachReplies() async {
+        let fixture: Fixture
+        do {
+            fixture = try makeFixture()
+        } catch {
+            Issue.record("Could not make fixture: \(error)")
+            return
+        }
         fixture.vm.currentSession = fixture.session
         let viewModel = InSessionCoachViewModel()
-        let context = try #require(fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds))
+        guard let context = fixture.vm.inSessionCoachLiveContext(exerciseIndex: 0, displayUnit: .pounds) else {
+            Issue.record("Missing live Coach context")
+            return
+        }
         viewModel.refresh(context: context, catalog: fixture.catalog)
         viewModel.draft = "Should I swap?"
-        await viewModel.send { _, _ in
-            throw InSessionCoachTestSendError()
-        }
-        #expect(viewModel.messages.count == 2)
-        #expect(viewModel.messages.contains(where: \.isFailureNotice))
-        #expect(viewModel.errorBanner == "Coach could not answer just now. Try again.")
+        await sendFailingCoachReply(viewModel)
+        let messageCount = viewModel.messages.count
+        let hasFailureNotice = viewModel.messages.contains(where: \.isFailureNotice)
+        let errorBanner = viewModel.errorBanner
+        #expect(messageCount == 2)
+        #expect(hasFailureNotice)
+        #expect(errorBanner == "Coach could not answer just now. Try again.")
 
         viewModel.draft = "Use that swap."
         var retryConversation: [(role: String, content: String)] = []
@@ -558,10 +622,20 @@ struct InSessionCoachApplyAndMutationTests {
             retryConversation = conversation
             return "Apply the dumbbell swap."
         }
-        #expect(retryConversation.map(\.role) == ["user"])
-        #expect(retryConversation.map(\.content) == ["Use that swap."])
-        #expect(viewModel.conversationTurns().map(\.content) == ["Use that swap.", "Apply the dumbbell swap."])
-        #expect(!viewModel.conversationTurns().contains { $0.content.contains("could not answer") })
+        let retryRoles = retryConversation.map(\.role)
+        let retryContents = retryConversation.map(\.content)
+        let turnContents = viewModel.conversationTurns().map(\.content)
+        let leakedFailure = turnContents.contains { $0.contains("could not answer") }
+        #expect(retryRoles == ["user"])
+        #expect(retryContents == ["Use that swap."])
+        #expect(turnContents == ["Use that swap.", "Apply the dumbbell swap."])
+        #expect(!leakedFailure)
+    }
+
+    private func sendFailingCoachReply(_ viewModel: InSessionCoachViewModel) async {
+        await viewModel.send { _, _ in
+            throw InSessionCoachTestSendError()
+        }
     }
 
     private struct Fixture {

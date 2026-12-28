@@ -2429,13 +2429,54 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func refreshInlineDraftAfterCoachApply() {
         guard let logId = currentVM.lastCoachApplyLogId else { return }
+        let previousSetType = draftStore.setTypeByLogId[logId] ?? .working
+        let previousDisplayWeight = draftStore.weightByLogId[logId]
+        let previousReps = draftStore.repsByLogId[logId]
+        let previousWeightLb = previousDisplayWeight.map {
+            WeightStoreConversion.storedPounds(displayValue: $0, unit: userPreferences.weightDisplayUnit)
+        }
+        let preserveWorkingDraft = currentVM.lastCoachApplyKind == .addWarmupSets
+            && draftStore.initializedLogIds.contains(logId)
+            && previousSetType != .warmup
+            && (previousReps ?? 0) > 0
+
         draftStore.clear(logId: logId)
-        guard let expandedExerciseIndex,
-              let logs = currentVM.currentSession?.exerciseLogs,
-              logs.indices.contains(expandedExerciseIndex),
-              logs[expandedExerciseIndex].id == logId
+        let expandedLogMatches: Bool = {
+            guard let expandedExerciseIndex,
+                  let logs = currentVM.currentSession?.exerciseLogs,
+                  logs.indices.contains(expandedExerciseIndex)
+            else { return false }
+            return logs[expandedExerciseIndex].id == logId
+        }()
+        if expandedLogMatches {
+            initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
+        }
+
+        guard preserveWorkingDraft,
+              let log = currentVM.currentSession?.exerciseLogs.first(where: { $0.id == logId })
         else { return }
-        initializeInlineDraftIfNeeded(forExpandedIndex: expandedExerciseIndex)
+
+        let rebuiltReps = draftStore.repsByLogId[logId] ?? 0
+        let sessionSuppliedTarget = InSessionCoachSessionMutator.upcomingWorkingPrefill(for: log) != nil
+            || log.loggedSets.contains(where: { $0.setType != .warmup && $0.reps > 0 })
+            || (expandedLogMatches && rebuiltReps > 0)
+        guard !sessionSuppliedTarget else { return }
+
+        let draft = InSessionCoachSessionMutator.workingDraftAfterApply(
+            for: log,
+            previousWorkingWeightLb: previousWeightLb,
+            previousWorkingReps: previousReps,
+            preservePreviousWorkingDraft: true
+        )
+        let display = WeightStoreConversion.displayValue(
+            storedPounds: draft.weightLb,
+            unit: userPreferences.weightDisplayUnit
+        )
+        draftStore.weightByLogId[logId] = clampDisplayWeightForUser(display)
+        draftStore.repsByLogId[logId] = draft.reps
+        draftStore.setTypeByLogId[logId] = .working
+        seedInlineText(for: logId)
+        draftStore.initializedLogIds.insert(logId)
     }
 
     private func initializeInlineDraftIfNeeded(forExpandedIndex newValue: Int?) {

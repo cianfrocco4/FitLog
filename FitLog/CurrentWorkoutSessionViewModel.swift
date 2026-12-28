@@ -47,6 +47,8 @@ final class CurrentWorkoutSessionViewModel {
     private(set) var coachApplyEpoch: UInt64 = 0
     /// Log row mutated by the latest Coach Apply.
     private(set) var lastCoachApplyLogId: UUID?
+    /// Kind of the latest Coach Apply, used to refresh the logger draft.
+    private(set) var lastCoachApplyKind: InSessionCoachActionKind?
     /// Set when a new personal record is detected while logging a set.
     var recentPersonalRecordEvent: PersonalRecordEvent?
     /// Brief toast after a working set auto-advances inside a persistent superset.
@@ -1112,6 +1114,7 @@ final class CurrentWorkoutSessionViewModel {
         }
         if session.exerciseLogs.indices.contains(exerciseIndex) {
             lastCoachApplyLogId = session.exerciseLogs[exerciseIndex].id
+            lastCoachApplyKind = action.kind
             coachApplyEpoch += 1
         }
         recordWorkoutActivity()
