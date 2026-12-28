@@ -183,7 +183,9 @@ private struct ResolveSlotExerciseSheet: View {
             kind: conservativeTrainingPresetModel.kind,
             library: dataVM.globalExercises,
             baseline: baseline,
-            displayName: { dataVM.resolvedDisplayName(for: $0) }
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
+            priorSubstitutionID: priorSubstitution?.exerciseId,
+            limitations: trainingLimitationsModel.active
         )
         let pinnedPriorId: UUID? = (!searchActive && presetPartitioned.shouldPinPriorSubstitution)
             ? priorSubstitution?.exerciseId
@@ -233,7 +235,9 @@ private struct ResolveSlotExerciseSheet: View {
             kind: conservativeTrainingPresetModel.kind,
             library: dataVM.globalExercises,
             baseline: exerciseBeingSwapped,
-            displayName: { dataVM.resolvedDisplayName(for: $0) }
+            displayName: { dataVM.resolvedDisplayName(for: $0) },
+            priorSubstitutionID: priorSubstitution?.exerciseId,
+            limitations: trainingLimitationsModel.active
         )
     }
 
@@ -319,7 +323,7 @@ private struct ResolveSlotExerciseSheet: View {
         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let prior = priorSubstitution,
            priorSubstitutionMatchesEquipmentFilter,
-           swapPartition.shouldPinPriorSubstitution {
+           presetSwapPartition.shouldPinPriorSubstitution {
             priorSubstitutionSection(prior)
         }
 
@@ -4087,22 +4091,16 @@ struct CurrentWorkoutPullUpSheet: View {
             exercise: exercise,
             displayName: dataVM.displayName(for: log.workoutExercise),
             library: dataVM.globalExercises,
-            incrementConfiguration: currentLoadIncrementConfiguration()
+            incrementConfiguration: currentLoadIncrementConfiguration(),
+            limitations: trainingLimitationsModel.active
         )
         guard conservativeTrainingPresetModel.isActive else { return outcome }
-        let flagged = exercise.map {
-            ConservativeTrainingPresetMatcher.isFlagged(
-                exercise: $0,
-                displayName: dataVM.displayName(for: log.workoutExercise),
-                kind: conservativeTrainingPresetModel.kind
-            )
-        } ?? false
         return LimitationOverloadAdjuster.Outcome(
             recommendation: preset.recommendation,
             notice: outcome.notice,
             suppressBeatPrevious: outcome.suppressBeatPrevious || preset.suppressBeatPrevious,
             suppressIncreaseSuggestions: outcome.suppressIncreaseSuggestions || preset.suppressIncreaseSuggestions,
-            offerSwap: outcome.offerSwap || flagged
+            offerSwap: outcome.offerSwap
         )
     }
 
@@ -4172,7 +4170,9 @@ struct CurrentWorkoutPullUpSheet: View {
             for: exercise,
             displayName: dataVM.displayName(for: log.workoutExercise),
             library: dataVM.globalExercises,
-            kind: conservativeTrainingPresetModel.kind
+            kind: conservativeTrainingPresetModel.kind,
+            limitations: trainingLimitationsModel.active,
+            candidateDisplayName: { dataVM.resolvedDisplayName(for: $0) }
         )
     }
 

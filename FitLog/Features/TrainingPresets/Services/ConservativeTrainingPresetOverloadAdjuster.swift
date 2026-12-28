@@ -28,7 +28,8 @@ enum ConservativeTrainingPresetOverloadAdjuster {
         exercise: Exercise? = nil,
         displayName: String? = nil,
         library: [Exercise] = [],
-        incrementConfiguration: LoadIncrementConfiguration = .default
+        incrementConfiguration: LoadIncrementConfiguration = .default,
+        limitations: [TrainingLimitation] = []
     ) -> Outcome {
         guard kind.isActive else {
             return Outcome(
@@ -84,7 +85,8 @@ enum ConservativeTrainingPresetOverloadAdjuster {
                 for: exercise,
                 displayName: displayName,
                 library: library,
-                kind: kind
+                kind: kind,
+                limitations: limitations
             )
         } else {
             flaggedNotice = nil

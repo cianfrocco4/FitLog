@@ -78,7 +78,9 @@ struct InlineSwapSheet: View {
             kind: conservativeTrainingPresetModel.kind,
             library: allExercises,
             baseline: baselineExercise,
-            displayName: { displayNames[$0.id] ?? $0.name }
+            displayName: { displayNames[$0.id] ?? $0.name },
+            priorSubstitutionID: priorSubstitution?.exerciseId,
+            limitations: trainingLimitationsModel.active
         )
     }
 
@@ -90,7 +92,7 @@ struct InlineSwapSheet: View {
             .map(\.exercise)
             .filter { allowed.contains($0.id) }
         guard !searchActive,
-              limitationPartition.shouldPinPriorSubstitution,
+              presetPartition.shouldPinPriorSubstitution,
               let priorId = priorSubstitution?.exerciseId else {
             return recommended
         }
@@ -232,7 +234,7 @@ struct InlineSwapSheet: View {
                 if !searchActive,
                    let prior = priorSubstitution,
                    priorSubstitutionMatchesEquipmentFilter,
-                   limitationPartition.shouldPinPriorSubstitution {
+                   presetPartition.shouldPinPriorSubstitution {
                     priorSubstitutionSection(prior)
                 }
 

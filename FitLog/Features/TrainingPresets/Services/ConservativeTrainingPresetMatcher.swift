@@ -61,7 +61,9 @@ enum ConservativeTrainingPresetMatcher {
         for exercise: Exercise,
         displayName: String? = nil,
         library: [Exercise],
-        kind: ConservativeTrainingPresetKind
+        kind: ConservativeTrainingPresetKind,
+        limitations: [TrainingLimitation] = [],
+        candidateDisplayName: (Exercise) -> String? = { _ in nil }
     ) -> Exercise? {
         guard let flag = flag(exercise: exercise, displayName: displayName, kind: kind) else {
             return nil
@@ -74,7 +76,12 @@ enum ConservativeTrainingPresetMatcher {
             if let match = library.first(where: {
                 LimitationExerciseMatcher.normalize($0.name) == normalized
                     && $0.id != exercise.id
-                    && !isFlagged(exercise: $0, kind: kind)
+                    && isEligibleAlternative(
+                        $0,
+                        kind: kind,
+                        limitations: limitations,
+                        displayName: candidateDisplayName($0)
+                    )
             }) {
                 return match
             }
@@ -82,7 +89,12 @@ enum ConservativeTrainingPresetMatcher {
         return library.first { candidate in
             candidate.id != exercise.id
                 && candidate.modality == .strength
-                && !isFlagged(exercise: candidate, kind: kind)
+                && isEligibleAlternative(
+                    candidate,
+                    kind: kind,
+                    limitations: limitations,
+                    displayName: candidateDisplayName(candidate)
+                )
                 && sharesTrainingFocus(candidate, with: exercise)
         }
     }
@@ -91,7 +103,9 @@ enum ConservativeTrainingPresetMatcher {
         for exercise: Exercise,
         displayName: String? = nil,
         library: [Exercise],
-        kind: ConservativeTrainingPresetKind
+        kind: ConservativeTrainingPresetKind,
+        limitations: [TrainingLimitation] = [],
+        candidateDisplayName: (Exercise) -> String? = { _ in nil }
     ) -> ConservativeTrainingPresetNotice? {
         guard kind.isActive,
               flag(exercise: exercise, displayName: displayName, kind: kind) != nil else {
@@ -101,7 +115,9 @@ enum ConservativeTrainingPresetMatcher {
             for: exercise,
             displayName: displayName,
             library: library,
-            kind: kind
+            kind: kind,
+            limitations: limitations,
+            candidateDisplayName: candidateDisplayName
         )
         let headline = ConservativeTrainingPresetCopy.flaggedCue
         let alternativeLine = alternative.map { "Suggested: \($0.name)." }
@@ -138,9 +154,9 @@ enum ConservativeTrainingPresetMatcher {
     private static func isHighImpactPlyometric(_ name: String) -> Bool {
         let keywords = [
             "box jump", "jump squat", "jumping", "plyo", "plyometric",
-            "burpee", "bound", "hop ", " clap", "depth jump", "tuck jump"
+            "burpee", "bound", "hop", "clap", "depth jump", "tuck jump"
         ]
-        if keywords.contains(where: { containsKeyword(name, $0.trimmingCharacters(in: .whitespaces)) }) {
+        if keywords.contains(where: { containsKeyword(name, $0) }) {
             return true
         }
         return containsKeyword(name, "kettlebell swing")
@@ -186,9 +202,25 @@ enum ConservativeTrainingPresetMatcher {
         return names
     }
 
+    private static func isEligibleAlternative(
+        _ exercise: Exercise,
+        kind: ConservativeTrainingPresetKind,
+        limitations: [TrainingLimitation],
+        displayName: String?
+    ) -> Bool {
+        guard !isFlagged(exercise: exercise, displayName: displayName, kind: kind) else {
+            return false
+        }
+        let match = LimitationExerciseMatcher.match(
+            exercise: exercise,
+            displayName: displayName,
+            limitations: limitations
+        )
+        if case .avoid = match { return false }
+        return true
+    }
+
     private static func containsKeyword(_ name: String, _ keyword: String) -> Bool {
-        let needle = LimitationExerciseMatcher.normalize(keyword)
-        guard !needle.isEmpty else { return false }
-        return name == needle || name.contains(needle)
+        LimitationExerciseMatcher.containsKeyword(name, keyword)
     }
 }

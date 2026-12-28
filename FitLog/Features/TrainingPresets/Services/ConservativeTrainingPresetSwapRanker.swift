@@ -35,7 +35,9 @@ enum ConservativeTrainingPresetSwapRanker {
         kind: ConservativeTrainingPresetKind,
         library: [Exercise],
         baseline: Exercise? = nil,
-        displayName: (Exercise) -> String? = { _ in nil }
+        displayName: (Exercise) -> String? = { _ in nil },
+        priorSubstitutionID: UUID? = nil,
+        limitations: [TrainingLimitation] = []
     ) -> Result {
         guard kind.isActive else {
             return Result(
@@ -69,11 +71,23 @@ enum ConservativeTrainingPresetSwapRanker {
             for: baseline,
             displayName: displayName(baseline),
             library: library,
-            kind: kind
+            kind: kind,
+            limitations: limitations,
+            candidateDisplayName: displayName
            ) {
             suggestedIDs.insert(alternative.id)
             recommended = boost(alternativeID: alternative.id, in: recommended)
         }
+
+        let shouldPinPrior = limitationResult.shouldPinPriorSubstitution
+            && !isPresetFlaggedPrior(
+                priorSubstitutionID: priorSubstitutionID,
+                limitationResult: limitationResult,
+                presetFlagged: presetFlagged,
+                library: library,
+                kind: kind,
+                displayName: displayName
+            )
 
         return Result(
             recommended: recommended,
@@ -81,8 +95,31 @@ enum ConservativeTrainingPresetSwapRanker {
             limitationBadges: limitationResult.badges,
             presetFlagged: presetFlagged,
             suggestedAlternativeIDs: suggestedIDs,
-            shouldPinPriorSubstitution: limitationResult.shouldPinPriorSubstitution,
+            shouldPinPriorSubstitution: shouldPinPrior,
             isEmptyRecommended: recommended.isEmpty && (!limitationResult.flaggedAvoid.isEmpty || !presetFlagged.isEmpty)
+        )
+    }
+
+    private static func isPresetFlaggedPrior(
+        priorSubstitutionID: UUID?,
+        limitationResult: LimitationSwapRanker.Result,
+        presetFlagged: [(exercise: Exercise, score: Int)],
+        library: [Exercise],
+        kind: ConservativeTrainingPresetKind,
+        displayName: (Exercise) -> String?
+    ) -> Bool {
+        guard let priorSubstitutionID else { return false }
+        if presetFlagged.contains(where: { $0.exercise.id == priorSubstitutionID }) {
+            return true
+        }
+        let prior = library.first { $0.id == priorSubstitutionID }
+            ?? limitationResult.recommended.first { $0.exercise.id == priorSubstitutionID }?.exercise
+            ?? limitationResult.flaggedAvoid.first { $0.exercise.id == priorSubstitutionID }?.exercise
+        guard let prior else { return false }
+        return ConservativeTrainingPresetMatcher.isFlagged(
+            exercise: prior,
+            displayName: displayName(prior),
+            kind: kind
         )
     }
 
