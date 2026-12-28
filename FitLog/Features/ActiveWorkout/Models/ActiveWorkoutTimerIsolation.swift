@@ -40,7 +40,13 @@ enum ActiveWorkoutTimerIsolation {
     }
 
     static func restPillText(remainingSeconds: Int) -> String? {
-        remainingSeconds > 0 ? "Rest \(remainingSeconds)s" : nil
+        guard remainingSeconds > 0 else { return nil }
+        if remainingSeconds >= 60 {
+            let minutes = remainingSeconds / 60
+            let seconds = remainingSeconds % 60
+            return String(format: "Rest %d:%02d", minutes, seconds)
+        }
+        return "Rest \(remainingSeconds)s"
     }
 }
 

@@ -50,35 +50,3 @@ struct SupersetPairingPresentationToken: Identifiable {
     let exerciseIndex: Int
 }
 
-struct LoggedSetDropFooter: View {
-    let showQuickAdd: Bool
-    let showMiniRow: Bool
-    let unit: WeightDisplayUnit
-    @Binding var weightDisplay: Double
-    @Binding var reps: Int
-    let onQuickAdd: () -> Void
-    let onConfirm: () -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        if showQuickAdd || showMiniRow {
-            VStack(alignment: .leading, spacing: 6) {
-                if showQuickAdd {
-                    HStack {
-                        InlineDropSetQuickAddButton(onTap: onQuickAdd)
-                        Spacer()
-                    }
-                }
-                if showMiniRow {
-                    InlineDropSetMiniRow(
-                        unit: unit,
-                        weightDisplay: $weightDisplay,
-                        reps: $reps,
-                        onConfirm: onConfirm,
-                        onCancel: onCancel
-                    )
-                }
-            }
-        }
-    }
-}
