@@ -15,6 +15,13 @@ struct WorkoutFocusedExerciseNavAccessibilityTests {
                 positionLabel: "Exercise 2 of 5"
             ) == "Bench Press, Exercise 2 of 5"
         )
+        #expect(
+            WorkoutFocusedExerciseNavAccessibility.currentExerciseAccessibilityLabel(
+                exerciseTitle: "Overhead Press",
+                positionLabel: "Exercise 3 of 5",
+                statusCaption: "Ended early · Time"
+            ) == "Overhead Press, Exercise 3 of 5, Ended early · Time"
+        )
     }
 
     @Test func currentExerciseLabel_fallsBackWhenPartsMissing() {

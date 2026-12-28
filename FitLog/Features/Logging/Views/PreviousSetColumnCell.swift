@@ -64,8 +64,13 @@ struct PreviousSetColumnCell: View {
     }
 }
 
+enum ActiveWorkoutSetTableTrailingColumn: Equatable, Sendable {
+    case complete
+    case rest
+}
+
 struct ActiveWorkoutSetTableHeader: View {
-    var showsComplete: Bool = true
+    var trailing: ActiveWorkoutSetTableTrailingColumn = .complete
 
     var body: some View {
         HStack(spacing: 6) {
@@ -79,10 +84,15 @@ struct ActiveWorkoutSetTableHeader: View {
                 .frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
             Text("Reps")
                 .frame(width: 36, alignment: .center)
-            if showsComplete {
+            switch trailing {
+            case .complete:
                 Text("✓")
-                    .frame(width: 28, alignment: .center)
+                    .frame(width: 36, alignment: .center)
                     .accessibilityLabel("Complete")
+            case .rest:
+                Text("Rest")
+                    .frame(width: 36, alignment: .trailing)
+                    .accessibilityLabel("Rest")
             }
         }
         .font(.caption2.weight(.semibold))
@@ -95,7 +105,7 @@ struct ActiveWorkoutSetTableHeader: View {
 
 #Preview("Prev cell") {
     VStack(alignment: .leading, spacing: 8) {
-        ActiveWorkoutSetTableHeader()
+        ActiveWorkoutSetTableHeader(trailing: .rest)
         HStack(spacing: 6) {
             Text("1").frame(width: 28, alignment: .leading)
             PreviousSetColumnCell(
@@ -113,8 +123,8 @@ struct ActiveWorkoutSetTableHeader: View {
             )
             Text("135").frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
             Text("8").frame(width: 36)
-            Image(systemName: "checkmark.circle.fill")
-                .frame(width: 28)
+            Text("1:30")
+                .frame(width: 36, alignment: .trailing)
         }
         .font(.caption.monospacedDigit())
         HStack(spacing: 6) {
@@ -126,8 +136,8 @@ struct ActiveWorkoutSetTableHeader: View {
             )
             Text("—").frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
             Text("—").frame(width: 36)
-            Image(systemName: "circle")
-                .frame(width: 28)
+            Text("—")
+                .frame(width: 36, alignment: .trailing)
         }
         .font(.caption.monospacedDigit())
     }

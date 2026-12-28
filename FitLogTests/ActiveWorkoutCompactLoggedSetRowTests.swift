@@ -24,6 +24,8 @@ import Testing
         #expect(sheet.contains("CarbideHitTarget.minimum"))
         #expect(sheet.contains("InlineSetTypeBadge"))
         #expect(sheet.contains("dropSetEnabled: !log.loggedSets.isEmpty"))
+        #expect(sheet.contains("LoggedSetRestCopy.compact(seconds: set.restTime)"))
+        #expect(sheet.contains("ActiveWorkoutSetTableHeader(trailing: .rest)"))
     }
 
     @Test func dropQuickAddPill_isRemovedWhileNestedDropRowsRemain() throws {

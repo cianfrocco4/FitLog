@@ -14,6 +14,7 @@ struct WorkoutExercisePillStrip: View {
     let displayName: (WorkoutExercise) -> String
     let isExerciseCompleted: (ExerciseLog) -> Bool
     let isExerciseActive: (ExerciseLog) -> Bool
+    var skipStatus: ((ExerciseLog) -> ExerciseSkipStatus?)? = nil
     let supersetLetter: (ExerciseLog) -> String?
     var supersetAccent: ((ExerciseLog) -> Color?)? = nil
     /// Prescribed reps for strength rows, nil for cardio (the caller knows the modality).
@@ -91,6 +92,7 @@ struct WorkoutExercisePillStrip: View {
         let done = log.workingSetCount
         let isPlaceholder = log.workoutExercise.isSlotPlaceholder
         let isCompleted = isExerciseCompleted(log)
+        let skip = skipStatus?(log)
         let letter = supersetLetter(log)
         let inSuperset = letter != nil || (isExerciseActive(log) && activeExerciseIdsCount > 1)
         let accent = supersetAccent?(log) ?? Color.blue
@@ -114,10 +116,14 @@ struct WorkoutExercisePillStrip: View {
                 if isPlaceholder {
                     Image(systemName: "square.dashed")
                         .font(.caption2)
+                } else if isCompleted, let skip {
+                    Image(systemName: skip.systemImage)
+                        .font(.caption2)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.9) : FitlogPalette.caution)
                 } else if isCompleted {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption2)
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.9) : Color.green)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.9) : FitlogPalette.success)
                 } else if rec > 0 {
                     Text("\(done)/\(rec)")
                         .font(.caption2.weight(.medium))
@@ -167,6 +173,7 @@ struct WorkoutExercisePillStrip: View {
                 rec: rec,
                 isPlaceholder: isPlaceholder,
                 letter: letter,
+                skip: skip,
                 repGoal: repGoal?(log)
             )
         )
@@ -192,14 +199,23 @@ struct WorkoutExercisePillStrip: View {
         rec: Int,
         isPlaceholder: Bool,
         letter: String?,
+        skip: ExerciseSkipStatus?,
         repGoal: String?
     ) -> String {
         var parts: [String] = []
         if let letter { parts.append("Superset \(letter) of the round") }
         parts.append(name)
-        if isPlaceholder { parts.append("needs an exercise") }
-        else if rec > 0 { parts.append("\(done) of \(rec) work sets") }
-        else if done > 0 { parts.append("\(done) work sets logged") }
+        if isPlaceholder {
+            parts.append("needs an exercise")
+        } else if let skip {
+            parts.append(skip.accessibilityLabel)
+            if rec > 0 { parts.append("\(done) of \(rec) work sets") }
+            else if done > 0 { parts.append("\(done) work sets logged") }
+        } else if rec > 0 {
+            parts.append("\(done) of \(rec) work sets")
+        } else if done > 0 {
+            parts.append("\(done) work sets logged")
+        }
         if !isPlaceholder, let repGoal, !repGoal.isEmpty { parts.append("goal \(repGoal) reps") }
         return parts.joined(separator: ", ")
     }

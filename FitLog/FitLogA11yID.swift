@@ -88,6 +88,7 @@ enum FitLogA11yID {
     static let easeBackInOfferSheet = "fitlog.easeBackIn.offer"
     static let easeBackInActiveBanner = "fitlog.easeBackIn.banner"
     static let exerciseSkipReasonSheet = "fitlog.workout.skipReason"
+    static let activeWorkoutExerciseSkipReason = "fitlog.workout.exercise.skipReason"
     static let homeConsistencyLockPrompt = "fitlog.home.consistencyLockPrompt"
     static let homeReadinessHero = "fitlog.home.readinessHero"
     static let homeReadinessAdjustedPill = "fitlog.home.readinessAdjustedPill"

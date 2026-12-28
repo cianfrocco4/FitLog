@@ -1141,6 +1141,7 @@ struct CurrentWorkoutPullUpSheet: View {
             displayName: { dataVM.displayName(for: $0) },
             isExerciseCompleted: { isExerciseCompleted($0) },
             isExerciseActive: { isExerciseActive($0) },
+            skipStatus: { skipStatus(for: $0) },
             supersetLetter: { supersetLetter(for: $0) },
             supersetAccent: { log in
                 guard let session = currentVM.currentSession else { return nil }
@@ -1282,6 +1283,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 WorkoutFocusedExerciseNavBar(
                     exerciseTitle: dataVM.displayName(for: log.workoutExercise),
                     positionLabel: "Exercise \(focusIndex + 1) of \(logs.count)",
+                    statusCaption: skipStatus(for: log)?.caption,
                     canGoPrevious: previousFocusIndex(before: focusIndex, logs: logs) != nil,
                     canGoNext: nextFocusIndex(after: focusIndex, logs: logs) != nil,
                     onPrevious: { advanceFocusedExercise(by: -1) },
@@ -5688,7 +5690,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 log.workoutExercise,
                 exercises: dataVM.globalExercises
                ) {
-                ActiveWorkoutSetTableHeader()
+                ActiveWorkoutSetTableHeader(trailing: .rest)
                     .padding(.horizontal, CarbideSpacing.xxs)
             }
 
@@ -5953,10 +5955,16 @@ struct CurrentWorkoutPullUpSheet: View {
                             .foregroundStyle(FitlogPalette.secondaryText)
                             .lineLimit(1)
                     }
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(FitlogPalette.emerald)
-                        .frame(width: 28)
+                    Text(LoggedSetRestCopy.compact(seconds: set.restTime))
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(
+                            set.restTime > 0
+                                ? FitlogPalette.secondaryText
+                                : FitlogPalette.secondaryText.opacity(0.7)
+                        )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: 36, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: CarbideHitTarget.minimum, alignment: .leading)
@@ -6133,6 +6141,9 @@ struct CurrentWorkoutPullUpSheet: View {
         if let effort = loggedSetRpeLabel(set) {
             parts.append(effort)
         }
+        if let rest = LoggedSetRestCopy.accessibilityLabel(seconds: set.restTime) {
+            parts.append(rest)
+        }
         return parts.joined(separator: ", ")
     }
 
@@ -6227,6 +6238,17 @@ struct CurrentWorkoutPullUpSheet: View {
         return session.completedExerciseIds.contains(id)
     }
 
+    private func skipStatus(for log: ExerciseLog) -> ExerciseSkipStatus? {
+        guard let session = currentVM.currentSession else { return nil }
+        return ExerciseSkipStatusPresentation.status(
+            sessionID: session.id,
+            exerciseID: log.workoutExercise.exerciseId ?? log.workoutExercise.snapshot?.exerciseId,
+            workoutExerciseRowID: log.workoutExercise.id,
+            isCompleted: isExerciseCompleted(log),
+            records: ExerciseSkipReasonLookup.records()
+        )
+    }
+
     private var isSupersetRoundActive: Bool {
         if ActiveExerciseRound.isSupersetRound(currentVM.currentSession?.activeExerciseIds ?? []) {
             return true
@@ -6242,7 +6264,9 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func statusDot(for log: ExerciseLog) -> some View {
         let color: Color
-        if isExerciseCompleted(log) {
+        if skipStatus(for: log) != nil {
+            color = FitlogPalette.caution
+        } else if isExerciseCompleted(log) {
             color = FitlogPalette.success
         } else if isPrimaryExercise(log) {
             color = FitlogPalette.ice
