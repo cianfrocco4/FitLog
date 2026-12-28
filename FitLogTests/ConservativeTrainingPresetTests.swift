@@ -127,6 +127,71 @@ struct ConservativeTrainingPresetTests {
         #expect(ranked.recommended.first?.exercise.id == incline.id)
     }
 
+    @Test func woodchopIsNotFlaggedAsPlyometric() {
+        let library = StrengthExerciseSeed.allExercises()
+        let woodchop = library.first { $0.name == "Cable Woodchop" }!
+        #expect(ConservativeTrainingPresetMatcher.flag(exercise: woodchop, kind: .pregnancyConservative) == nil)
+        #expect(ConservativeTrainingPresetMatcher.flag(exercise: woodchop, kind: .postpartumEaseBackIn) == nil)
+
+        let hop = Exercise(
+            id: UUID(),
+            name: "Lateral Hop",
+            description: "Side hop",
+            targetedMuscles: [.quads],
+            exerciseRole: .accessory,
+            movementPattern: .squat
+        )
+        #expect(ConservativeTrainingPresetMatcher.flag(exercise: hop, kind: .pregnancyConservative) == .highImpactPlyometric)
+    }
+
+    @Test func suggestedAlternativeSkipsLimitationAvoidedExercises() {
+        let library = StrengthExerciseSeed.allExercises()
+        let bench = library.first { $0.name == "Barbell Bench Press" }!
+        let incline = library.first { $0.name == "Incline Dumbbell Press" }!
+        let shoulderAvoid = TrainingLimitation(
+            region: .other,
+            mode: .avoid,
+            excludedExerciseIDs: [incline.id],
+            excludedExerciseNames: [incline.name]
+        )
+        let swap = ConservativeTrainingPresetMatcher.suggestedAlternative(
+            for: bench,
+            library: library,
+            kind: .pregnancyConservative,
+            limitations: [shoulderAvoid]
+        )
+        #expect(swap?.id != incline.id)
+        #expect(swap != nil)
+        if let swap {
+            #expect(
+                LimitationExerciseMatcher.match(exercise: swap, limitations: [shoulderAvoid]) != .avoid(regions: [.other])
+            )
+        }
+    }
+
+    @Test func flaggedPriorSubstitutionIsNotPinned() {
+        let library = StrengthExerciseSeed.allExercises()
+        let bench = library.first { $0.name == "Barbell Bench Press" }!
+        let incline = library.first { $0.name == "Incline Dumbbell Press" }!
+        let limitation = LimitationSwapRanker.partition(
+            candidates: [(bench, 90), (incline, 70)],
+            limitations: [],
+            searchActive: false,
+            priorSubstitutionID: bench.id
+        )
+        #expect(limitation.shouldPinPriorSubstitution)
+
+        let ranked = ConservativeTrainingPresetSwapRanker.apply(
+            limitationResult: limitation,
+            kind: .pregnancyConservative,
+            library: library,
+            baseline: incline,
+            priorSubstitutionID: bench.id
+        )
+        #expect(ranked.shouldPinPriorSubstitution == false)
+        #expect(ranked.presetFlagged.contains { $0.exercise.id == bench.id })
+    }
+
     @Test func postpartumPresetAppliesEaseBackTargets() {
         let library = StrengthExerciseSeed.allExercises()
         let bench = library.first { $0.name == "Barbell Bench Press" }!
