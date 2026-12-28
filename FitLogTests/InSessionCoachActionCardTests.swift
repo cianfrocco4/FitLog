@@ -201,6 +201,33 @@ struct InSessionCoachActionValidatorTests {
         #expect(invalidWarmupSets.action == nil)
         #expect(invalidWarmupSets.displayText == "Ramp in first.")
 
+        let emptyWarmupList = InSessionCoachActionValidator.ingest(
+            raw: """
+            Ramp in first.
+            ```json
+            {"reply":"Ramp in first.","inSessionAction":{"type":"add_warmup_sets","warmupCount":2,"warmupSets":[]}}
+            ```
+            """,
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(emptyWarmupList.action?.kind == .addWarmupSets)
+        #expect(emptyWarmupList.action?.warmupSets.count == 2)
+
+        let nullWarmupList = InSessionCoachActionValidator.ingest(
+            raw: """
+            Ramp in first.
+            ```json
+            {"reply":"Ramp in first.","inSessionAction":{"type":"add_warmup_sets","warmupCount":2,"warmupSets":null,"sets":[{"weight":95,"reps":8},{"weight":135,"reps":5}]}}
+            ```
+            """,
+            catalog: catalog,
+            context: context,
+            currentExercise: bench
+        )
+        #expect(nullWarmupList.action?.warmupSets.map(\.weightLb) == [95, 135])
+
         let plain = InSessionCoachActionValidator.ingest(
             raw: "Brace before you press.",
             catalog: catalog,

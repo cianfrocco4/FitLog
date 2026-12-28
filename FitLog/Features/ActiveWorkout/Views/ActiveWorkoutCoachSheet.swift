@@ -117,7 +117,10 @@ struct ActiveWorkoutCoachPane: View {
             if let action = message.action {
                 InSessionCoachActionCardView(
                     summary: action.summary,
-                    impactLine: swapImpactLine(for: action),
+                    impactLine: swapImpactLine(
+                        for: action,
+                        isApplied: message.isApplied || viewModel.isApplied(messageId: message.id)
+                    ),
                     isApplied: message.isApplied || viewModel.isApplied(messageId: message.id),
                     onApply: { requestApply(message) }
                 )
@@ -220,8 +223,8 @@ struct ActiveWorkoutCoachPane: View {
         return logs[exerciseIndex].loggedSets.count
     }
 
-    private func swapImpactLine(for action: InSessionCoachValidatedAction) -> String? {
-        guard action.kind == .swapExercise, loggedSetCount > 0 else { return nil }
+    private func swapImpactLine(for action: InSessionCoachValidatedAction, isApplied: Bool) -> String? {
+        guard !isApplied, action.kind == .swapExercise, loggedSetCount > 0 else { return nil }
         let name: String
         if let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(exerciseIndex) {
             name = currentVM.dataManager.displayName(for: logs[exerciseIndex].workoutExercise)

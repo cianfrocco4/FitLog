@@ -182,9 +182,11 @@ enum InSessionCoachActionParser {
             ?? intValue(dictionary["warmUpCount"])
 
         var warmupSets: [InSessionCoachWarmupSet] = []
-        let rawWarmupSets = dictionary["warmupSets"] ?? dictionary["sets"]
-        let warmupSetsExplicit = rawWarmupSets != nil
-        if let rawSets = rawWarmupSets as? [Any] {
+        let rawWarmupSets = (dictionary["warmupSets"] as? [Any]) ?? (dictionary["sets"] as? [Any])
+        // Only a non-empty list is an explicit prescription. Null, a non-array,
+        // or [] still allows a count-based ramp.
+        let warmupSetsExplicit = !(rawWarmupSets ?? []).isEmpty
+        if let rawSets = rawWarmupSets {
             for item in rawSets {
                 guard let set = item as? [String: Any] else { continue }
                 guard let weight = doubleValue(set["weight"]) ?? doubleValue(set["weightLb"]) ?? doubleValue(set["targetWeight"]),
