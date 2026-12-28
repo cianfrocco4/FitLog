@@ -2741,6 +2741,14 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func adjustInlineReps(logId: UUID, delta: Int) {
+        if (draftStore.setTypeByLogId[logId] ?? .working) == .timed,
+           timeSetTimer.logId == logId,
+           !timeSetTimer.isManualEditing,
+           timeSetTimer.hasHoldProgress(at: Date()) {
+            let seconds = timeSetTimer.elapsedSeconds(at: Date())
+            draftStore.repsByLogId[logId] = seconds
+            draftStore.repsTextByLogId[logId] = formattedInlineReps(seconds)
+        }
         InlineSetDraftMutations.adjustReps(
             store: draftStore,
             logId: logId,
