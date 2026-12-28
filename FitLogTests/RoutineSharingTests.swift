@@ -601,7 +601,7 @@ struct RoutineSharingTests {
 
     @Test func jsonFileLargerThanShareLinkLimitStillDecodes() throws {
         var exercises: [RoutineSharingExercise] = []
-        for index in 0..<40 {
+        for index in 0..<200 {
             exercises.append(
                 RoutineSharingExercise(
                     name: "Exercise \(index) \(String(repeating: "n", count: 80))",
@@ -629,7 +629,7 @@ struct RoutineSharingTests {
         let data = try RoutineSharingCodec.encode(document)
         #expect(data.count > RoutineSharingCodec.maxJSONBytes)
         let decoded = try RoutineSharingCodec.decode(data)
-        #expect(decoded.weeks[0].days[0].exercises.count == 40)
+        #expect(decoded.weeks[0].days[0].exercises.count == 200)
     }
 
     @Test func duplicateWeekIndexesStaySeparateAfterValidation() throws {
