@@ -303,7 +303,7 @@ final class FitLogUserJourneyUITests: XCTestCase {
                 || app.descendants(matching: .any)["fitlog.workout.header"].firstMatch.waitForExistence(timeout: 2),
             "Starting Push A should open the workout sheet"
         )
-        logSuggestedSet(in: app)
+        logProgressionSet(in: app)
         dismissPersonalRecordBannerIfNeeded(in: app)
         tapFinishWorkout(in: app)
 
@@ -407,17 +407,87 @@ final class FitLogUserJourneyUITests: XCTestCase {
         assertElementGone(shownReview)
     }
 
+    /// Seeded premium history tops out at 135 lb × 8, so a 185 lb set is a
+    /// personal record. The calm logger no longer offers "Log suggested set now".
     @MainActor
-    private func logSuggestedSet(in app: XCUIApplication) {
-        let logNow = app.buttons["Log suggested set now"]
-        if !logNow.waitForExistence(timeout: 4) {
+    private func logProgressionSet(in app: XCUIApplication) {
+        var logSet = inlineLogSetButton(in: app)
+        if !logSet.waitForExistence(timeout: 4) {
+            app.swipeUp()
+            logSet = inlineLogSetButton(in: app)
+        }
+        XCTAssertTrue(logSet.waitForExistence(timeout: 8), "Push A should offer a one-tap progression set")
+
+        replaceInlineField(in: app, placeholder: "Wt", value: "185")
+        replaceInlineField(in: app, placeholder: "Reps", value: "8")
+        dismissKeyboardIfNeeded(in: app)
+
+        logSet = inlineLogSetButton(in: app)
+        if !FitLogUITestSupport.isSafelyHittable(logSet, in: app) {
+            app.swipeUp()
+            logSet = inlineLogSetButton(in: app)
+        }
+        XCTAssertTrue(logSet.isEnabled, "Log set should enable after the progression load is entered")
+        logSet.tap()
+    }
+
+    @MainActor
+    private func inlineLogSetButton(in app: XCUIApplication) -> XCUIElement {
+        let identified = app.descendants(matching: .any)["fitlog.workout.inline.complete"].firstMatch
+        if identified.exists {
+            return identified
+        }
+        return app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Log set'")
+        ).firstMatch
+    }
+
+    @MainActor
+    private func replaceInlineField(in app: XCUIApplication, placeholder: String, value: String) {
+        let field = app.textFields.matching(
+            NSPredicate(format: "placeholderValue == %@ OR label == %@", placeholder, placeholder)
+        ).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), "\(placeholder) field should exist")
+        if !FitLogUITestSupport.isSafelyHittable(field, in: app) {
             app.swipeUp()
         }
-        XCTAssertTrue(logNow.waitForExistence(timeout: 8), "Push A should offer a one-tap progression set")
-        if !FitLogUITestSupport.isSafelyHittable(logNow, in: app) {
-            app.swipeUp()
+        if inlineFieldShows(field, value: value) {
+            return
         }
-        logNow.tap()
+        for _ in 0..<4 {
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else { continue }
+            FitLogUITestSupport.clearFocusedNumericField(field, in: app)
+            guard FitLogUITestSupport.focusNumericField(field, in: app) else { continue }
+            field.typeText(value)
+            if inlineFieldShows(field, value: value) {
+                return
+            }
+        }
+        XCTAssertTrue(
+            inlineFieldShows(field, value: value),
+            "\(placeholder) should show \(value) before logging"
+        )
+    }
+
+    private func inlineFieldShows(_ field: XCUIElement, value: String) -> Bool {
+        let current = ((field.value as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let placeholder = (field.placeholderValue ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if current.isEmpty || current == placeholder {
+            return false
+        }
+        return current == value
+    }
+
+    @MainActor
+    private func dismissKeyboardIfNeeded(in app: XCUIApplication) {
+        guard app.keyboards.firstMatch.exists else { return }
+        if app.buttons["Done"].firstMatch.exists {
+            app.buttons["Done"].firstMatch.tap()
+            return
+        }
+        app.swipeDown()
     }
 
     @MainActor

@@ -16,6 +16,10 @@ enum ActiveWorkoutExerciseMenuAction: String, Equatable, Sendable, CaseIterable 
     case superset
     case rest
     case completion
+    case bodyweight
+    case plates
+    case notes
+    case fullLog
 
     var title: String {
         switch self {
@@ -26,6 +30,10 @@ enum ActiveWorkoutExerciseMenuAction: String, Equatable, Sendable, CaseIterable 
         case .superset: return "Superset"
         case .rest: return "Rest"
         case .completion: return "Done"
+        case .bodyweight: return "Bodyweight"
+        case .plates: return "Plates"
+        case .notes: return "Notes"
+        case .fullLog: return "Full log"
         }
     }
 }
@@ -44,7 +52,11 @@ struct ActiveWorkoutExerciseMenuPresentation: Equatable, Sendable {
         .warmup,
         .superset,
         .rest,
-        .completion
+        .completion,
+        .bodyweight,
+        .plates,
+        .notes,
+        .fullLog
     ]
 
     static func make(

@@ -61,6 +61,8 @@ struct WorkoutExercisePillStrip: View {
                         proxy.scrollTo(targetId, anchor: .center)
                     }
                 }
+                .accessibilityIdentifier(FitLogA11yID.activeWorkoutExercisePillStrip)
+                .accessibilityElement(children: .contain)
             }
             if activeExerciseIdsCount > 1 {
                 Label(

@@ -35,6 +35,8 @@ import Testing
         #expect(idle.finishMinimumContrastRatio == 4.5)
         #expect(idle.finishHitTarget == 44)
         #expect(idle.title != "Current Workout")
+        #expect(idle.showsStackedRestTimerBar == false)
+        #expect(idle.showsRestSkipControls == false)
 
         let resting = ActiveWorkoutHeaderPresentation.make(
             workoutTitle: "Upper A",
@@ -47,6 +49,8 @@ import Testing
         #expect(resting.overflowTitle(for: .pauseResume) == "Resume workout")
         #expect(resting.finishCount == 1)
         #expect(resting.overflowCount == 1)
+        #expect(resting.showsStackedRestTimerBar == false)
+        #expect(resting.showsRestSkipControls == true)
     }
 
     @Test func expandedSheet_suppressesUnderlyingPlanChrome() {

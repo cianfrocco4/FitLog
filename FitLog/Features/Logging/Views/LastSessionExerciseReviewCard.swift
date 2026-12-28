@@ -125,8 +125,8 @@ struct LastSessionExerciseReviewCard: View {
                         .carbideCaption()
                         .padding(.horizontal, CarbideSpacing.xs)
                         .padding(.vertical, CarbideSpacing.xxs)
-                        .background(FitlogPalette.accent.opacity(0.14))
-                        .foregroundStyle(FitlogPalette.accent)
+                        .background(FitlogPalette.accent.opacity(LastSessionSetTypeBadgeContrast.tintOpacity))
+                        .foregroundStyle(FitlogPalette.primaryText)
                         .clipShape(Capsule())
                 }
                 Spacer(minLength: CarbideSpacing.xs)

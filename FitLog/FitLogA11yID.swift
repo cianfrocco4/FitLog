@@ -123,6 +123,8 @@ enum FitLogA11yID {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }
     static let activeWorkoutHeader = "fitlog.workout.header"
+    static let activeWorkoutExercisePillStrip = "fitlog.workout.exercisePillStrip"
+    static let activeWorkoutSkipRest = "fitlog.workout.skipRest"
     static let activeWorkoutFinish = "fitlog.workout.finish"
     static let activeWorkoutOverflow = "fitlog.workout.overflow"
     static let activeWorkoutExerciseOverflow = "fitlog.workout.exercise.overflow"

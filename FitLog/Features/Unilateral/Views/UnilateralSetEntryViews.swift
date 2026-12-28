@@ -20,6 +20,44 @@ struct UnilateralSetEntryFields: View {
     var onRightRepsChange: (String) -> Void
     var leftWarning: String? = nil
     var rightWarning: String? = nil
+    var onFieldFocus: (() -> Void)? = nil
+
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case leftWeight
+        case leftReps
+        case rightWeight
+        case rightReps
+    }
+
+    init(
+        unitLabel: String,
+        leftWeightText: Binding<String>,
+        leftRepsText: Binding<String>,
+        rightWeightText: Binding<String>,
+        rightRepsText: Binding<String>,
+        onLeftWeightChange: @escaping (String) -> Void,
+        onLeftRepsChange: @escaping (String) -> Void,
+        onRightWeightChange: @escaping (String) -> Void,
+        onRightRepsChange: @escaping (String) -> Void,
+        leftWarning: String? = nil,
+        rightWarning: String? = nil,
+        onFieldFocus: (() -> Void)? = nil
+    ) {
+        self.unitLabel = unitLabel
+        self._leftWeightText = leftWeightText
+        self._leftRepsText = leftRepsText
+        self._rightWeightText = rightWeightText
+        self._rightRepsText = rightRepsText
+        self.onLeftWeightChange = onLeftWeightChange
+        self.onLeftRepsChange = onLeftRepsChange
+        self.onRightWeightChange = onRightWeightChange
+        self.onRightRepsChange = onRightRepsChange
+        self.leftWarning = leftWarning
+        self.rightWarning = rightWarning
+        self.onFieldFocus = onFieldFocus
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -39,6 +77,11 @@ struct UnilateralSetEntryFields: View {
                 onRepsChange: onRightRepsChange,
                 warning: rightWarning
             )
+        }
+        .onChange(of: focusedField) { _, newFocus in
+            if newFocus != nil {
+                onFieldFocus?()
+            }
         }
     }
 
@@ -67,6 +110,11 @@ struct UnilateralSetEntryFields: View {
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) weight, \(unitLabel)", warning: warning))
+                    .focused($focusedField, equals: side == .left ? .leftWeight : .rightWeight)
+                    .inlineNumericPillHitTarget {
+                        focusedField = side == .left ? .leftWeight : .rightWeight
+                        onFieldFocus?()
+                    }
                     .onChange(of: weightText.wrappedValue) { _, raw in
                         onWeightChange(raw)
                     }
@@ -80,6 +128,11 @@ struct UnilateralSetEntryFields: View {
                     .background(FitlogPalette.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                     .accessibilityLabel(sideAccessibilityLabel("\(side.displayName) reps", warning: warning))
+                    .focused($focusedField, equals: side == .left ? .leftReps : .rightReps)
+                    .inlineNumericPillHitTarget {
+                        focusedField = side == .left ? .leftReps : .rightReps
+                        onFieldFocus?()
+                    }
                     .onChange(of: repsText.wrappedValue) { _, raw in
                         onRepsChange(raw)
                     }

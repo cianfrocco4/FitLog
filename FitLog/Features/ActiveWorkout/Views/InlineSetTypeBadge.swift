@@ -2,7 +2,8 @@
 //  InlineSetTypeBadge.swift
 //  FitLog
 //
-//  Compact set-type badge: tap cycles, long-press / menu picks any type.
+//  Compact set-type badge. Tap opens a menu so the lifter can pick the type
+//  directly without a separate chip row.
 //
 
 import SwiftUI
@@ -13,23 +14,9 @@ struct InlineSetTypeBadge: View {
     var setNumber: Int = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var cycleTick = 0
 
     var body: some View {
-        Button {
-            selection = WorkoutSetTypeCycle.next(after: selection, dropSetEnabled: dropSetEnabled)
-            cycleTick += 1
-        } label: {
-            Text(WorkoutSetTypeCycle.rowBadge(for: selection))
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(badgeColor)
-                .padding(.horizontal, CarbideSpacing.xs)
-                .carbideTapTarget()
-                .background(badgeColor.opacity(0.16), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+        Menu {
             ForEach(WorkoutSetTypeCycle.cycleTypes(dropSetEnabled: dropSetEnabled), id: \.self) { type in
                 Button {
                     selection = type
@@ -41,16 +28,22 @@ struct InlineSetTypeBadge: View {
                     }
                 }
             }
+        } label: {
+            Text(WorkoutSetTypeCycle.rowBadge(for: selection))
+                .carbideCaption()
+                .fontWeight(.bold)
+                .foregroundStyle(badgeColor)
+                .padding(.horizontal, CarbideSpacing.xs)
+                .carbideTapTarget()
+                .background(badgeColor.opacity(0.16), in: Capsule())
+                .contentShape(Capsule())
         }
-        .sensoryFeedback(.selection, trigger: cycleTick)
+        .buttonStyle(.plain)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: selection)
         .accessibilityLabel("Set \(setNumber) type \(selection.logPickerLabel)")
-        .accessibilityHint("Cycles Working, Warm-up, Drop, Failure, AMRAP, and Timed. Long press for the full list.")
+        .accessibilityHint("Opens Working, Warm-up, Drop, Failure, AMRAP, and Timed.")
         .accessibilityIdentifier(FitLogA11yID.inlineSetTypeBadge(setNumber: setNumber))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Next set type") {
-            selection = WorkoutSetTypeCycle.next(after: selection, dropSetEnabled: dropSetEnabled)
-        }
     }
 
     private var badgeColor: Color {

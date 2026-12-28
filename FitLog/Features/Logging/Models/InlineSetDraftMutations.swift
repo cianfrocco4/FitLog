@@ -121,14 +121,16 @@ enum InlineSetDraftMutations {
         side: ExerciseSide,
         delta: Double,
         unit: WeightDisplayUnit,
-        formatWeight: (Double) -> String
+        formatWeight: (Double) -> String,
+        allowsNegative: Bool = false
     ) {
         switch side {
         case .left:
             let next = InlineSetStepperMath.adjustedWeight(
                 store.leftWeightByLogId[logId] ?? 0,
                 delta: delta,
-                unit: unit
+                unit: unit,
+                allowsNegative: allowsNegative
             )
             store.leftWeightByLogId[logId] = next
             store.leftWeightTextByLogId[logId] = formatWeight(next)
@@ -136,7 +138,8 @@ enum InlineSetDraftMutations {
             let next = InlineSetStepperMath.adjustedWeight(
                 store.rightWeightByLogId[logId] ?? 0,
                 delta: delta,
-                unit: unit
+                unit: unit,
+                allowsNegative: allowsNegative
             )
             store.rightWeightByLogId[logId] = next
             store.rightWeightTextByLogId[logId] = formatWeight(next)
