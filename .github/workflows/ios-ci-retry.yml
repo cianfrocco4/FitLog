@@ -11,8 +11,10 @@
 # cancel has steps and is skipped.
 #
 # Guardrails: first attempt only, unassigned jobs only, not-acquired
-# annotation required, rerun-failed-jobs once. Attempt 2 cannot retrigger
-# this path, so it cannot loop.
+# annotation required, skip when a newer iOS CI run already exists for the
+# same head branch, rerun-failed-jobs once. Attempt 2 cannot retrigger
+# this path, so it cannot loop. A stale rerun would share the ios-ci
+# concurrency group with the current pull request head and cancel it.
 name: iOS CI retry
 
 on:
@@ -140,6 +142,53 @@ jobs:
               exit 0
             fi
           done <<< "${candidates}"
+
+          run_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")"
+          head_branch="$(RUN_JSON="${run_json}" python3 - <<'PY'
+          import json, os
+          payload = json.loads(os.environ["RUN_JSON"])
+          print(payload.get("head_branch") or "")
+          PY
+          )"
+          if [[ -z "${head_branch}" ]]; then
+            echo "Skipping retry: missing head_branch on run ${RUN_ID}."
+            exit 0
+          fi
+
+          newer_runs="$(
+            gh api --method GET "repos/${REPO}/actions/workflows/ios-ci.yml/runs" \
+              -f "branch=${head_branch}" \
+              -f per_page=20
+          )"
+          newer_verdict="$(
+            RUN_ID="${RUN_ID}" RUNS_JSON="${newer_runs}" python3 - <<'PY'
+          import json
+          import os
+
+          run_id = int(os.environ["RUN_ID"])
+          payload = json.loads(os.environ["RUNS_JSON"])
+          newer = [
+              run for run in (payload.get("workflow_runs") or [])
+              if int(run.get("id") or 0) > run_id
+          ]
+          if newer:
+              newest = max(newer, key=lambda run: int(run.get("id") or 0))
+              print(
+                  "skip:newer-run id=%s sha=%s status=%s"
+                  % (
+                      newest.get("id"),
+                      (newest.get("head_sha") or "")[:8],
+                      newest.get("status"),
+                  )
+              )
+          else:
+              print("retry")
+          PY
+          )"
+          if [[ "${newer_verdict}" != "retry" ]]; then
+            echo "Skipping retry: ${newer_verdict}"
+            exit 0
+          fi
 
           echo "iOS CI run ${RUN_ID} was cancelled because GitHub never assigned a runner; rerunning failed jobs once."
           gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
