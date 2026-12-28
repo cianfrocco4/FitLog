@@ -47,6 +47,7 @@
 ## Documentation & Legal
 - [Landing Page](https://cianfrocco4.github.io/FitLog/): Overview, pricing, and FAQ
 - [Import Workout History Guide](https://cianfrocco4.github.io/FitLog/switch-from-hevy-strong.html): CSV import with preview and 1-tap undo
+- [What's New / Changelog](https://cianfrocco4.github.io/FitLog/whats-new.html): Release notes for Carbide 1.6 (upcoming), 1.5 (submitted for App Review), and 1.4 (live on the App Store)
 - [FAQ](https://cianfrocco4.github.io/FitLog/faq.html): Offline logging, injury and limitation guardrails, progressive overload, Consistency Lock, backups, and pricing
 - [Support](https://cianfrocco4.github.io/FitLog/support.html): Troubleshooting and contact (`acianfrocco@gmail.com`)
 - [Privacy Policy](https://cianfrocco4.github.io/FitLog/privacy-policy.html): Data storage, optional Apple Health, and optional AI details
