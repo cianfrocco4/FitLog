@@ -26,7 +26,10 @@ struct WorkoutReplaceConflictConfirmation: ViewModifier {
                 Button("Continue", role: .destructive) {
                     if let p = pending {
                         if let resumed = p.resumedSession {
-                            currentVM.stopThenApplyResumedSession(resumed)
+                            currentVM.stopThenApplyResumedSession(
+                                resumed,
+                                repeatsAsPrefill: p.repeatsAsPrefill
+                            )
                         } else {
                             currentVM.stopThenStartWorkout(p.workout, sessionPlanOrigin: p.sessionPlanOrigin)
                         }

@@ -60,6 +60,7 @@ struct EraseAllAppDataTests {
         #expect(UserDefaults.standard.data(forKey: UserDefaultsWeeklyRecapStore.storageKey) == nil)
         #expect(UserDefaults.standard.data(forKey: UserDefaultsCSVExerciseRemapStore.storageKey) == nil)
         #expect(UserDefaults.standard.data(forKey: UserDefaultsEaseBackInRampStore.storageKey) == nil)
+        #expect(UserDefaults.standard.data(forKey: UserDefaultsRampInStore.storageKey) == nil)
         #expect(UserDefaults.standard.data(forKey: UserDefaultsExerciseSkipReasonStore.storageKey) == nil)
         #expect(!dm.globalExercises.isEmpty)
     }

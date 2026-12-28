@@ -66,6 +66,7 @@ struct AIProgramChatBuilderView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         introBlock
+                        RampInProgramToggleSection()
 
                         if messages.isEmpty {
                             starterPromptSection

@@ -22,6 +22,7 @@ struct MainTabView: View {
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
+    @Environment(RampInModel.self) private var rampInModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var showCurrentWorkoutPullUp = false
     @State private var workoutSheetDetent: PresentationDetent = FitlogWorkoutSheetDetent.defaultOpen
@@ -120,6 +121,7 @@ struct MainTabView: View {
                 .environment(trainingLimitationsModel)
                 .environment(easeBackInRampModel)
                 .environment(conservativeTrainingPresetModel)
+                .environment(rampInModel)
                 .environment(\.fitlogRootTabSelection, $rootTab)
                 .environment(\.fitlogCoachDeepLink, $coachDeepLink)
                 .environment(\.dismissCurrentWorkoutSheet, {

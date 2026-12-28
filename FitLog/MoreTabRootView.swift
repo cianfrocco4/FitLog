@@ -18,6 +18,7 @@ struct MoreTabRootView: View {
     @Environment(ConsistencyLockModel.self) private var consistencyLockModel
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
+    @Environment(RampInModel.self) private var rampInModel
     @State private var showAthleteStatus = false
 
     var body: some View {
@@ -65,9 +66,7 @@ struct MoreTabRootView: View {
                         MoreHairlineRow(
                             title: MoreTabPresentation.trainingPresets,
                             systemImage: "figure.cooldown",
-                            value: conservativeTrainingPresetModel.isActive
-                                ? conservativeTrainingPresetModel.kind.displayTitle
-                                : ConservativeTrainingPresetCopy.offTitle,
+                            value: moreTrainingPresetsValue,
                             showsChevron: false
                         )
                     }
@@ -209,7 +208,23 @@ struct MoreTabRootView: View {
                 .environment(consistencyLockModel)
                 .environment(easeBackInRampModel)
                 .environment(conservativeTrainingPresetModel)
+                .environment(rampInModel)
             }
+        }
+    }
+
+    private var moreTrainingPresetsValue: String {
+        let rampActive = rampInModel.isActive
+        let presetActive = conservativeTrainingPresetModel.isActive
+        switch (rampActive, presetActive) {
+        case (true, true):
+            return "\(RampInCopy.featureTitle) · \(conservativeTrainingPresetModel.kind.displayTitle)"
+        case (true, false):
+            return RampInCopy.featureTitle
+        case (false, true):
+            return conservativeTrainingPresetModel.kind.displayTitle
+        case (false, false):
+            return ConservativeTrainingPresetCopy.offTitle
         }
     }
 

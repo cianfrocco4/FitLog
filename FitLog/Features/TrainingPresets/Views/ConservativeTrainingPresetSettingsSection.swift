@@ -84,9 +84,12 @@ struct ConservativeTrainingPresetDisclaimerText: View {
 struct ConservativeTrainingPresetSettingsView: View {
     var body: some View {
         ScrollView {
-            ConservativeTrainingPresetSettingsSection()
-                .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
-                .padding(.vertical, CarbideSpacing.sm)
+            VStack(alignment: .leading, spacing: CarbideSpacing.sectionGap) {
+                ConservativeTrainingPresetSettingsSection()
+                RampInSettingsSection()
+            }
+            .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+            .padding(.vertical, CarbideSpacing.sm)
         }
         .background(FitlogPalette.canvas)
         .navigationTitle(ConservativeTrainingPresetCopy.featureTitle)
@@ -157,6 +160,7 @@ struct ConservativeTrainingPresetSwapBanner: View {
     NavigationStack {
         ConservativeTrainingPresetSettingsView()
             .environment(ConservativeTrainingPresetModel(store: InMemoryConservativeTrainingPresetStore()))
+            .environment(RampInModel(store: InMemoryRampInStore()))
     }
 }
 
@@ -173,6 +177,7 @@ struct ConservativeTrainingPresetSwapBanner: View {
                     )
                 )
             )
+            .environment(RampInModel(store: InMemoryRampInStore()))
     }
     .preferredColorScheme(.dark)
 }

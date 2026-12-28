@@ -473,6 +473,7 @@ final class AIService: ObservableObject {
             Training safety: this is not medical advice. Favor balanced programming and avoid reckless volume; honor injuries/limitations in the JSON.
             """
             + LimitationCoachSnapshot.programPromptAddendum()
+            + RampInPromptBlock.programPromptAddendum()
         }()
 
         let balanceAddendum = Self.splitBuilderBalanceAddendum(
@@ -509,6 +510,7 @@ final class AIService: ObservableObject {
         Existing workout template names (JSON array — avoid accidental duplicate day names unless intentional):
         \(templatesJSON)
         \(LimitationCoachSnapshot.programPromptAddendum())
+        \(RampInPromptBlock.programPromptAddendum())
         """
 
         let content = try await performChatCompletions(
