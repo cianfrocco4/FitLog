@@ -26,8 +26,8 @@ enum InSessionCoachSessionMutator {
         let exercise = exerciseId.flatMap { id in catalog.first(where: { $0.id == id }) }
         let upcomingWorking = upcomingWorkingPrefill(for: log)
         let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 })
-        let targetWeight = lastWorking?.weight ?? upcomingWorking?.weight
-        let targetReps = lastWorking?.reps ?? upcomingWorking?.reps ?? parsedReps(log.workoutExercise.recommendedReps)
+        let targetWeight = upcomingWorking?.weight ?? lastWorking?.weight
+        let targetReps = upcomingWorking?.reps ?? lastWorking?.reps ?? parsedReps(log.workoutExercise.recommendedReps)
         return InSessionCoachLiveContext(
             exerciseIndex: exerciseIndex,
             exerciseId: exerciseId,
@@ -142,15 +142,16 @@ enum InSessionCoachSessionMutator {
 
         var log = session.exerciseLogs[exerciseIndex]
         let remaining = remainingSetCount(for: log)
+        guard remaining > 0 else { return false }
         let upcomingWorking = upcomingWorkingPrefill(for: log)
         let lastWorking = log.loggedSets.last(where: { $0.setType != .warmup && $0.reps > 0 })
         let resolvedWeight = weightLb
-            ?? lastWorking?.weight
             ?? upcomingWorking?.weight
+            ?? lastWorking?.weight
             ?? 0
         let resolvedReps = reps
-            ?? lastWorking?.reps
             ?? upcomingWorking?.reps
+            ?? lastWorking?.reps
             ?? parsedReps(log.workoutExercise.recommendedReps)
             ?? 8
         guard (InSessionCoachBounds.minReps...InSessionCoachBounds.maxReps).contains(resolvedReps) else { return false }
@@ -160,11 +161,6 @@ enum InSessionCoachSessionMutator {
             if let workoutIndex = session.workout.exercises.firstIndex(where: { $0.id == log.workoutExercise.id }) {
                 session.workout.exercises[workoutIndex].recommendedReps = "\(reps)"
             }
-        }
-
-        guard remaining > 0 else {
-            session.exerciseLogs[exerciseIndex] = log
-            return true
         }
 
         let rest = log.workoutExercise.defaultRestTime

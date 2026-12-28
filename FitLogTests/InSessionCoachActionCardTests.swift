@@ -427,9 +427,9 @@ struct InSessionCoachApplyAndMutationTests {
             summary: "Adjust remaining sets to 175 lb × 8",
             remainingSetCount: 0,
             targetWeightLb: 175,
-            targetReps: 8
+            targetReps: 6
         )
-        #expect(fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
+        #expect(!fixture.vm.applyInSessionCoachAction(action, exerciseIndex: 0))
         let log = try #require(fixture.vm.currentSession?.exerciseLogs[0])
         #expect(log.workingSetCount == 3)
         #expect(log.prefilledSets.isEmpty)
