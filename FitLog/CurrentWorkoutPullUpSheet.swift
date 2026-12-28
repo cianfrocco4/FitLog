@@ -2756,7 +2756,7 @@ struct CurrentWorkoutPullUpSheet: View {
             formatReps: formattedInlineReps
         )
         if (draftStore.setTypeByLogId[logId] ?? .working) == .timed {
-            timeSetTimer.applyManualSeconds(draftStore.repsByLogId[logId] ?? 0, logId: logId)
+            timeSetTimer.applyStepperSeconds(draftStore.repsByLogId[logId] ?? 0, logId: logId)
         }
     }
 
@@ -2871,7 +2871,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func applyTimedHoldSecondsIfNeeded(logId: UUID) {
         guard (draftStore.setTypeByLogId[logId] ?? .working) == .timed else { return }
-        guard timeSetTimer.logId == logId else { return }
+        guard timeSetTimer.owns(logId) else { return }
         let seconds = timeSetTimer.loggedSeconds(
             at: Date(),
             manualDraftSeconds: draftStore.repsByLogId[logId] ?? 0

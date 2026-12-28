@@ -85,6 +85,35 @@ import Testing
         #expect(InlineTimeSetTimerFormatting.formatHoldDuration(seconds: 3_725) == "1:02:05")
     }
 
+    @Test func timer_displayAndLogShareTheTimedSecondsCap() {
+        var timer = InlineTimeSetTimerState()
+        let start = Date(timeIntervalSince1970: 8_000)
+        timer.start(at: start, logId: UUID())
+        let pastCap = start.addingTimeInterval(TimeInterval(InlineSetStepperMath.maxTimedSeconds + 125))
+        #expect(timer.elapsedSeconds(at: pastCap) == InlineSetStepperMath.maxTimedSeconds)
+        #expect(timer.formattedElapsed(at: pastCap) == "1:00:00")
+        #expect(timer.loggedSeconds(at: pastCap, manualDraftSeconds: 0) == InlineSetStepperMath.maxTimedSeconds)
+    }
+
+    @Test func timer_ownsOnlyTheLogThatStartedTheHold() {
+        let owner = UUID()
+        var timer = InlineTimeSetTimerState()
+        timer.start(at: Date(timeIntervalSince1970: 9_000), logId: owner)
+        #expect(timer.owns(owner))
+        #expect(!timer.owns(UUID()))
+    }
+
+    @Test func timer_stepperSecondsReplaceElapsedHold() {
+        let logId = UUID()
+        var timer = InlineTimeSetTimerState()
+        let start = Date(timeIntervalSince1970: 4_000)
+        timer.start(at: start, logId: logId)
+        timer.applyStepperSeconds(18, logId: logId)
+        #expect(!timer.isRunning)
+        #expect(timer.elapsedSeconds(at: start.addingTimeInterval(40)) == 18)
+        #expect(timer.loggedSeconds(at: start.addingTimeInterval(40), manualDraftSeconds: 18) == 18)
+    }
+
     @Test func shortcut_coldLaunchQueuesUntilConsumed() {
         let inbox = QuickWorkoutShortcutInbox()
         inbox.enqueue(type: QuickWorkoutShortcut.typeIdentifier)
@@ -142,6 +171,22 @@ import Testing
 
         vm.startEmptyWorkout()
         #expect(vm.currentSession?.id == sessionId)
+
+        let exercise = Exercise(
+            id: UUID(),
+            name: "Plank",
+            description: "Hold",
+            targetedMuscles: [.core]
+        )
+        vm.appendExerciseToSession(
+            exercise: exercise,
+            recommendedSets: 3,
+            recommendedReps: "45",
+            configurationFields: [],
+            recommendedConfigBySet: [[:], [:], [:]]
+        )
+        #expect(vm.currentSession?.exerciseLogs.count == 1)
+        #expect(vm.currentSession?.activeExerciseIds == [exercise.id])
     }
 
     @Test func pullUpSheet_isolatesInlineTimeSetTimerTicks() throws {
@@ -157,6 +202,9 @@ import Testing
         #expect(leaf.contains(".lineLimit(1)"))
         #expect(leaf.contains(".fixedSize(horizontal: true, vertical: false)"))
         #expect(leaf.contains(".carbideTapTarget()"))
+        #expect(leaf.contains("ignoreToggleAfterLongPress"))
+        #expect(sheet.contains("timeSetTimer.owns(logId)"))
+        #expect(sheet.contains("applyStepperSeconds"))
     }
 
     private func sourceFile(_ relativePath: String) throws -> String? {

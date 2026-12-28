@@ -85,8 +85,19 @@ struct InlineTimeSetTimerState: Equatable, Sendable {
     mutating func applyManualSeconds(_ seconds: Int, logId: UUID) {
         self.logId = logId
         runningSince = nil
-        accumulatedSeconds = TimeInterval(max(0, seconds))
+        accumulatedSeconds = TimeInterval(min(InlineSetStepperMath.maxTimedSeconds, max(0, seconds)))
         isManualEditing = true
+    }
+
+    /// Stepper edits pause the hold and become the displayed / logged seconds.
+    mutating func applyStepperSeconds(_ seconds: Int, logId: UUID) {
+        self.logId = logId
+        runningSince = nil
+        accumulatedSeconds = TimeInterval(min(InlineSetStepperMath.maxTimedSeconds, max(0, seconds)))
+    }
+
+    func owns(_ logId: UUID) -> Bool {
+        self.logId == logId
     }
 
     mutating func reset() {
