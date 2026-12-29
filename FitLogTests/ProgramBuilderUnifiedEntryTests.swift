@@ -94,6 +94,7 @@ import Testing
         if ProgramBuilderUnifiedEntryFlag.isEnabled() {
             #expect(lineup?.title == "Weekly lineup")
             #expect(lineup?.kind == .weeklyLineup)
+            #expect(lineup?.subtitle == "Your generated program controls this lineup")
         } else {
             #expect(lineup == nil)
         }

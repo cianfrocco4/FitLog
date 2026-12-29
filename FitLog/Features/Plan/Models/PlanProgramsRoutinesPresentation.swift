@@ -65,7 +65,12 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
             // Unified entry moved Plan's toolbar off the schedule sheet, so keep
             // Weekly lineup reachable even while a generated program owns the calendar.
             if ProgramBuilderUnifiedEntryFlag.isEnabled() {
-                programRows.append(weeklyLineupRow(dayCount: cycleWorkoutNames.count))
+                programRows.append(
+                    weeklyLineupRow(
+                        dayCount: cycleWorkoutNames.count,
+                        programOwnsCalendar: true
+                    )
+                )
             }
         } else if !cycleWorkoutNames.isEmpty {
             programRows.append(weeklyLineupRow(dayCount: cycleWorkoutNames.count))
@@ -144,10 +149,18 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
         )
     }
 
-    private static func weeklyLineupRow(dayCount: Int) -> PlanProgramsRowPresentation {
-        let subtitle = dayCount == 0
-            ? "Schedule training days"
-            : "\(dayCount) training days"
+    private static func weeklyLineupRow(
+        dayCount: Int,
+        programOwnsCalendar: Bool = false
+    ) -> PlanProgramsRowPresentation {
+        let subtitle: String
+        if dayCount == 0 {
+            subtitle = programOwnsCalendar
+                ? "Your generated program controls this lineup"
+                : "Schedule training days"
+        } else {
+            subtitle = "\(dayCount) training days"
+        }
         let accessibilityLabel = dayCount == 0
             ? ProgramBuilderCopy.weeklyLineupTitle
             : "Weekly lineup, \(dayCount) training days"
