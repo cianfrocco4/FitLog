@@ -9,8 +9,13 @@ import Testing
 
 @Suite struct PlanCalendarPresentationTests {
     @Test func programAction_isSingleClearTitle() {
-        #expect(PlanCalendarPresentation.programActionTitle == "Program")
-        #expect(!PlanCalendarPresentation.programActionHint.localizedCaseInsensitiveContains("build program"))
+        #expect(PlanCalendarPresentation.programActionTitle == ProgramBuilderCopy.planToolbarTitle)
+        if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+            #expect(PlanCalendarPresentation.programActionTitle == "Build a program")
+        } else {
+            #expect(PlanCalendarPresentation.programActionTitle == "Program")
+            #expect(!PlanCalendarPresentation.programActionHint.localizedCaseInsensitiveContains("build program"))
+        }
     }
 
     @Test func calendarTip_keepsOriginalGuidanceWithoutInlineTipPrefix() {

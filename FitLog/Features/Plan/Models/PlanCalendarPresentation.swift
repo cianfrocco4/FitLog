@@ -8,8 +8,12 @@
 import Foundation
 
 enum PlanCalendarPresentation {
-    static let programActionTitle = "Program"
-    static let programActionHint = "Opens your weekly schedule, program builder, and active program"
+    static var programActionTitle: String { ProgramBuilderCopy.planToolbarTitle }
+    static var programActionHint: String {
+        ProgramBuilderUnifiedEntryFlag.isEnabled()
+            ? "Opens Build a program"
+            : "Opens your weekly schedule, program builder, and active program"
+    }
 
     static let calendarTipTitle = "Using the calendar"
     static let calendarTipAccessibilityLabel = "Calendar tips"

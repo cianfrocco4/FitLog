@@ -85,7 +85,7 @@ struct FirstRunHomeHeroView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text("Build a weekly program")
+                        Text(ProgramBuilderCopy.firstRunHeroTitle)
                             .font(.headline)
                             .foregroundStyle(.primary)
                         Text("Recommended")
@@ -109,7 +109,7 @@ struct FirstRunHomeHeroView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("firstRun.buildProgram")
-        .accessibilityLabel("Build a weekly program")
+        .accessibilityLabel(ProgramBuilderCopy.firstRunHeroTitle)
         .accessibilityHint("Opens the program builder to schedule your week")
         .accessibilityAddTraits(.isButton)
     }

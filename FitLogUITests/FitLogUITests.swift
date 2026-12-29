@@ -129,7 +129,7 @@ final class FitLogUITests: XCTestCase {
         let buildProgram = FitLogUITestSupport.reveal(
             in: app,
             predicate: NSPredicate(
-                format: "identifier == 'firstRun.buildProgram' OR label == 'Build a weekly program' OR label == 'Get started'"
+                format: "identifier == 'firstRun.buildProgram' OR label == 'Build a program' OR label == 'Build a weekly program' OR label == 'Get started'"
             ),
             swipes: 0
         )

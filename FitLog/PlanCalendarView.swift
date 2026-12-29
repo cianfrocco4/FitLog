@@ -38,6 +38,7 @@ struct PlanCalendarView: View {
     @State private var weekEditAnchor: Date?
     @State private var showProgramBuilder = false
     @State private var showSplitBuilder = false
+    @State private var pendingSplitPresetId: UUID?
     @State private var showActiveProgramDetail = false
     @State private var showPremiumPaywall = false
     @State private var showCalendarTips = false
@@ -141,7 +142,7 @@ struct PlanCalendarView: View {
         planCalendarScroll
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenProgramBuilder)) { _ in
                 planSegmentState.select(.programsAndRoutines)
-                showProgramBuilder = true
+                openPlanProgramEntry(fromToolbar: false)
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenRoutineImport)) { note in
                 planSegmentState.select(.programsAndRoutines)
@@ -193,7 +194,7 @@ struct PlanCalendarView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showProgramBuilder = true
+                        openPlanProgramEntry(fromToolbar: true)
                     } label: {
                         Label(PlanCalendarPresentation.programActionTitle, systemImage: "rectangle.grid.1x2")
                     }
@@ -267,8 +268,8 @@ struct PlanCalendarView: View {
                     .environment(currentVM)
                     .environmentObject(aiService)
             }
-            .sheet(isPresented: $showSplitBuilder) {
-                SplitBuilderView()
+            .sheet(isPresented: $showSplitBuilder, onDismiss: { pendingSplitPresetId = nil }) {
+                SplitBuilderView(hydrateSplitPresetId: pendingSplitPresetId)
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
@@ -880,7 +881,7 @@ struct PlanCalendarView: View {
                 showProgramBuilder = true
             }
         case .split:
-            presentSplitBuilder()
+            presentSplitBuilder(loadingSplitPresetId: PlanSplitRowLoad.presetID(for: row))
         case .template:
             if let workoutId = row.workoutId {
                 editingTemplateWorkoutId = workoutId
@@ -903,12 +904,27 @@ struct PlanCalendarView: View {
         }
     }
 
-    private func presentSplitBuilder() {
+    private func openPlanProgramEntry(fromToolbar: Bool) {
+        let entry: ProgramBuilderEntryPoint = fromToolbar ? .planToolbar : .homeAddMenu
+        switch ProgramBuilderEntryRouting.destination(for: entry) {
+        case .builderEntry:
+            presentSplitBuilder()
+        case .weeklyLineupSheet, .planProgramSurface:
+            showProgramBuilder = true
+        }
+    }
+
+    private func presentSplitBuilder(loadingSplitPresetId: UUID? = nil) {
+        pendingSplitPresetId = loadingSplitPresetId
         FitlogHaptics.lightImpact()
         showSplitBuilder = true
     }
 
     private func presentSplitBuilderAfterDismissal() {
+        if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+            presentSplitBuilder()
+            return
+        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             presentSplitBuilder()
@@ -1877,17 +1893,21 @@ struct ProgramBuilderSheet: View {
                                 systemImage: "rectangle.stack.fill"
                             )
                             .font(.subheadline)
-                            Text("Open Program builder to change phases, templates, or regenerate.")
+                            Text("Open \(ProgramBuilderCopy.entryTitle) to change phases, templates, or regenerate.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button {
                                 dismiss()
                                 onBuildProgram()
                             } label: {
-                                Label("Open program builder", systemImage: "calendar.badge.clock")
+                                Label(ProgramBuilderCopy.entryTitle, systemImage: "calendar.badge.clock")
                             }
                             .buttonStyle(.borderedProminent)
-                            .accessibilityHint("Opens the program builder")
+                            .accessibilityHint(
+                                ProgramBuilderUnifiedEntryFlag.isEnabled()
+                                    ? "Opens Build a program"
+                                    : "Opens the program builder"
+                            )
                         }
                     } header: {
                         Text("Program lineup")
@@ -1941,9 +1961,13 @@ struct ProgramBuilderSheet: View {
                         dismiss()
                         onBuildProgram()
                     } label: {
-                        Label("Open program builder", systemImage: "calendar.badge.clock")
+                        Label(ProgramBuilderCopy.entryTitle, systemImage: "calendar.badge.clock")
                     }
-                    .accessibilityHint("Opens the program builder to create or edit a training program")
+                    .accessibilityHint(
+                        ProgramBuilderUnifiedEntryFlag.isEnabled()
+                            ? "Opens Build a program to create or edit a training program"
+                            : "Opens the program builder to create or edit a training program"
+                    )
                 } header: {
                     Text("Quick actions")
                 }
@@ -2009,7 +2033,7 @@ struct ProgramBuilderSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Program")
+            .navigationTitle(ProgramBuilderCopy.weeklyLineupSheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

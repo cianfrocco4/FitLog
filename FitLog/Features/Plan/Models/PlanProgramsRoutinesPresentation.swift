@@ -22,6 +22,7 @@ struct PlanProgramsRowPresentation: Equatable, Identifiable, Sendable {
     var subtitle: String
     var systemImage: String
     var workoutId: UUID?
+    var splitPresetId: UUID? = nil
     var accessibilityLabel: String
     var accessibilityHint: String
 }
@@ -76,16 +77,35 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
             )
         }
 
+        if ProgramBuilderUnifiedEntryFlag.isEnabled(),
+           dynamicProgramName == nil,
+           cycleWorkoutNames.isEmpty {
+            programRows.append(
+                PlanProgramsRowPresentation(
+                    id: "weekly-lineup",
+                    kind: .weeklyLineup,
+                    title: ProgramBuilderCopy.weeklyLineupTitle,
+                    subtitle: "Schedule training days",
+                    systemImage: "calendar",
+                    workoutId: nil,
+                    accessibilityLabel: ProgramBuilderCopy.weeklyLineupTitle,
+                    accessibilityHint: "Opens your weekly schedule"
+                )
+            )
+        }
+
         programRows.append(
             PlanProgramsRowPresentation(
                 id: "build-program",
                 kind: .buildProgram,
-                title: "Program builder",
+                title: ProgramBuilderCopy.planProgramsRowTitle,
                 subtitle: "Create or edit a training program",
                 systemImage: "calendar.badge.clock",
                 workoutId: nil,
-                accessibilityLabel: "Program builder",
-                accessibilityHint: "Opens the program builder"
+                accessibilityLabel: ProgramBuilderCopy.planProgramsRowTitle,
+                accessibilityHint: ProgramBuilderUnifiedEntryFlag.isEnabled()
+                    ? "Opens Build a program"
+                    : "Opens the program builder"
             )
         )
 
@@ -110,8 +130,9 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
                 subtitle: "\(preset.dayCount) days",
                 systemImage: "square.stack.3d.up",
                 workoutId: nil,
+                splitPresetId: preset.id,
                 accessibilityLabel: "\(preset.name), \(preset.dayCount) days",
-                accessibilityHint: "Opens the split builder"
+                accessibilityHint: "Loads this saved split"
             )
         }
 

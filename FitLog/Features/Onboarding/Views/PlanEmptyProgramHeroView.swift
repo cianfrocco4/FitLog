@@ -25,7 +25,7 @@ struct PlanEmptyProgramHeroView: View {
                 Button {
                     onBuildProgram()
                 } label: {
-                    Label("Build a weekly program", systemImage: "calendar.badge.clock")
+                    Label(ProgramBuilderCopy.emptyHeroActionTitle, systemImage: "calendar.badge.clock")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

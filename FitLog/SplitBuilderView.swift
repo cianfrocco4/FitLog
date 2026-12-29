@@ -10,6 +10,8 @@ import SwiftUI
 struct SplitBuilderView: View {
     /// When set, opens the wizard on the review step with this program loaded (edit / re-apply).
     var hydrateFromState: DynamicProgramState? = nil
+    /// When set, loads this saved split into the editor.
+    var hydrateSplitPresetId: UUID? = nil
     /// Optional override for dismissing the full builder sheet. Defaults to environment `dismiss`.
     var onDismissBuilder: (() -> Void)? = nil
 
@@ -31,12 +33,16 @@ struct SplitBuilderView: View {
     @State private var viewModel = DynamicProgramBuilderViewModel()
     @State private var didMergeCoachPrefill = false
     @State private var didHydrateFromSavedState = false
+    @State private var didHydrateSplitPreset = false
     @State private var confirmDiscardUnsavedProgram = false
 
     var body: some View {
         NavigationStack {
             Group {
-                if hydrateFromState != nil {
+                if ProgramBuilderSplitHydration.opensEditor(
+                    hydrateFromState: hydrateFromState != nil,
+                    hydrateSplitPresetId: hydrateSplitPresetId
+                ) {
                     DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
                 } else {
                     ProgramBuilderEntryView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
@@ -80,6 +86,19 @@ struct SplitBuilderView: View {
                 if !didHydrateFromSavedState, let snapshot = hydrateFromState {
                     didHydrateFromSavedState = true
                     viewModel.hydrate(from: snapshot)
+                }
+                if !didHydrateSplitPreset, let presetId = hydrateSplitPresetId {
+                    didHydrateSplitPreset = true
+                    viewModel.bootstrapFromContext(dataManager: dataVM)
+                    if let preset = dataVM.loadSplitPresets().first(where: { $0.presetId == presetId }) {
+                        let domain = dataVM.splitPresetDomain(preset)
+                        viewModel.applySavedPreset(
+                            name: domain.name,
+                            days: domain.days,
+                            sessionsPerWeek: domain.sessionsPerWeek,
+                            preferredWeekdays: domain.preferredWeekdays
+                        )
+                    }
                 }
                 guard !didMergeCoachPrefill else { return }
                 if let prefill = coachPrefill?.trimmingCharacters(in: .whitespacesAndNewlines), !prefill.isEmpty {

@@ -40,8 +40,9 @@ struct ProgramBuilderEntryView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
-        .navigationTitle("Program builder")
+        .navigationTitle(ProgramBuilderCopy.entryTitle)
         .navigationBarTitleDisplayMode(.large)
+        .accessibilityIdentifier(FitLogA11yID.programBuilderEntry)
         .navigationDestination(for: ProgramBuilderRoute.self) { route in
             switch route {
             case .guidedCoach:
@@ -58,9 +59,9 @@ struct ProgramBuilderEntryView: View {
         }
         .onAppear {
             viewModel.bootstrapFromContext(dataManager: dataManager)
-            let savedRoute = SplitBuilderPreferencesStore.load().programBuilderEntryRouteRaw
-            highlightGuidedCoach = savedRoute == nil || savedRoute == ProgramBuilderEntryRoute.guidedCoach.rawValue
-                || viewModel.shouldPromoteQuickStart == false
+            highlightGuidedCoach = ProgramBuilderRecommendation.recommendedRoute(
+                shouldPromoteQuickStart: viewModel.shouldPromoteQuickStart
+            ) == .guidedCoach
         }
     }
 
@@ -84,7 +85,9 @@ struct ProgramBuilderEntryView: View {
                 subtitle: "Answer a few questions, edit your plan, then build. AI generation requires Premium.",
                 systemImage: "figure.strengthtraining.traditional",
                 tint: FitlogPalette.chartPrimary,
-                recommended: highlightGuidedCoach
+                recommended: ProgramBuilderRecommendation.recommendedRoute(
+                    shouldPromoteQuickStart: viewModel.shouldPromoteQuickStart
+                ) == .guidedCoach
             )
             pathCard(
                 route: .quickStart,
@@ -92,7 +95,9 @@ struct ProgramBuilderEntryView: View {
                 subtitle: "One-tap curated programs for common goals and splits.",
                 systemImage: "sparkles",
                 tint: FitlogPalette.highlight,
-                recommended: false
+                recommended: ProgramBuilderRecommendation.recommendedRoute(
+                    shouldPromoteQuickStart: viewModel.shouldPromoteQuickStart
+                ) == .quickStart
             )
             pathCard(
                 route: .customBuild,

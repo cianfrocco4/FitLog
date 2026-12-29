@@ -40,7 +40,7 @@ struct PlanProgramsRoutinesView: View {
                 .font(.subheadline)
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Build a weekly program", action: onBuildProgram)
+            Button(ProgramBuilderCopy.emptyHeroActionTitle, action: onBuildProgram)
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: 44)
                 .accessibilityHint("Opens the program builder")

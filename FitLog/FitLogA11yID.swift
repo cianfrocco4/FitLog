@@ -132,6 +132,7 @@ enum FitLogA11yID {
     static let planWeekList = "fitlog.plan.weekList"
     static let planMonthDrawer = "fitlog.plan.monthDrawer"
     static let planProgramsList = "fitlog.plan.programsList"
+    static let programBuilderEntry = "fitlog.programBuilder.entry"
     static let planWeeklySets = "fitlog.plan.weeklySets"
     static let planRescheduleUndo = "fitlog.plan.rescheduleUndo"
     static let historyTimeframe30D = "fitlog.history.timeframe.30d"

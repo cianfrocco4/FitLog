@@ -178,7 +178,7 @@ struct DynamicProgramBuilderView: View {
                 )
             }
         }
-        .navigationTitle(hidesBuilderModePicker ? ProgramReviewPresentation.screenTitle : "Custom build")
+        .navigationTitle(hidesBuilderModePicker ? ProgramReviewPresentation.screenTitle : ProgramBuilderCopy.customBuildTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsReviewActionsMenu {
@@ -562,7 +562,9 @@ struct DynamicProgramBuilderView: View {
             }
 
             Section("Essentials") {
-                RampInProgramToggleSection()
+                if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
+                    RampInProgramToggleSection()
+                }
                 TextField("Program name", text: $viewModel.request.programName)
                     .textInputAutocapitalization(.words)
 

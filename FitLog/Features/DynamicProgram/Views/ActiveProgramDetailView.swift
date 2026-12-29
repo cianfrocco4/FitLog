@@ -234,7 +234,7 @@ struct ActiveProgramDetailView: View {
             } header: {
                 Text("Blocks & templates")
             } footer: {
-                Text("Open a template to edit exercises in your library. Use Program builder for phase-wide template edits.")
+                Text("Open a template to edit exercises in your library. Use \(ProgramBuilderCopy.entryTitle) for phase-wide template edits.")
                     .font(.caption)
             }
 
@@ -246,7 +246,7 @@ struct ActiveProgramDetailView: View {
                         showHydratedBuilder = true
                     }
                 } label: {
-                    Label("Edit in Program builder", systemImage: "calendar.badge.clock")
+                    Label("Edit in \(ProgramBuilderCopy.entryTitle)", systemImage: "calendar.badge.clock")
                 }
                 .accessibilityHint("Opens the program builder on the preview step with your current program loaded")
 

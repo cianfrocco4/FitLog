@@ -294,7 +294,7 @@ struct AIChatView: View {
                 programBuilderPrefill = nil
                 showProgramBuilder = true
             } label: {
-                Label("Program builder", systemImage: "calendar.badge.clock")
+                Label(ProgramBuilderCopy.coachMenuTitle, systemImage: "calendar.badge.clock")
             }
 
             Button {

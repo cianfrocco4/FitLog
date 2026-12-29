@@ -364,23 +364,6 @@ struct MainTabView: View {
         case .none:
             pendingFirstRunSheet = false
             spotlightTour.queue(.explore)
-        case .homeProgramBuilder:
-            pendingFirstRunSheet = true
-            rootTab = .home
-            spotlightTour.queue(.afterProgram)
-            presentFirstRunSheet {
-                NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
-            }
-        case .homeNewWorkout:
-            pendingFirstRunSheet = true
-            rootTab = .home
-            spotlightTour.queue(.afterWorkout)
-            presentFirstRunSheet {
-                NotificationCenter.default.post(
-                    name: .fitlogPresentNewWorkout,
-                    object: NewWorkoutLaunchHint.templatesFirst
-                )
-            }
         case .homeImportedHistory:
             pendingFirstRunSheet = false
             rootTab = .home

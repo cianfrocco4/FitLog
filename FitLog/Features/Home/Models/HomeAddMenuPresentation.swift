@@ -10,7 +10,7 @@ import Foundation
 
 enum HomeAddMenuPresentation {
     static let newWorkoutTitle = "New workout"
-    static let buildProgramTitle = "Build program"
+    static var buildProgramTitle: String { ProgramBuilderCopy.homeAddMenuTitle }
     static let newExerciseTitle = "New exercise"
 
     static let creationActionTitles = [
