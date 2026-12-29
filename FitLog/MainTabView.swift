@@ -219,7 +219,7 @@ struct MainTabView: View {
             }
         }
         .onChange(of: firstRunGuidance.firstRunSheetBlocking) { _, blocking in
-            if !blocking {
+            if blocking {
                 pendingFirstRunSheet = false
             }
             refreshFirstRunGuidance()
@@ -361,14 +361,14 @@ struct MainTabView: View {
             firstRunGuidance.firstRunSheetBlocking = false
         case .homeProgramBuilder:
             pendingFirstRunSheet = true
-            firstRunGuidance.firstRunSheetBlocking = true
+            firstRunGuidance.firstRunSheetBlocking = false
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
             }
         case .homeNewWorkout:
             pendingFirstRunSheet = true
-            firstRunGuidance.firstRunSheetBlocking = true
+            firstRunGuidance.firstRunSheetBlocking = false
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(
@@ -386,7 +386,7 @@ struct MainTabView: View {
             rootTab = .home
         case .homeStartDay1Workout(let workoutID):
             pendingFirstRunSheet = true
-            firstRunGuidance.firstRunSheetBlocking = true
+            firstRunGuidance.firstRunSheetBlocking = false
             rootTab = .home
             presentFirstRunSheet {
                 if let workout = dataVM.workout(id: workoutID) {
@@ -403,6 +403,10 @@ struct MainTabView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 450_000_000)
             post()
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard pendingFirstRunSheet, !firstRunGuidance.firstRunSheetBlocking else { return }
+            pendingFirstRunSheet = false
+            refreshFirstRunGuidance()
         }
     }
 

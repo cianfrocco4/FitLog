@@ -485,9 +485,7 @@ struct HomeView: View {
     }
 
     private func syncHomeFirstRunSheetBlocking() {
-        if showNewWorkout || showSplitBuilder {
-            firstRunGuidance?.firstRunSheetBlocking = true
-        }
+        firstRunGuidance?.firstRunSheetBlocking = showNewWorkout || showSplitBuilder
     }
 
     private func refreshCachedHomeData() {
