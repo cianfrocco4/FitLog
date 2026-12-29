@@ -909,12 +909,39 @@ async function handleAttestSession(req, res) {
   }
 }
 
+const FORM_GUIDE_SEARCH_PATH = '/v1/form-guide/search';
+const FORM_GUIDE_EXERCISE_PREFIX = '/v1/form-guide/exercises/';
+const FORM_GUIDE_STREAM_PREFIX = '/v1/form-guide/stream/videos/branded/';
+
+function isFormGuideRoute(path) {
+  return path === FORM_GUIDE_SEARCH_PATH
+    || path.startsWith(FORM_GUIDE_EXERCISE_PREFIX)
+    || path.startsWith(FORM_GUIDE_STREAM_PREFIX);
+}
+
+function isKnownProxyRoute(method, path) {
+  if (path === '/health' || path === '/') {
+    return method === 'GET' || method === 'HEAD';
+  }
+  if ((method === 'GET' || method === 'HEAD') && isFormGuideRoute(path)) {
+    return true;
+  }
+  if (method === 'POST') {
+    return path === '/v1/chat/completions'
+      || path === '/v1/attest/challenge'
+      || path === '/v1/attest/verify'
+      || path === '/v1/attest/session';
+  }
+  return false;
+}
+
 function handleFormGuideRoute(path, reqQuery, req, res) {
+  if (!isFormGuideRoute(path)) return false;
   if (!verifyProxyAuth(req, res)) return true;
 
-  const searchPrefix = '/v1/form-guide/search';
-  const exercisePrefix = '/v1/form-guide/exercises/';
-  const streamPrefix = '/v1/form-guide/stream/videos/branded/';
+  const searchPrefix = FORM_GUIDE_SEARCH_PATH;
+  const exercisePrefix = FORM_GUIDE_EXERCISE_PREFIX;
+  const streamPrefix = FORM_GUIDE_STREAM_PREFIX;
   const isStream = path.startsWith(streamPrefix);
 
   if (isStream) {
@@ -981,6 +1008,13 @@ function createServer() {
 
     const path = pathOnly(req.url);
     const reqQuery = queryString(req.url);
+
+    // Unknown paths and methods 404 before secret / App Attest checks so
+    // scanner probes do not fill logs with 401s.
+    if (!isKnownProxyRoute(req.method, path)) {
+      sendJSON(res, 404, { error: 'Not found' });
+      return;
+    }
 
     if (path === '/health' || path === '/') {
       if (req.method === 'GET' || req.method === 'HEAD') {

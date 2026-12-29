@@ -845,3 +845,151 @@ describe('D2 attest modes, bypass, and quotas', () => {
   });
 });
 
+describe('unknown paths 404 before auth', () => {
+  /** @type {import('http').Server} */
+  let server;
+  let port;
+
+  before(async () => {
+    process.env.MUSCLEWIKI_API_KEY = 'mw-test-not-a-real-key';
+    process.env.APPLE_TEAM_ID = process.env.APPLE_TEAM_ID || 'TEAMTEST12';
+    process.env.ATTEST_SESSION_SECRET = process.env.ATTEST_SESSION_SECRET || 'test-attest-session-secret';
+    process.env.INSTALL_HASH_SALT = process.env.INSTALL_HASH_SALT || 'test-install-hash-salt';
+    global.fetch = async (url, opts) => {
+      const href = typeof url === 'string' ? url : String(url);
+      if (href.startsWith('https://api.openai.com/')) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: 'ok' } }],
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (href.startsWith('https://api.musclewiki.com/')) {
+        return new Response(JSON.stringify({ results: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return realFetch(url, opts);
+    };
+    server = createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  after(async () => {
+    global.fetch = realFetch;
+    await new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
+  async function request(path, { method = 'GET', secret, body } = {}) {
+    const headers = {};
+    if (secret) headers['X-FitLog-Proxy-Secret'] = secret;
+    if (body != null) headers['Content-Type'] = 'application/json';
+    const res = await realFetch(`http://127.0.0.1:${port}${path}`, {
+      method,
+      headers,
+      body: body != null ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    return { status: res.status, text, json };
+  }
+
+  const unknownPaths = [
+    { method: 'GET', path: '/wp-login.php' },
+    { method: 'GET', path: '/.env' },
+    { method: 'GET', path: '/admin' },
+    { method: 'GET', path: '/v1/form-guide/unknown' },
+    { method: 'POST', path: '/no-such-route' },
+    { method: 'GET', path: '/v1/chat/completions' },
+  ];
+
+  it('returns 404 for unknown paths without a secret', async () => {
+    for (const probe of unknownPaths) {
+      const res = await request(probe.path, { method: probe.method });
+      assert.equal(res.status, 404, `${probe.method} ${probe.path}`);
+      assert.deepEqual(res.json, { error: 'Not found' });
+    }
+  });
+
+  it('returns 404 for unknown paths even with a valid secret', async () => {
+    for (const probe of unknownPaths) {
+      const res = await request(probe.path, { method: probe.method, secret: SECRET });
+      assert.equal(res.status, 404, `${probe.method} ${probe.path}`);
+      assert.deepEqual(res.json, { error: 'Not found' });
+    }
+  });
+
+  it('keeps health reachable without a secret', async () => {
+    const res = await request('/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.service, 'fitlog-proxy');
+  });
+
+  const protectedRoutes = [
+    { method: 'POST', path: '/v1/chat/completions', body: { messages: [{ role: 'user', content: 'hi' }], max_tokens: 8 } },
+    { method: 'POST', path: '/v1/attest/challenge', body: { purpose: 'attest' } },
+    { method: 'POST', path: '/v1/attest/verify', body: { keyId: 'x', attestation: 'y', challenge: 'z' } },
+    { method: 'POST', path: '/v1/attest/session', body: { keyId: 'x', assertion: 'y', challenge: 'z' } },
+    { method: 'GET', path: '/v1/form-guide/search?q=squat&limit=1' },
+    { method: 'GET', path: '/v1/form-guide/exercises/1' },
+    { method: 'GET', path: '/v1/form-guide/stream/videos/branded/clip.mp4' },
+  ];
+
+  it('returns 401 for each real protected route without a secret', async () => {
+    for (const route of protectedRoutes) {
+      const res = await request(route.path, { method: route.method, body: route.body });
+      assert.equal(res.status, 401, `${route.method} ${route.path}`);
+      assert.deepEqual(res.json, { error: 'Unauthorized' });
+    }
+  });
+
+  it('lets each real route proceed past auth when the secret is valid', async () => {
+    const chat = await request('/v1/chat/completions', {
+      method: 'POST',
+      secret: SECRET,
+      body: { messages: [{ role: 'user', content: 'hi' }], max_tokens: 8 },
+    });
+    assert.equal(chat.status, 200);
+
+    const challenge = await request('/v1/attest/challenge', {
+      method: 'POST',
+      secret: SECRET,
+      body: { purpose: 'attest' },
+    });
+    assert.equal(challenge.status, 200);
+    assert.equal(typeof challenge.json.challenge, 'string');
+
+    const verify = await request('/v1/attest/verify', {
+      method: 'POST',
+      secret: SECRET,
+      body: { keyId: 'x', attestation: 'y', challenge: 'z' },
+    });
+    assert.notEqual(verify.status, 401);
+    assert.notEqual(verify.status, 404);
+
+    const session = await request('/v1/attest/session', {
+      method: 'POST',
+      secret: SECRET,
+      body: { keyId: 'x', assertion: 'y', challenge: 'z' },
+    });
+    assert.notEqual(session.status, 401);
+    assert.notEqual(session.status, 404);
+
+    const search = await request('/v1/form-guide/search?q=squat&limit=1', { secret: SECRET });
+    assert.equal(search.status, 200);
+
+    const exercise = await request('/v1/form-guide/exercises/1', { secret: SECRET });
+    assert.equal(exercise.status, 200);
+
+    const stream = await request('/v1/form-guide/stream/videos/branded/clip.mp4', { secret: SECRET });
+    assert.equal(stream.status, 200);
+  });
+});
+
