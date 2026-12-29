@@ -749,7 +749,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(characterCount(parsed.fields.keywords), 99);
     assert.equal(
       parsed.fields.promotionalText,
-      "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp."
+      "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in."
     );
     assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
@@ -815,7 +815,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: Diario de Pesas",
       subtitle: "Rutinas, fuerza y series",
       keywords: "planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo",
-      promotionalText: "Nuevo: entrenamiento activo más simple, tarjetas de Coach para aplicar con un toque, importación CSV que recuerda tus ejercicios y exportación de análisis con IA gratis.",
+      promotionalText: "Nuevo en Carbide 1.6: entrenamiento activo más simple, comparte rutinas y programas, tarjetas para historias, sugerencias de Coach y Ramp-in opcional.",
       descriptionStart: "Carbide es el registro de entrenamientos",
       whatsNewStart: "Nuevas formas de entrenar con limitaciones",
     },
@@ -823,7 +823,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, barbell & programme",
       keywords: "tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -831,7 +831,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, HRV & readiness",
       keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -839,7 +839,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength, barbell & program",
       keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -877,7 +877,7 @@ describe("localized App Store metadata", () => {
         assert.equal(characterCount(parsed.fields.name), 24);
         assert.equal(characterCount(parsed.fields.subtitle), 24);
         assert.equal(characterCount(parsed.fields.keywords), 97);
-        assert.equal(characterCount(parsed.fields.promotionalText), 169);
+        assert.equal(characterCount(parsed.fields.promotionalText), 150);
         assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
       }
       if (locale === "en-GB") {
