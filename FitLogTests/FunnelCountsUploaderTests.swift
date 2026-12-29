@@ -64,6 +64,21 @@ struct FunnelCountsUploaderTests {
         #expect(harness.store.aggregator.counts(for: "2026-12-29")["paywall_shown"] == 1)
     }
 
+    @Test func completedPayloads_keepTheAppVersionFromTheRecordedDay() {
+        let harness = makeHarness(now: utcDate(year: 2026, month: 12, day: 29, hour: 8))
+        defer { harness.destroy() }
+        harness.store.record(
+            event: .paywallShown,
+            properties: [:],
+            now: utcDate(year: 2026, month: 12, day: 28, hour: 10)
+        )
+
+        let payloads = harness.store.completedPayloads(now: harness.clock.date, appVersion: "9.9")
+        #expect(payloads.count == 1)
+        #expect(payloads.first?.appVersion == FunnelCountsAppVersion.current())
+        #expect(payloads.first?.appVersion != "9.9")
+    }
+
     private struct Harness {
         var suiteName: String
         var defaults: UserDefaults

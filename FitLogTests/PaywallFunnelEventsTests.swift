@@ -92,6 +92,23 @@ struct PaywallFunnelEventsTests {
         #expect(dismissed?["source"] == "home_header")
     }
 
+    @Test func dismissProperties_omitProductsLoadedWhenTheLoadHasNotFinished() {
+        let unfinished = PaywallFunnelEvents.dismissProperties(
+            base: ["source": "home_header"],
+            productsLoaded: nil,
+            ctaEnabled: false
+        )
+        #expect(unfinished["products_loaded"] == nil)
+        #expect(unfinished["cta_enabled"] == "false")
+
+        let empty = PaywallFunnelEvents.dismissProperties(
+            base: [:],
+            productsLoaded: .none,
+            ctaEnabled: true
+        )
+        #expect(empty["products_loaded"] == "none")
+    }
+
     @Test func privacy_dropsIdentifiersAndUnknownTokens() {
         let loaded = AnalyticsPrivacy.sanitize(
             event: .paywallProductsLoaded,
@@ -141,6 +158,29 @@ struct PaywallFunnelEventsTests {
         #expect(counts["paywall_products_loaded:both"] == 1)
         #expect(counts["purchase_failed"] == 1)
         #expect(counts["paywall_viewed"] == nil)
+    }
+
+    @Test func trialStarted_dailyCountFollowsFunnelDedupe() {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        let started = harness.now
+        let storeKit = TrialStartDetector.makeObservation(
+            productID: RevenueCatConfig.monthlyProductID,
+            startedAt: started,
+            channel: .storeKit
+        )
+        let revenueCat = TrialStartDetector.makeObservation(
+            productID: RevenueCatConfig.monthlyProductID,
+            startedAt: started,
+            channel: .revenueCat
+        )
+        #expect(harness.service.trackTrialStarted(storeKit))
+        #expect(!harness.service.trackTrialStarted(revenueCat))
+        #expect(!harness.service.trackTrialStarted(revenueCat))
+
+        let today = FunnelDailyAggregator.utcDayString(for: harness.now)
+        #expect(harness.daily.aggregator.counts(for: today)["trial_started"] == 1)
+        #expect(harness.service.funnelSnapshot.trialStartedCount == 1)
     }
 
     private struct Harness {

@@ -438,7 +438,9 @@ struct PaywallView: View {
     @MainActor
     private func refreshPlans() async {
         await loadStoreProducts()
+        guard !Task.isCancelled else { return }
         await entitlementStore.loadOfferings()
+        guard !Task.isCancelled else { return }
         let merged = PaywallPlanPresentation.mergePrices(
             storeKit: storeKitPriceInputs(),
             revenueCat: entitlementStore.paywallLivePrices()
@@ -463,9 +465,15 @@ struct PaywallView: View {
     private func loadStoreProducts() async {
         do {
             let products = try await Product.products(for: Set(SubscriptionCatalog.autoRenewableProductIDs))
+            guard !Task.isCancelled else { return }
             storeProducts = products.filter { PaywallPlanPresentation.period(for: $0.id) != nil }
             storeProductsLoadFailed = false
+        } catch is CancellationError {
+            return
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             storeProducts = []
             storeProductsLoadFailed = true
         }

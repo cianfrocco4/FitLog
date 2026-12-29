@@ -28,28 +28,36 @@ final class FunnelDailyCountStore {
     }
 
     var aggregator: FunnelDailyAggregator {
-        load()
+        load().aggregator
     }
 
     func record(event: AnalyticsEvent, properties: [String: String], now: Date) {
-        var next = load()
-        guard next.record(event: event, properties: properties, now: now) else { return }
-        save(next)
+        var persisted = load()
+        guard persisted.aggregator.record(event: event, properties: properties, now: now) else { return }
+        let day = FunnelDailyAggregator.utcDayString(for: now)
+        if persisted.appVersions[day] == nil {
+            persisted.appVersions[day] = FunnelCountsAppVersion.current()
+        }
+        pruneAppVersions(&persisted)
+        save(persisted)
     }
 
     func completedPayloads(now: Date, appVersion: String) -> [FunnelCountsUploadPayload] {
-        let snapshot = load()
+        let persisted = load()
+        let snapshot = persisted.aggregator
         return snapshot.completedDays(now: now).compactMap { day in
             let counts = snapshot.counts(for: day)
             guard !counts.isEmpty else { return nil }
-            return FunnelCountsUploadPayload(day: day, appVersion: appVersion, counts: counts)
+            let version = persisted.appVersions[day] ?? appVersion
+            return FunnelCountsUploadPayload(day: day, appVersion: version, counts: counts)
         }
     }
 
     func remove(day: String) {
-        var next = load()
-        next.remove(day: day)
-        save(next)
+        var persisted = load()
+        persisted.aggregator.remove(day: day)
+        persisted.appVersions.removeValue(forKey: day)
+        save(persisted)
     }
 
     var lastSuccessUTCDay: String? {
@@ -94,24 +102,52 @@ final class FunnelDailyCountStore {
         return TimeInterval(min(3_600, 30 * (1 << (capped - 1))))
     }
 
-    private func load() -> FunnelDailyAggregator {
+    private struct PersistedState {
+        var aggregator: FunnelDailyAggregator
+        var appVersions: [String: String]
+    }
+
+    private struct StoredPayload: Codable {
+        var days: [String: [String: Int]]
+        var appVersions: [String: String]
+    }
+
+    private func load() -> PersistedState {
         guard let data = defaults.data(forKey: Self.storageKey) else {
-            return FunnelDailyAggregator()
+            return PersistedState(aggregator: FunnelDailyAggregator(), appVersions: [:])
+        }
+        if let stored = try? JSONDecoder().decode(StoredPayload.self, from: data) {
+            return PersistedState(
+                aggregator: FunnelDailyAggregator(days: filteredDays(stored.days)),
+                appVersions: stored.appVersions
+            )
         }
         do {
             let decoded = try JSONDecoder().decode([String: [String: Int]].self, from: data)
-            let filtered = decoded.mapValues { bucket in
-                bucket.filter { FunnelDailyCountKey.isAllowed($0.key) }
-                    .mapValues { min(FunnelDailyAggregator.maxCountPerKey, max(0, $0)) }
-            }
-            return FunnelDailyAggregator(days: filtered)
+            return PersistedState(
+                aggregator: FunnelDailyAggregator(days: filteredDays(decoded)),
+                appVersions: [:]
+            )
         } catch {
-            return FunnelDailyAggregator()
+            return PersistedState(aggregator: FunnelDailyAggregator(), appVersions: [:])
         }
     }
 
-    private func save(_ aggregator: FunnelDailyAggregator) {
-        guard let data = try? JSONEncoder().encode(aggregator.days) else { return }
+    private func filteredDays(_ days: [String: [String: Int]]) -> [String: [String: Int]] {
+        days.mapValues { bucket in
+            bucket.filter { FunnelDailyCountKey.isAllowed($0.key) }
+                .mapValues { min(FunnelDailyAggregator.maxCountPerKey, max(0, $0)) }
+        }
+    }
+
+    private func pruneAppVersions(_ persisted: inout PersistedState) {
+        let retained = Set(persisted.aggregator.days.keys)
+        persisted.appVersions = persisted.appVersions.filter { retained.contains($0.key) }
+    }
+
+    private func save(_ persisted: PersistedState) {
+        let payload = StoredPayload(days: persisted.aggregator.days, appVersions: persisted.appVersions)
+        guard let data = try? JSONEncoder().encode(payload) else { return }
         defaults.set(data, forKey: Self.storageKey)
     }
 }

@@ -308,8 +308,8 @@ final class AnalyticsService {
         occurredAt: Date?
     ) -> Bool {
         let safe = AnalyticsPrivacy.sanitize(event: event, properties: properties)
-        dailyCountStore.record(event: event, properties: safe, now: now())
         guard FunnelStep(event: event) != nil else {
+            dailyCountStore.record(event: event, properties: safe, now: now())
             sink.track(event, properties: safe)
             return true
         }
@@ -321,6 +321,8 @@ final class AnalyticsService {
             occurredAt: occurredAt
         )
         guard result.accepted else { return false }
+
+        dailyCountStore.record(event: event, properties: safe, now: now())
 
         var outbound = safe
         outbound["count"] = String(result.count)
