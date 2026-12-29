@@ -672,6 +672,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.dismissCurrentWorkoutSheet) private var dismissCurrentWorkoutSheet
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @FocusState private var numericFieldFocus: PullUpNumericFieldFocus?
     /// Steppers stay hidden until a weight/reps field is focused or the active row is tapped.
@@ -1503,6 +1504,15 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private var pullUpLifecycle: some View {
         pullUpSheets
+            .onAppear {
+                firstRunGuidance?.setToastVisible(resolvedBottomToast != nil, source: .workout)
+            }
+            .onChange(of: resolvedBottomToast?.title) { _, title in
+                firstRunGuidance?.setToastVisible(title != nil, source: .workout)
+            }
+            .onDisappear {
+                firstRunGuidance?.setToastVisible(false, source: .workout)
+            }
             .modifier(
                 PullUpFinishGuardAlerts(
                     showFinishConfirmation: $showFinishConfirmation,
@@ -4991,6 +5001,9 @@ struct CurrentWorkoutPullUpSheet: View {
                 .padding(.vertical, CarbideSpacing.xxs)
         } else {
             inlineStrengthSetEntryRow(exerciseIndex: exerciseIndex, log: log)
+            if sessionLoggedSetCount == 0 {
+                FirstRunInlineTipView(tip: FirstRunLogSetTip(), tipID: .logFirstSet)
+            }
         }
     }
 

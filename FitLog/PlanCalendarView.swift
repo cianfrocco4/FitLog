@@ -30,6 +30,7 @@ struct PlanCalendarView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var planSegmentState = PlanTabSegmentState.initial
     @State private var visibleMonth: Date = Date()
@@ -190,6 +191,7 @@ struct PlanCalendarView: View {
         planCalendarLifecycle
             .navigationTitle("Plan")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.plan)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -279,6 +281,9 @@ struct PlanCalendarView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+            }
+            .onChange(of: blockTransitionToast) { _, toast in
+                firstRunGuidance?.setToastVisible(toast != nil, source: .plan)
             }
             .sheet(isPresented: $showPremiumPaywall) {
                 PaywallView(

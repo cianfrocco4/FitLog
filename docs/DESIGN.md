@@ -172,6 +172,23 @@ The Active Workout sheet matches Home's calm hierarchy so Set 1 is immediately l
 10. **Compact logged set rows.** Logged sets are compact single-line table rows about **44pt** tall. Do not repeat a per-set `Rest: XXs` subtitle, and do not add duplicate drop-set buttons under those rows. Rest duration stays on the active rest bar and in `Notes and rest`. Tap-to-edit and swipe-to-delete keep a **44×44pt** hit target.
 11. **Single bottom toast slot.** Transient workout toasts and snackbars (`Set logged [Undo]`, `Set deleted [Undo]`, PR celebrations) anchor at the bottom of the Active Workout sheet above the exercise switcher bar. They never overlay the active logger or `Sets` header. At most **one** bottom banner is visible at a time: when logging a set also earns a PR, coalesce into one compact banner such as `Set logged · New weight PR` with `Undo` preserved.
 
+## First-run guidance
+
+Carbide teaches the first session with Apple TipKit and a Home checklist. Tips never block logging.
+
+1. **Configure TipKit at launch.** Call `Tips.configure` from `FitLogApp`. Show **one tip at a time**, in context. Home Start and tab tips use `.popoverTip`. Active Workout tips use inline `TipView` so Set 1, the rest bar, and Finish stay tappable.
+2. **Wait for onboarding.** Tips stay hidden while the first-run sheet is open, while onboarding is incomplete, and while a post-onboarding Home sheet is still presenting.
+3. **First-workout sequence.** Only while the user has **0 completed sessions**, in this order, each step gated on the previous TipKit event:
+   - **Start** on the Home today card (Later in onboarding).
+   - **Log Set 1** on the first inline set row in `CurrentWorkoutPullUpSheet`.
+   - **Rest bar** after the first set is checked.
+   - **Finish** in `ActiveWorkoutMergedHeader`.
+4. **Tab tips.** The first time Home, Plan, History, Coach, or More opens, one short tip says what that tab is for. Workout-sequence tips win over tab tips.
+5. **Getting started checklist.** Home shows a dismissible hairline card with 44pt rows: start the first workout, log the first set, finish a workout, try Plan / Build program, and an optional Ramp-in item. The card hides when the required items are done or the user dismisses it. State lives in `UserPreferences` / UserDefaults, not SwiftData.
+6. **Replay tips.** More → **Replay tips** resets the checklist and queues `Tips.resetDatastore()` before the next `Tips.configure`, which is the TipKit reset order.
+7. **No stacking.** Tips never share the screen with the paywall, the App Store review prompt, or a toast. Active Workout still keeps a **single bottom toast slot**. `FirstRunGuidanceCoordinator` is the pure decision for that rule.
+8. **Reduce Motion.** Checklist and tip presentation skip extra animation when Reduce Motion is on.
+
 ## Visual evidence for UI PRs
 
 UI pull requests need simulator screenshots, either:

@@ -19,6 +19,7 @@ struct MoreTabRootView: View {
     @Environment(EaseBackInRampModel.self) private var easeBackInRampModel
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(RampInModel.self) private var rampInModel
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
     @State private var showAthleteStatus = false
 
     var body: some View {
@@ -74,6 +75,11 @@ struct MoreTabRootView: View {
                     .accessibilityHint(ConservativeTrainingPresetCopy.moreRowHint)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier(FitLogA11yID.moreTrainingPresetsRow)
+                    .onAppear {
+                        if rampInModel.isActive {
+                            userPreferences.gettingStartedTriedRampIn = true
+                        }
+                    }
                     NavigationLink {
                         ConsistencyLockView()
                     } label: {
@@ -128,6 +134,21 @@ struct MoreTabRootView: View {
                     .accessibilityLabel(MoreTabPresentation.restTimerAlerts)
                     .accessibilityHint(RestTimerAlertSettingsPresentation.moreRowHint)
                     .accessibilityAddTraits(.isButton)
+                    Button {
+                        firstRunGuidance?.replayTips(preferences: userPreferences)
+                        NotificationCenter.default.post(name: .fitlogReplayFirstRunTips, object: nil)
+                    } label: {
+                        MoreHairlineRow(
+                            title: MoreTabPresentation.replayTips,
+                            systemImage: "arrow.counterclockwise",
+                            showsChevron: false
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(MoreTabPresentation.replayTips)
+                    .accessibilityHint(FirstRunGuidanceCopy.replayTipsHint)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier(FitLogA11yID.moreReplayTips)
                 }
 
                 Section(MoreTabSection.accountAndPremium.title) {
@@ -193,6 +214,7 @@ struct MoreTabRootView: View {
             .listStyle(.plain)
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.more)
             .scrollContentBackground(.hidden)
             .background(FitlogPalette.canvas)
             .sheet(isPresented: $showAthleteStatus) {

@@ -52,6 +52,7 @@ struct AIChatView: View {
         coachColumn
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.coach)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

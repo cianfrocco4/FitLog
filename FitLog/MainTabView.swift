@@ -33,8 +33,7 @@ struct MainTabView: View {
     @State private var rootTab: FitlogRootTab = .home
     @State private var coachDeepLink: FitlogCoachDeepLink = .idle
     @State private var workoutChromeMetrics = WorkoutChromeMetrics()
-    @State private var spotlightTour = SpotlightTourController()
-    @State private var spotlightAnchors: [SpotlightTarget: CGRect] = [:]
+    @State private var firstRunGuidance = FirstRunGuidanceModel()
     @State private var pendingFirstRunSheet = false
     @State private var didApplyUITestHarness = false
     @State private var quickLogYesterdaySession: WorkoutSession?
@@ -77,6 +76,7 @@ struct MainTabView: View {
             .environment(\.isCurrentWorkoutSheetPresented, showCurrentWorkoutPullUp)
             .environment(\.fitlogWorkoutSheetDetent, workoutSheetDetent)
             .environment(\.workoutChromeMetrics, workoutChromeMetrics)
+            .environment(\.firstRunGuidance, firstRunGuidance)
             .environment(\.openCurrentWorkoutSheet, {
                 currentVM.pendingPullUpFocus = nil
                 presentCurrentWorkoutPullUp()
@@ -88,29 +88,26 @@ struct MainTabView: View {
                 currentVM.pendingPullUpFocus = PendingPullUpFocus(exerciseLogIndex: logIndex, presentLogSetSheet: true)
                 presentCurrentWorkoutPullUp()
             })
-            .overlay {
-                PlanTabSpotlightProbe()
-            }
-
-            if spotlightTour.isActive, !showOnboarding, !currentVM.isInProgress {
-                SpotlightOverlay(
-                    controller: spotlightTour,
-                    anchors: spotlightAnchors,
-                    onFinished: {
-                        userPreferences.markSpotlightTourCompleted()
-                    }
-                )
-                .transition(.opacity)
-            }
         }
-        .coordinateSpace(name: SpotlightCoordinateSpace.name)
-        .environment(spotlightTour)
-        .onPreferenceChange(SpotlightAnchorPreferenceKey.self) { spotlightAnchors = $0 }
-        .onAppear {
-            spotlightTour.onComplete = {
-                userPreferences.markSpotlightTourCompleted()
-            }
-        }
+        .environment(\.firstRunGuidance, firstRunGuidance)
+        .modifier(
+            FirstRunGuidanceRefreshModifier(
+                rootTab: rootTab,
+                showOnboarding: showOnboarding,
+                showPostWorkoutPaywall: showPostWorkoutPaywall,
+                showTrialRecapPaywall: showTrialRecapPaywall,
+                pendingFirstRunSheet: pendingFirstRunSheet,
+                workoutInProgress: currentVM.isInProgress,
+                completedSessionCount: dataVM.completedSessions.count,
+                restActive: currentVM.isRestCountdownActive,
+                loggedSetCount: currentLoggedSetCount,
+                toastVisible: firstRunGuidance.toastVisible,
+                paywallPresented: firstRunGuidance.paywallPresented,
+                blockingSheetPresented: firstRunGuidance.blockingSheetPresented || pendingFirstRunSheet,
+                todayStartVisible: firstRunGuidance.todayStartVisible,
+                onRefresh: refreshFirstRunGuidance
+            )
+        )
         .sheet(isPresented: $showCurrentWorkoutPullUp) {
             CurrentWorkoutPullUpSheet(sheetDetent: $workoutSheetDetent)
                 .environment(currentVM)
@@ -127,6 +124,7 @@ struct MainTabView: View {
                 .environment(\.dismissCurrentWorkoutSheet, {
                     showCurrentWorkoutPullUp = false
                 })
+                .environment(\.firstRunGuidance, firstRunGuidance)
                 .presentationDetents(
                     FitlogWorkoutSheetDetent.all,
                     selection: $workoutSheetDetent
@@ -218,12 +216,14 @@ struct MainTabView: View {
         .onChange(of: showOnboarding) { _, presented in
             if !presented {
                 refreshTrialRecapPresentation()
+                refreshFirstRunGuidance()
             }
-            guard !presented, !pendingFirstRunSheet else { return }
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 400_000_000)
-                startPendingSpotlight()
+        }
+        .onChange(of: firstRunGuidance.blockingSheetPresented) { _, blocking in
+            if blocking {
+                pendingFirstRunSheet = false
             }
+            refreshFirstRunGuidance()
         }
         .onChange(of: currentVM.isInProgress) { wasActive, isActive in
             if isActive && !wasActive {
@@ -231,11 +231,9 @@ struct MainTabView: View {
             }
             if !isActive {
                 showCurrentWorkoutPullUp = false
-                if spotlightTour.hasQueuedTour {
-                    startPendingSpotlight()
-                }
                 refreshTrialRecapPresentation()
             }
+            refreshFirstRunGuidance()
         }
         .onChange(of: dayMonitor.currentDayKey) { _, _ in
             dataVM.freezeYesterdayPlanAssignmentIfNeeded()
@@ -260,6 +258,14 @@ struct MainTabView: View {
                 userPreferences.recordUserVisibleError()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .fitlogReplayFirstRunTips)) { _ in
+            refreshFirstRunGuidance()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .fitlogFirstRunSheetDismissed)) { _ in
+            pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
+            refreshFirstRunGuidance()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
             guard !userPreferences.hasLoggedFirstWorkout else { return }
             userPreferences.hasLoggedFirstWorkout = true
@@ -267,12 +273,11 @@ struct MainTabView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
             userPreferences.resetFirstRunExperience()
-            spotlightTour.reset()
+            firstRunGuidance.replayTips(preferences: userPreferences)
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
+            refreshFirstRunGuidance()
             Task { await WeeklyRecapNotificationScheduler.cancel() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .fitlogStartPendingSpotlight)) { _ in
-            startPendingSpotlight()
         }
         .sheet(item: $quickLogYesterdaySession) { session in
             QuickLogRepeatYesterdaySheet(
@@ -363,18 +368,18 @@ struct MainTabView: View {
         switch action {
         case .none:
             pendingFirstRunSheet = false
-            spotlightTour.queue(.explore)
+            firstRunGuidance.blockingSheetPresented = false
         case .homeProgramBuilder:
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
-            spotlightTour.queue(.afterProgram)
             presentFirstRunSheet {
                 NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
             }
         case .homeNewWorkout:
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
-            spotlightTour.queue(.afterWorkout)
             presentFirstRunSheet {
                 NotificationCenter.default.post(
                     name: .fitlogPresentNewWorkout,
@@ -383,36 +388,56 @@ struct MainTabView: View {
             }
         case .homeImportedHistory:
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
         case .homeDay1Ready:
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
         case .homeStartDay1Workout(let workoutID):
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
             presentFirstRunSheet {
                 if let workout = dataVM.workout(id: workoutID) {
                     currentVM.startWorkout(workout, sessionPlanOrigin: .workout(workoutID))
                 }
                 pendingFirstRunSheet = false
+                firstRunGuidance.blockingSheetPresented = false
             }
         }
+        refreshFirstRunGuidance()
     }
 
     private func presentFirstRunSheet(_ post: @escaping () -> Void) {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 450_000_000)
             post()
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard pendingFirstRunSheet, !firstRunGuidance.blockingSheetPresented else { return }
+            pendingFirstRunSheet = false
+            refreshFirstRunGuidance()
         }
     }
 
-    func startPendingSpotlight() {
-        pendingFirstRunSheet = false
-        spotlightTour.startIfQueued(
-            alreadyCompleted: userPreferences.spotlightTourCompleted,
-            hasProgram: dataVM.dynamicProgramState != nil,
-            hasWorkouts: !dataVM.userWorkouts.isEmpty,
-            workoutInProgress: currentVM.isInProgress
+    private var currentLoggedSetCount: Int {
+        currentVM.currentSession?.exerciseLogs.reduce(0) { $0 + $1.loggedSets.count } ?? 0
+    }
+
+    private func refreshFirstRunGuidance() {
+        firstRunGuidance.refresh(
+            preferences: userPreferences,
+            completedSessionCount: dataVM.completedSessions.count,
+            workoutInProgress: currentVM.isInProgress,
+            loggedSetCount: currentLoggedSetCount,
+            restBarPresented: currentVM.isRestCountdownActive,
+            onboardingPresented: showOnboarding,
+            paywallPresented: showPostWorkoutPaywall || showTrialRecapPaywall || firstRunGuidance.paywallPresented,
+            toastVisible: firstRunGuidance.toastVisible,
+            currentTab: rootTab.firstRunTab,
+            todayStartVisible: firstRunGuidance.todayStartVisible,
+            rampInActive: rampInModel.isActive,
+            blockingSheetPresented: firstRunGuidance.blockingSheetPresented || pendingFirstRunSheet
         )
     }
 
@@ -456,7 +481,7 @@ struct MainTabView: View {
             hasSeenPostWorkoutPaywall: userPreferences.hasSeenPostWorkoutPaywall,
             completedSessionCount: dataVM.completedSessions.count
         )
-        return AppStoreReviewPrompting.live.considerPrompt(
+        let requested = AppStoreReviewPrompting.live.considerPrompt(
             personalRecordCount: summary.personalRecordCount,
             completedSessionCount: dataVM.completedSessions.count,
             isOnboarding: showOnboarding || !userPreferences.hasCompletedOnboarding,
@@ -464,6 +489,16 @@ struct MainTabView: View {
             isWorkoutInProgress: currentVM.isInProgress,
             preferences: userPreferences
         )
+        if requested {
+            firstRunGuidance.reviewPromptPresented = true
+            refreshFirstRunGuidance()
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                firstRunGuidance.reviewPromptPresented = false
+                refreshFirstRunGuidance()
+            }
+        }
+        return requested
     }
 
     private var trialRecapHost: TrialRecapHostModifier {
@@ -808,5 +843,41 @@ private struct TrialRecapHostModifier: ViewModifier {
             .onChange(of: isWorkoutInProgress) { _, inProgress in
                 if !inProgress { onRefresh(false) }
             }
+    }
+}
+
+/// Keeps first-run TipKit refresh hooks out of `MainTabView.body`.
+private struct FirstRunGuidanceRefreshModifier: ViewModifier {
+    var rootTab: FitlogRootTab
+    var showOnboarding: Bool
+    var showPostWorkoutPaywall: Bool
+    var showTrialRecapPaywall: Bool
+    var pendingFirstRunSheet: Bool
+    var workoutInProgress: Bool
+    var completedSessionCount: Int
+    var restActive: Bool
+    var loggedSetCount: Int
+    var toastVisible: Bool
+    var paywallPresented: Bool
+    var blockingSheetPresented: Bool
+    var todayStartVisible: Bool
+    var onRefresh: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: onRefresh)
+            .onChange(of: rootTab) { _, _ in onRefresh() }
+            .onChange(of: showOnboarding) { _, _ in onRefresh() }
+            .onChange(of: showPostWorkoutPaywall) { _, _ in onRefresh() }
+            .onChange(of: showTrialRecapPaywall) { _, _ in onRefresh() }
+            .onChange(of: workoutInProgress) { _, _ in onRefresh() }
+            .onChange(of: completedSessionCount) { _, _ in onRefresh() }
+            .onChange(of: restActive) { _, _ in onRefresh() }
+            .onChange(of: loggedSetCount) { _, _ in onRefresh() }
+            .onChange(of: toastVisible) { _, _ in onRefresh() }
+            .onChange(of: paywallPresented) { _, _ in onRefresh() }
+            .onChange(of: todayStartVisible) { _, _ in onRefresh() }
+            .onChange(of: pendingFirstRunSheet) { _, _ in onRefresh() }
+            .onChange(of: blockingSheetPresented) { _, _ in onRefresh() }
     }
 }

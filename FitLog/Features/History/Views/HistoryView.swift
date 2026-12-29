@@ -45,6 +45,7 @@ struct HistoryView: View {
             .background(FitlogPalette.canvas)
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.history)
             .contentMargins(.bottom, 36, for: .scrollContent)
             .safeAreaPadding(.bottom, 8)
             .toolbar {

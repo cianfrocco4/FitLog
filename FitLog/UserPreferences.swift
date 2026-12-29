@@ -2,7 +2,7 @@
 //  UserPreferences.swift
 //  FitLog
 //
-//  App-wide UI preferences (weight units, onboarding, lightweight coach marks).
+//  App-wide UI preferences (weight units, onboarding, first-run guidance).
 //
 
 import Foundation
@@ -203,10 +203,14 @@ final class UserPreferences: ObservableObject {
     private enum Keys {
         static let weightUnit = "fitlog.weightDisplayUnit"
         static let onboarding = "fitlog.hasCompletedOnboarding"
-        static let spotlightTour = "fitlog.spotlightTourCompleted"
-        static let coachHome = "fitlog.coachMark.home.v1"
-        static let coachPlan = "fitlog.coachMark.plan.v1"
-        static let coachHistory = "fitlog.coachMark.history.v1"
+        static let gettingStartedDismissed = "fitlog.gettingStarted.dismissed"
+        static let gettingStartedStarted = "fitlog.gettingStarted.startedWorkout"
+        static let gettingStartedLoggedSet = "fitlog.gettingStarted.loggedSet"
+        static let gettingStartedFinished = "fitlog.gettingStarted.finishedWorkout"
+        static let gettingStartedTriedPlan = "fitlog.gettingStarted.triedPlan"
+        static let gettingStartedTriedRampIn = "fitlog.gettingStarted.triedRampIn"
+        static let gettingStartedRestStep = "fitlog.gettingStarted.restStepCompleted"
+        static let dismissedFirstRunTips = "fitlog.firstRun.dismissedTips"
         static let dismissedProgramAssignmentBanner = "fitlog.dismissedProgramAssignmentBanner"
         static let dismissedCardioGetStartedBanner = "fitlog.dismissedCardioGetStartedBanner"
         static let effortInputStyle = "fitlog.effortInputStyle"
@@ -243,21 +247,47 @@ final class UserPreferences: ObservableObject {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.onboarding) }
     }
 
-    /// One-time first-run spotlight tour over Home / Plan chrome.
-    @Published var spotlightTourCompleted: Bool {
-        didSet { defaults.set(spotlightTourCompleted, forKey: Keys.spotlightTour) }
+    @Published var gettingStartedChecklistDismissed: Bool {
+        didSet { defaults.set(gettingStartedChecklistDismissed, forKey: Keys.gettingStartedDismissed) }
     }
 
-    @Published var coachMarkHomeDismissed: Bool {
-        didSet { defaults.set(coachMarkHomeDismissed, forKey: Keys.coachHome) }
+    @Published var gettingStartedStartedWorkout: Bool {
+        didSet { defaults.set(gettingStartedStartedWorkout, forKey: Keys.gettingStartedStarted) }
     }
 
-    @Published var coachMarkPlanDismissed: Bool {
-        didSet { defaults.set(coachMarkPlanDismissed, forKey: Keys.coachPlan) }
+    @Published var gettingStartedLoggedSet: Bool {
+        didSet { defaults.set(gettingStartedLoggedSet, forKey: Keys.gettingStartedLoggedSet) }
     }
 
-    @Published var coachMarkHistoryDismissed: Bool {
-        didSet { defaults.set(coachMarkHistoryDismissed, forKey: Keys.coachHistory) }
+    @Published var gettingStartedFinishedWorkout: Bool {
+        didSet { defaults.set(gettingStartedFinishedWorkout, forKey: Keys.gettingStartedFinished) }
+    }
+
+    @Published var gettingStartedTriedPlan: Bool {
+        didSet { defaults.set(gettingStartedTriedPlan, forKey: Keys.gettingStartedTriedPlan) }
+    }
+
+    @Published var gettingStartedTriedRampIn: Bool {
+        didSet { defaults.set(gettingStartedTriedRampIn, forKey: Keys.gettingStartedTriedRampIn) }
+    }
+
+    @Published var gettingStartedRestStepCompleted: Bool {
+        didSet { defaults.set(gettingStartedRestStepCompleted, forKey: Keys.gettingStartedRestStep) }
+    }
+
+    @Published var dismissedFirstRunTipIDs: Set<String> {
+        didSet { defaults.set(Array(dismissedFirstRunTipIDs).sorted(), forKey: Keys.dismissedFirstRunTips) }
+    }
+
+    var gettingStartedChecklistState: GettingStartedChecklistState {
+        GettingStartedChecklistState(
+            dismissed: gettingStartedChecklistDismissed,
+            startedWorkout: gettingStartedStartedWorkout,
+            loggedSet: gettingStartedLoggedSet,
+            finishedWorkout: gettingStartedFinishedWorkout,
+            triedPlan: gettingStartedTriedPlan,
+            triedRampIn: gettingStartedTriedRampIn
+        )
     }
 
     /// User hid the Home banner prompting them to assign workouts to the weekly program lineup.
@@ -397,10 +427,15 @@ final class UserPreferences: ObservableObject {
             _weightDisplayUnit = Published(initialValue: .pounds)
         }
         _hasCompletedOnboarding = Published(initialValue: defaults.bool(forKey: Keys.onboarding))
-        _spotlightTourCompleted = Published(initialValue: defaults.bool(forKey: Keys.spotlightTour))
-        _coachMarkHomeDismissed = Published(initialValue: defaults.bool(forKey: Keys.coachHome))
-        _coachMarkPlanDismissed = Published(initialValue: defaults.bool(forKey: Keys.coachPlan))
-        _coachMarkHistoryDismissed = Published(initialValue: defaults.bool(forKey: Keys.coachHistory))
+        _gettingStartedChecklistDismissed = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedDismissed))
+        _gettingStartedStartedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedStarted))
+        _gettingStartedLoggedSet = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedLoggedSet))
+        _gettingStartedFinishedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedFinished))
+        _gettingStartedTriedPlan = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedPlan))
+        _gettingStartedTriedRampIn = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedRampIn))
+        _gettingStartedRestStepCompleted = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedRestStep))
+        let storedTips = defaults.stringArray(forKey: Keys.dismissedFirstRunTips) ?? []
+        _dismissedFirstRunTipIDs = Published(initialValue: Set(storedTips))
         _dismissedProgramAssignmentBanner = Published(initialValue: defaults.bool(forKey: Keys.dismissedProgramAssignmentBanner))
         _dismissedCardioGetStartedBanner = Published(initialValue: defaults.bool(forKey: Keys.dismissedCardioGetStartedBanner))
         if let raw = defaults.string(forKey: Keys.effortInputStyle),
@@ -475,17 +510,26 @@ final class UserPreferences: ObservableObject {
         hasCompletedOnboarding = true
     }
 
-    func markSpotlightTourCompleted() {
-        spotlightTourCompleted = true
+    func dismissFirstRunTip(_ tip: FirstRunTipID) {
+        dismissedFirstRunTipIDs.insert(tip.rawValue)
+    }
+
+    /// Replay tips and erase-all restore the Getting started checklist.
+    func resetFirstRunGuidance() {
+        gettingStartedChecklistDismissed = false
+        gettingStartedStartedWorkout = false
+        gettingStartedLoggedSet = false
+        gettingStartedFinishedWorkout = false
+        gettingStartedTriedPlan = false
+        gettingStartedTriedRampIn = false
+        gettingStartedRestStepCompleted = false
+        dismissedFirstRunTipIDs = []
     }
 
     /// After erase-all / account deletion so the next session can see onboarding again.
     func resetFirstRunExperience() {
         hasCompletedOnboarding = false
-        spotlightTourCompleted = false
-        coachMarkHomeDismissed = false
-        coachMarkPlanDismissed = false
-        coachMarkHistoryDismissed = false
+        resetFirstRunGuidance()
         dismissedProgramAssignmentBanner = false
         dismissedCardioGetStartedBanner = false
         dismissedHomePremiumCard = false
@@ -517,10 +561,8 @@ final class UserPreferences: ObservableObject {
     /// UI tests: avoid blocking flows with onboarding or coach UI.
     func applyUITestDefaults() {
         hasCompletedOnboarding = true
-        spotlightTourCompleted = true
-        coachMarkHomeDismissed = true
-        coachMarkPlanDismissed = true
-        coachMarkHistoryDismissed = true
+        gettingStartedChecklistDismissed = true
+        dismissedFirstRunTipIDs = Set(FirstRunTipID.allCases.map(\.rawValue))
         dismissedProgramAssignmentBanner = true
         dismissedCardioGetStartedBanner = true
         dismissedHomePremiumCard = true

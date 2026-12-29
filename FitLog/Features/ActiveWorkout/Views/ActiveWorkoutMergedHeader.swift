@@ -27,6 +27,9 @@ struct ActiveWorkoutMergedHeader: View {
 
             if showsActiveRestBar {
                 activeRestBar
+                FirstRunInlineTipView(tip: FirstRunRestBarTip(), tipID: .restBar)
+            } else {
+                FirstRunInlineTipView(tip: FirstRunFinishWorkoutTip(), tipID: .finishWorkout)
             }
         }
         .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)

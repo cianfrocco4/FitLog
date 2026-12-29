@@ -34,7 +34,6 @@ struct FirstRunHomeHeroView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("firstRun.hero")
-        .spotlightAnchor(.firstRunHero)
     }
 
     @ViewBuilder
