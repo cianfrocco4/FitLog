@@ -51,15 +51,15 @@ import Testing
         #expect(RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(unifiedEntryEnabled: true) == false)
         #expect(RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(unifiedEntryEnabled: false) == true)
         #expect(
-            RampInBuilderTogglePlacement.showsOnDirectEditor(
-                skippedEntryScreen: true,
-                unifiedEntryEnabled: true
+            RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(
+                unifiedEntryEnabled: true,
+                isDirectEditorRoot: true
             )
         )
         #expect(
-            RampInBuilderTogglePlacement.showsOnDirectEditor(
-                skippedEntryScreen: false,
-                unifiedEntryEnabled: true
+            RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(
+                unifiedEntryEnabled: true,
+                isDirectEditorRoot: false
             ) == false
         )
     }

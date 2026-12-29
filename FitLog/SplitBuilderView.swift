@@ -45,10 +45,8 @@ struct SplitBuilderView: View {
                 ) {
                     DynamicProgramBuilderView(
                         viewModel: viewModel,
-                        onDismissBuilder: dismissBuilderSheet,
-                        showsRampInToggle: RampInBuilderTogglePlacement.showsOnDirectEditor(
-                            skippedEntryScreen: true
-                        )
+                        isDirectEditorRoot: true,
+                        onDismissBuilder: dismissBuilderSheet
                     )
                 } else {
                     ProgramBuilderEntryView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
