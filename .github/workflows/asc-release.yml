@@ -138,6 +138,52 @@ jobs:
           echo "Downloaded screenshot artifact ${SCREENSHOTS_ARTIFACT} from run ${SCREENSHOTS_RUN_ID} into ${DEST}"
           find "$DEST" -type f | sort
 
+      - name: Add committed store screenshots
+        # Runs only when screenshots were requested (screenshots_run_id or screenshots_dir).
+        # Copies store-assets/screenshots/*.png into the folder the planner reads, so
+        # 00-log-every-set.png sorts into slot 1. With no screenshots input, nothing changes.
+        if: github.event_name == 'workflow_dispatch' && (inputs.screenshots_run_id != '' || inputs.screenshots_dir != '')
+        env:
+          SCREENSHOTS_RUN_ID: ${{ inputs.screenshots_run_id }}
+          SCREENSHOTS_DIR: ${{ inputs.screenshots_dir }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$SCREENSHOTS_RUN_ID" ]]; then
+            DIR="${RUNNER_TEMP}/asc-screenshots"
+          elif [[ "$SCREENSHOTS_DIR" = /* ]]; then
+            DIR="$SCREENSHOTS_DIR"
+          else
+            DIR="$GITHUB_WORKSPACE/$SCREENSHOTS_DIR"
+          fi
+          python3 - "$DIR" store-assets/screenshots <<'PY'
+          import shutil, sys
+          from pathlib import Path
+
+          root, source = Path(sys.argv[1]), Path(sys.argv[2])
+          if not root.is_dir():
+              sys.exit(f"Screenshot directory not found: {root}")
+
+          def pngs(folder):
+              return [p for p in folder.iterdir()
+                      if p.is_file() and p.name.lower().endswith(".png") and not p.name.startswith(".")]
+
+          # Same lookup as discoverScreenshots: the folder itself, or its single nested artifact folder.
+          target = root
+          if not pngs(root):
+              nested = [p for p in root.iterdir() if p.is_dir() and pngs(p)]
+              if len(nested) == 1:
+                  target = nested[0]
+
+          extras = sorted(pngs(source))
+          if not extras:
+              sys.exit(f"No committed screenshots found in {source}")
+          for png in extras:
+              shutil.copyfile(png, target / png.name)
+              print(f"Copied {png} -> {target / png.name}")
+          for png in sorted(pngs(target), key=lambda p: p.name):
+              print(f"  {png.name}")
+          PY
+
       - name: Run App Store Connect action
         env:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

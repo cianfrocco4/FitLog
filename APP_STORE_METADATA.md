@@ -24,7 +24,7 @@ Title words, not repeated below: `carbide`, `ai`, `workout`, `gym`, `log`.
 
 Subtitle words, not repeated in keywords: `strength`, `training`, `tracker`.
 
-Dec 29, 2026 ASO pass (draft, awaiting Anthony's approval): the subtitle moves from `Strength, HRV & readiness` to `Strength training tracker`, which matches the "strength training tracker" autocomplete suggestion. Keywords drop `sleep`, `recovery`, and `coach` (autocomplete for those seeds is dominated by sleep, photo/addiction-recovery, and handbag apps) plus `timer` and `program`, and add `progressive` (for "progressive overload"), `sets`, `weights`, `journal`, `planner`, and `logger` (for "workout logger"). `hrv` and `readiness` leave the indexed fields; readiness stays in the description and screenshots. Research: see the PR description.
+Dec 29, 2026 ASO pass (Approved by Anthony Dec 29, 2026): the subtitle moves from `Strength, HRV & readiness` to `Strength training tracker`, which matches the "strength training tracker" autocomplete suggestion. Keywords drop `sleep`, `recovery`, and `coach` (autocomplete for those seeds is dominated by sleep, photo/addiction-recovery, and handbag apps) plus `timer` and `program`, and add `progressive` (for "progressive overload"), `sets`, `weights`, `journal`, `planner`, and `logger` (for "workout logger"). `hrv` and `readiness` leave the indexed fields; readiness stays in the description and screenshots. Research: see the PR description.
 
 ### Name (max **30** characters)
 
@@ -360,7 +360,7 @@ Per-locale listing copy for v1.5+. `en-US` stays in the sections above. `scripts
 
 Spanish (Mexico). Also indexed on the US storefront. Visible fields are Spanish. Keywords stay mostly English high-intent lifting terms that do not overlap `en-US` Name, Subtitle, or Keywords, plus Spanish terms that are not already in this locale's Name or Subtitle.
 
-Dec 29, 2026 ASO pass (draft, awaiting Anthony's approval): the subtitle moves to `Registro y rutinas de gym` so `es-MX` covers "registro de gym", "rutinas de gym", and "diario de gym", which appear in Mexico autocomplete with weak competition. `gym` is already indexed through the `en-US` name, so the US gain is the phrase match, not a new token. Keywords add `entrenamiento` and `musculacion` (`registro` moves into the subtitle), and drop `planner` (now in `en-US`), `sets` (now in `en-US`), `offline`, `fitness`, and `musculo`.
+Dec 29, 2026 ASO pass (Approved by Anthony Dec 29, 2026): the subtitle moves to `Registro y rutinas de gym` so `es-MX` covers "registro de gym", "rutinas de gym", and "diario de gym", which appear in Mexico autocomplete with weak competition. `gym` is already indexed through the `en-US` name, so the US gain is the phrase match, not a new token. Keywords add `entrenamiento` and `musculacion` (`registro` moves into the subtitle), and drop `planner` (now in `en-US`), `sets` (now in `en-US`), `offline`, `fitness`, and `musculo`.
 
 ### Name (es-MX)
 

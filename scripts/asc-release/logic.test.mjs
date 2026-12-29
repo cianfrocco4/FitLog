@@ -1090,6 +1090,69 @@ describe("screenshot planning", () => {
     });
   });
 
+  it("plans the committed 00-log-every-set.png first in the 7-image v1.6 set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const committed = path.join(repoRoot, "store-assets/screenshots");
+    const approved = fs.readFileSync(path.join(committed, "00-log-every-set.png"));
+    assert.deepEqual(readPngDimensions(approved), { width: 1320, height: 2868 });
+    assert.deepEqual(
+      fs.readdirSync(committed).filter((name) => name.toLowerCase().endsWith(".png")).sort(),
+      ["00-log-every-set.png"]
+    );
+    const captures = [
+      "01-readiness.png",
+      "02-active-workout.png",
+      "03-history.png",
+      "04-coach.png",
+      "05-pr-share-card.png",
+      "06-paywall.png",
+    ];
+    withTempDir((dir) => {
+      for (const name of captures) {
+        fs.writeFileSync(path.join(dir, name), makePng(1320, 2868));
+      }
+      const before = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(before.ok, true, before.errors.join("; "));
+      assert.deepEqual(before.plan.screenshots.map((shot) => shot.fileName), captures);
+
+      // Mirrors the "Add committed store screenshots" step in asc-release.yml.
+      for (const name of fs.readdirSync(committed).filter((n) => n.toLowerCase().endsWith(".png"))) {
+        fs.copyFileSync(path.join(committed, name), path.join(dir, name));
+      }
+      const after = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(after.ok, true, after.errors.join("; "));
+      assert.equal(after.plan.displayType, "APP_IPHONE_67");
+      assert.deepEqual(after.plan.screenshots.map((shot) => shot.fileName), [
+        "00-log-every-set.png",
+        ...captures,
+      ]);
+      assert.equal(after.plan.screenshots[0].checksum, md5Hex(approved));
+    });
+  });
+
+  it("adds committed store screenshots only when a screenshots input is set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/asc-release.yml"), "utf8");
+    const stepStart = workflow.indexOf("      - name: Add committed store screenshots\n");
+    assert.notEqual(stepStart, -1);
+    const runStart = workflow.indexOf("      - name: Run App Store Connect action\n");
+    assert.ok(stepStart < runStart, "store screenshots are copied before the App Store Connect action");
+    const step = workflow.slice(stepStart, runStart);
+    assert.match(
+      step,
+      /if: github\.event_name == 'workflow_dispatch' && \(inputs\.screenshots_run_id != '' \|\| inputs\.screenshots_dir != ''\)/
+    );
+    assert.match(step, /store-assets\/screenshots/);
+    // The screenshot directory passed to the script is unchanged.
+    assert.ok(
+      workflow.includes(
+        "ASC_SCREENSHOTS_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != '' && format('{0}/asc-screenshots', runner.temp) || (github.event_name == 'workflow_dispatch' && inputs.screenshots_dir || '') }}"
+      )
+    );
+    const options = readOptions({ ASC_ACTION: "submit", ASC_DRY_RUN: "1" });
+    assert.equal(options.screenshotsDir, null);
+  });
+
   it("treats COMPLETE as the only successful screenshot delivery state", () => {
     assert.deepEqual(
       interpretScreenshotDeliveryState({ assetDeliveryState: { state: "UPLOAD_COMPLETE", errors: [] } }),
