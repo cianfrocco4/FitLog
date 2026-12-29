@@ -11,6 +11,7 @@ struct ActiveProgramDetailView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var aiService: AIService
+    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.dismiss) private var dismiss
 
     @State private var nameDraft: String = ""
@@ -73,6 +74,7 @@ struct ActiveProgramDetailView: View {
                         .environment(dataVM)
                         .environment(currentVM)
                         .environmentObject(aiService)
+                        .environmentObject(userPreferences)
                 }
             }
         }

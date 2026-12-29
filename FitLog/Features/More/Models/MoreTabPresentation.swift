@@ -33,6 +33,7 @@ enum MoreTabPresentation {
     static let exerciseLibrary = "Exercise library"
     static let loadIncrements = "Load increments"
     static let restTimerAlerts = "Rest timer alerts"
+    static let replayTips = FirstRunGuidanceCopy.replayTips
     static let account = "Account"
     static let subscription = "Subscription"
     static let dataAndIntegrations = "Data & integrations"
@@ -48,7 +49,7 @@ enum MoreTabPresentation {
     static func rowTitles(in section: MoreTabSection) -> [String] {
         switch section {
         case .training:
-            return [injuriesAndLimitations, trainingPresets, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts]
+            return [injuriesAndLimitations, trainingPresets, consistencyLock, exerciseLibrary, loadIncrements, restTimerAlerts, replayTips]
         case .accountAndPremium:
             return [account, subscription]
         case .data:

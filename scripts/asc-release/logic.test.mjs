@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 
 import {
@@ -740,16 +741,16 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(parsed.ok, true, parsed.errors.join("; "));
     assert.equal(parsed.fields.name, "Carbide: AI Workout & Gym Log");
     assert.equal(characterCount(parsed.fields.name), 29);
-    assert.equal(parsed.fields.subtitle, "Strength, HRV & readiness");
+    assert.equal(parsed.fields.subtitle, "Strength training tracker");
     assert.equal(characterCount(parsed.fields.subtitle), 25);
     assert.equal(
       parsed.fields.keywords,
-      "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps"
+      "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger"
     );
-    assert.equal(characterCount(parsed.fields.keywords), 99);
+    assert.equal(characterCount(parsed.fields.keywords), 95);
     assert.equal(
       parsed.fields.promotionalText,
-      "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp."
+      "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in."
     );
     assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
@@ -800,7 +801,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(implicit.ok, true, implicit.errors.join("; "));
     assert.deepEqual(explicit.fields, implicit.fields);
     assert.equal(implicit.fields.name, "Carbide: AI Workout & Gym Log");
-    assert.equal(implicit.fields.subtitle, "Strength, HRV & readiness");
+    assert.equal(implicit.fields.subtitle, "Strength training tracker");
     assert.match(implicit.fields.description, /natural-language program builder/);
     assert.doesNotMatch(implicit.fields.description, /programme builder/);
     assert.match(implicit.fields.whatsNew, /New ways to train around limitations/);
@@ -813,33 +814,33 @@ describe("localized App Store metadata", () => {
   const expected = {
     "es-MX": {
       name: "Carbide: Diario de Pesas",
-      subtitle: "Rutinas, fuerza y series",
-      keywords: "planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo",
-      promotionalText: "Nuevo: entrenamiento activo más simple, tarjetas de Coach para aplicar con un toque, importación CSV que recuerda tus ejercicios y exportación de análisis con IA gratis.",
+      subtitle: "Registro y rutinas de gym",
+      keywords: "entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,barbell,dumbbell",
+      promotionalText: "Nuevo en Carbide 1.6: entrenamiento activo más simple, comparte rutinas y programas, tarjetas para historias, sugerencias de Coach y Ramp-in opcional.",
       descriptionStart: "Carbide es el registro de entrenamientos",
       whatsNewStart: "Nuevas formas de entrenar con limitaciones",
     },
     "en-GB": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, barbell & programme",
-      keywords: "tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal,planner,programme",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
     "en-CA": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, HRV & readiness",
-      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
     "en-AU": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, barbell & program",
-      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
-      promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
+      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -875,18 +876,18 @@ describe("localized App Store metadata", () => {
       }
       if (locale === "es-MX") {
         assert.equal(characterCount(parsed.fields.name), 24);
-        assert.equal(characterCount(parsed.fields.subtitle), 24);
-        assert.equal(characterCount(parsed.fields.keywords), 97);
-        assert.equal(characterCount(parsed.fields.promotionalText), 169);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 93);
+        assert.equal(characterCount(parsed.fields.promotionalText), 150);
         assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
       }
       if (locale === "en-GB") {
-        assert.equal(characterCount(parsed.fields.subtitle), 29);
-        assert.equal(characterCount(parsed.fields.keywords), 100);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 98);
       }
       if (locale === "en-AU") {
-        assert.equal(characterCount(parsed.fields.subtitle), 27);
-        assert.equal(characterCount(parsed.fields.keywords), 100);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 95);
       }
     });
   }
@@ -1088,6 +1089,179 @@ describe("screenshot planning", () => {
       assert.match(text, /POST \/v1\/appScreenshots/);
       assert.match(text, /PATCH \/v1\/appScreenshots\/\{id\}/);
     });
+  });
+
+  it("plans the committed 00-log-every-set.png first in the 7-image v1.6 set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const committed = path.join(repoRoot, "store-assets/screenshots");
+    // The approved PNG is committed as base64 text and decoded by asc-release.yml.
+    const encoded = fs.readFileSync(path.join(committed, "00-log-every-set.png.b64"), "utf8");
+    const approved = Buffer.from(encoded, "base64");
+    assert.equal(approved.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.deepEqual(readPngDimensions(approved), { width: 1320, height: 2868 });
+    assert.equal(md5Hex(approved), "41dd69c3ab95200e87058baa4dd2a197");
+    assert.deepEqual(
+      fs.readdirSync(committed).filter((name) => name.toLowerCase().endsWith(".png")).sort(),
+      [],
+      "no file with a .png name is committed; the image ships as .png.b64"
+    );
+    const captures = [
+      "01-readiness.png",
+      "02-active-workout.png",
+      "03-history.png",
+      "04-coach.png",
+      "05-pr-share-card.png",
+      "06-paywall.png",
+    ];
+    withTempDir((dir) => {
+      for (const name of captures) {
+        fs.writeFileSync(path.join(dir, name), makePng(1320, 2868));
+      }
+      const before = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(before.ok, true, before.errors.join("; "));
+      assert.deepEqual(before.plan.screenshots.map((shot) => shot.fileName), captures);
+
+      // Mirrors the "Add committed store screenshots" step in asc-release.yml.
+      for (const name of fs.readdirSync(committed).filter((n) => n.endsWith(".png.b64"))) {
+        const decoded = Buffer.from(fs.readFileSync(path.join(committed, name), "utf8"), "base64");
+        fs.writeFileSync(path.join(dir, name.slice(0, -".b64".length)), decoded);
+      }
+      const after = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(after.ok, true, after.errors.join("; "));
+      assert.equal(after.plan.displayType, "APP_IPHONE_67");
+      assert.deepEqual(after.plan.screenshots.map((shot) => shot.fileName), [
+        "00-log-every-set.png",
+        ...captures,
+      ]);
+      assert.equal(after.plan.screenshots[0].checksum, "41dd69c3ab95200e87058baa4dd2a197");
+    });
+  });
+
+  it("fails closed when the screenshot source has no captures the planner would find", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/asc-release.yml"), "utf8");
+    const stepStart = workflow.indexOf("      - name: Add committed store screenshots\n");
+    const runStart = workflow.indexOf("      - name: Run App Store Connect action\n");
+    const step = workflow.slice(stepStart, runStart);
+    const marker = "        run: |\n";
+    const script = step
+      .slice(step.indexOf(marker) + marker.length)
+      .split("\n")
+      .map((line) => (line.startsWith("          ") ? line.slice(10) : line))
+      .join("\n");
+    const captures = [
+      "01-readiness.png",
+      "02-active-workout.png",
+      "03-history.png",
+      "04-coach.png",
+      "05-pr-share-card.png",
+      "06-paywall.png",
+    ];
+    const listFiles = (dir) =>
+      fs.readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((name) => fs.statSync(path.join(dir, name)).isFile())
+        .sort();
+    const runStep = (env) =>
+      spawnSync("bash", ["-c", script], {
+        cwd: repoRoot,
+        env: { ...process.env, SCREENSHOTS_RUN_ID: "", SCREENSHOTS_DIR: "", ...env },
+        encoding: "utf8",
+      });
+
+    const failures = [
+      {
+        label: "empty artifact folder",
+        artifact: true,
+        setup: () => {},
+      },
+      {
+        label: "screenshots_dir with no PNGs",
+        artifact: false,
+        setup: (dir) => fs.writeFileSync(path.join(dir, "notes.txt"), "no captures"),
+      },
+      {
+        label: "artifact folder containing only an empty nested folder",
+        artifact: true,
+        setup: (dir) => fs.mkdirSync(path.join(dir, "carbide-screenshots")),
+      },
+      {
+        label: "captures only in two nested folders",
+        artifact: true,
+        setup: (dir) => {
+          fs.mkdirSync(path.join(dir, "a"));
+          fs.mkdirSync(path.join(dir, "b"));
+          fs.writeFileSync(path.join(dir, "a", captures[0]), makePng(1320, 2868));
+          fs.writeFileSync(path.join(dir, "b", captures[1]), makePng(1320, 2868));
+        },
+      },
+    ];
+    for (const failure of failures) {
+      withTempDir((root) => {
+        const dir = failure.artifact ? path.join(root, "asc-screenshots") : root;
+        fs.mkdirSync(dir, { recursive: true });
+        failure.setup(dir);
+        const before = listFiles(dir);
+        const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+        assert.equal(planned.ok, false, `${failure.label}: planner should reject this source`);
+        const result = failure.artifact
+          ? runStep({ SCREENSHOTS_RUN_ID: "52537160594", RUNNER_TEMP: root })
+          : runStep({ SCREENSHOTS_DIR: dir });
+        assert.notEqual(result.status, 0, `${failure.label}: step should fail`);
+        assert.match(result.stderr, /No \.png screenshots found/, failure.label);
+        assert.deepEqual(listFiles(dir), before, `${failure.label}: step must inject nothing`);
+      });
+    }
+
+    const successes = [
+      { label: "flat screenshots_dir", artifact: false, sub: "" },
+      { label: "nested artifact folder", artifact: true, sub: "carbide-screenshots" },
+    ];
+    for (const success of successes) {
+      withTempDir((root) => {
+        const dir = success.artifact ? path.join(root, "asc-screenshots") : root;
+        const target = path.join(dir, success.sub);
+        fs.mkdirSync(target, { recursive: true });
+        for (const name of captures) {
+          fs.writeFileSync(path.join(target, name), makePng(1320, 2868));
+        }
+        const result = success.artifact
+          ? runStep({ SCREENSHOTS_RUN_ID: "52537160594", RUNNER_TEMP: root })
+          : runStep({ SCREENSHOTS_DIR: dir });
+        assert.equal(result.status, 0, `${success.label}: ${result.stderr}`);
+        const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+        assert.equal(planned.ok, true, planned.errors.join("; "));
+        assert.deepEqual(
+          planned.plan.screenshots.map((shot) => shot.fileName),
+          ["00-log-every-set.png", ...captures],
+          success.label
+        );
+        assert.equal(planned.plan.screenshots[0].checksum, "41dd69c3ab95200e87058baa4dd2a197");
+      });
+    }
+  });
+
+  it("adds committed store screenshots only when a screenshots input is set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/asc-release.yml"), "utf8");
+    const stepStart = workflow.indexOf("      - name: Add committed store screenshots\n");
+    assert.notEqual(stepStart, -1);
+    const runStart = workflow.indexOf("      - name: Run App Store Connect action\n");
+    assert.ok(stepStart < runStart, "store screenshots are copied before the App Store Connect action");
+    const step = workflow.slice(stepStart, runStart);
+    assert.match(
+      step,
+      /if: github\.event_name == 'workflow_dispatch' && \(inputs\.screenshots_run_id != '' \|\| inputs\.screenshots_dir != ''\)/
+    );
+    assert.match(step, /store-assets\/screenshots/);
+    // The screenshot directory passed to the script is unchanged.
+    assert.ok(
+      workflow.includes(
+        "ASC_SCREENSHOTS_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != '' && format('{0}/asc-screenshots', runner.temp) || (github.event_name == 'workflow_dispatch' && inputs.screenshots_dir || '') }}"
+      )
+    );
+    const options = readOptions({ ASC_ACTION: "submit", ASC_DRY_RUN: "1" });
+    assert.equal(options.screenshotsDir, null);
   });
 
   it("treats COMPLETE as the only successful screenshot delivery state", () => {

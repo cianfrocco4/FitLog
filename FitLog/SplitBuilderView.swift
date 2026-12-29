@@ -18,9 +18,11 @@ struct SplitBuilderView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var aiService: AIService
+    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.dismiss) private var dismiss
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.fitlogAISplitCoachPrefill) private var coachPrefill
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     private func dismissBuilderSheet() {
         if let onDismissBuilder {
@@ -87,6 +89,8 @@ struct SplitBuilderView: View {
                 Text("This program has changes that are not in your Plan. Closing now discards them.")
             }
             .onAppear {
+                userPreferences.gettingStartedTriedPlan = true
+                firstRunGuidance?.blockingSheetPresented = true
                 if !didHydrateFromSavedState, let snapshot = hydrateFromState {
                     didHydrateFromSavedState = true
                     viewModel.hydrate(from: snapshot)

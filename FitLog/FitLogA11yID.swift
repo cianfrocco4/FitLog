@@ -196,4 +196,8 @@ enum FitLogA11yID {
     static let routineSharingPreview = "fitlog.routineSharing.preview"
     static let routineSharingConfirm = "fitlog.routineSharing.confirm"
     static let routineSharingPlanControls = "fitlog.routineSharing.planControls"
+    static let gettingStartedChecklist = "fitlog.gettingStarted.checklist"
+    static let gettingStartedDismiss = "fitlog.gettingStarted.dismiss"
+    static func gettingStartedItem(_ id: String) -> String { "fitlog.gettingStarted.item.\(id)" }
+    static let moreReplayTips = "fitlog.more.replayTips"
 }

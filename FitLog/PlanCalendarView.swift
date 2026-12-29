@@ -26,10 +26,12 @@ struct PlanCalendarView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @EnvironmentObject var aiService: AIService
+    @EnvironmentObject var userPreferences: UserPreferences
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var planSegmentState = PlanTabSegmentState.initial
     @State private var visibleMonth: Date = Date()
@@ -192,6 +194,7 @@ struct PlanCalendarView: View {
         planCalendarLifecycle
             .navigationTitle("Plan")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.plan)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -269,11 +272,16 @@ struct PlanCalendarView: View {
                     .environment(currentVM)
                     .environmentObject(aiService)
             }
-            .sheet(isPresented: $showSplitBuilder, onDismiss: { pendingSplitPresetId = nil }) {
+            .sheet(isPresented: $showSplitBuilder, onDismiss: {
+                pendingSplitPresetId = nil
+                firstRunGuidance?.blockingSheetPresented = showProgramBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 SplitBuilderView(hydrateSplitPresetId: pendingSplitPresetId)
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
                     .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
             .sheet(isPresented: $showActiveProgramDetail) {
@@ -281,6 +289,16 @@ struct PlanCalendarView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
+            }
+            .onChange(of: blockTransitionToast) { _, toast in
+                firstRunGuidance?.setToastVisible(toast != nil, source: .plan)
+            }
+            .onChange(of: showSplitBuilder) { _, presented in
+                firstRunGuidance?.blockingSheetPresented = presented || showProgramBuilder
+            }
+            .onChange(of: showProgramBuilder) { _, presented in
+                firstRunGuidance?.blockingSheetPresented = presented || showSplitBuilder
             }
             .sheet(isPresented: $showPremiumPaywall) {
                 PaywallView(
@@ -2095,7 +2113,7 @@ struct ProgramBuilderSheet: View {
 
     private var programBuilderTrainingDayOrderFooter: String {
         if hasActiveDynamicProgram {
-            return "This lineup mirrors your generated program’s current block. Use Program builder in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
+            return "This lineup mirrors your generated program’s current block. Use Build a program in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
         }
         return "This is the repeating lineup (e.g. Push → Pull → Legs). Open a row to edit exercises. Duplicate adds another step."
     }

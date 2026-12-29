@@ -46,6 +46,7 @@ import Testing
         #expect(ProgramBuilderCopy.title(legacy: "Quick Start", unifiedEntryEnabled: true) == "Build a program")
         #expect(ProgramBuilderCopy.title(legacy: "Apply Split", unifiedEntryEnabled: true) == "Build a program")
         #expect(ProgramBuilderCopy.title(legacy: "Program builder", unifiedEntryEnabled: false) == "Program builder")
+        #expect(FirstRunGuidanceCopy.checklistPlan == "Try Plan / Build a program")
         #expect(ProgramBuilderCopy.rampInToggleTitle(unifiedEntryEnabled: true) == "Ramp-in")
         #expect(ProgramBuilderCopy.rampInToggleTitle(unifiedEntryEnabled: false) == "Week-1 Ramp-in")
         #expect(RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(unifiedEntryEnabled: true) == false)
@@ -79,6 +80,16 @@ import Testing
         #expect(PlanSplitRowLoad.presetID(for: row!) == presetID)
         #expect(ProgramBuilderSplitHydration.opensEditor(hydrateFromState: false, hydrateSplitPresetId: presetID))
         #expect(ProgramBuilderSplitHydration.opensEditor(hydrateFromState: false, hydrateSplitPresetId: nil) == false)
+    }
+
+    @Test func builderSheet_marksPlanChecklistAndSuppressesTips() throws {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let url = root.appending(path: "FitLog/SplitBuilderView.swift")
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let source = try String(contentsOf: url, encoding: .utf8)
+        #expect(source.contains("userPreferences.gettingStartedTriedPlan = true"))
+        #expect(source.contains("firstRunGuidance?.blockingSheetPresented = true"))
     }
 
     @Test func activeDynamicProgram_exposesWeeklyLineupWhenUnified() {

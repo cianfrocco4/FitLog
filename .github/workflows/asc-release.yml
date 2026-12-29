@@ -138,6 +138,95 @@ jobs:
           echo "Downloaded screenshot artifact ${SCREENSHOTS_ARTIFACT} from run ${SCREENSHOTS_RUN_ID} into ${DEST}"
           find "$DEST" -type f | sort
 
+      - name: Add committed store screenshots
+        # Runs only when screenshots were requested (screenshots_run_id or screenshots_dir).
+        # Decodes store-assets/screenshots/*.png.b64 (stored as base64 text because the
+        # commit tooling cannot push binary files) and copies any real *.png there into
+        # the folder the planner reads, so 00-log-every-set.png sorts into slot 1.
+        # With no screenshots input, nothing changes.
+        if: github.event_name == 'workflow_dispatch' && (inputs.screenshots_run_id != '' || inputs.screenshots_dir != '')
+        env:
+          SCREENSHOTS_RUN_ID: ${{ inputs.screenshots_run_id }}
+          SCREENSHOTS_DIR: ${{ inputs.screenshots_dir }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [[ -n "$SCREENSHOTS_RUN_ID" ]]; then
+            DIR="${RUNNER_TEMP}/asc-screenshots"
+          elif [[ "$SCREENSHOTS_DIR" = /* ]]; then
+            DIR="$SCREENSHOTS_DIR"
+          else
+            DIR="$GITHUB_WORKSPACE/$SCREENSHOTS_DIR"
+          fi
+          if [[ ! -d "$DIR" ]]; then
+            echo "Screenshot directory not found: $DIR" >&2
+            exit 1
+          fi
+          # Same lookup as discoverScreenshots: the folder itself, or its single nested artifact folder.
+          TARGET="$DIR"
+          if ! compgen -G "$DIR/*.[pP][nN][gG]" > /dev/null; then
+            nested=()
+            for sub in "$DIR"/*/; do
+              if compgen -G "$sub*.[pP][nN][gG]" > /dev/null; then
+                nested+=("$sub")
+              fi
+            done
+            if [[ ${#nested[@]} -eq 1 ]]; then
+              TARGET="${nested[0]}"
+            fi
+          fi
+          # Fail closed: do not decode the committed image into a folder that
+          # discoverScreenshots would have rejected for having no captures.
+          if ! compgen -G "$TARGET/*.[pP][nN][gG]" > /dev/null; then
+            echo "No .png screenshots found in $DIR." >&2
+            exit 1
+          fi
+          SRC=store-assets/screenshots
+          added=0
+          for b64 in "$SRC"/*.png.b64; do
+            name="$(basename "$b64" .b64)"
+            base64 -d "$b64" > "$TARGET/$name"
+            echo "Decoded $b64 -> $TARGET/$name"
+            added=$((added + 1))
+          done
+          for png in "$SRC"/*.png; do
+            cp "$png" "$TARGET/$(basename "$png")"
+            echo "Copied $png -> $TARGET/$(basename "$png")"
+            added=$((added + 1))
+          done
+          if [[ "$added" -eq 0 ]]; then
+            echo "No committed screenshots found in $SRC" >&2
+            exit 1
+          fi
+          for out in "$TARGET"/*.png; do
+            signature="$(head -c 8 "$out" | od -An -tx1 | tr -d ' \n')"
+            if [[ "$signature" != "89504e470d0a1a0a" ]]; then
+              echo "$out is not a PNG (signature $signature)" >&2
+              exit 1
+            fi
+          done
+          python3 - "$TARGET" store-assets/screenshots <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+
+          target, source = Path(sys.argv[1]), Path(sys.argv[2])
+          approved_md5 = {"00-log-every-set.png": "41dd69c3ab95200e87058baa4dd2a197"}
+          for b64 in sorted(source.glob("*.png.b64")):
+              out = target / b64.name[: -len(".b64")]
+              data = out.read_bytes() if out.is_file() else b""
+              if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+                  sys.exit(f"{out} is not a PNG.")
+              width, height = struct.unpack(">II", data[16:24])
+              if (width, height) != (1320, 2868):
+                  sys.exit(f"{out} is {width}x{height}; expected 1320x2868.")
+              digest = hashlib.md5(data).hexdigest()
+              expected = approved_md5.get(out.name)
+              if expected and digest != expected:
+                  sys.exit(f"{out} md5 {digest} does not match the approved {expected}.")
+              print(f"Verified {out.name}: {width}x{height} md5={digest}")
+          PY
+          ls "$TARGET"/*.png
+
       - name: Run App Store Connect action
         env:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

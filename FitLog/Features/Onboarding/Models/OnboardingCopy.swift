@@ -56,6 +56,4 @@ enum OnboardingCopy {
     static let day1Later = "Later"
     static let day1StartNowHint = "Starts this workout immediately"
     static let day1LaterHint = "Opens Home with this workout ready in Today"
-
-    static let exploreTourBody = "Start a workout now, or set a weekly plan when you want Home to line up today’s session."
 }

@@ -20,6 +20,7 @@ struct AIChatView: View {
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var viewModel = CoachChatViewModel()
     @FocusState private var isComposerFocused: Bool
@@ -52,6 +53,7 @@ struct AIChatView: View {
         coachColumn
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.large)
+            .firstRunTabVisit(.coach)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -62,13 +64,21 @@ struct AIChatView: View {
                     overflowMenu
                 }
             }
-            .sheet(isPresented: $showProgramBuilder, onDismiss: { programBuilderPrefill = nil }) {
+            .sheet(isPresented: $showProgramBuilder, onDismiss: {
+                programBuilderPrefill = nil
+                firstRunGuidance?.blockingSheetPresented = false
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 SplitBuilderView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
                     .environment(\.fitlogRootTabSelection, rootTabSelection)
                     .environment(\.fitlogAISplitCoachPrefill, programBuilderPrefill)
+            }
+            .onChange(of: showProgramBuilder) { _, presented in
+                firstRunGuidance?.blockingSheetPresented = presented
             }
             .sheet(isPresented: $showHistory) {
                 CoachConversationHistorySheet(

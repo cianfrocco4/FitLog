@@ -32,6 +32,7 @@ struct HomeView: View {
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var readinessVM = ReadinessViewModel()
     @State private var readinessOverlayStore = ReadinessDailyPlanOverlayStore.shared
@@ -475,8 +476,17 @@ struct HomeView: View {
         return f
     }()
 
-    private func startPendingSpotlightIfNeeded() {
-        NotificationCenter.default.post(name: .fitlogStartPendingSpotlight, object: nil)
+    private func syncHomeFirstRunGuidance() {
+        let startVisible: Bool = {
+            guard !currentVM.isInProgress else { return false }
+            if case .workout = cachedTodayPlan {
+                return scheduledWorkoutForToday != nil
+            }
+            return false
+        }()
+        firstRunGuidance?.todayStartVisible = startVisible
+        firstRunGuidance?.setToastVisible(homeBlockTransitionToast != nil, source: .home)
+        firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
     }
 
     private func refreshCachedHomeData() {
@@ -501,6 +511,7 @@ struct HomeView: View {
         consistencyLockPromptStore.clearIfResolved(
             missedDayKeys: homeConsistencyLockMissedDayKeys
         )
+        syncHomeFirstRunGuidance()
     }
 
     private func handleHomeFinishTap() {
@@ -705,7 +716,6 @@ struct HomeView: View {
                         .listRowInsets(homeDashboardListInsets)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
-                        .spotlightAnchor(.todayPlan)
                         // Keep the hero identifier on this container. Without
                         // `.contain`, SwiftUI copies it onto Start, overflow,
                         // and the readiness pill, and XCTest unique queries fail.
@@ -714,6 +724,46 @@ struct HomeView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var homeGettingStartedSection: some View {
+        if let firstRunGuidance, firstRunGuidance.checklist.isVisible {
+            Section {
+                GettingStartedChecklistView(
+                    state: firstRunGuidance.checklist,
+                    onDismiss: {
+                        firstRunGuidance.dismissChecklist(preferences: userPreferences)
+                    },
+                    onSelect: { item in
+                        handleGettingStartedSelection(item)
+                    }
+                )
+                .listRowInsets(homeDashboardListInsets)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    private func handleGettingStartedSelection(_ item: GettingStartedChecklistItem) {
+        switch item {
+        case .startWorkout, .logSet, .finishWorkout:
+            if currentVM.isInProgress {
+                openCurrentWorkoutSheet?()
+            } else if let workout = scheduledWorkoutForToday {
+                startWorkoutFromTodayPlan(workout)
+            } else {
+                newWorkoutLaunchHint = nil
+                showNewWorkout = true
+            }
+        case .tryPlan:
+            userPreferences.gettingStartedTriedPlan = true
+            rootTabSelection?.wrappedValue = .plan
+        case .rampIn:
+            userPreferences.gettingStartedTriedRampIn = true
+            rootTabSelection?.wrappedValue = .more
         }
     }
 
@@ -909,7 +959,6 @@ struct HomeView: View {
             } header: {
                 homeWorkoutsLibraryHeader
             }
-            .spotlightAnchor(.workoutsList)
         }
     }
 
@@ -975,6 +1024,7 @@ struct HomeView: View {
                 homeUrgentSection
                 homeFirstRunSection
                 homeTodaySection
+                homeGettingStartedSection
                 homeRampInSection
                 homeWeeklyRhythmSlot
                 homeWorkoutsLibrarySection
@@ -992,6 +1042,26 @@ struct HomeView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .task(id: dayMonitor.currentDayKey) {
                 await refreshReadinessForCurrentDay()
+            }
+            .firstRunTabVisit(.home)
+            .onAppear(perform: syncHomeFirstRunGuidance)
+            .onChange(of: cachedTodayPlan) { _, _ in syncHomeFirstRunGuidance() }
+            .onChange(of: homeBlockTransitionToast) { _, toast in
+                firstRunGuidance?.setToastVisible(toast != nil, source: .home)
+            }
+            .onChange(of: showNewWorkout) { _, presented in
+                if presented {
+                    firstRunGuidance?.blockingSheetPresented = true
+                } else if !showSplitBuilder {
+                    firstRunGuidance?.blockingSheetPresented = false
+                }
+            }
+            .onChange(of: showSplitBuilder) { _, presented in
+                if presented {
+                    firstRunGuidance?.blockingSheetPresented = true
+                } else if !showNewWorkout {
+                    firstRunGuidance?.blockingSheetPresented = false
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                 refreshCachedHomeData()
@@ -1139,7 +1209,8 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
-                startPendingSpotlightIfNeeded()
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
             }) {
                 NewWorkoutSheet(launchHint: newWorkoutLaunchHint)
                     .environment(dataVM)
@@ -1164,11 +1235,15 @@ struct HomeView: View {
                 }
                 scheduleBlockTransitionToastDismissIfVisible()
             }
-            .sheet(isPresented: $showSplitBuilder, onDismiss: startPendingSpotlightIfNeeded) {
+            .sheet(isPresented: $showSplitBuilder, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showNewWorkout
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 SplitBuilderView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
                     .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
             .sheet(isPresented: $showActiveProgramDetail) {
@@ -1176,6 +1251,7 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(
@@ -2395,7 +2471,8 @@ private struct TodayWorkoutCard: View {
                     primarySystemImage: "play.fill",
                     primaryTint: Color.accentColor,
                     primaryHint: "Starts today’s planned workout",
-                    primaryAction: onStartPlanWorkout
+                    primaryAction: onStartPlanWorkout,
+                    showsStartTip: true
                 )
             }
         }
@@ -2531,7 +2608,8 @@ private struct TodayWorkoutCard: View {
         primarySystemImage: String,
         primaryTint: Color,
         primaryHint: String,
-        primaryAction: @escaping () -> Void
+        primaryAction: @escaping () -> Void,
+        showsStartTip: Bool = false
     ) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Button(action: primaryAction) {
@@ -2552,6 +2630,7 @@ private struct TodayWorkoutCard: View {
             .accessibilityLabel(primaryTitle)
             .accessibilityHint(primaryHint)
             .accessibilityIdentifier(FitLogA11yID.homeTodayStart)
+            .modifier(HomeTodayStartTipModifier(enabled: showsStartTip))
 
             Menu {
                 Button(detailLabel, systemImage: "list.bullet.rectangle", action: onViewWorkoutDetail)
@@ -2596,6 +2675,18 @@ private struct TodayWorkoutCard: View {
                 .font(.subheadline.weight(.medium))
         }
         .buttonStyle(.bordered)
+    }
+}
+
+private struct HomeTodayStartTipModifier: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.firstRunTip(FirstRunStartWorkoutTip(), id: .startFirstWorkout)
+        } else {
+            content
+        }
     }
 }
 

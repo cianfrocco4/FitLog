@@ -17,14 +17,14 @@ Apple indexes the name, subtitle, and keyword field together. No keyword repeats
 | Field | Limit | Characters | Paste value |
 | --- | ---: | ---: | --- |
 | Name | 30 | 29 | `Carbide: AI Workout & Gym Log` |
-| Subtitle | 30 | 25 | `Strength, HRV & readiness` |
-| Keywords | 100 | 99 | `tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps` |
+| Subtitle | 30 | 25 | `Strength training tracker` |
+| Keywords | 100 | 95 | `lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger` |
 
 Title words, not repeated below: `carbide`, `ai`, `workout`, `gym`, `log`.
 
-Subtitle words, not repeated in keywords: `strength`, `hrv`, `readiness`.
+Subtitle words, not repeated in keywords: `strength`, `training`, `tracker`.
 
-`gym` moved into the title. `tracker` takes that slot. `rest` was dropped so the field stays within 100 characters; `timer` still covers rest-timer searches.
+Dec 29, 2026 ASO pass (Approved by Anthony Dec 29, 2026): the subtitle moves from `Strength, HRV & readiness` to `Strength training tracker`, which matches the "strength training tracker" autocomplete suggestion. Keywords drop `sleep`, `recovery`, and `coach` (autocomplete for those seeds is dominated by sleep, photo/addiction-recovery, and handbag apps) plus `timer` and `program`, and add `progressive` (for "progressive overload"), `sets`, `weights`, `journal`, `planner`, and `logger` (for "workout logger"). `hrv` and `readiness` leave the indexed fields; readiness stays in the description and screenshots. Research: see the PR description.
 
 ### Name (max **30** characters)
 
@@ -39,31 +39,31 @@ Carbide: AI Workout & Gym Log
 **25 characters.** No overlap with the title.
 
 ```
-Strength, HRV & readiness
+Strength training tracker
 ```
 
-Indexed words: `strength`, `HRV`, `readiness`.
+Indexed words: `strength`, `training`, `tracker`.
 
 ### Keywords (max **100** characters)
 
 Comma-separated, **no spaces** after commas. No overlap with the title or the subtitle.
 
-**99 characters:**
+**95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
-Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `training`, `recovery`, `sleep`, `coach`, `program`, `overload`, `reps`.
+Indexed words: `lifting`, `progressive`, `overload`, `hypertrophy`, `periodization`, `reps`, `sets`, `weights`, `journal`, `planner`, `logger`.
 
 ---
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **164 characters.** For the 1.6 version.
+Updates anytime without a new binary. **142 characters.** For the 1.6 version.
 
 ```
-New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
+New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
 ```
 
 ---
@@ -294,15 +294,14 @@ Staged draft for marketing version **1.6** only. `scripts/asc-release` selects t
 ```
 Carbide 1.6
 
-A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+Log faster, share your workouts, and start gradually.
 
-• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Simpler Active Workout: compact header, your first set ready to log right away, and sets prefilled from last time
 • Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
-• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
-• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
-• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
-• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
-• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+• Share & import: send a routine or program as a link or JSON file; preview it before importing, no account needed
+• Share summary: turn a finished workout into Dark or Light story cards showing Totals or Exercises
+• Ramp-in (optional): suggests lighter loads and fewer sets for 3 or 6 sessions, including in Build program
+• Training presets (optional): "Pregnancy — Conservative" and "Postpartum — Ease Back In" give general fitness suggestions
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
@@ -361,6 +360,8 @@ Per-locale listing copy for v1.5+. `en-US` stays in the sections above. `scripts
 
 Spanish (Mexico). Also indexed on the US storefront. Visible fields are Spanish. Keywords stay mostly English high-intent lifting terms that do not overlap `en-US` Name, Subtitle, or Keywords, plus Spanish terms that are not already in this locale's Name or Subtitle.
 
+Dec 29, 2026 ASO pass (Approved by Anthony Dec 29, 2026): the subtitle moves to `Registro y rutinas de gym` so `es-MX` covers "registro de gym", "rutinas de gym", and "diario de gym", which appear in Mexico autocomplete with weak competition. `gym` is already indexed through the `en-US` name, so the US gain is the phrase match, not a new token. Keywords add `entrenamiento` and `musculacion` (`registro` moves into the subtitle), and drop `planner` (now in `en-US`), `sets` (now in `en-US`), `offline`, `fitness`, and `musculo`.
+
 ### Name (es-MX)
 
 **24 characters:**
@@ -371,26 +372,26 @@ Carbide: Diario de Pesas
 
 ### Subtitle (es-MX)
 
-**24 characters.**
+**25 characters.**
 
 ```
-Rutinas, fuerza y series
+Registro y rutinas de gym
 ```
 
 ### Keywords (es-MX)
 
-Comma-separated, **no spaces** after commas. **97 characters:**
+Comma-separated, **no spaces** after commas. **93 characters:**
 
 ```
-planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo
+entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,barbell,dumbbell
 ```
 
 ## Promotional text (es-MX)
 
-**169 characters.**
+**150 characters.**
 
 ```
-Nuevo: entrenamiento activo más simple, tarjetas de Coach para aplicar con un toque, importación CSV que recuerda tus ejercicios y exportación de análisis con IA gratis.
+Nuevo en Carbide 1.6: entrenamiento activo más simple, comparte rutinas y programas, tarjetas para historias, sugerencias de Coach y Ramp-in opcional.
 ```
 
 ## Description (es-MX)
@@ -471,22 +472,21 @@ La orientación de entrenamiento en Carbide es orientación general de fitness, 
 ```
 Carbide 1.6
 
-Un entrenamiento activo más simple, sugerencias de Coach con un toque y formas más fáciles de traer y revisar tu entrenamiento.
+Registra más rápido, comparte tus entrenamientos y empieza de forma gradual.
 
-• Entrenamiento activo más simple: encabezado compacto, la serie 1 lista sin desplazarte y series rellenadas de la última vez
+• Entrenamiento activo más simple: encabezado compacto, la primera serie lista para registrar de inmediato y series rellenadas de la última vez
 • Pregúntale a Coach durante el entrenamiento y aplica con un toque un cambio, objetivo o calentamiento sugerido (Premium)
-• La importación de entrenamientos en CSV agrupa los ejercicios como Coincidentes, Sugeridos o Sin coincidencia y recuerda tus asignaciones
-• Exportación de análisis con IA gratis: copia o comparte un resumen en Markdown o JSON para tu propio asistente de IA
-• La opción Retoma poco a poco recomienda mantener o reducir la carga durante 2 o 3 sesiones después de resolver una limitación
-• Omite un ejercicio con un motivo de un toque: Dolor / limitación, Equipo ocupado, Tiempo u Otro
-• "Prueba Premium gratis" en Inicio y Plan para usuarios gratuitos elegibles; el menú + de Inicio ahora solo tiene acciones para crear
+• Comparte e importa: envía una rutina o un programa como enlace o archivo JSON, y revísalo antes de importarlo; no necesitas cuenta
+• Comparte tu resumen: convierte un entrenamiento terminado en tarjetas para historias, oscuras o claras, con tus totales o ejercicios
+• Ramp-in (opcional): sugiere cargas más ligeras y menos series durante 3 o 6 sesiones, también al crear un programa
+• Ajustes de entrenamiento (opcional): elige el ajuste para embarazo o posparto y recibe orientación general de fitness
 
 La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
 ```
 
 ### en-GB
 
-United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling and add `barbell`, `programme`, `weights`, `sets`, and `planner`.
+United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords keep `periodisation` and `programme` ("gym programme" appears in UK autocomplete) and follow the `en-US` keyword changes.
 
 ### Name (en-GB)
 
@@ -498,26 +498,26 @@ Carbide: AI Workout & Gym Log
 
 ### Subtitle (en-GB)
 
-**29 characters.**
+**25 characters.**
 
 ```
-Strength, barbell & programme
+Strength training tracker
 ```
 
 ### Keywords (en-GB)
 
-Comma-separated, **no spaces** after commas. **100 characters:**
+Comma-separated, **no spaces** after commas. **98 characters:**
 
 ```
-tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal,planner,programme
 ```
 
 ## Promotional text (en-GB)
 
-**164 characters.**
+**144 characters.**
 
 ```
-New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
+New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
 ```
 
 ## Description (en-GB)
@@ -600,15 +600,14 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 Carbide 1.6
 
-A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+Log faster, share your workouts, and start gradually.
 
-• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Simpler Active Workout: compact header, your first set ready to log right away, and sets prefilled from last time
 • Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
-• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
-• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
-• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
-• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
-• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+• Share & import: send a routine or programme as a link or JSON file; preview it before importing, no account needed
+• Share summary: turn a finished workout into Dark or Light story cards showing Totals or Exercises
+• Ramp-in (optional): suggests lighter loads and fewer sets for 3 or 6 sessions, including in Build program
+• Training presets (optional): "Pregnancy — Conservative" and "Postpartum — Ease Back In" give general fitness suggestions
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
@@ -630,23 +629,23 @@ Carbide: AI Workout & Gym Log
 **25 characters.**
 
 ```
-Strength, HRV & readiness
+Strength training tracker
 ```
 
 ### Keywords (en-CA)
 
-Comma-separated, **no spaces** after commas. **99 characters:**
+Comma-separated, **no spaces** after commas. **95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
 ## Promotional text (en-CA)
 
-**164 characters.**
+**142 characters.**
 
 ```
-New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
+New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
 ```
 
 ## Description (en-CA)
@@ -727,22 +726,21 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 Carbide 1.6
 
-A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+Log faster, share your workouts, and start gradually.
 
-• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Simpler Active Workout: compact header, your first set ready to log right away, and sets prefilled from last time
 • Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
-• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
-• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
-• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
-• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
-• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+• Share & import: send a routine or program as a link or JSON file; preview it before importing, no account needed
+• Share summary: turn a finished workout into Dark or Light story cards showing Totals or Exercises
+• Ramp-in (optional): suggests lighter loads and fewer sets for 3 or 6 sessions, including in Build program
+• Training presets (optional): "Pregnancy — Conservative" and "Postpartum — Ease Back In" give general fitness suggestions
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
 ### en-AU
 
-Australia. Subtitle keeps "program". Keywords add `barbell`, `weights`, `sets`, and `planner`. Description uses "programme builder", matching the approved draft.
+Australia. Description uses "programme builder", matching the approved draft. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords follow the `en-US` keyword changes.
 
 ### Name (en-AU)
 
@@ -754,26 +752,26 @@ Carbide: AI Workout & Gym Log
 
 ### Subtitle (en-AU)
 
-**27 characters.**
+**25 characters.**
 
 ```
-Strength, barbell & program
+Strength training tracker
 ```
 
 ### Keywords (en-AU)
 
-Comma-separated, **no spaces** after commas. **100 characters:**
+Comma-separated, **no spaces** after commas. **95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
 ## Promotional text (en-AU)
 
-**164 characters.**
+**144 characters.**
 
 ```
-New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.
+New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
 ```
 
 ## Description (en-AU)
@@ -856,15 +854,14 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 Carbide 1.6
 
-A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.
+Log faster, share your workouts, and start gradually.
 
-• Simpler Active Workout: compact header, Set 1 ready above the fold, sets prefilled from last time
+• Simpler Active Workout: compact header, your first set ready to log right away, and sets prefilled from last time
 • Ask Coach mid-workout and apply a suggested swap, target, or warm-up in one tap (Premium)
-• CSV workout import groups exercises as Matched, Suggested, or Unmatched and remembers your mappings
-• Free AI Analysis Export: copy or share a Markdown or JSON summary for your own AI assistant
-• Optional Ease back in ramp recommends holding or easing the load for 2 or 3 sessions after a limitation is resolved
-• Skip an exercise with a 1-tap reason: Pain / limitation, Equipment busy, Time, or Other
-• "Try Premium free" on Home and Plan for eligible free users; Home + menu now holds creation actions only
+• Share & import: send a routine or programme as a link or JSON file; preview it before importing, no account needed
+• Share summary: turn a finished workout into Dark or Light story cards showing Totals or Exercises
+• Ramp-in (optional): suggests lighter loads and fewer sets for 3 or 6 sessions, including in Build program
+• Training presets (optional): "Pregnancy — Conservative" and "Postpartum — Ease Back In" give general fitness suggestions
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
