@@ -70,9 +70,10 @@ final class FirstRunGuidanceModel {
         rampInActive: Bool,
         blockingSheetPresented: Bool? = nil
     ) {
-        if let blockingSheetPresented {
-            self.blockingSheetPresented = blockingSheetPresented
-        }
+        // The refresh argument may include a pending post-onboarding sheet so tips
+        // stay hidden. Keep `self.blockingSheetPresented` as the live sheet state
+        // so Home can still report when that sheet actually appears.
+        let resolvedBlockingSheetPresented = blockingSheetPresented ?? self.blockingSheetPresented
         self.preferences = preferences
         lastRefresh = RefreshContext(
             preferences: preferences,
@@ -136,7 +137,9 @@ final class FirstRunGuidanceModel {
         )
         persistChecklistProgress(preferences)
 
-        let started = workoutInProgress || preferences.gettingStartedStartedWorkout
+        // TipKit Start/Log Set rules follow the live session. The checklist keeps
+        // the persisted "ever started" flag separately.
+        let started = workoutInProgress
         let logged = loggedSetCount > 0 || preferences.gettingStartedLoggedSet
         snapshot = FirstRunGuidanceSnapshot(
             onboardingPresented: onboardingPresented,
@@ -150,7 +153,7 @@ final class FirstRunGuidanceModel {
             paywallPresented: paywallPresented || self.paywallPresented,
             reviewPromptPresented: reviewPromptPresented,
             toastVisible: toastVisible || self.toastVisible,
-            blockingSheetPresented: self.blockingSheetPresented,
+            blockingSheetPresented: resolvedBlockingSheetPresented,
             currentTab: currentTab,
             todayStartVisible: todayStartVisible || self.todayStartVisible,
             dismissedTipIDs: preferences.dismissedFirstRunTipIDs
