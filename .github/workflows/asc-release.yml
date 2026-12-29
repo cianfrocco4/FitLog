@@ -175,6 +175,12 @@ jobs:
               TARGET="${nested[0]}"
             fi
           fi
+          # Fail closed: do not decode the committed image into a folder that
+          # discoverScreenshots would have rejected for having no captures.
+          if ! compgen -G "$TARGET/*.[pP][nN][gG]" > /dev/null; then
+            echo "No .png screenshots found in $DIR." >&2
+            exit 1
+          fi
           SRC=store-assets/screenshots
           added=0
           for b64 in "$SRC"/*.png.b64; do
