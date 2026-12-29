@@ -62,36 +62,15 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
                     accessibilityHint: "Opens your active program details"
                 )
             )
+            // Unified entry moved Plan's toolbar off the schedule sheet, so keep
+            // Weekly lineup reachable even while a generated program owns the calendar.
+            if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+                programRows.append(weeklyLineupRow(dayCount: cycleWorkoutNames.count))
+            }
         } else if !cycleWorkoutNames.isEmpty {
-            programRows.append(
-                PlanProgramsRowPresentation(
-                    id: "weekly-lineup",
-                    kind: .weeklyLineup,
-                    title: "Weekly lineup",
-                    subtitle: "\(cycleWorkoutNames.count) training days",
-                    systemImage: "calendar",
-                    workoutId: nil,
-                    accessibilityLabel: "Weekly lineup, \(cycleWorkoutNames.count) training days",
-                    accessibilityHint: "Opens your weekly schedule and program"
-                )
-            )
-        }
-
-        if ProgramBuilderUnifiedEntryFlag.isEnabled(),
-           dynamicProgramName == nil,
-           cycleWorkoutNames.isEmpty {
-            programRows.append(
-                PlanProgramsRowPresentation(
-                    id: "weekly-lineup",
-                    kind: .weeklyLineup,
-                    title: ProgramBuilderCopy.weeklyLineupTitle,
-                    subtitle: "Schedule training days",
-                    systemImage: "calendar",
-                    workoutId: nil,
-                    accessibilityLabel: ProgramBuilderCopy.weeklyLineupTitle,
-                    accessibilityHint: "Opens your weekly schedule"
-                )
-            )
+            programRows.append(weeklyLineupRow(dayCount: cycleWorkoutNames.count))
+        } else if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+            programRows.append(weeklyLineupRow(dayCount: 0))
         }
 
         programRows.append(
@@ -162,6 +141,25 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
             splitRows: splitRows,
             templateRows: templateRows,
             weeklySets: weeklySets
+        )
+    }
+
+    private static func weeklyLineupRow(dayCount: Int) -> PlanProgramsRowPresentation {
+        let subtitle = dayCount == 0
+            ? "Schedule training days"
+            : "\(dayCount) training days"
+        let accessibilityLabel = dayCount == 0
+            ? ProgramBuilderCopy.weeklyLineupTitle
+            : "Weekly lineup, \(dayCount) training days"
+        return PlanProgramsRowPresentation(
+            id: "weekly-lineup",
+            kind: .weeklyLineup,
+            title: ProgramBuilderCopy.weeklyLineupTitle,
+            subtitle: subtitle,
+            systemImage: "calendar",
+            workoutId: nil,
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: "Opens your weekly schedule and program"
         )
     }
 }

@@ -80,4 +80,22 @@ import Testing
         #expect(ProgramBuilderSplitHydration.opensEditor(hydrateFromState: false, hydrateSplitPresetId: presetID))
         #expect(ProgramBuilderSplitHydration.opensEditor(hydrateFromState: false, hydrateSplitPresetId: nil) == false)
     }
+
+    @Test func activeDynamicProgram_exposesWeeklyLineupWhenUnified() {
+        let presentation = PlanProgramsRoutinesPresentation.make(
+            dynamicProgramName: "Push Pull Legs",
+            dynamicBlockSummary: "Block 1 of 3 · Week 1",
+            cycleWorkoutNames: [],
+            splitPresets: [],
+            templates: [],
+            weeklySets: .empty
+        )
+        let lineup = presentation.programRows.first { $0.id == "weekly-lineup" && $0.workoutId == nil }
+        if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+            #expect(lineup?.title == "Weekly lineup")
+            #expect(lineup?.kind == .weeklyLineup)
+        } else {
+            #expect(lineup == nil)
+        }
+    }
 }
