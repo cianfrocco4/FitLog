@@ -205,6 +205,26 @@ jobs:
               exit 1
             fi
           done
+          python3 - "$TARGET" store-assets/screenshots <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+
+          target, source = Path(sys.argv[1]), Path(sys.argv[2])
+          approved_md5 = {"00-log-every-set.png": "41dd69c3ab95200e87058baa4dd2a197"}
+          for b64 in sorted(source.glob("*.png.b64")):
+              out = target / b64.name[: -len(".b64")]
+              data = out.read_bytes() if out.is_file() else b""
+              if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+                  sys.exit(f"{out} is not a PNG.")
+              width, height = struct.unpack(">II", data[16:24])
+              if (width, height) != (1320, 2868):
+                  sys.exit(f"{out} is {width}x{height}; expected 1320x2868.")
+              digest = hashlib.md5(data).hexdigest()
+              expected = approved_md5.get(out.name)
+              if expected and digest != expected:
+                  sys.exit(f"{out} md5 {digest} does not match the approved {expected}.")
+              print(f"Verified {out.name}: {width}x{height} md5={digest}")
+          PY
           ls "$TARGET"/*.png
 
       - name: Run App Store Connect action
