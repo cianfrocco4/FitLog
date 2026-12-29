@@ -75,6 +75,9 @@ struct FunnelCountsUploaderTests {
             appVersion: "1.5"
         )
         #expect(harness.store.storedAppVersion(for: "2026-12-28") == "1.5")
+        let payloads = harness.store.completedPayloads(now: harness.clock.date, fallbackAppVersion: "9.9")
+        #expect(payloads.count == 1)
+        #expect(payloads.first?.appVersion == "1.5")
         #expect(await harness.uploader.uploadIfNeeded())
         #expect(harness.transport.posted.first?.appVersion == "1.5")
     }

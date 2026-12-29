@@ -40,9 +40,8 @@ struct PaywallFunnelEventsTests {
             productsLoaded: nil,
             ctaEnabled: false
         )
-        #expect(props["products_loaded"] == "unfinished")
-        let sanitized = AnalyticsPrivacy.sanitize(event: .paywallDismissed, properties: props)
-        #expect(sanitized["products_loaded"] == "unfinished")
+        #expect(props["products_loaded"] == nil)
+        #expect(props["cta_enabled"] == "false")
     }
 
     @Test func eachPaywallPoint_emitsCategoricalEvents() {
@@ -103,6 +102,23 @@ struct PaywallFunnelEventsTests {
         #expect(dismissed?["products_loaded"] == "partial")
         #expect(dismissed?["cta_enabled"] == "false")
         #expect(dismissed?["source"] == "home_header")
+    }
+
+    @Test func dismissProperties_omitProductsLoadedWhenTheLoadHasNotFinished() {
+        let unfinished = PaywallFunnelEvents.dismissProperties(
+            base: ["source": "home_header"],
+            productsLoaded: nil,
+            ctaEnabled: false
+        )
+        #expect(unfinished["products_loaded"] == nil)
+        #expect(unfinished["cta_enabled"] == "false")
+
+        let empty = PaywallFunnelEvents.dismissProperties(
+            base: [:],
+            productsLoaded: PaywallProductsLoadResult.none,
+            ctaEnabled: true
+        )
+        #expect(empty["products_loaded"] == "none")
     }
 
     @Test func privacy_dropsIdentifiersAndUnknownTokens() {
@@ -174,6 +190,7 @@ struct PaywallFunnelEventsTests {
         #expect(!harness.service.trackTrialStarted(revenueCat))
         let today = FunnelDailyAggregator.utcDayString(for: harness.now)
         #expect(harness.daily.aggregator.counts(for: today)["trial_started"] == 1)
+        #expect(harness.service.funnelSnapshot.trialStartedCount == 1)
     }
 
     private struct Harness {

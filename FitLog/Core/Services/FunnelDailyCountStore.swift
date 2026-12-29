@@ -10,7 +10,6 @@ import Foundation
 @MainActor
 final class FunnelDailyCountStore {
     static let storageKey = "fitlog.analytics.funnel.daily.v1"
-    static let versionsKey = "fitlog.analytics.funnel.daily.versions.v1"
     static let lastSuccessDayKey = "fitlog.analytics.funnel.daily.lastSuccessUTCDay"
     static let nextRetryAtKey = "fitlog.analytics.funnel.daily.nextRetryAt"
     static let failureCountKey = "fitlog.analytics.funnel.daily.failureCount"
@@ -23,14 +22,13 @@ final class FunnelDailyCountStore {
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
-        defaults.removeObject(forKey: versionsKey)
         defaults.removeObject(forKey: lastSuccessDayKey)
         defaults.removeObject(forKey: nextRetryAtKey)
         defaults.removeObject(forKey: failureCountKey)
     }
 
     var aggregator: FunnelDailyAggregator {
-        load()
+        load().aggregator
     }
 
     func record(
@@ -39,35 +37,37 @@ final class FunnelDailyCountStore {
         now: Date,
         appVersion: String = FunnelCountsAppVersion.current()
     ) {
-        var next = load()
-        guard next.record(event: event, properties: properties, now: now) else { return }
-        save(next)
-        rememberVersion(FunnelCountsAppVersion.coarse(from: appVersion), for: FunnelDailyAggregator.utcDayString(for: now))
+        var persisted = load()
+        guard persisted.aggregator.record(event: event, properties: properties, now: now) else { return }
+        let day = FunnelDailyAggregator.utcDayString(for: now)
+        if persisted.appVersions[day] == nil {
+            persisted.appVersions[day] = FunnelCountsAppVersion.coarse(from: appVersion)
+        }
+        pruneAppVersions(&persisted)
+        save(persisted)
     }
 
     func completedPayloads(now: Date, fallbackAppVersion: String) -> [FunnelCountsUploadPayload] {
-        let snapshot = load()
-        let versions = loadVersions()
+        let persisted = load()
+        let snapshot = persisted.aggregator
         let fallback = FunnelCountsAppVersion.coarse(from: fallbackAppVersion)
         return snapshot.completedDays(now: now).compactMap { day in
             let counts = snapshot.counts(for: day)
             guard !counts.isEmpty else { return nil }
-            let version = versions[day] ?? fallback
+            let version = persisted.appVersions[day] ?? fallback
             return FunnelCountsUploadPayload(day: day, appVersion: version, counts: counts)
         }
     }
 
     func remove(day: String) {
-        var next = load()
-        next.remove(day: day)
-        save(next)
-        var versions = loadVersions()
-        versions.removeValue(forKey: day)
-        saveVersions(versions)
+        var persisted = load()
+        persisted.aggregator.remove(day: day)
+        persisted.appVersions.removeValue(forKey: day)
+        save(persisted)
     }
 
     func storedAppVersion(for day: String) -> String? {
-        loadVersions()[day]
+        load().appVersions[day]
     }
 
     var lastSuccessUTCDay: String? {
@@ -112,42 +112,52 @@ final class FunnelDailyCountStore {
         return TimeInterval(min(3_600, 30 * (1 << (capped - 1))))
     }
 
-    private func load() -> FunnelDailyAggregator {
+    private struct PersistedState {
+        var aggregator: FunnelDailyAggregator
+        var appVersions: [String: String]
+    }
+
+    private struct StoredPayload: Codable {
+        var days: [String: [String: Int]]
+        var appVersions: [String: String]
+    }
+
+    private func load() -> PersistedState {
         guard let data = defaults.data(forKey: Self.storageKey) else {
-            return FunnelDailyAggregator()
+            return PersistedState(aggregator: FunnelDailyAggregator(), appVersions: [:])
+        }
+        if let stored = try? JSONDecoder().decode(StoredPayload.self, from: data) {
+            return PersistedState(
+                aggregator: FunnelDailyAggregator(days: filteredDays(stored.days)),
+                appVersions: stored.appVersions
+            )
         }
         do {
             let decoded = try JSONDecoder().decode([String: [String: Int]].self, from: data)
-            let filtered = decoded.mapValues { bucket in
-                bucket.filter { FunnelDailyCountKey.isAllowed($0.key) }
-                    .mapValues { min(FunnelDailyAggregator.maxCountPerKey, max(0, $0)) }
-            }
-            return FunnelDailyAggregator(days: filtered)
+            return PersistedState(
+                aggregator: FunnelDailyAggregator(days: filteredDays(decoded)),
+                appVersions: [:]
+            )
         } catch {
-            return FunnelDailyAggregator()
+            return PersistedState(aggregator: FunnelDailyAggregator(), appVersions: [:])
         }
     }
 
-    private func save(_ aggregator: FunnelDailyAggregator) {
-        guard let data = try? JSONEncoder().encode(aggregator.days) else { return }
+    private func filteredDays(_ days: [String: [String: Int]]) -> [String: [String: Int]] {
+        days.mapValues { bucket in
+            bucket.filter { FunnelDailyCountKey.isAllowed($0.key) }
+                .mapValues { min(FunnelDailyAggregator.maxCountPerKey, max(0, $0)) }
+        }
+    }
+
+    private func pruneAppVersions(_ persisted: inout PersistedState) {
+        let retained = Set(persisted.aggregator.days.keys)
+        persisted.appVersions = persisted.appVersions.filter { retained.contains($0.key) }
+    }
+
+    private func save(_ persisted: PersistedState) {
+        let payload = StoredPayload(days: persisted.aggregator.days, appVersions: persisted.appVersions)
+        guard let data = try? JSONEncoder().encode(payload) else { return }
         defaults.set(data, forKey: Self.storageKey)
-    }
-
-    private func rememberVersion(_ version: String, for day: String) {
-        var versions = loadVersions()
-        if versions[day] == nil {
-            versions[day] = version
-            saveVersions(versions)
-        }
-    }
-
-    private func loadVersions() -> [String: String] {
-        guard let data = defaults.data(forKey: Self.versionsKey) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
-    }
-
-    private func saveVersions(_ versions: [String: String]) {
-        guard let data = try? JSONEncoder().encode(versions) else { return }
-        defaults.set(data, forKey: Self.versionsKey)
     }
 }

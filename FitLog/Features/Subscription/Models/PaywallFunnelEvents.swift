@@ -98,7 +98,9 @@ enum PaywallFunnelEvents {
         ctaEnabled: Bool
     ) -> [String: String] {
         var properties = base
-        properties["products_loaded"] = productsLoaded?.rawValue ?? "unfinished"
+        if let productsLoaded {
+            properties["products_loaded"] = productsLoaded.rawValue
+        }
         properties["cta_enabled"] = ctaEnabled ? "true" : "false"
         return properties
     }

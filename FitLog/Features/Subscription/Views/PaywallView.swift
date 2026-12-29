@@ -465,8 +465,13 @@ struct PaywallView: View {
     private func loadStoreProducts() async {
         do {
             let products = try await Product.products(for: Set(SubscriptionCatalog.autoRenewableProductIDs))
+            guard !Task.isCancelled else { return }
             storeProducts = products.filter { PaywallPlanPresentation.period(for: $0.id) != nil }
             storeProductsLoadFailed = false
+        } catch is CancellationError {
+            return
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            return
         } catch {
             if PaywallProductsLoadResult.shouldIgnoreInterruptedLoad(error) || Task.isCancelled {
                 return
