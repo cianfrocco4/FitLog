@@ -1048,17 +1048,39 @@
           <a class="anchor" href="#v1-6" aria-label="Link to Carbide 1.6">#</a>
         </div>
         <p class="release-meta">Upcoming release. Not yet on the App Store.</p>
-        <p class="release-lede">A simpler Active Workout, one-tap Coach suggestions, and easier ways to bring in and review your training.</p>
+        <p class="release-lede">A simpler Active Workout, one-tap Coach suggestions, optional ways to start with lighter training, and easier sharing.</p>
+        <!-- To add a bullet to Carbide 1.6: verify the feature against the merged code on main,
+             then insert one line inside the matching group's <ul class="changes">, most important first:
+             <li><strong>Exact feature label (Free).</strong> One or two short sentences.</li>
+             Use (Free) or (Premium), use the labels shown in the app, and keep the disclaimers below.
+             To add a group, copy an <h3> and its <ul> together. Run the changelog checks before opening a PR. -->
+        <h3 style="margin: 18px 0 10px; color: var(--ice-2);">Logging</h3>
         <ul class="changes">
-          <li><strong>Simpler Active Workout.</strong> A compact header keeps the workout title, elapsed timer, and Finish on one line, Set 1 is ready above the fold, and upcoming sets are prefilled from last time. Logged sets are compact single-line rows, and "Set logged" and PR celebrations share one banner with Undo.</li>
-          <li><strong>1-tap Coach Apply cards (Premium).</strong> Ask Coach mid-workout from the exercise's Coach pane and apply a suggested exercise swap, remaining-set target, or warm-up in one tap. A swap that would clear logged sets shows a Before &rarr; After preview first.</li>
-          <li><strong>CSV import that remembers your exercise mappings.</strong> The import preview groups exercises from Hevy, Strong, Fitbod, JEFIT, and Boostcamp exports as Matched, Suggested, or Unmatched. Accept a suggestion, remap to any library exercise, or create a custom one before you import. Confirmed mappings are remembered for your next import, and the preview plus 1-tap undo stay in place.</li>
-          <li><strong>Free Bring-your-own-AI export.</strong> AI Analysis Export in More &rarr; Data &amp; Integrations builds a structured Markdown or JSON summary of your last 4, 8, or 12 weeks on your iPhone, ready to copy or share with your own AI assistant. Active training limitations are included only if you opt in.</li>
-          <li><strong>Optional Ease back in ramp.</strong> After you mark a training limitation resolved, Carbide can recommend holding or easing the load for 2 or 3 sessions. It is a recommendation only; your logged sets are never changed automatically.</li>
-          <li><strong>1-tap skip reasons.</strong> When you skip an exercise or end it early, note why: Pain / limitation, Equipment busy, Time, or Other. Choosing Pain / limitation offers to add or update a limitation.</li>
-          <li><strong>Trial and Home polish.</strong> Eligible free users see "Try Premium free" on the Home and Plan headers, the one-time post-workout Premium offer now appears after your first completed workout with a clear Not now option, and the Home + menu holds creation actions only.</li>
+          <li><strong>Simpler Active Workout (Free).</strong> A compact header keeps the workout title, elapsed timer, and Finish on one line, Set 1 is ready above the fold, and upcoming sets are prefilled from last time. Logged sets are compact single-line rows, and "Set logged" and PR celebrations share one banner with Undo.</li>
+          <li><strong>Timed hold timer (Free).</strong> For a Timed hold set, tap the timer in the set row to start or pause it, and your elapsed seconds are logged when you complete the set. Long-press the timer to edit the seconds yourself.</li>
+          <li><strong>Quick workout (Free).</strong> Touch and hold the Carbide icon on your Home Screen and tap Quick workout to start an empty session, or resume the workout already in progress.</li>
+          <li><strong>1-tap skip reasons (Free).</strong> When you skip an exercise or end it early, note why: Pain / limitation, Equipment busy, Time, or Other. Choosing Pain / limitation offers to add or update a limitation.</li>
         </ul>
-        <p class="disclaimer">Training guidance in Carbide, including the Ease back in ramp and skip reasons, is general fitness guidance, not medical advice.</p>
+        <h3 style="margin: 22px 0 10px; color: var(--ice-2);">Coaching &amp; programs</h3>
+        <ul class="changes">
+          <li><strong>1-tap Coach Apply cards (Premium).</strong> Ask Coach mid-workout from the exercise's Coach pane and apply a suggested exercise swap, remaining-set target, or warm-up in one tap. A swap that would clear logged sets shows a Before &rarr; After preview first.</li>
+          <li><strong>Ramp-in (Free).</strong> An optional mode for new lifters, new programs, or coming back from time off. For 3 or 6 sessions, Carbide suggests lighter loads (about 80–85%), lower effort, and 1 or 2 fewer working sets. Turn it on or off anytime in More &rarr; Training presets, or choose Week-1 Ramp-in in Build program; it is off by default, and Home offers it after 14 days without a workout. These are recommendations only, and your saved programs keep their full volume.</li>
+          <li><strong>Ease back in (Free).</strong> A separate optional feature: after you mark a training limitation resolved, Carbide can recommend holding or easing the load for 2 or 3 sessions. Your logged sets are never changed automatically.</li>
+          <li><strong>Pregnancy and postpartum presets (Free).</strong> In More &rarr; Training presets, Pregnancy — Conservative and Postpartum — Ease Back In are optional general fitness presets that suggest lighter loads, lower effort targets, gentler progression, and gentler exercise alternatives. They are off by default, and turning a preset off restores your usual targets and swap suggestions. Consult your clinician before starting or changing exercise during pregnancy or postpartum.</li>
+        </ul>
+        <h3 style="margin: 22px 0 10px; color: var(--ice-2);">Sharing &amp; your data</h3>
+        <ul class="changes">
+          <li><strong>Share &amp; import routines and programs (Free).</strong> Send a single routine or a multi-week program as a JSON file, or copy a share link that contains it. No account is required: Carbide creates the file or link on your iPhone without uploading it, and you choose how to send it. To bring one in, use Plan &rarr; Programs &amp; Routines &rarr; Import routine or program or Paste share link. The Import preview shows exercise mappings and any conflicts with your training limitations, and nothing is saved until you tap Import.</li>
+          <li><strong>Share summary (Free).</strong> After a workout, tap Share summary to choose between two vertical story cards, Totals and Exercises, in Dark or Light. Send the card as an image through the iOS share sheet. The cards leave out your workout notes and readiness score.</li>
+          <li><strong>AI Analysis Export (Free).</strong> Use More &rarr; Data &amp; Integrations to build a structured Markdown or JSON summary of your last 4, 8, or 12 weeks on your iPhone, ready to copy or share with your own AI assistant. Active training limitations are included only if you opt in.</li>
+        </ul>
+        <h3 style="margin: 22px 0 10px; color: var(--ice-2);">Getting started</h3>
+        <ul class="changes">
+          <li><strong>CSV import that remembers your exercise mappings (Free).</strong> The import preview groups exercises from Hevy, Strong, Fitbod, JEFIT, and Boostcamp exports as Matched, Suggested, or Unmatched. Accept a suggestion, remap to any library exercise, or create a custom one before you import. Confirmed mappings are remembered for your next import, and the preview plus 1-tap undo stay in place.</li>
+          <li><strong>Try Premium free (Premium).</strong> Eligible free users see Try Premium free on the Home and Plan headers. The one-time post-workout Premium offer now appears after your first completed workout, with a clear Not now option.</li>
+          <li><strong>Simpler Home + menu (Free).</strong> The Home + menu now holds creation actions only.</li>
+        </ul>
+        <p class="disclaimer">Training guidance in Carbide, including Ramp-in, Ease back in, pregnancy and postpartum presets, and skip reasons, is general fitness guidance, not medical advice.</p>
         <p class="disclaimer">Strong, Hevy, Fitbod, JEFIT, and Boostcamp are trademarks of their respective owners. Carbide is not affiliated with or endorsed by them.</p>
       </section>
 
