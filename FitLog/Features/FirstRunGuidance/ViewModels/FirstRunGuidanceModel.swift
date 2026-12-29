@@ -9,15 +9,26 @@ import Foundation
 import Observation
 import SwiftUI
 
+enum FirstRunToastSource: String, Hashable, Sendable {
+    case home
+    case plan
+    case workout
+}
+
 @Observable
 @MainActor
 final class FirstRunGuidanceModel {
     var snapshot = FirstRunGuidanceSnapshot.idle
     var checklist = GettingStartedChecklistState.fresh
     var reviewPromptPresented = false
-    var toastVisible = false
-    var paywallPresented = false
     var todayStartVisible = false
+    var blockingSheetPresented = false
+
+    private var paywallPresentationCount = 0
+    private var visibleToastSources: Set<FirstRunToastSource> = []
+
+    var paywallPresented: Bool { paywallPresentationCount > 0 }
+    var toastVisible: Bool { !visibleToastSources.isEmpty }
 
     var activeTip: FirstRunTipID? {
         FirstRunGuidanceCoordinator.activeTip(snapshot)
@@ -25,6 +36,22 @@ final class FirstRunGuidanceModel {
 
     func shouldPresent(_ tip: FirstRunTipID) -> Bool {
         FirstRunGuidanceCoordinator.shouldPresent(tip, snapshot: snapshot)
+    }
+
+    func beginPaywallPresentation() {
+        paywallPresentationCount += 1
+    }
+
+    func endPaywallPresentation() {
+        paywallPresentationCount = max(0, paywallPresentationCount - 1)
+    }
+
+    func setToastVisible(_ visible: Bool, source: FirstRunToastSource) {
+        if visible {
+            visibleToastSources.insert(source)
+        } else {
+            visibleToastSources.remove(source)
+        }
     }
 
     func refresh(
@@ -40,11 +67,17 @@ final class FirstRunGuidanceModel {
         todayStartVisible: Bool,
         rampInActive: Bool
     ) {
+        let workoutJustEnded = snapshot.workoutInProgress && !workoutInProgress
         if workoutInProgress {
             preferences.gettingStartedStartedWorkout = true
             if !snapshot.workoutStarted {
                 FirstRunTipsRuntime.donateWorkoutStarted()
             }
+        } else if workoutJustEnded, loggedSetCount == 0, completedSessionCount == 0 {
+            // Discarded an empty first session. Restore the Start tip.
+            preferences.gettingStartedStartedWorkout = false
+            preferences.gettingStartedLoggedSet = false
+            preferences.gettingStartedRestStepCompleted = false
         }
         if loggedSetCount > 0 {
             preferences.gettingStartedLoggedSet = true
@@ -54,10 +87,6 @@ final class FirstRunGuidanceModel {
         }
         if loggedSetCount > 0, snapshot.restBarPresented, !restBarPresented {
             // Rest ended. Open the Finish gate after the rest-bar step.
-            preferences.gettingStartedRestStepCompleted = true
-            FirstRunTipsRuntime.donateRestBarSeen()
-        } else if loggedSetCount > 0, !restBarPresented, workoutInProgress, !preferences.gettingStartedRestStepCompleted {
-            // Rest can be off. Open the Finish gate so the sequence still completes.
             preferences.gettingStartedRestStepCompleted = true
             FirstRunTipsRuntime.donateRestBarSeen()
         }
@@ -86,21 +115,30 @@ final class FirstRunGuidanceModel {
         )
         persistChecklistProgress(preferences)
 
+        let started = workoutInProgress || preferences.gettingStartedStartedWorkout
+        let logged = loggedSetCount > 0 || preferences.gettingStartedLoggedSet
         snapshot = FirstRunGuidanceSnapshot(
             onboardingPresented: onboardingPresented,
             hasCompletedOnboarding: preferences.hasCompletedOnboarding,
             completedSessionCount: completedSessionCount,
-            workoutStarted: preferences.gettingStartedStartedWorkout || workoutInProgress,
+            workoutStarted: started,
             workoutInProgress: workoutInProgress,
-            firstSetLogged: preferences.gettingStartedLoggedSet || loggedSetCount > 0,
+            firstSetLogged: logged,
             restBarPresented: restBarPresented,
             restStepCompleted: preferences.gettingStartedRestStepCompleted,
             paywallPresented: paywallPresented || self.paywallPresented,
             reviewPromptPresented: reviewPromptPresented,
             toastVisible: toastVisible || self.toastVisible,
+            blockingSheetPresented: blockingSheetPresented,
             currentTab: currentTab,
             todayStartVisible: todayStartVisible || self.todayStartVisible,
             dismissedTipIDs: preferences.dismissedFirstRunTipIDs
+        )
+        FirstRunTipsRuntime.syncSequenceParameters(
+            workoutStarted: started,
+            firstSetLogged: logged,
+            restBarSeen: preferences.gettingStartedRestStepCompleted,
+            workoutFinished: completedSessionCount > 0
         )
         FirstRunTipsRuntime.syncEligibility(activeTip: activeTip)
     }
@@ -121,9 +159,15 @@ final class FirstRunGuidanceModel {
         preferences.resetFirstRunGuidance()
         checklist = preferences.gettingStartedChecklistState
         snapshot.dismissedTipIDs = []
-        snapshot.workoutStarted = false
+        snapshot.workoutStarted = snapshot.workoutInProgress
         snapshot.firstSetLogged = false
         snapshot.restStepCompleted = false
+        FirstRunTipsRuntime.syncSequenceParameters(
+            workoutStarted: snapshot.workoutInProgress,
+            firstSetLogged: false,
+            restBarSeen: false,
+            workoutFinished: false
+        )
         FirstRunTipsRuntime.syncEligibility(activeTip: activeTip)
     }
 

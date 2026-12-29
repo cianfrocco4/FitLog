@@ -56,6 +56,10 @@ extension Notification.Name {
     static let fitlogPresentSplitBuilder = Notification.Name("fitlogPresentSplitBuilder")
     /// Posted after erase-all-app-data so first-run flags and tips can reset.
     static let fitlogDidEraseUserData = Notification.Name("fitlogDidEraseUserData")
+    /// Posted after More → Replay tips so the tab shell can refresh live tip eligibility.
+    static let fitlogReplayFirstRunTips = Notification.Name("fitlogReplayFirstRunTips")
+    /// Posted when a post-onboarding Home sheet dismisses so tips can appear.
+    static let fitlogFirstRunSheetDismissed = Notification.Name("fitlogFirstRunSheetDismissed")
     /// Posted after a JSON / `.fitlog` backup restore writes Training Limitations.
     static let fitlogDidRestoreUserBackup = Notification.Name("fitlogDidRestoreUserBackup")
     /// Posted when the calendar “today” moves into a new dynamic program block (multi-block programs).

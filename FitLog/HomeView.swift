@@ -480,8 +480,10 @@ struct HomeView: View {
             return false
         }()
         firstRunGuidance?.todayStartVisible = startVisible
-        firstRunGuidance?.paywallPresented = showPaywall
-        firstRunGuidance?.toastVisible = homeBlockTransitionToast != nil
+        firstRunGuidance?.setToastVisible(homeBlockTransitionToast != nil, source: .home)
+        if showNewWorkout || showSplitBuilder {
+            firstRunGuidance?.blockingSheetPresented = true
+        }
     }
 
     private func refreshCachedHomeData() {
@@ -747,6 +749,11 @@ struct HomeView: View {
         case .startWorkout, .logSet, .finishWorkout:
             if currentVM.isInProgress {
                 openCurrentWorkoutSheet?()
+            } else if let workout = scheduledWorkoutForToday {
+                startWorkoutFromTodayPlan(workout)
+            } else {
+                newWorkoutLaunchHint = nil
+                showNewWorkout = true
             }
         case .tryPlan:
             userPreferences.gettingStartedTriedPlan = true
@@ -1036,11 +1043,14 @@ struct HomeView: View {
             .firstRunTabVisit(.home)
             .onAppear(perform: syncHomeFirstRunGuidance)
             .onChange(of: cachedTodayPlan) { _, _ in syncHomeFirstRunGuidance() }
-            .onChange(of: showPaywall) { _, presented in
-                firstRunGuidance?.paywallPresented = presented
-            }
             .onChange(of: homeBlockTransitionToast) { _, toast in
-                firstRunGuidance?.toastVisible = toast != nil
+                firstRunGuidance?.setToastVisible(toast != nil, source: .home)
+            }
+            .onChange(of: showNewWorkout) { _, _ in
+                firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
+            }
+            .onChange(of: showSplitBuilder) { _, _ in
+                firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                 refreshCachedHomeData()
@@ -1188,6 +1198,8 @@ struct HomeView: View {
             }
             .sheet(isPresented: $showNewWorkout, onDismiss: {
                 newWorkoutLaunchHint = nil
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
             }) {
                 NewWorkoutSheet(launchHint: newWorkoutLaunchHint)
                     .environment(dataVM)
@@ -1215,7 +1227,10 @@ struct HomeView: View {
                 }
                 scheduleBlockTransitionToastDismissIfVisible()
             }
-            .sheet(isPresented: $showSplitBuilder) {
+            .sheet(isPresented: $showSplitBuilder, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showNewWorkout
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 SplitBuilderView()
                     .environment(dataVM)
                     .environment(currentVM)

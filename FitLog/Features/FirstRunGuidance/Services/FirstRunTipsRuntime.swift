@@ -10,9 +10,15 @@ import TipKit
 
 enum FirstRunTipsRuntime {
     private static var didConfigure = false
+    private static let pendingResetKey = "fitlog.tipkit.pendingReset"
 
     static func configureIfNeeded() {
         guard !didConfigure else { return }
+        // Apple requires resetDatastore() before configure(_:).
+        if UserDefaults.standard.bool(forKey: pendingResetKey) {
+            try? Tips.resetDatastore()
+            UserDefaults.standard.set(false, forKey: pendingResetKey)
+        }
         do {
             try Tips.configure([
                 .displayFrequency(.immediate),
@@ -27,11 +33,11 @@ enum FirstRunTipsRuntime {
         }
     }
 
-    /// Replay tips: reset TipKit, configure again, and clear in-memory eligibility.
+    /// Replay tips: queue a datastore reset for the next launch (TipKit can only
+    /// reset before configure), try an in-session reset, and clear eligibility.
     static func resetDatastoreAndReconfigure() {
+        UserDefaults.standard.set(true, forKey: pendingResetKey)
         try? Tips.resetDatastore()
-        didConfigure = false
-        configureIfNeeded()
         FirstRunStartWorkoutTip.isEligible = false
         FirstRunLogSetTip.isEligible = false
         FirstRunRestBarTip.isEligible = false
@@ -41,6 +47,13 @@ enum FirstRunTipsRuntime {
         FirstRunHistoryTabTip.isEligible = false
         FirstRunCoachTabTip.isEligible = false
         FirstRunMoreTabTip.isEligible = false
+        FirstRunStartWorkoutTip.workoutStarted = false
+        FirstRunLogSetTip.workoutStarted = false
+        FirstRunLogSetTip.firstSetLogged = false
+        FirstRunRestBarTip.firstSetLogged = false
+        FirstRunRestBarTip.restBarSeen = false
+        FirstRunFinishWorkoutTip.firstSetLogged = false
+        FirstRunFinishWorkoutTip.workoutFinished = false
     }
 
     static func donateWorkoutStarted() {
@@ -69,5 +82,20 @@ enum FirstRunTipsRuntime {
         FirstRunHistoryTabTip.isEligible = activeTip == .historyTab
         FirstRunCoachTabTip.isEligible = activeTip == .coachTab
         FirstRunMoreTabTip.isEligible = activeTip == .moreTab
+    }
+
+    static func syncSequenceParameters(
+        workoutStarted: Bool,
+        firstSetLogged: Bool,
+        restBarSeen: Bool,
+        workoutFinished: Bool
+    ) {
+        FirstRunStartWorkoutTip.workoutStarted = workoutStarted
+        FirstRunLogSetTip.workoutStarted = workoutStarted
+        FirstRunLogSetTip.firstSetLogged = firstSetLogged
+        FirstRunRestBarTip.firstSetLogged = firstSetLogged
+        FirstRunRestBarTip.restBarSeen = restBarSeen
+        FirstRunFinishWorkoutTip.firstSetLogged = firstSetLogged
+        FirstRunFinishWorkoutTip.workoutFinished = workoutFinished
     }
 }

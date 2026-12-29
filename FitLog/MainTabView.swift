@@ -96,12 +96,14 @@ struct MainTabView: View {
                 showOnboarding: showOnboarding,
                 showPostWorkoutPaywall: showPostWorkoutPaywall,
                 showTrialRecapPaywall: showTrialRecapPaywall,
+                pendingFirstRunSheet: pendingFirstRunSheet,
                 workoutInProgress: currentVM.isInProgress,
                 completedSessionCount: dataVM.completedSessions.count,
                 restActive: currentVM.isRestCountdownActive,
                 loggedSetCount: currentLoggedSetCount,
                 toastVisible: firstRunGuidance.toastVisible,
                 paywallPresented: firstRunGuidance.paywallPresented,
+                blockingSheetPresented: firstRunGuidance.blockingSheetPresented,
                 todayStartVisible: firstRunGuidance.todayStartVisible,
                 onRefresh: refreshFirstRunGuidance
             )
@@ -250,6 +252,14 @@ struct MainTabView: View {
                 userPreferences.recordUserVisibleError()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .fitlogReplayFirstRunTips)) { _ in
+            refreshFirstRunGuidance()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .fitlogFirstRunSheetDismissed)) { _ in
+            pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
+            refreshFirstRunGuidance()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
             guard !userPreferences.hasLoggedFirstWorkout else { return }
             userPreferences.hasLoggedFirstWorkout = true
@@ -259,6 +269,7 @@ struct MainTabView: View {
             userPreferences.resetFirstRunExperience()
             firstRunGuidance.replayTips(preferences: userPreferences)
             pendingFirstRunSheet = false
+            refreshFirstRunGuidance()
             Task { await WeeklyRecapNotificationScheduler.cancel() }
         }
         .sheet(item: $quickLogYesterdaySession) { session in
@@ -381,6 +392,7 @@ struct MainTabView: View {
                 pendingFirstRunSheet = false
             }
         }
+        firstRunGuidance.blockingSheetPresented = pendingFirstRunSheet
         refreshFirstRunGuidance()
     }
 
@@ -396,6 +408,9 @@ struct MainTabView: View {
     }
 
     private func refreshFirstRunGuidance() {
+        if pendingFirstRunSheet {
+            firstRunGuidance.blockingSheetPresented = true
+        }
         firstRunGuidance.refresh(
             preferences: userPreferences,
             completedSessionCount: dataVM.completedSessions.count,
@@ -822,12 +837,14 @@ private struct FirstRunGuidanceRefreshModifier: ViewModifier {
     var showOnboarding: Bool
     var showPostWorkoutPaywall: Bool
     var showTrialRecapPaywall: Bool
+    var pendingFirstRunSheet: Bool
     var workoutInProgress: Bool
     var completedSessionCount: Int
     var restActive: Bool
     var loggedSetCount: Int
     var toastVisible: Bool
     var paywallPresented: Bool
+    var blockingSheetPresented: Bool
     var todayStartVisible: Bool
     var onRefresh: () -> Void
 
@@ -845,5 +862,7 @@ private struct FirstRunGuidanceRefreshModifier: ViewModifier {
             .onChange(of: toastVisible) { _, _ in onRefresh() }
             .onChange(of: paywallPresented) { _, _ in onRefresh() }
             .onChange(of: todayStartVisible) { _, _ in onRefresh() }
+            .onChange(of: pendingFirstRunSheet) { _, _ in onRefresh() }
+            .onChange(of: blockingSheetPresented) { _, _ in onRefresh() }
     }
 }

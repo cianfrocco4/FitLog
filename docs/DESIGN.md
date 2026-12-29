@@ -177,7 +177,7 @@ The Active Workout sheet matches Home's calm hierarchy so Set 1 is immediately l
 Carbide teaches the first session with Apple TipKit and a Home checklist. Tips never block logging.
 
 1. **Configure TipKit at launch.** Call `Tips.configure` from `FitLogApp`. Show **one tip at a time**, in context. Home Start and tab tips use `.popoverTip`. Active Workout tips use inline `TipView` so Set 1, the rest bar, and Finish stay tappable.
-2. **Wait for onboarding.** Tips stay hidden while the first-run sheet is open, and while onboarding is incomplete.
+2. **Wait for onboarding.** Tips stay hidden while the first-run sheet is open, while onboarding is incomplete, and while a post-onboarding Home sheet is still presenting.
 3. **First-workout sequence.** Only while the user has **0 completed sessions**, in this order, each step gated on the previous TipKit event:
    - **Start** on the Home today card (Later in onboarding).
    - **Log Set 1** on the first inline set row in `CurrentWorkoutPullUpSheet`.
@@ -185,7 +185,7 @@ Carbide teaches the first session with Apple TipKit and a Home checklist. Tips n
    - **Finish** in `ActiveWorkoutMergedHeader`.
 4. **Tab tips.** The first time Home, Plan, History, Coach, or More opens, one short tip says what that tab is for. Workout-sequence tips win over tab tips.
 5. **Getting started checklist.** Home shows a dismissible hairline card with 44pt rows: start the first workout, log the first set, finish a workout, try Plan / Build program, and an optional Ramp-in item. The card hides when the required items are done or the user dismisses it. State lives in `UserPreferences` / UserDefaults, not SwiftData.
-6. **Replay tips.** More → **Replay tips** calls `Tips.resetDatastore()`, reconfigures TipKit, and resets the checklist.
+6. **Replay tips.** More → **Replay tips** resets the checklist and queues `Tips.resetDatastore()` before the next `Tips.configure`, which is the TipKit reset order.
 7. **No stacking.** Tips never share the screen with the paywall, the App Store review prompt, or a toast. Active Workout still keeps a **single bottom toast slot**. `FirstRunGuidanceCoordinator` is the pure decision for that rule.
 8. **Reduce Motion.** Checklist and tip presentation skip extra animation when Reduce Motion is on.
 

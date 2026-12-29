@@ -19,6 +19,7 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
     var paywallPresented: Bool
     var reviewPromptPresented: Bool
     var toastVisible: Bool
+    var blockingSheetPresented: Bool
     var currentTab: FirstRunTab
     var todayStartVisible: Bool
     var dismissedTipIDs: Set<String>
@@ -35,6 +36,7 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
         paywallPresented: false,
         reviewPromptPresented: false,
         toastVisible: false,
+        blockingSheetPresented: false,
         currentTab: .home,
         todayStartVisible: true,
         dismissedTipIDs: []
@@ -42,11 +44,12 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
 }
 
 enum FirstRunGuidanceCoordinator {
-    /// Tips wait until onboarding closes, and never stack with the paywall,
-    /// the review prompt, or a visible toast.
+    /// Tips wait until onboarding and the post-onboarding sheet close, and never
+    /// stack with the paywall, the review prompt, or a visible toast.
     static func allowsTipPresentation(_ snapshot: FirstRunGuidanceSnapshot) -> Bool {
         snapshot.hasCompletedOnboarding
             && !snapshot.onboardingPresented
+            && !snapshot.blockingSheetPresented
             && !snapshot.paywallPresented
             && !snapshot.reviewPromptPresented
             && !snapshot.toastVisible
@@ -55,13 +58,12 @@ enum FirstRunGuidanceCoordinator {
     static func workoutSequenceTip(_ snapshot: FirstRunGuidanceSnapshot) -> FirstRunTipID? {
         guard snapshot.completedSessionCount == 0 else { return nil }
 
-        if !snapshot.workoutStarted && !snapshot.workoutInProgress {
+        if !snapshot.workoutInProgress {
             guard snapshot.todayStartVisible, snapshot.currentTab == .home else { return nil }
             return undismissed(.startFirstWorkout, in: snapshot)
         }
 
         if !snapshot.firstSetLogged {
-            guard snapshot.workoutInProgress else { return nil }
             return undismissed(.logFirstSet, in: snapshot)
         }
 

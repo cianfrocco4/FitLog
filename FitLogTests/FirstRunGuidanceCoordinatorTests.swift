@@ -86,6 +86,40 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == nil)
     }
 
+    @Test func blockingSheet_suppressesTip() {
+        var snapshot = FirstRunGuidanceSnapshot.idle
+        snapshot.blockingSheetPresented = true
+        #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == nil)
+    }
+
+    @Test func dismissedStartTip_allowsHomeTabTip() {
+        var snapshot = FirstRunGuidanceSnapshot.idle
+        snapshot.dismissedTipIDs = [FirstRunTipID.startFirstWorkout.rawValue]
+        #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .homeTab)
+    }
+
+    @Test func discardedEmptyWorkout_restoresStartTip() {
+        var snapshot = FirstRunGuidanceSnapshot.idle
+        snapshot.workoutInProgress = false
+        snapshot.workoutStarted = false
+        snapshot.todayStartVisible = true
+        snapshot.currentTab = .home
+        #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .startFirstWorkout)
+    }
+
+    @Test func restTip_waitsUntilRestBarIsPresented() {
+        var snapshot = FirstRunGuidanceSnapshot.idle
+        snapshot.workoutStarted = true
+        snapshot.workoutInProgress = true
+        snapshot.firstSetLogged = true
+        snapshot.restBarPresented = false
+        snapshot.restStepCompleted = false
+        #expect(FirstRunGuidanceCoordinator.workoutSequenceTip(snapshot) == .finishWorkout)
+
+        snapshot.restBarPresented = true
+        #expect(FirstRunGuidanceCoordinator.workoutSequenceTip(snapshot) == .restBar)
+    }
+
     @Test func tabTips_showOncePerTabWhenWorkoutSequenceIsIdle() {
         var snapshot = FirstRunGuidanceSnapshot.idle
         snapshot.todayStartVisible = false

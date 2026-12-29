@@ -14,6 +14,7 @@ struct FirstRunTipAnchorModifier<T: Tip>: ViewModifier {
     let tipID: FirstRunTipID
     var arrowEdge: Edge = .top
     @Environment(\.firstRunGuidance) private var guidance
+    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -23,6 +24,15 @@ struct FirstRunTipAnchorModifier<T: Tip>: ViewModifier {
             .transaction { transaction in
                 if reduceMotion {
                     transaction.animation = nil
+                }
+            }
+            .task(id: enabled) {
+                guard enabled else { return }
+                for await status in tip.statusUpdates {
+                    if case .invalidated = status {
+                        guidance?.markTipDismissed(tipID, preferences: userPreferences)
+                        break
+                    }
                 }
             }
     }
@@ -55,6 +65,7 @@ struct FirstRunInlineTipView<T: Tip>: View {
     let tip: T
     let tipID: FirstRunTipID
     @Environment(\.firstRunGuidance) private var guidance
+    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -63,6 +74,14 @@ struct FirstRunInlineTipView<T: Tip>: View {
                 .transaction { transaction in
                     if reduceMotion {
                         transaction.animation = nil
+                    }
+                }
+                .task {
+                    for await status in tip.statusUpdates {
+                        if case .invalidated = status {
+                            guidance?.markTipDismissed(tipID, preferences: userPreferences)
+                            break
+                        }
                     }
                 }
         }

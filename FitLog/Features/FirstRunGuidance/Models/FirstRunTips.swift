@@ -23,9 +23,12 @@ struct FirstRunStartWorkoutTip: Tip {
     @Parameter
     static var isEligible: Bool = false
 
+    @Parameter
+    static var workoutStarted: Bool = false
+
     var rules: [Rule] {
         #Rule(Self.$isEligible) { $0 == true }
-        #Rule(FirstRunTipEvents.workoutStarted) { $0.donations.count == 0 }
+        #Rule(Self.$workoutStarted) { $0 == false }
     }
 }
 
@@ -37,10 +40,16 @@ struct FirstRunLogSetTip: Tip {
     @Parameter
     static var isEligible: Bool = false
 
+    @Parameter
+    static var workoutStarted: Bool = false
+
+    @Parameter
+    static var firstSetLogged: Bool = false
+
     var rules: [Rule] {
         #Rule(Self.$isEligible) { $0 == true }
-        #Rule(FirstRunTipEvents.workoutStarted) { $0.donations.count >= 1 }
-        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count == 0 }
+        #Rule(Self.$workoutStarted) { $0 == true }
+        #Rule(Self.$firstSetLogged) { $0 == false }
     }
 }
 
@@ -52,10 +61,16 @@ struct FirstRunRestBarTip: Tip {
     @Parameter
     static var isEligible: Bool = false
 
+    @Parameter
+    static var firstSetLogged: Bool = false
+
+    @Parameter
+    static var restBarSeen: Bool = false
+
     var rules: [Rule] {
         #Rule(Self.$isEligible) { $0 == true }
-        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count >= 1 }
-        #Rule(FirstRunTipEvents.restBarSeen) { $0.donations.count == 0 }
+        #Rule(Self.$firstSetLogged) { $0 == true }
+        #Rule(Self.$restBarSeen) { $0 == false }
     }
 }
 
@@ -67,10 +82,16 @@ struct FirstRunFinishWorkoutTip: Tip {
     @Parameter
     static var isEligible: Bool = false
 
+    @Parameter
+    static var firstSetLogged: Bool = false
+
+    @Parameter
+    static var workoutFinished: Bool = false
+
     var rules: [Rule] {
         #Rule(Self.$isEligible) { $0 == true }
-        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count >= 1 }
-        #Rule(FirstRunTipEvents.workoutFinished) { $0.donations.count == 0 }
+        #Rule(Self.$firstSetLogged) { $0 == true }
+        #Rule(Self.$workoutFinished) { $0 == false }
     }
 }
 

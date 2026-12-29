@@ -136,6 +136,7 @@ struct MoreTabRootView: View {
                     .accessibilityAddTraits(.isButton)
                     Button {
                         firstRunGuidance?.replayTips(preferences: userPreferences)
+                        NotificationCenter.default.post(name: .fitlogReplayFirstRunTips, object: nil)
                     } label: {
                         MoreHairlineRow(
                             title: MoreTabPresentation.replayTips,
