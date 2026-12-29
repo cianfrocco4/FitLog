@@ -17,14 +17,14 @@ Apple indexes the name, subtitle, and keyword field together. No keyword repeats
 | Field | Limit | Characters | Paste value |
 | --- | ---: | ---: | --- |
 | Name | 30 | 29 | `Carbide: AI Workout & Gym Log` |
-| Subtitle | 30 | 25 | `Strength, HRV & readiness` |
-| Keywords | 100 | 99 | `tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps` |
+| Subtitle | 30 | 25 | `Strength training tracker` |
+| Keywords | 100 | 95 | `lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger` |
 
 Title words, not repeated below: `carbide`, `ai`, `workout`, `gym`, `log`.
 
-Subtitle words, not repeated in keywords: `strength`, `hrv`, `readiness`.
+Subtitle words, not repeated in keywords: `strength`, `training`, `tracker`.
 
-`gym` moved into the title. `tracker` takes that slot. `rest` was dropped so the field stays within 100 characters; `timer` still covers rest-timer searches.
+Dec 29, 2026 ASO pass (draft, awaiting Anthony's approval): the subtitle moves from `Strength, HRV & readiness` to `Strength training tracker`, which matches the "strength training tracker" autocomplete suggestion. Keywords drop `sleep`, `recovery`, and `coach` (autocomplete for those seeds is dominated by sleep, photo/addiction-recovery, and handbag apps) plus `timer` and `program`, and add `progressive` (for "progressive overload"), `sets`, `weights`, `journal`, `planner`, and `logger` (for "workout logger"). `hrv` and `readiness` leave the indexed fields; readiness stays in the description and screenshots. Research: see the PR description.
 
 ### Name (max **30** characters)
 
@@ -39,22 +39,22 @@ Carbide: AI Workout & Gym Log
 **25 characters.** No overlap with the title.
 
 ```
-Strength, HRV & readiness
+Strength training tracker
 ```
 
-Indexed words: `strength`, `HRV`, `readiness`.
+Indexed words: `strength`, `training`, `tracker`.
 
 ### Keywords (max **100** characters)
 
 Comma-separated, **no spaces** after commas. No overlap with the title or the subtitle.
 
-**99 characters:**
+**95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
-Indexed words: `tracker`, `hypertrophy`, `periodization`, `lifting`, `timer`, `training`, `recovery`, `sleep`, `coach`, `program`, `overload`, `reps`.
+Indexed words: `lifting`, `progressive`, `overload`, `hypertrophy`, `periodization`, `reps`, `sets`, `weights`, `journal`, `planner`, `logger`.
 
 ---
 
@@ -360,6 +360,8 @@ Per-locale listing copy for v1.5+. `en-US` stays in the sections above. `scripts
 
 Spanish (Mexico). Also indexed on the US storefront. Visible fields are Spanish. Keywords stay mostly English high-intent lifting terms that do not overlap `en-US` Name, Subtitle, or Keywords, plus Spanish terms that are not already in this locale's Name or Subtitle.
 
+Dec 29, 2026 ASO pass (draft, awaiting Anthony's approval): the subtitle moves to `Registro y rutinas de gym` so `es-MX` covers "registro de gym", "rutinas de gym", and "diario de gym", which appear in Mexico autocomplete with weak competition. `gym` is already indexed through the `en-US` name, so the US gain is the phrase match, not a new token. Keywords add `entrenamiento` and `musculacion` (`registro` moves into the subtitle), and drop `planner` (now in `en-US`), `sets` (now in `en-US`), `offline`, `fitness`, and `musculo`.
+
 ### Name (es-MX)
 
 **24 characters:**
@@ -370,18 +372,18 @@ Carbide: Diario de Pesas
 
 ### Subtitle (es-MX)
 
-**24 characters.**
+**25 characters.**
 
 ```
-Rutinas, fuerza y series
+Registro y rutinas de gym
 ```
 
 ### Keywords (es-MX)
 
-Comma-separated, **no spaces** after commas. **97 characters:**
+Comma-separated, **no spaces** after commas. **93 characters:**
 
 ```
-planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo
+entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,barbell,dumbbell
 ```
 
 ## Promotional text (es-MX)
@@ -484,7 +486,7 @@ La orientación de entrenamiento en Carbide es orientación general de fitness, 
 
 ### en-GB
 
-United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling and add `barbell`, `programme`, `weights`, `sets`, and `planner`.
+United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords keep `periodisation` and `programme` ("gym programme" appears in UK autocomplete) and follow the `en-US` keyword changes.
 
 ### Name (en-GB)
 
@@ -496,18 +498,18 @@ Carbide: AI Workout & Gym Log
 
 ### Subtitle (en-GB)
 
-**29 characters.**
+**25 characters.**
 
 ```
-Strength, barbell & programme
+Strength training tracker
 ```
 
 ### Keywords (en-GB)
 
-Comma-separated, **no spaces** after commas. **100 characters:**
+Comma-separated, **no spaces** after commas. **98 characters:**
 
 ```
-tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal,planner,programme
 ```
 
 ## Promotional text (en-GB)
@@ -627,15 +629,15 @@ Carbide: AI Workout & Gym Log
 **25 characters.**
 
 ```
-Strength, HRV & readiness
+Strength training tracker
 ```
 
 ### Keywords (en-CA)
 
-Comma-separated, **no spaces** after commas. **99 characters:**
+Comma-separated, **no spaces** after commas. **95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
 ## Promotional text (en-CA)
@@ -738,7 +740,7 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 
 ### en-AU
 
-Australia. Subtitle keeps "program". Keywords add `barbell`, `weights`, `sets`, and `planner`. Description uses "programme builder", matching the approved draft.
+Australia. Description uses "programme builder", matching the approved draft. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords follow the `en-US` keyword changes.
 
 ### Name (en-AU)
 
@@ -750,18 +752,18 @@ Carbide: AI Workout & Gym Log
 
 ### Subtitle (en-AU)
 
-**27 characters.**
+**25 characters.**
 
 ```
-Strength, barbell & program
+Strength training tracker
 ```
 
 ### Keywords (en-AU)
 
-Comma-separated, **no spaces** after commas. **100 characters:**
+Comma-separated, **no spaces** after commas. **95 characters:**
 
 ```
-tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner
+lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger
 ```
 
 ## Promotional text (en-AU)
