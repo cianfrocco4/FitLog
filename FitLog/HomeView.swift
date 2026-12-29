@@ -481,9 +481,7 @@ struct HomeView: View {
         }()
         firstRunGuidance?.todayStartVisible = startVisible
         firstRunGuidance?.setToastVisible(homeBlockTransitionToast != nil, source: .home)
-        if showNewWorkout || showSplitBuilder {
-            firstRunGuidance?.blockingSheetPresented = true
-        }
+        firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
     }
 
     private func refreshCachedHomeData() {

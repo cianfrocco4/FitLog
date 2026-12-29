@@ -220,7 +220,7 @@ struct MainTabView: View {
             }
         }
         .onChange(of: firstRunGuidance.blockingSheetPresented) { _, blocking in
-            if !blocking {
+            if blocking {
                 pendingFirstRunSheet = false
             }
             refreshFirstRunGuidance()
@@ -371,14 +371,14 @@ struct MainTabView: View {
             firstRunGuidance.blockingSheetPresented = false
         case .homeProgramBuilder:
             pendingFirstRunSheet = true
-            firstRunGuidance.blockingSheetPresented = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
             }
         case .homeNewWorkout:
             pendingFirstRunSheet = true
-            firstRunGuidance.blockingSheetPresented = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(
@@ -396,7 +396,7 @@ struct MainTabView: View {
             rootTab = .home
         case .homeStartDay1Workout(let workoutID):
             pendingFirstRunSheet = true
-            firstRunGuidance.blockingSheetPresented = true
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
             presentFirstRunSheet {
                 if let workout = dataVM.workout(id: workoutID) {
@@ -406,7 +406,6 @@ struct MainTabView: View {
                 firstRunGuidance.blockingSheetPresented = false
             }
         }
-        firstRunGuidance.blockingSheetPresented = pendingFirstRunSheet
         refreshFirstRunGuidance()
     }
 
@@ -414,6 +413,10 @@ struct MainTabView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 450_000_000)
             post()
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard pendingFirstRunSheet, !firstRunGuidance.blockingSheetPresented else { return }
+            pendingFirstRunSheet = false
+            refreshFirstRunGuidance()
         }
     }
 
@@ -422,9 +425,6 @@ struct MainTabView: View {
     }
 
     private func refreshFirstRunGuidance() {
-        if pendingFirstRunSheet {
-            firstRunGuidance.blockingSheetPresented = true
-        }
         firstRunGuidance.refresh(
             preferences: userPreferences,
             completedSessionCount: dataVM.completedSessions.count,
@@ -436,7 +436,8 @@ struct MainTabView: View {
             toastVisible: firstRunGuidance.toastVisible,
             currentTab: rootTab.firstRunTab,
             todayStartVisible: firstRunGuidance.todayStartVisible,
-            rampInActive: rampInModel.isActive
+            rampInActive: rampInModel.isActive,
+            blockingSheetPresented: firstRunGuidance.blockingSheetPresented || pendingFirstRunSheet
         )
     }
 

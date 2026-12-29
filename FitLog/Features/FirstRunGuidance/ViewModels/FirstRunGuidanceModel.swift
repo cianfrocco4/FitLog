@@ -67,8 +67,12 @@ final class FirstRunGuidanceModel {
         toastVisible: Bool,
         currentTab: FirstRunTab,
         todayStartVisible: Bool,
-        rampInActive: Bool
+        rampInActive: Bool,
+        blockingSheetPresented: Bool? = nil
     ) {
+        if let blockingSheetPresented {
+            self.blockingSheetPresented = blockingSheetPresented
+        }
         self.preferences = preferences
         lastRefresh = RefreshContext(
             preferences: preferences,
