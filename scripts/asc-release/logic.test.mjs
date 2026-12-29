@@ -1093,11 +1093,16 @@ describe("screenshot planning", () => {
   it("plans the committed 00-log-every-set.png first in the 7-image v1.6 set", () => {
     const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
     const committed = path.join(repoRoot, "store-assets/screenshots");
-    const approved = fs.readFileSync(path.join(committed, "00-log-every-set.png"));
+    // The approved PNG is committed as base64 text and decoded by asc-release.yml.
+    const encoded = fs.readFileSync(path.join(committed, "00-log-every-set.png.b64"), "utf8");
+    const approved = Buffer.from(encoded, "base64");
+    assert.equal(approved.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
     assert.deepEqual(readPngDimensions(approved), { width: 1320, height: 2868 });
+    assert.equal(md5Hex(approved), "41dd69c3ab95200e87058baa4dd2a197");
     assert.deepEqual(
       fs.readdirSync(committed).filter((name) => name.toLowerCase().endsWith(".png")).sort(),
-      ["00-log-every-set.png"]
+      [],
+      "no file with a .png name is committed; the image ships as .png.b64"
     );
     const captures = [
       "01-readiness.png",
@@ -1116,8 +1121,9 @@ describe("screenshot planning", () => {
       assert.deepEqual(before.plan.screenshots.map((shot) => shot.fileName), captures);
 
       // Mirrors the "Add committed store screenshots" step in asc-release.yml.
-      for (const name of fs.readdirSync(committed).filter((n) => n.toLowerCase().endsWith(".png"))) {
-        fs.copyFileSync(path.join(committed, name), path.join(dir, name));
+      for (const name of fs.readdirSync(committed).filter((n) => n.endsWith(".png.b64"))) {
+        const decoded = Buffer.from(fs.readFileSync(path.join(committed, name), "utf8"), "base64");
+        fs.writeFileSync(path.join(dir, name.slice(0, -".b64".length)), decoded);
       }
       const after = planScreenshotSync({ directory: dir, displayType: "AUTO" });
       assert.equal(after.ok, true, after.errors.join("; "));
@@ -1126,7 +1132,7 @@ describe("screenshot planning", () => {
         "00-log-every-set.png",
         ...captures,
       ]);
-      assert.equal(after.plan.screenshots[0].checksum, md5Hex(approved));
+      assert.equal(after.plan.screenshots[0].checksum, "41dd69c3ab95200e87058baa4dd2a197");
     });
   });
 
