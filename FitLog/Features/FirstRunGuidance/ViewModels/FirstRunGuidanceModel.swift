@@ -150,7 +150,7 @@ final class FirstRunGuidanceModel {
             paywallPresented: paywallPresented || self.paywallPresented,
             reviewPromptPresented: reviewPromptPresented,
             toastVisible: toastVisible || self.toastVisible,
-            blockingSheetPresented: blockingSheetPresented,
+            blockingSheetPresented: self.blockingSheetPresented,
             currentTab: currentTab,
             todayStartVisible: todayStartVisible || self.todayStartVisible,
             dismissedTipIDs: preferences.dismissedFirstRunTipIDs
