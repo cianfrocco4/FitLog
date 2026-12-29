@@ -13,6 +13,7 @@ struct ActiveProgramDetailView: View {
     @EnvironmentObject private var aiService: AIService
     @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var nameDraft: String = ""
     @State private var sessionsPerWeek: Int = 3
@@ -68,7 +69,11 @@ struct ActiveProgramDetailView: View {
             } message: {
                 Text("The Plan tab will use your saved training rotation again. Workout templates remain in your library.")
             }
-            .sheet(isPresented: $showHydratedBuilder, onDismiss: { builderHydration = nil }) {
+            .sheet(isPresented: $showHydratedBuilder, onDismiss: {
+                builderHydration = nil
+                // The active-program sheet is still presented after the nested editor closes.
+                firstRunGuidance?.blockingSheetPresented = true
+            }) {
                 if let snapshot = builderHydration {
                     SplitBuilderView(hydrateFromState: snapshot)
                         .environment(dataVM)

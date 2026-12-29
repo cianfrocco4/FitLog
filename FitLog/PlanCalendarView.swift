@@ -284,7 +284,10 @@ struct PlanCalendarView: View {
                     .environmentObject(userPreferences)
                     .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
-            .sheet(isPresented: $showActiveProgramDetail) {
+            .sheet(isPresented: $showActiveProgramDetail, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder || showProgramBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)
@@ -2113,7 +2116,7 @@ struct ProgramBuilderSheet: View {
 
     private var programBuilderTrainingDayOrderFooter: String {
         if hasActiveDynamicProgram {
-            return "This lineup mirrors your generated program’s current block. Use Build a program in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
+            return "This lineup mirrors your generated program’s current block. Use \(ProgramBuilderCopy.coachMenuTitle) in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
         }
         return "This is the repeating lineup (e.g. Push → Pull → Legs). Open a row to edit exercises. Duplicate adds another step."
     }

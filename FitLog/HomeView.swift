@@ -1246,7 +1246,10 @@ struct HomeView: View {
                     .environmentObject(userPreferences)
                     .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
-            .sheet(isPresented: $showActiveProgramDetail) {
+            .sheet(isPresented: $showActiveProgramDetail, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder || showNewWorkout
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)

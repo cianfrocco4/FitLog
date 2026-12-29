@@ -92,6 +92,24 @@ import Testing
         #expect(source.contains("firstRunGuidance?.blockingSheetPresented = true"))
     }
 
+    @Test func nestedBuilderDismiss_clearsTipSuppressionWhenActiveProgramCloses() throws {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        func source(_ relativePath: String) throws -> String? {
+            let url = root.appending(path: relativePath)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        guard let detail = try source("FitLog/Features/DynamicProgram/Views/ActiveProgramDetailView.swift"),
+              let home = try source("FitLog/HomeView.swift"),
+              let plan = try source("FitLog/PlanCalendarView.swift")
+        else { return }
+        #expect(detail.contains("firstRunGuidance?.blockingSheetPresented = true"))
+        #expect(home.contains("showActiveProgramDetail, onDismiss:"))
+        #expect(plan.contains("showActiveProgramDetail, onDismiss:"))
+        #expect(plan.contains("Use \\(ProgramBuilderCopy.coachMenuTitle) in Coach"))
+    }
+
     @Test func activeDynamicProgram_exposesWeeklyLineupWhenUnified() {
         let presentation = PlanProgramsRoutinesPresentation.make(
             dynamicProgramName: "Push Pull Legs",
