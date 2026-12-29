@@ -1,0 +1,140 @@
+//
+//  FirstRunTips.swift
+//  FitLog
+//
+//  TipKit tips for the first-workout sequence and first tab visits.
+//
+
+import SwiftUI
+import TipKit
+
+enum FirstRunTipEvents {
+    static let workoutStarted = Tips.Event(id: "carbide.firstRun.workoutStarted")
+    static let firstSetLogged = Tips.Event(id: "carbide.firstRun.firstSetLogged")
+    static let restBarSeen = Tips.Event(id: "carbide.firstRun.restBarSeen")
+    static let workoutFinished = Tips.Event(id: "carbide.firstRun.workoutFinished")
+}
+
+struct FirstRunStartWorkoutTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.startTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.startMessage) }
+    var image: Image? { Image(systemName: "play.fill") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+        #Rule(FirstRunTipEvents.workoutStarted) { $0.donations.count == 0 }
+    }
+}
+
+struct FirstRunLogSetTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.logSetTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.logSetMessage) }
+    var image: Image? { Image(systemName: "checkmark.circle") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+        #Rule(FirstRunTipEvents.workoutStarted) { $0.donations.count >= 1 }
+        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count == 0 }
+    }
+}
+
+struct FirstRunRestBarTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.restTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.restMessage) }
+    var image: Image? { Image(systemName: "timer") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count >= 1 }
+        #Rule(FirstRunTipEvents.restBarSeen) { $0.donations.count == 0 }
+    }
+}
+
+struct FirstRunFinishWorkoutTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.finishTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.finishMessage) }
+    var image: Image? { Image(systemName: "flag.checkered") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+        #Rule(FirstRunTipEvents.firstSetLogged) { $0.donations.count >= 1 }
+        #Rule(FirstRunTipEvents.workoutFinished) { $0.donations.count == 0 }
+    }
+}
+
+struct FirstRunHomeTabTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.homeTabTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.homeTabMessage) }
+    var image: Image? { Image(systemName: "house") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+    }
+}
+
+struct FirstRunPlanTabTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.planTabTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.planTabMessage) }
+    var image: Image? { Image(systemName: "calendar") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+    }
+}
+
+struct FirstRunHistoryTabTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.historyTabTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.historyTabMessage) }
+    var image: Image? { Image(systemName: "chart.bar") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+    }
+}
+
+struct FirstRunCoachTabTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.coachTabTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.coachTabMessage) }
+    var image: Image? { Image(systemName: "bubble.left.and.bubble.right") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+    }
+}
+
+struct FirstRunMoreTabTip: Tip {
+    var title: Text { Text(FirstRunGuidanceCopy.moreTabTitle) }
+    var message: Text? { Text(FirstRunGuidanceCopy.moreTabMessage) }
+    var image: Image? { Image(systemName: "ellipsis.circle") }
+
+    @Parameter
+    static var isEligible: Bool = false
+
+    var rules: [Rule] {
+        #Rule(Self.$isEligible) { $0 == true }
+    }
+}

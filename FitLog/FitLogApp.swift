@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import TipKit
 import UIKit
 import UserNotifications
 import UniformTypeIdentifiers
@@ -41,6 +42,7 @@ struct FitLogApp: App {
     @State private var didRecordAppLaunch = false
 
     init() {
+        FirstRunTipsRuntime.configureIfNeeded()
         let appSupport = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
         let storeURL = Self.persistedStoreURL()
@@ -97,6 +99,7 @@ struct FitLogApp: App {
                         .environmentObject(userPreferences)
                         .onReceive(NotificationCenter.default.publisher(for: .fitlogDidEraseUserData)) { _ in
                             userPreferences.resetFirstRunExperience()
+                            FirstRunTipsRuntime.resetDatastoreAndReconfigure()
                             trainingLimitationsModel.reload()
                             consistencyLockModel.reload()
                             easeBackInRampModel.reload()

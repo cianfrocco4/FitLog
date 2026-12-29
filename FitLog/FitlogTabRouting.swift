@@ -36,6 +36,16 @@ enum FitlogRootTab: Int, Hashable {
         default: return nil
         }
     }
+
+    var firstRunTab: FirstRunTab {
+        switch self {
+        case .home: return .home
+        case .plan: return .plan
+        case .history: return .history
+        case .coach: return .coach
+        case .more: return .more
+        }
+    }
 }
 
 /// In-memory Coach tab routing (e.g. Plan tab opens the split builder with plan context).
@@ -44,9 +54,7 @@ extension Notification.Name {
     static let fitlogOpenProgramBuilder = Notification.Name("fitlogOpenProgramBuilder")
     /// Home / onboarding presents the dynamic program builder (`SplitBuilderView`) on Home.
     static let fitlogPresentSplitBuilder = Notification.Name("fitlogPresentSplitBuilder")
-    /// Posted when a first-run sheet dismisses so the tab shell can start the spotlight tour.
-    static let fitlogStartPendingSpotlight = Notification.Name("fitlogStartPendingSpotlight")
-    /// Posted after erase-all-app-data so first-run flags and spotlight can reset.
+    /// Posted after erase-all-app-data so first-run flags and tips can reset.
     static let fitlogDidEraseUserData = Notification.Name("fitlogDidEraseUserData")
     /// Posted after a JSON / `.fitlog` backup restore writes Training Limitations.
     static let fitlogDidRestoreUserBackup = Notification.Name("fitlogDidRestoreUserBackup")
