@@ -26,6 +26,10 @@ enum PaywallProductsLoadResult: String, Sendable, Equatable {
         if matched == expected { return .both }
         return .partial
     }
+
+    static func shouldIgnoreInterruptedLoad(_ error: Error) -> Bool {
+        error is CancellationError
+    }
 }
 
 enum PaywallFunnelEvents {
@@ -94,7 +98,7 @@ enum PaywallFunnelEvents {
         ctaEnabled: Bool
     ) -> [String: String] {
         var properties = base
-        properties["products_loaded"] = (productsLoaded ?? .none).rawValue
+        properties["products_loaded"] = productsLoaded?.rawValue ?? "unfinished"
         properties["cta_enabled"] = ctaEnabled ? "true" : "false"
         return properties
     }

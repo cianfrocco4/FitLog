@@ -28,6 +28,7 @@ struct FunnelCountsUploaderTests {
 
         #expect(await harness.uploader.uploadIfNeeded())
         #expect(harness.transport.posted.map(\.day) == ["2026-12-28"])
+        #expect(harness.transport.posted.first?.appVersion == "1.6")
         #expect(harness.store.aggregator.counts(for: "2026-12-28").isEmpty)
         #expect(harness.store.aggregator.counts(for: "2026-12-29")["purchase_started"] == 1)
 
@@ -62,6 +63,20 @@ struct FunnelCountsUploaderTests {
         #expect(await harness.uploader.uploadIfNeeded() == false)
         #expect(harness.transport.posted.isEmpty)
         #expect(harness.store.aggregator.counts(for: "2026-12-29")["paywall_shown"] == 1)
+    }
+
+    @Test func completedDayKeepsTheVersionRecordedThatDay() async {
+        let harness = makeHarness(now: utcDate(year: 2026, month: 12, day: 29, hour: 8))
+        defer { harness.destroy() }
+        harness.store.record(
+            event: .paywallShown,
+            properties: [:],
+            now: utcDate(year: 2026, month: 12, day: 28, hour: 10),
+            appVersion: "1.5"
+        )
+        #expect(harness.store.storedAppVersion(for: "2026-12-28") == "1.5")
+        #expect(await harness.uploader.uploadIfNeeded())
+        #expect(harness.transport.posted.first?.appVersion == "1.5")
     }
 
     private struct Harness {

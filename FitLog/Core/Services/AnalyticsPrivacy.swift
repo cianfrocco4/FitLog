@@ -284,7 +284,7 @@ enum AnalyticsPrivacy {
     private static func paywallDismissedProperties(_ properties: [String: String]) -> [String: String] {
         var cleaned = paywallContextProperties(properties)
         if let loaded = properties["products_loaded"],
-           PaywallProductsLoadResult(rawValue: loaded) != nil {
+           loaded == "unfinished" || PaywallProductsLoadResult(rawValue: loaded) != nil {
             cleaned["products_loaded"] = loaded
         }
         if let enabled = properties["cta_enabled"], enabled == "true" || enabled == "false" {

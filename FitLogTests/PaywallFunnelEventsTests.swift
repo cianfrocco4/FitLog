@@ -30,6 +30,19 @@ struct PaywallFunnelEventsTests {
             loadedProductIDs: [monthly, annual],
             loadFailed: true
         ) == .error)
+        #expect(PaywallProductsLoadResult.shouldIgnoreInterruptedLoad(CancellationError()))
+        #expect(!PaywallProductsLoadResult.shouldIgnoreInterruptedLoad(URLError(.notConnectedToInternet)))
+    }
+
+    @Test func unfinishedDismiss_doesNotReuseTheNoneToken() {
+        let props = PaywallFunnelEvents.dismissProperties(
+            base: [:],
+            productsLoaded: nil,
+            ctaEnabled: false
+        )
+        #expect(props["products_loaded"] == "unfinished")
+        let sanitized = AnalyticsPrivacy.sanitize(event: .paywallDismissed, properties: props)
+        #expect(sanitized["products_loaded"] == "unfinished")
     }
 
     @Test func eachPaywallPoint_emitsCategoricalEvents() {
@@ -141,6 +154,26 @@ struct PaywallFunnelEventsTests {
         #expect(counts["paywall_products_loaded:both"] == 1)
         #expect(counts["purchase_failed"] == 1)
         #expect(counts["paywall_viewed"] == nil)
+    }
+
+    @Test func trialStarted_dailyCountFollowsFunnelDedupe() {
+        let harness = makeHarness()
+        defer { harness.destroy() }
+        let started = harness.now
+        let storeKit = TrialStartDetector.makeObservation(
+            productID: RevenueCatConfig.monthlyProductID,
+            startedAt: started,
+            channel: .storeKit
+        )
+        let revenueCat = TrialStartDetector.makeObservation(
+            productID: RevenueCatConfig.monthlyProductID,
+            startedAt: started,
+            channel: .revenueCat
+        )
+        #expect(harness.service.trackTrialStarted(storeKit))
+        #expect(!harness.service.trackTrialStarted(revenueCat))
+        let today = FunnelDailyAggregator.utcDayString(for: harness.now)
+        #expect(harness.daily.aggregator.counts(for: today)["trial_started"] == 1)
     }
 
     private struct Harness {

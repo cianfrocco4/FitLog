@@ -92,7 +92,7 @@ final class FunnelCountsUploader {
         if store.hasSucceededToday(now: current) { return false }
         if store.isBackoffActive(now: current) { return false }
 
-        let payloads = store.completedPayloads(now: current, appVersion: appVersion())
+        let payloads = store.completedPayloads(now: current, fallbackAppVersion: appVersion())
         guard !payloads.isEmpty else { return false }
 
         inFlight = true

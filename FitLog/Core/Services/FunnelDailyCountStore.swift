@@ -10,6 +10,7 @@ import Foundation
 @MainActor
 final class FunnelDailyCountStore {
     static let storageKey = "fitlog.analytics.funnel.daily.v1"
+    static let versionsKey = "fitlog.analytics.funnel.daily.versions.v1"
     static let lastSuccessDayKey = "fitlog.analytics.funnel.daily.lastSuccessUTCDay"
     static let nextRetryAtKey = "fitlog.analytics.funnel.daily.nextRetryAt"
     static let failureCountKey = "fitlog.analytics.funnel.daily.failureCount"
@@ -22,6 +23,7 @@ final class FunnelDailyCountStore {
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: versionsKey)
         defaults.removeObject(forKey: lastSuccessDayKey)
         defaults.removeObject(forKey: nextRetryAtKey)
         defaults.removeObject(forKey: failureCountKey)
@@ -31,18 +33,27 @@ final class FunnelDailyCountStore {
         load()
     }
 
-    func record(event: AnalyticsEvent, properties: [String: String], now: Date) {
+    func record(
+        event: AnalyticsEvent,
+        properties: [String: String],
+        now: Date,
+        appVersion: String = FunnelCountsAppVersion.current()
+    ) {
         var next = load()
         guard next.record(event: event, properties: properties, now: now) else { return }
         save(next)
+        rememberVersion(FunnelCountsAppVersion.coarse(from: appVersion), for: FunnelDailyAggregator.utcDayString(for: now))
     }
 
-    func completedPayloads(now: Date, appVersion: String) -> [FunnelCountsUploadPayload] {
+    func completedPayloads(now: Date, fallbackAppVersion: String) -> [FunnelCountsUploadPayload] {
         let snapshot = load()
+        let versions = loadVersions()
+        let fallback = FunnelCountsAppVersion.coarse(from: fallbackAppVersion)
         return snapshot.completedDays(now: now).compactMap { day in
             let counts = snapshot.counts(for: day)
             guard !counts.isEmpty else { return nil }
-            return FunnelCountsUploadPayload(day: day, appVersion: appVersion, counts: counts)
+            let version = versions[day] ?? fallback
+            return FunnelCountsUploadPayload(day: day, appVersion: version, counts: counts)
         }
     }
 
@@ -50,6 +61,13 @@ final class FunnelDailyCountStore {
         var next = load()
         next.remove(day: day)
         save(next)
+        var versions = loadVersions()
+        versions.removeValue(forKey: day)
+        saveVersions(versions)
+    }
+
+    func storedAppVersion(for day: String) -> String? {
+        loadVersions()[day]
     }
 
     var lastSuccessUTCDay: String? {
@@ -113,5 +131,23 @@ final class FunnelDailyCountStore {
     private func save(_ aggregator: FunnelDailyAggregator) {
         guard let data = try? JSONEncoder().encode(aggregator.days) else { return }
         defaults.set(data, forKey: Self.storageKey)
+    }
+
+    private func rememberVersion(_ version: String, for day: String) {
+        var versions = loadVersions()
+        if versions[day] == nil {
+            versions[day] = version
+            saveVersions(versions)
+        }
+    }
+
+    private func loadVersions() -> [String: String] {
+        guard let data = defaults.data(forKey: Self.versionsKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    private func saveVersions(_ versions: [String: String]) {
+        guard let data = try? JSONEncoder().encode(versions) else { return }
+        defaults.set(data, forKey: Self.versionsKey)
     }
 }
