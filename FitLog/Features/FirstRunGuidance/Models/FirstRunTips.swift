@@ -9,18 +9,10 @@ import SwiftUI
 import TipKit
 
 enum FirstRunTipEvents {
-    static var workoutStarted: Tips.Event {
-        Tips.Event(id: "carbide.firstRun.workoutStarted.\(FirstRunTipsRuntime.generation)")
-    }
-    static var firstSetLogged: Tips.Event {
-        Tips.Event(id: "carbide.firstRun.firstSetLogged.\(FirstRunTipsRuntime.generation)")
-    }
-    static var restBarSeen: Tips.Event {
-        Tips.Event(id: "carbide.firstRun.restBarSeen.\(FirstRunTipsRuntime.generation)")
-    }
-    static var workoutFinished: Tips.Event {
-        Tips.Event(id: "carbide.firstRun.workoutFinished.\(FirstRunTipsRuntime.generation)")
-    }
+    static let workoutStarted = Tips.Event(id: "carbide.firstRun.workoutStarted")
+    static let firstSetLogged = Tips.Event(id: "carbide.firstRun.firstSetLogged")
+    static let restBarSeen = Tips.Event(id: "carbide.firstRun.restBarSeen")
+    static let workoutFinished = Tips.Event(id: "carbide.firstRun.workoutFinished")
 }
 
 struct FirstRunStartWorkoutTip: Tip {
