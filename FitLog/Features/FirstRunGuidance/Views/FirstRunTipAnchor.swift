@@ -25,6 +25,7 @@ struct FirstRunTipAnchorModifier<T: Tip>: ViewModifier {
                     transaction.animation = nil
                 }
             }
+            .modifier(FirstRunTipDismissObserver(tip: tip, tipID: tipID, enabled: enabled))
     }
 }
 
@@ -65,6 +66,7 @@ struct FirstRunInlineTipView<T: Tip>: View {
                         transaction.animation = nil
                     }
                 }
+                .modifier(FirstRunTipDismissObserver(tip: tip, tipID: tipID, enabled: true))
         }
     }
 }
@@ -80,6 +82,25 @@ struct FirstRunTabVisitModifier: ViewModifier {
             .onAppear {
                 _ = guidance
             }
+    }
+}
+
+/// Persists a TipKit close so the coordinator can advance to the next eligible tip.
+private struct FirstRunTipDismissObserver<T: Tip>: ViewModifier {
+    let tip: T
+    let tipID: FirstRunTipID
+    let enabled: Bool
+    @Environment(\.firstRunGuidance) private var guidance
+
+    func body(content: Content) -> some View {
+        content.task(id: enabled) {
+            guard enabled else { return }
+            for await status in tip.statusUpdates {
+                if status == .invalidated(.tipClosed) {
+                    guidance?.markTipDismissed(tipID)
+                }
+            }
+        }
     }
 }
 

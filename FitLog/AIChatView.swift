@@ -20,7 +20,6 @@ struct AIChatView: View {
     @Environment(ConservativeTrainingPresetModel.self) private var conservativeTrainingPresetModel
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
-    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var viewModel = CoachChatViewModel()
     @FocusState private var isComposerFocused: Bool
@@ -101,9 +100,6 @@ struct AIChatView: View {
                 .environment(easeBackInRampModel)
                 .environment(conservativeTrainingPresetModel)
                 .environment(dataVM)
-            }
-            .onChange(of: showPaywall) { _, presented in
-                firstRunGuidance?.paywallPresented = presented
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(

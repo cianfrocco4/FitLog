@@ -19,6 +19,7 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
     var paywallPresented: Bool
     var reviewPromptPresented: Bool
     var toastVisible: Bool
+    var firstRunSheetBlocking: Bool
     var currentTab: FirstRunTab
     var todayStartVisible: Bool
     var dismissedTipIDs: Set<String>
@@ -35,6 +36,7 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
         paywallPresented: false,
         reviewPromptPresented: false,
         toastVisible: false,
+        firstRunSheetBlocking: false,
         currentTab: .home,
         todayStartVisible: true,
         dismissedTipIDs: []
@@ -43,13 +45,14 @@ struct FirstRunGuidanceSnapshot: Equatable, Sendable {
 
 enum FirstRunGuidanceCoordinator {
     /// Tips wait until onboarding closes, and never stack with the paywall,
-    /// the review prompt, or a visible toast.
+    /// the review prompt, a visible toast, or a post-onboarding first-run sheet.
     static func allowsTipPresentation(_ snapshot: FirstRunGuidanceSnapshot) -> Bool {
         snapshot.hasCompletedOnboarding
             && !snapshot.onboardingPresented
             && !snapshot.paywallPresented
             && !snapshot.reviewPromptPresented
             && !snapshot.toastVisible
+            && !snapshot.firstRunSheetBlocking
     }
 
     static func workoutSequenceTip(_ snapshot: FirstRunGuidanceSnapshot) -> FirstRunTipID? {

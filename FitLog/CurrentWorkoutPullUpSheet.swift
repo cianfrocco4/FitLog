@@ -1505,13 +1505,13 @@ struct CurrentWorkoutPullUpSheet: View {
     private var pullUpLifecycle: some View {
         pullUpSheets
             .onAppear {
-                firstRunGuidance?.toastVisible = resolvedBottomToast != nil
+                firstRunGuidance?.workoutToastVisible = resolvedBottomToast != nil
             }
             .onChange(of: resolvedBottomToast?.title) { _, title in
-                firstRunGuidance?.toastVisible = title != nil
+                firstRunGuidance?.workoutToastVisible = title != nil
             }
             .onDisappear {
-                firstRunGuidance?.toastVisible = false
+                firstRunGuidance?.workoutToastVisible = false
             }
             .modifier(
                 PullUpFinishGuardAlerts(

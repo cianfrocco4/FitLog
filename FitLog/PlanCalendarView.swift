@@ -282,11 +282,8 @@ struct PlanCalendarView: View {
                     .environment(currentVM)
                     .environmentObject(aiService)
             }
-            .onChange(of: showPremiumPaywall) { _, presented in
-                firstRunGuidance?.paywallPresented = presented
-            }
             .onChange(of: blockTransitionToast) { _, toast in
-                firstRunGuidance?.toastVisible = toast != nil
+                firstRunGuidance?.planToastVisible = toast != nil
             }
             .sheet(isPresented: $showPremiumPaywall) {
                 PaywallView(

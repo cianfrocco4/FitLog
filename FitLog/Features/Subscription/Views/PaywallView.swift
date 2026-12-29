@@ -13,6 +13,7 @@ import SwiftUI
 struct PaywallView: View {
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     var triggerFeature: PremiumFeature?
     /// Analytics `source` for paywall and purchase funnel events.
@@ -98,7 +99,11 @@ struct PaywallView: View {
                 await handleStoreKitTransactionUpdate(verification)
             }
         }
+        .onAppear {
+            firstRunGuidance?.notePaywallVisible(true)
+        }
         .onDisappear {
+            firstRunGuidance?.notePaywallVisible(false)
             trackDismissIfNeeded()
         }
         .sensoryFeedback(.selection, trigger: selectionTick)
