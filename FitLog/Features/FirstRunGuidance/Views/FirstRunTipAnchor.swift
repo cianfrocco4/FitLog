@@ -14,7 +14,6 @@ struct FirstRunTipAnchorModifier<T: Tip>: ViewModifier {
     let tipID: FirstRunTipID
     var arrowEdge: Edge = .top
     @Environment(\.firstRunGuidance) private var guidance
-    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -26,15 +25,7 @@ struct FirstRunTipAnchorModifier<T: Tip>: ViewModifier {
                     transaction.animation = nil
                 }
             }
-            .task(id: enabled) {
-                guard enabled else { return }
-                for await status in tip.statusUpdates {
-                    if case .invalidated = status {
-                        guidance?.markTipDismissed(tipID, preferences: userPreferences)
-                        break
-                    }
-                }
-            }
+            .modifier(FirstRunTipDismissObserver(tip: tip, tipID: tipID, enabled: enabled))
     }
 }
 
@@ -65,7 +56,6 @@ struct FirstRunInlineTipView<T: Tip>: View {
     let tip: T
     let tipID: FirstRunTipID
     @Environment(\.firstRunGuidance) private var guidance
-    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -76,14 +66,7 @@ struct FirstRunInlineTipView<T: Tip>: View {
                         transaction.animation = nil
                     }
                 }
-                .task {
-                    for await status in tip.statusUpdates {
-                        if case .invalidated = status {
-                            guidance?.markTipDismissed(tipID, preferences: userPreferences)
-                            break
-                        }
-                    }
-                }
+                .modifier(FirstRunTipDismissObserver(tip: tip, tipID: tipID, enabled: true))
         }
     }
 }
@@ -99,6 +82,26 @@ struct FirstRunTabVisitModifier: ViewModifier {
             .onAppear {
                 _ = guidance
             }
+    }
+}
+
+/// Persists a TipKit close so the coordinator can advance to the next eligible tip.
+private struct FirstRunTipDismissObserver<T: Tip>: ViewModifier {
+    let tip: T
+    let tipID: FirstRunTipID
+    let enabled: Bool
+    @Environment(\.firstRunGuidance) private var guidance
+
+    func body(content: Content) -> some View {
+        content.task(id: enabled) {
+            guard enabled else { return }
+            for await status in tip.statusUpdates {
+                if case .invalidated = status {
+                    guidance?.markTipDismissed(tipID)
+                    break
+                }
+            }
+        }
     }
 }
 

@@ -103,7 +103,7 @@ struct MainTabView: View {
                 loggedSetCount: currentLoggedSetCount,
                 toastVisible: firstRunGuidance.toastVisible,
                 paywallPresented: firstRunGuidance.paywallPresented,
-                blockingSheetPresented: firstRunGuidance.blockingSheetPresented,
+                blockingSheetPresented: firstRunGuidance.blockingSheetPresented || pendingFirstRunSheet,
                 todayStartVisible: firstRunGuidance.todayStartVisible,
                 onRefresh: refreshFirstRunGuidance
             )
@@ -219,6 +219,12 @@ struct MainTabView: View {
                 refreshFirstRunGuidance()
             }
         }
+        .onChange(of: firstRunGuidance.blockingSheetPresented) { _, blocking in
+            if !blocking {
+                pendingFirstRunSheet = false
+            }
+            refreshFirstRunGuidance()
+        }
         .onChange(of: currentVM.isInProgress) { wasActive, isActive in
             if isActive && !wasActive {
                 presentCurrentWorkoutPullUp()
@@ -269,6 +275,7 @@ struct MainTabView: View {
             userPreferences.resetFirstRunExperience()
             firstRunGuidance.replayTips(preferences: userPreferences)
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
             refreshFirstRunGuidance()
             Task { await WeeklyRecapNotificationScheduler.cancel() }
         }
@@ -361,14 +368,17 @@ struct MainTabView: View {
         switch action {
         case .none:
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
         case .homeProgramBuilder:
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = true
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
             }
         case .homeNewWorkout:
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = true
             rootTab = .home
             presentFirstRunSheet {
                 NotificationCenter.default.post(
@@ -378,18 +388,22 @@ struct MainTabView: View {
             }
         case .homeImportedHistory:
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
         case .homeDay1Ready:
             pendingFirstRunSheet = false
+            firstRunGuidance.blockingSheetPresented = false
             rootTab = .home
         case .homeStartDay1Workout(let workoutID):
             pendingFirstRunSheet = true
+            firstRunGuidance.blockingSheetPresented = true
             rootTab = .home
             presentFirstRunSheet {
                 if let workout = dataVM.workout(id: workoutID) {
                     currentVM.startWorkout(workout, sessionPlanOrigin: .workout(workoutID))
                 }
                 pendingFirstRunSheet = false
+                firstRunGuidance.blockingSheetPresented = false
             }
         }
         firstRunGuidance.blockingSheetPresented = pendingFirstRunSheet

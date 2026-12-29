@@ -1046,11 +1046,19 @@ struct HomeView: View {
             .onChange(of: homeBlockTransitionToast) { _, toast in
                 firstRunGuidance?.setToastVisible(toast != nil, source: .home)
             }
-            .onChange(of: showNewWorkout) { _, _ in
-                firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
+            .onChange(of: showNewWorkout) { _, presented in
+                if presented {
+                    firstRunGuidance?.blockingSheetPresented = true
+                } else if !showSplitBuilder {
+                    firstRunGuidance?.blockingSheetPresented = false
+                }
             }
-            .onChange(of: showSplitBuilder) { _, _ in
-                firstRunGuidance?.blockingSheetPresented = showNewWorkout || showSplitBuilder
+            .onChange(of: showSplitBuilder) { _, presented in
+                if presented {
+                    firstRunGuidance?.blockingSheetPresented = true
+                } else if !showNewWorkout {
+                    firstRunGuidance?.blockingSheetPresented = false
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogWorkoutCompleted)) { _ in
                 refreshCachedHomeData()

@@ -10,14 +10,20 @@ import TipKit
 
 enum FirstRunTipsRuntime {
     private static var didConfigure = false
-    private static let pendingResetKey = "fitlog.tipkit.pendingReset"
+    private static let generationKey = "fitlog.firstRun.tipsGeneration"
+    private static let pendingDatastoreResetKey = "fitlog.firstRun.pendingTipKitReset"
+
+    /// Bumped on Replay tips so TipKit treats the walkthrough as a new set of tips.
+    /// `Tips.resetDatastore()` must run before `Tips.configure(_:)`.
+    static var generation: Int {
+        UserDefaults.standard.integer(forKey: generationKey)
+    }
 
     static func configureIfNeeded() {
         guard !didConfigure else { return }
-        // Apple requires resetDatastore() before configure(_:).
-        if UserDefaults.standard.bool(forKey: pendingResetKey) {
+        if UserDefaults.standard.bool(forKey: pendingDatastoreResetKey) {
             try? Tips.resetDatastore()
-            UserDefaults.standard.set(false, forKey: pendingResetKey)
+            UserDefaults.standard.set(false, forKey: pendingDatastoreResetKey)
         }
         do {
             try Tips.configure([
@@ -33,11 +39,10 @@ enum FirstRunTipsRuntime {
         }
     }
 
-    /// Replay tips: queue a datastore reset for the next launch (TipKit can only
-    /// reset before configure), try an in-session reset, and clear eligibility.
+    /// Replay tips: queue a pre-configure datastore reset, bump tip IDs, and clear eligibility.
     static func resetDatastoreAndReconfigure() {
-        UserDefaults.standard.set(true, forKey: pendingResetKey)
-        try? Tips.resetDatastore()
+        UserDefaults.standard.set(true, forKey: pendingDatastoreResetKey)
+        UserDefaults.standard.set(generation + 1, forKey: generationKey)
         FirstRunStartWorkoutTip.isEligible = false
         FirstRunLogSetTip.isEligible = false
         FirstRunRestBarTip.isEligible = false

@@ -26,6 +26,8 @@ final class FirstRunGuidanceModel {
 
     private var paywallPresentationCount = 0
     private var visibleToastSources: Set<FirstRunToastSource> = []
+    private var preferences: UserPreferences?
+    private var lastRefresh: RefreshContext?
 
     var paywallPresented: Bool { paywallPresentationCount > 0 }
     var toastVisible: Bool { !visibleToastSources.isEmpty }
@@ -67,6 +69,21 @@ final class FirstRunGuidanceModel {
         todayStartVisible: Bool,
         rampInActive: Bool
     ) {
+        self.preferences = preferences
+        lastRefresh = RefreshContext(
+            preferences: preferences,
+            completedSessionCount: completedSessionCount,
+            workoutInProgress: workoutInProgress,
+            loggedSetCount: loggedSetCount,
+            restBarPresented: restBarPresented,
+            onboardingPresented: onboardingPresented,
+            paywallPresented: paywallPresented,
+            toastVisible: toastVisible,
+            currentTab: currentTab,
+            todayStartVisible: todayStartVisible,
+            rampInActive: rampInActive
+        )
+
         let workoutJustEnded = snapshot.workoutInProgress && !workoutInProgress
         if workoutInProgress {
             preferences.gettingStartedStartedWorkout = true
@@ -154,21 +171,33 @@ final class FirstRunGuidanceModel {
         FirstRunTipsRuntime.syncEligibility(activeTip: activeTip)
     }
 
+    func markTipDismissed(_ tip: FirstRunTipID) {
+        guard let preferences else { return }
+        markTipDismissed(tip, preferences: preferences)
+    }
+
     func replayTips(preferences: UserPreferences) {
         FirstRunTipsRuntime.resetDatastoreAndReconfigure()
         preferences.resetFirstRunGuidance()
         checklist = preferences.gettingStartedChecklistState
         snapshot.dismissedTipIDs = []
-        snapshot.workoutStarted = snapshot.workoutInProgress
-        snapshot.firstSetLogged = false
-        snapshot.restStepCompleted = false
-        FirstRunTipsRuntime.syncSequenceParameters(
-            workoutStarted: snapshot.workoutInProgress,
-            firstSetLogged: false,
-            restBarSeen: false,
-            workoutFinished: false
-        )
-        FirstRunTipsRuntime.syncEligibility(activeTip: activeTip)
+        if let lastRefresh {
+            refresh(
+                preferences: lastRefresh.preferences,
+                completedSessionCount: lastRefresh.completedSessionCount,
+                workoutInProgress: lastRefresh.workoutInProgress,
+                loggedSetCount: lastRefresh.loggedSetCount,
+                restBarPresented: lastRefresh.restBarPresented,
+                onboardingPresented: lastRefresh.onboardingPresented,
+                paywallPresented: lastRefresh.paywallPresented,
+                toastVisible: lastRefresh.toastVisible,
+                currentTab: lastRefresh.currentTab,
+                todayStartVisible: lastRefresh.todayStartVisible,
+                rampInActive: lastRefresh.rampInActive
+            )
+        } else {
+            FirstRunTipsRuntime.syncEligibility(activeTip: activeTip)
+        }
     }
 
     private func persistChecklistProgress(_ preferences: UserPreferences) {
@@ -177,6 +206,20 @@ final class FirstRunGuidanceModel {
         preferences.gettingStartedFinishedWorkout = checklist.finishedWorkout
         preferences.gettingStartedTriedPlan = checklist.triedPlan
         preferences.gettingStartedTriedRampIn = checklist.triedRampIn
+    }
+
+    private struct RefreshContext {
+        var preferences: UserPreferences
+        var completedSessionCount: Int
+        var workoutInProgress: Bool
+        var loggedSetCount: Int
+        var restBarPresented: Bool
+        var onboardingPresented: Bool
+        var paywallPresented: Bool
+        var toastVisible: Bool
+        var currentTab: FirstRunTab
+        var todayStartVisible: Bool
+        var rampInActive: Bool
     }
 }
 

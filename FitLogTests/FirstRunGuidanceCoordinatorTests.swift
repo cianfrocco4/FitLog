@@ -33,6 +33,15 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .startFirstWorkout)
     }
 
+    @Test func tips_waitUntilPostOnboardingSheetCloses() {
+        var snapshot = FirstRunGuidanceSnapshot.idle
+        snapshot.blockingSheetPresented = true
+        #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == nil)
+
+        snapshot.blockingSheetPresented = false
+        #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .startFirstWorkout)
+    }
+
     @Test func workoutSequence_ordersStartThenSetThenRestThenFinish() {
         var snapshot = FirstRunGuidanceSnapshot.idle
         #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .startFirstWorkout)
@@ -179,5 +188,77 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!prefs.gettingStartedTriedRampIn)
         #expect(prefs.dismissedFirstRunTipIDs.isEmpty)
         #expect(prefs.gettingStartedChecklistState.isVisible)
+    }
+
+    @Test @MainActor func refresh_doesNotCompleteRestStepBeforeRestAppears() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.rest-step.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: false)
+        #expect(!prefs.gettingStartedRestStepCompleted)
+        #expect(model.snapshot.restStepCompleted == false)
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: true)
+        #expect(!prefs.gettingStartedRestStepCompleted)
+        #expect(FirstRunGuidanceCoordinator.activeTip(model.snapshot) == .restBar)
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: false)
+        #expect(prefs.gettingStartedRestStepCompleted)
+        #expect(FirstRunGuidanceCoordinator.activeTip(model.snapshot) == .finishWorkout)
+    }
+
+    @Test @MainActor func refresh_restoresStartTipAfterDiscardedWorkout() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.discard-start.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 0, restBarPresented: false)
+        #expect(prefs.gettingStartedStartedWorkout)
+        #expect(FirstRunGuidanceCoordinator.workoutSequenceTip(model.snapshot) == .logFirstSet)
+
+        refresh(model, preferences: prefs, workoutInProgress: false, loggedSetCount: 0, restBarPresented: false)
+        #expect(!prefs.gettingStartedStartedWorkout)
+        #expect(model.snapshot.workoutStarted == false)
+        #expect(FirstRunGuidanceCoordinator.activeTip(model.snapshot) == .startFirstWorkout)
+    }
+
+    @Test @MainActor func replayTips_refreshesLiveWorkoutState() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.replay-live.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: false)
+        model.replayTips(preferences: prefs)
+
+        #expect(model.snapshot.workoutInProgress)
+        #expect(model.snapshot.firstSetLogged)
+        #expect(FirstRunGuidanceCoordinator.activeTip(model.snapshot) == .finishWorkout)
+    }
+
+    @MainActor
+    private func refresh(
+        _ model: FirstRunGuidanceModel,
+        preferences: UserPreferences,
+        workoutInProgress: Bool,
+        loggedSetCount: Int,
+        restBarPresented: Bool
+    ) {
+        model.refresh(
+            preferences: preferences,
+            completedSessionCount: 0,
+            workoutInProgress: workoutInProgress,
+            loggedSetCount: loggedSetCount,
+            restBarPresented: restBarPresented,
+            onboardingPresented: false,
+            paywallPresented: false,
+            toastVisible: false,
+            currentTab: .home,
+            todayStartVisible: true,
+            rampInActive: false
+        )
     }
 }
