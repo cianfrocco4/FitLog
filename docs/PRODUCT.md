@@ -114,3 +114,9 @@ These three user-population growth milestones are Carbide's approved targets. A 
 | 3 | `5,000` | — | `$1k+` MRR |
 
 Related operator docs: [`docs/SHIP_CHECKLIST.md`](SHIP_CHECKLIST.md), [`docs/APP_STORE_COMPLIANCE.md`](APP_STORE_COMPLIANCE.md), [`docs/V1_1_SCREENSHOT_PLAN.md`](V1_1_SCREENSHOT_PLAN.md).
+
+## Release queue rule
+
+- Standing rule from Anthony, set Dec 29, 2026: whenever a version is finished, the next two versions must already be queued with the highest-priority work to do next.
+- No version ships to the App Store unless the next two versions are already queued, with their highest-priority work scoped and assigned.
+- Carbide - Chief owns this rule and reviews it in the Friday executive brief.
