@@ -740,13 +740,13 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(parsed.ok, true, parsed.errors.join("; "));
     assert.equal(parsed.fields.name, "Carbide: AI Workout & Gym Log");
     assert.equal(characterCount(parsed.fields.name), 29);
-    assert.equal(parsed.fields.subtitle, "Strength, HRV & readiness");
+    assert.equal(parsed.fields.subtitle, "Strength training tracker");
     assert.equal(characterCount(parsed.fields.subtitle), 25);
     assert.equal(
       parsed.fields.keywords,
-      "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps"
+      "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger"
     );
-    assert.equal(characterCount(parsed.fields.keywords), 99);
+    assert.equal(characterCount(parsed.fields.keywords), 95);
     assert.equal(
       parsed.fields.promotionalText,
       "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp."
@@ -800,7 +800,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(implicit.ok, true, implicit.errors.join("; "));
     assert.deepEqual(explicit.fields, implicit.fields);
     assert.equal(implicit.fields.name, "Carbide: AI Workout & Gym Log");
-    assert.equal(implicit.fields.subtitle, "Strength, HRV & readiness");
+    assert.equal(implicit.fields.subtitle, "Strength training tracker");
     assert.match(implicit.fields.description, /natural-language program builder/);
     assert.doesNotMatch(implicit.fields.description, /programme builder/);
     assert.match(implicit.fields.whatsNew, /New ways to train around limitations/);
@@ -813,32 +813,32 @@ describe("localized App Store metadata", () => {
   const expected = {
     "es-MX": {
       name: "Carbide: Diario de Pesas",
-      subtitle: "Rutinas, fuerza y series",
-      keywords: "planner,bodybuilding,powerlifting,routine,barbell,dumbbell,sets,offline,fitness,ejercicio,musculo",
+      subtitle: "Registro y rutinas de gym",
+      keywords: "entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,barbell,dumbbell",
       promotionalText: "Nuevo: entrenamiento activo más simple, tarjetas de Coach para aplicar con un toque, importación CSV que recuerda tus ejercicios y exportación de análisis con IA gratis.",
       descriptionStart: "Carbide es el registro de entrenamientos",
       whatsNewStart: "Nuevas formas de entrenar con limitaciones",
     },
     "en-GB": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, barbell & programme",
-      keywords: "tracker,hypertrophy,periodisation,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal,planner,programme",
       promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
     "en-CA": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, HRV & readiness",
-      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,sleep,coach,program,overload,reps",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
       promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
     "en-AU": {
       name: "Carbide: AI Workout & Gym Log",
-      subtitle: "Strength, barbell & program",
-      keywords: "tracker,hypertrophy,periodization,lifting,timer,training,recovery,weights,overload,reps,sets,planner",
+      subtitle: "Strength training tracker",
+      keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
       promotionalText: "New: a simpler Active Workout, 1-tap Coach Apply cards, CSV workout import that remembers your mappings, free AI Analysis Export, and an optional Ease back in ramp.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
@@ -875,18 +875,18 @@ describe("localized App Store metadata", () => {
       }
       if (locale === "es-MX") {
         assert.equal(characterCount(parsed.fields.name), 24);
-        assert.equal(characterCount(parsed.fields.subtitle), 24);
-        assert.equal(characterCount(parsed.fields.keywords), 97);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 93);
         assert.equal(characterCount(parsed.fields.promotionalText), 169);
         assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
       }
       if (locale === "en-GB") {
-        assert.equal(characterCount(parsed.fields.subtitle), 29);
-        assert.equal(characterCount(parsed.fields.keywords), 100);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 98);
       }
       if (locale === "en-AU") {
-        assert.equal(characterCount(parsed.fields.subtitle), 27);
-        assert.equal(characterCount(parsed.fields.keywords), 100);
+        assert.equal(characterCount(parsed.fields.subtitle), 25);
+        assert.equal(characterCount(parsed.fields.keywords), 95);
       }
     });
   }
