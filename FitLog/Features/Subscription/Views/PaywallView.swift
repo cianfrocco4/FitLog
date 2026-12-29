@@ -32,6 +32,9 @@ struct PaywallView: View {
     @State private var paywallPresentationID = UUID().uuidString
     @State private var selectionTick = 0
     @State private var didLoadStoreProducts = false
+    @State private var storeProductsLoadFailed = false
+    @State private var lastProductsLoadResult: PaywallProductsLoadResult?
+    @State private var didTrackCTAState = false
     @State private var checkout = PaywallCheckoutSession()
 
     private var selectedPlan: PaywallResolvedPlan? {
@@ -93,6 +96,7 @@ struct PaywallView: View {
         .task {
             trackPaywallPresentationIfNeeded()
             await refreshPlans()
+            trackCTAStateIfNeeded()
         }
         .task {
             for await verification in StoreKit.Transaction.updates {
@@ -268,6 +272,7 @@ struct PaywallView: View {
             guard !isPurchasing else { return }
             selectedProductID = plan.productID
             selectionTick += 1
+            PaywallFunnelEvents.trackPlanSelected(plan: plan.period, source: analyticsSource)
         } label: {
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -447,14 +452,22 @@ struct PaywallView: View {
             loadedProductIDs: storeProducts.map(\.id)
         )
         didLoadStoreProducts = true
+        let result = PaywallProductsLoadResult.classify(
+            loadedProductIDs: storeProducts.map(\.id),
+            loadFailed: storeProductsLoadFailed
+        )
+        lastProductsLoadResult = result
+        PaywallFunnelEvents.trackProductsLoaded(result)
     }
 
     private func loadStoreProducts() async {
         do {
             let products = try await Product.products(for: Set(SubscriptionCatalog.autoRenewableProductIDs))
             storeProducts = products.filter { PaywallPlanPresentation.period(for: $0.id) != nil }
+            storeProductsLoadFailed = false
         } catch {
             storeProducts = []
+            storeProductsLoadFailed = true
         }
     }
 
@@ -491,6 +504,7 @@ struct PaywallView: View {
     @MainActor
     private func retryLoadStoreProducts() async {
         guard !isRetryingStoreProducts else { return }
+        PaywallFunnelEvents.trackRetryTapped()
         isRetryingStoreProducts = true
         defer { isRetryingStoreProducts = false }
         await refreshPlans()
@@ -551,6 +565,10 @@ struct PaywallView: View {
                 AnalyticsService.shared.track(.purchaseCancelled, properties: sourcedProperties())
             case .pending:
                 checkout.markPending()
+                PaywallFunnelEvents.trackPurchasePending(
+                    source: analyticsSource,
+                    plan: selectedPlan?.period
+                )
                 alertMessage = "Your purchase is pending approval. Premium will unlock after Apple confirms the transaction."
             @unknown default:
                 break
@@ -633,6 +651,16 @@ struct PaywallView: View {
         PaywallAnalytics.properties(feature: triggerFeature, source: analyticsSource, plan: selectedPlan?.period)
     }
 
+    private func trackCTAStateIfNeeded() {
+        guard !didTrackCTAState else { return }
+        didTrackCTAState = true
+        PaywallFunnelEvents.trackCTAState(
+            enabled: canPurchaseSelectedPlan,
+            plan: selectedPlan?.period,
+            trialShown: selectedPlanShowsTrial
+        )
+    }
+
     /// Free-trial offer on a verified StoreKit transaction. RevenueCat's entitlement
     /// update uses the same local dedupe key, so the two hooks count as one trial.
     private func trackStoreKitFreeTrialIfNeeded(_ transaction: StoreKit.Transaction) {
@@ -649,7 +677,14 @@ struct PaywallView: View {
     private func trackDismissIfNeeded() {
         guard !didTrackDismiss else { return }
         didTrackDismiss = true
-        AnalyticsService.shared.track(.paywallDismissed, properties: sourcedProperties())
+        AnalyticsService.shared.track(
+            .paywallDismissed,
+            properties: PaywallFunnelEvents.dismissProperties(
+                base: sourcedProperties(),
+                productsLoaded: lastProductsLoadResult,
+                ctaEnabled: canPurchaseSelectedPlan
+            )
+        )
         if !entitlementStore.isPremium {
             ReviewPromptSuppressionRecorder.recordPaywallDismissedWithoutPurchase()
             NotificationCenter.default.post(name: .fitlogPaywallDismissedWithoutPurchase, object: nil)

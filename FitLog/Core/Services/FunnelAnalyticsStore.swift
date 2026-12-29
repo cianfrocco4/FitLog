@@ -49,8 +49,9 @@ enum FunnelStep: String, Codable, CaseIterable, Sendable {
             self = .sharePreviewOpened
         case .shareCompleted:
             self = .shareCompleted
-        case .paywallShown, .paywallDismissed, .purchaseStarted, .purchaseCompleted,
-             .subscriptionPurchased,
+        case .paywallShown, .paywallDismissed, .paywallProductsLoaded, .paywallPurchaseCTAState,
+             .paywallPlanSelected, .paywallRetryTapped, .purchaseStarted, .purchasePending,
+             .purchaseCompleted, .subscriptionPurchased,
              .purchaseCancelled, .purchaseFailed, .aiBlockedByPaywall, .readinessViewed,
              .readinessAuthorized, .firstWorkoutLogged, .premiumCompAccessRefreshed,
              .restoreCompleted, .restoreFailed, .manageSubscriptionOpened, .onDeviceAIUsed,
@@ -275,6 +276,7 @@ final class FunnelAnalyticsStore {
 
     static func resetAll(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: storageKey)
+        FunnelDailyCountStore.resetAll(defaults: defaults)
         TrialRecapDedupeStore.resetAll(defaults: defaults)
         TrialRecapNotificationScheduleStore.resetAll(defaults: defaults)
         TrialPeriodMemoryStore.resetAll(defaults: defaults)

@@ -264,7 +264,9 @@ struct FunnelAnalyticsTests {
         #expect(harness.service.funnelSnapshot.paywallViewedCount == 0)
         #expect(harness.sink.events.count == 1)
         #expect(harness.sink.events[0].event == .paywallShown)
-        #expect(harness.sink.events[0].properties["message"] == "user@example.com")
+        #expect(harness.sink.events[0].properties["feature"] == "aiCoach")
+        #expect(harness.sink.events[0].properties["source"] == "post_workout")
+        #expect(harness.sink.events[0].properties["message"] == nil)
         #expect(harness.sink.events[0].properties["count"] == nil)
     }
 

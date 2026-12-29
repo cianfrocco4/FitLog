@@ -12,7 +12,7 @@ Carbide is a local-first iPhone app. The high-value assets are the on-device Swi
 | Body metrics and progress photos | Stay on device. Photos use the system picker and local `ProgressPhotos/` | [`PRIVACY_POLICY.md`](../PRIVACY_POLICY.md), [`docs/APP_STORE_COMPLIANCE.md`](APP_STORE_COMPLIANCE.md) |
 | Apple Health reads | Read-only for readiness (sleep, HRV, resting heart rate, related metrics) | [`FitLog/Features/Readiness/Services/HealthMetricsReader.swift`](../FitLog/Features/Readiness/Services/HealthMetricsReader.swift), `NSHealthShareUsageDescription` |
 | Apple Health writes | Opt-in only. `HealthKitSyncService.writeWorkoutIfAuthorized` returns unless `syncEnabled` and authorization are both true | [`FitLog/HealthKitSyncService.swift`](../FitLog/HealthKitSyncService.swift) |
-| Product analytics | On-device only. `AnalyticsPrivacy.sanitize` allow-lists properties before any sink. No third-party analytics SDK | [`FitLog/Core/Services/AnalyticsPrivacy.swift`](../FitLog/Core/Services/AnalyticsPrivacy.swift), [`FitLog/Core/Services/AnalyticsService.swift`](../FitLog/Core/Services/AnalyticsService.swift) |
+| Product analytics | On-device by default. `AnalyticsPrivacy.sanitize` allow-lists properties before any sink. The only off-device product analytics allowed is anonymous daily aggregate paywall funnel counts sent to our proxy (`POST /v1/funnel-counts`) with no identifiers and totals only. Coarse `app_version` (`1.6`) is allowed so totals can be split by release; it is not a device or install identifier. Storefront country is not sent. No third-party analytics SDK. No per-user or per-device events | [`FitLog/Core/Services/AnalyticsPrivacy.swift`](../FitLog/Core/Services/AnalyticsPrivacy.swift), [`FitLog/Core/Services/AnalyticsService.swift`](../FitLog/Core/Services/AnalyticsService.swift), [`FitLog/Core/Services/FunnelCountsUploader.swift`](../FitLog/Core/Services/FunnelCountsUploader.swift) |
 | Privacy manifests | App and widgets declare tracking off and accessed-API reasons | [`FitLog/PrivacyInfo.xcprivacy`](../FitLog/PrivacyInfo.xcprivacy), [`FitLogWidgets/PrivacyInfo.xcprivacy`](../FitLogWidgets/PrivacyInfo.xcprivacy) |
 
 Optional Premium AI and form guides send workout context through the Render proxy. Raw Health records, progress photos, name, and email stay on device. Cloud-fallback AI may send a readiness score and summary. See the privacy policy.
@@ -63,6 +63,7 @@ Live schema is **`FitLogSchemaV6`** ([`FitLog/Services/Persistence/Schemas/V6/Fi
 
 - [ ] No secrets, `.p8` keys, or `Secrets.release.xcconfig` in the diff
 - [ ] New analytics properties pass `AnalyticsPrivacy` (no raw scores, emails, receipts, or user ids)
+- [ ] Off-device analytics, if any, is limited to anonymous daily paywall funnel totals (`day`, coarse `app_version`, allowlisted `counts`) with no user, device, install, attest, receipt, or sub-day timestamp
 - [ ] Health writes remain behind the opt-in sync flag
 - [ ] Premium features still check entitlement `premium`
 - [ ] Schema changes include a new version, migration plan update, and `SwiftDataMigration*` tests

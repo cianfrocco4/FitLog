@@ -173,6 +173,20 @@ enum AnalyticsPrivacy {
             return purchaseFailureProperties(properties)
         case .subscriptionPurchased, .purchaseCompleted:
             return subscriptionPurchaseProperties(properties)
+        case .paywallProductsLoaded:
+            return productsLoadedProperties(properties)
+        case .paywallPurchaseCTAState:
+            return ctaStateProperties(properties)
+        case .paywallPlanSelected:
+            return planSelectedProperties(properties)
+        case .paywallRetryTapped:
+            return [:]
+        case .purchasePending:
+            return purchasePendingProperties(properties)
+        case .paywallDismissed:
+            return paywallDismissedProperties(properties)
+        case .paywallShown:
+            return paywallShownProperties(properties)
         default:
             break
         }
@@ -213,6 +227,84 @@ enum AnalyticsPrivacy {
         var cleaned: [String: String] = ["code": PurchaseFailureCode.classify(message: raw).rawValue]
         if let source = properties["source"], let token = safeToken(source) {
             cleaned["source"] = token
+        }
+        return cleaned
+    }
+
+    private static func productsLoadedProperties(_ properties: [String: String]) -> [String: String] {
+        guard let result = properties["result"],
+              PaywallProductsLoadResult(rawValue: result) != nil
+        else { return [:] }
+        return ["result": result]
+    }
+
+    private static func ctaStateProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned: [String: String] = [:]
+        if let enabled = properties["enabled"], enabled == "true" || enabled == "false" {
+            cleaned["enabled"] = enabled
+        }
+        if let plan = properties["plan"],
+           plan == PaywallBillingPeriod.monthly.rawValue || plan == PaywallBillingPeriod.annual.rawValue {
+            cleaned["plan"] = plan
+        }
+        if let trial = properties["trial_shown"], trial == "true" || trial == "false" {
+            cleaned["trial_shown"] = trial
+        }
+        return cleaned
+    }
+
+    private static func planSelectedProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned: [String: String] = [:]
+        if let plan = properties["plan"],
+           plan == PaywallBillingPeriod.monthly.rawValue || plan == PaywallBillingPeriod.annual.rawValue {
+            cleaned["plan"] = plan
+        }
+        if let source = properties["source"], let token = safeToken(source) {
+            cleaned["source"] = token
+        }
+        return cleaned
+    }
+
+    private static func purchasePendingProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned: [String: String] = [:]
+        if let source = properties["source"], let token = safeToken(source) {
+            cleaned["source"] = token
+        }
+        if let plan = properties["plan"],
+           plan == PaywallBillingPeriod.monthly.rawValue || plan == PaywallBillingPeriod.annual.rawValue {
+            cleaned["plan"] = plan
+        }
+        return cleaned
+    }
+
+    private static func paywallShownProperties(_ properties: [String: String]) -> [String: String] {
+        paywallContextProperties(properties)
+    }
+
+    private static func paywallDismissedProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned = paywallContextProperties(properties)
+        if let loaded = properties["products_loaded"],
+           PaywallProductsLoadResult(rawValue: loaded) != nil {
+            cleaned["products_loaded"] = loaded
+        }
+        if let enabled = properties["cta_enabled"], enabled == "true" || enabled == "false" {
+            cleaned["cta_enabled"] = enabled
+        }
+        return cleaned
+    }
+
+    private static func paywallContextProperties(_ properties: [String: String]) -> [String: String] {
+        var cleaned: [String: String] = [:]
+        if let feature = properties["feature"],
+           (feature == "unknown" || PremiumFeature(rawValue: feature) != nil) {
+            cleaned["feature"] = feature
+        }
+        if let source = properties["source"], let token = safeToken(source) {
+            cleaned["source"] = token
+        }
+        if let plan = properties["plan"],
+           plan == PaywallBillingPeriod.monthly.rawValue || plan == PaywallBillingPeriod.annual.rawValue {
+            cleaned["plan"] = plan
         }
         return cleaned
     }

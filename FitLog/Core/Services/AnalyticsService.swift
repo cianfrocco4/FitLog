@@ -2,9 +2,10 @@
 //  AnalyticsService.swift
 //  FitLog
 //
-//  On-device product analytics. Funnel milestones stay on this device:
-//  counters, timestamps, and short categorical tokens only. No user id,
-//  no ad id, and no third-party analytics SDK.
+//  On-device product analytics. Funnel milestones stay on this device
+//  except anonymous daily paywall totals uploaded by FunnelCountsUploader.
+//  Counters and short categorical tokens only. No user id, no ad id,
+//  and no third-party analytics SDK.
 //
 
 import Foundation
@@ -13,7 +14,12 @@ import os
 enum AnalyticsEvent: String, Sendable {
     case paywallShown = "paywall_shown"
     case paywallDismissed = "paywall_dismissed"
+    case paywallProductsLoaded = "paywall_products_loaded"
+    case paywallPurchaseCTAState = "paywall_purchase_cta_state"
+    case paywallPlanSelected = "paywall_plan_selected"
+    case paywallRetryTapped = "paywall_retry_tapped"
     case purchaseStarted = "purchase_started"
+    case purchasePending = "purchase_pending"
     case purchaseCompleted = "purchase_completed"
     /// Successful subscription purchase. Carries `source` and `plan` only.
     case subscriptionPurchased = "subscription_purchased"
@@ -142,6 +148,7 @@ final class AnalyticsService {
     var sink: any AnalyticsSink
 
     private let funnelStore: FunnelAnalyticsStore
+    private let dailyCountStore: FunnelDailyCountStore
     private let now: @MainActor () -> Date
     private let funnelLog = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.fitlog",
@@ -153,10 +160,12 @@ final class AnalyticsService {
     init(
         sink: any AnalyticsSink,
         store: FunnelAnalyticsStore? = nil,
+        dailyCountStore: FunnelDailyCountStore? = nil,
         now: (@MainActor () -> Date)? = nil
     ) {
         self.sink = sink
         self.funnelStore = store ?? FunnelAnalyticsStore()
+        self.dailyCountStore = dailyCountStore ?? FunnelDailyCountStore()
         self.now = now ?? { Date() }
     }
 
@@ -299,6 +308,7 @@ final class AnalyticsService {
         occurredAt: Date?
     ) -> Bool {
         let safe = AnalyticsPrivacy.sanitize(event: event, properties: properties)
+        dailyCountStore.record(event: event, properties: safe, now: now())
         guard FunnelStep(event: event) != nil else {
             sink.track(event, properties: safe)
             return true

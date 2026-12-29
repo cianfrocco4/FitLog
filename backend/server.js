@@ -35,6 +35,7 @@
  *   ATTEST_MAX_CHALLENGES_PER_CLIENT (optional) default 8 outstanding challenges per client
  *
  * GET  /health
+ * POST /v1/funnel-counts
  * POST /v1/chat/completions
  * POST /v1/attest/challenge
  * POST /v1/attest/verify
@@ -66,6 +67,15 @@ const {
   timingSafeEqualStr,
 } = require('./session');
 const attest = require('./attest');
+const {
+  MAX_BODY_BYTES,
+  validateFunnelCountsBody,
+  addToTotals,
+  getFunnelCountTotals,
+  resetFunnelCountTotals,
+  logFunnelCounts,
+  readBodyLimited,
+} = require('./funnelCounts');
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const MUSCLEWIKI_BASE = 'https://api.musclewiki.com';
@@ -113,6 +123,7 @@ const FORM_GUIDE_RATE_LIMIT_PER_MIN = envInt('FORM_GUIDE_RATE_LIMIT_PER_MIN', 30
 const FORM_GUIDE_RATE_LIMIT_PER_DAY = envInt('FORM_GUIDE_RATE_LIMIT_PER_DAY', 300);
 const FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN = envInt('FORM_GUIDE_STREAM_RATE_LIMIT_PER_MIN', 300);
 const ALLOW_FORM_GUIDE_STREAM = process.env.ALLOW_FORM_GUIDE_STREAM !== '0';
+const FUNNEL_COUNTS_RATE_LIMIT_PER_MIN = envInt('FUNNEL_COUNTS_RATE_LIMIT_PER_MIN', 30);
 
 const quotaStore = createMemoryQuotaStore();
 
@@ -928,11 +939,47 @@ function isKnownProxyRoute(method, path) {
   }
   if (method === 'POST') {
     return path === '/v1/chat/completions'
+      || path === '/v1/funnel-counts'
       || path === '/v1/attest/challenge'
       || path === '/v1/attest/verify'
       || path === '/v1/attest/session';
   }
   return false;
+}
+
+async function handleFunnelCounts(req, res) {
+  if (!verifyProxyAuth(req, res)) return;
+  // Global in-memory cap. This route never reads or logs the client IP.
+  if (!consumeRateLimit('funnel-counts:min', FUNNEL_COUNTS_RATE_LIMIT_PER_MIN, MINUTE_MS)) {
+    sendJSON(res, 429, { error: 'Rate limit exceeded' });
+    return;
+  }
+  let raw;
+  try {
+    raw = await readBodyLimited(req, MAX_BODY_BYTES);
+  } catch (err) {
+    if (err && err.code === 'OVERSIZE') {
+      sendJSON(res, 400, { error: 'Payload too large' });
+      return;
+    }
+    sendJSON(res, 400, { error: 'Invalid body' });
+    return;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw.toString('utf8') || 'null');
+  } catch {
+    sendJSON(res, 400, { error: 'Invalid body' });
+    return;
+  }
+  const validated = validateFunnelCountsBody(parsed);
+  if (!validated.ok) {
+    sendJSON(res, 400, { error: validated.error });
+    return;
+  }
+  addToTotals(validated.payload);
+  logFunnelCounts(validated.payload);
+  sendJSON(res, 200, { ok: true });
 }
 
 function handleFormGuideRoute(path, reqQuery, req, res) {
@@ -1040,6 +1087,11 @@ function createServer() {
       return;
     }
 
+    if (req.method === 'POST' && path === '/v1/funnel-counts') {
+      await handleFunnelCounts(req, res);
+      return;
+    }
+
     if (req.method === 'POST' && path === '/v1/chat/completions') {
       await handleChatCompletions(req, res);
       return;
@@ -1085,4 +1137,6 @@ module.exports = {
   resetRateBuckets,
   attestClientKey,
   isTrustedProxyPeer,
+  getFunnelCountTotals,
+  resetFunnelCountTotals,
 };

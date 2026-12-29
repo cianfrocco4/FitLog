@@ -159,6 +159,7 @@ struct FitLogApp: App {
                             consistencyLockModel.reload()
                             currentVM.processPendingIntentActions()
                             if !FitLogUITestLaunch.isActive {
+                                FunnelCountsUploader.shared.scheduleUploadIfNeeded()
                                 aiService.wakeProxyHostIfNeeded()
                                 formGuideService.wakeProxyAndRetryIfNeeded()
                                 if currentVM.isInProgress {
@@ -196,6 +197,7 @@ struct FitLogApp: App {
                 currentVM.processPendingIntentActions()
                 if !FitLogUITestLaunch.isActive {
                     userPreferences.recordForegroundResume()
+                    FunnelCountsUploader.shared.scheduleUploadIfNeeded()
                 }
                 if authVM.isLoggedIn || authVM.usesLocalOnlyMode, !FitLogUITestLaunch.isActive {
                     aiService.wakeProxyHostIfNeeded()

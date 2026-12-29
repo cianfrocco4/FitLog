@@ -559,7 +559,7 @@ You do **not** declare “OpenAI collects data” as a separate tracking partner
 | Type                         | Why omitted                                                                                              |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Advertising Data             | No IDFA / ads                                                                                            |
-| Usage Data / Analytics       | `AnalyticsService` is local OSLog only — not a third-party analytics product collecting for your servers |
+| Usage Data / Analytics       | On-device OSLog plus anonymous daily paywall funnel counts to our proxy. No third-party analytics SDK. Counts are not linked to identity |
 | Diagnostics                  | No Crashlytics/Sentry in the shipping app today                                                          |
 | Email Address / Name         | Optional Sign in with Apple stays in local `UserDefaults`                                                |
 | Photos or Videos             | Progress photos stay strictly on-device                                                                  |

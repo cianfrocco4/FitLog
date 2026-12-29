@@ -108,6 +108,16 @@ Use `https://your-app-name.fly.dev` as the base URL.
 
 - **GET** `/health` — returns `{"ok":true,"service":"fitlog-proxy","formGuide":true}`. Does **not** call OpenAI or MuscleWiki. The iOS app pings this on launch when using proxy base URLs so hosts that sleep after idle (e.g. Render free tier) start warming up before the user needs AI or form guide features.
 
+### Paywall funnel counts
+
+- **POST** `/v1/funnel-counts`
+- Requires `X-FitLog-Proxy-Secret`. Does **not** use App Attest, `X-FitLog-RC-User`, or any device identifier.
+- Body (unknown keys or values → **400**): `{ "day": "YYYY-MM-DD", "app_version": "1.6", "counts": { "paywall_shown": 2 } }`
+- Body limit **4096** bytes. Global in-memory rate limit default **30**/min (`FUNNEL_COUNTS_RATE_LIMIT_PER_MIN`).
+- This route does not log the request IP or headers. Each accepted batch emits one stdout line: `funnel_counts {"day","app_version","counts"}`.
+- Running totals are kept **in memory** per `day|app_version`. They reset on process restart or Render spin-down. There is no paid disk, Postgres, or Key Value store.
+- To read totals from Render logs, filter for `funnel_counts` and sum `counts` by `day` and `app_version`. Durable persistence would need owner-approved paid infrastructure.
+
 ### OpenAI (Chat Completions)
 
 Single forwarding endpoint, same shape as OpenAI Chat Completions:
