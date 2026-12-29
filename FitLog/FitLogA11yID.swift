@@ -155,6 +155,7 @@ enum FitLogA11yID {
     static let weeklyRecapBannerDismiss = "fitlog.home.weeklyRecap.dismiss"
     static let historyProgressBodyMeasurements = "fitlog.history.progress.bodyMeasurements"
     static let historyProgressProgressPhotos = "fitlog.history.progress.progressPhotos"
+    static let historyShareSummary = "fitlog.history.shareSummary"
     static func previousSetColumn(setNumber: Int) -> String {
         PreviousSetColumnAccessibility.identifier(setNumber: setNumber)
     }

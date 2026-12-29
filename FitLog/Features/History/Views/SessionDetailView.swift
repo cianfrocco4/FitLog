@@ -18,6 +18,7 @@ struct SessionDetailView: View {
     @State private var confirmDeleteSession = false
     @State private var pendingStartAgainReplace: PendingWorkoutReplace?
     @State private var prKindsBySetId: [UUID: [PersonalRecordEvent.Kind]] = [:]
+    @State private var shareSummary: WorkoutCompletionSummary?
 
     private var endDate: Date { session.endTime ?? session.startTime }
 
@@ -68,6 +69,17 @@ struct SessionDetailView: View {
             }
             if session.isCompleted {
                 Section {
+                    if HistoryShareSummaryAvailability.canShare(session) {
+                        Button {
+                            shareSummary = dataVM.buildWorkoutCompletionSummary(session: session)
+                        } label: {
+                            Label("Share summary", systemImage: "square.and.arrow.up")
+                        }
+                        .tint(FitlogPalette.accent)
+                        .accessibilityIdentifier(FitLogA11yID.historyShareSummary)
+                        .accessibilityLabel("Share summary")
+                        .accessibilityHint("Opens a preview to share a full-workout story card")
+                    }
                     if canStartAgainToday {
                         Button {
                             startAgainFromCompletedSession(
@@ -95,11 +107,7 @@ struct SessionDetailView: View {
                     .tint(FitlogPalette.accent)
                     .accessibilityHint("Starts a new workout today with these exercises and last sets. This history entry stays unchanged.")
                 } footer: {
-                    if canStartAgainToday {
-                        Text("Continue keeps this session’s logged sets. Repeat workout starts a new session today with those sets ready to log. This history entry stays unchanged.")
-                    } else {
-                        Text("Starts a new session today with the same exercises. Last weights, reps, and cardio are filled in for you to log. This history entry stays unchanged.")
-                    }
+                    Text(sessionActionsFooter)
                 }
             }
             let sessionCardio = CardioSessionAggregatesCalculator.aggregates(
@@ -167,9 +175,28 @@ struct SessionDetailView: View {
             pending: $pendingStartAgainReplace,
             onAfterReplace: { openCurrentWorkoutSheet?() }
         )
+        .sheet(item: $shareSummary) { summary in
+            WorkoutSummaryStoryPreviewSheet(
+                summary: summary,
+                displayUnit: userPreferences.weightDisplayUnit
+            )
+        }
         .onAppear {
             rebuildSessionDetailPRMap()
         }
+    }
+
+    private var sessionActionsFooter: String {
+        var parts: [String] = []
+        if HistoryShareSummaryAvailability.canShare(session) {
+            parts.append("Share a story card of this session. Notes and readiness stay off the card.")
+        }
+        if canStartAgainToday {
+            parts.append("Continue keeps this session’s logged sets. Repeat workout starts a new session today with those sets ready to log. This history entry stays unchanged.")
+        } else {
+            parts.append("Starts a new session today with the same exercises. Last weights, reps, and cardio are filled in for you to log. This history entry stays unchanged.")
+        }
+        return parts.joined(separator: " ")
     }
 
     private func rebuildSessionDetailPRMap() {
