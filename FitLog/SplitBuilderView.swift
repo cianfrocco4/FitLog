@@ -43,7 +43,11 @@ struct SplitBuilderView: View {
                     hydrateFromState: hydrateFromState != nil,
                     hydrateSplitPresetId: hydrateSplitPresetId
                 ) {
-                    DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
+                    DynamicProgramBuilderView(
+                        viewModel: viewModel,
+                        isDirectEditorRoot: true,
+                        onDismissBuilder: dismissBuilderSheet
+                    )
                 } else {
                     ProgramBuilderEntryView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
                 }

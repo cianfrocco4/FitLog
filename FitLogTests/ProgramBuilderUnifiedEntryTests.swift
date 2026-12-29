@@ -50,6 +50,12 @@ import Testing
         #expect(ProgramBuilderCopy.rampInToggleTitle(unifiedEntryEnabled: false) == "Week-1 Ramp-in")
         #expect(RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(unifiedEntryEnabled: true) == false)
         #expect(RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(unifiedEntryEnabled: false) == true)
+        #expect(
+            RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(
+                unifiedEntryEnabled: true,
+                isDirectEditorRoot: true
+            )
+        )
     }
 
     @Test func splitRow_exposesTappedPresetID() {

@@ -101,10 +101,13 @@ enum ProgramBuilderRecommendation {
 }
 
 enum RampInBuilderTogglePlacement {
+    /// Downstream Guided Coach / Templates / Advanced Builder hide Ramp-in when
+    /// unified entry already showed it. Direct editor roots have no entry screen.
     static func showsOnDownstreamBuilderScreen(
-        unifiedEntryEnabled: Bool = ProgramBuilderUnifiedEntryFlag.isEnabled()
+        unifiedEntryEnabled: Bool = ProgramBuilderUnifiedEntryFlag.isEnabled(),
+        isDirectEditorRoot: Bool = false
     ) -> Bool {
-        !unifiedEntryEnabled
+        isDirectEditorRoot || !unifiedEntryEnabled
     }
 }
 

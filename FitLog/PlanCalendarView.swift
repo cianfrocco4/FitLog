@@ -921,10 +921,6 @@ struct PlanCalendarView: View {
     }
 
     private func presentSplitBuilderAfterDismissal() {
-        if ProgramBuilderUnifiedEntryFlag.isEnabled() {
-            presentSplitBuilder()
-            return
-        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             presentSplitBuilder()

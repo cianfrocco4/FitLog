@@ -1169,6 +1169,7 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
             .sheet(isPresented: $showActiveProgramDetail) {
                 ActiveProgramDetailView()
