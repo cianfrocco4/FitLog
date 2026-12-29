@@ -39,6 +39,7 @@ struct PlanCalendarView: View {
     @State private var showProgramBuilder = false
     @State private var showSplitBuilder = false
     @State private var pendingSplitPresetId: UUID?
+    @State private var presentBuilderAfterLineupDismiss = false
     @State private var showActiveProgramDetail = false
     @State private var showPremiumPaywall = false
     @State private var showCalendarTips = false
@@ -253,11 +254,11 @@ struct PlanCalendarView: View {
                 WeekOverrideSheet(weekContaining: item.anchor)
                     .environment(dataVM)
             }
-            .sheet(isPresented: $showProgramBuilder) {
+            .sheet(isPresented: $showProgramBuilder, onDismiss: presentPendingBuilderAfterLineupDismiss) {
                 ProgramBuilderSheet(
                     onBuildProgram: {
+                        presentBuilderAfterLineupDismiss = true
                         showProgramBuilder = false
-                        presentSplitBuilderAfterDismissal()
                     },
                     onViewActiveProgram: {
                         showProgramBuilder = false
@@ -920,15 +921,10 @@ struct PlanCalendarView: View {
         showSplitBuilder = true
     }
 
-    private func presentSplitBuilderAfterDismissal() {
-        if ProgramBuilderUnifiedEntryFlag.isEnabled() {
-            presentSplitBuilder()
-            return
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            presentSplitBuilder()
-        }
+    private func presentPendingBuilderAfterLineupDismiss() {
+        guard presentBuilderAfterLineupDismiss else { return }
+        presentBuilderAfterLineupDismiss = false
+        presentSplitBuilder()
     }
 
     private func presentNewWorkoutFromPlan() {

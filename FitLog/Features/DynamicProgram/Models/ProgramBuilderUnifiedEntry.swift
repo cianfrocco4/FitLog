@@ -106,6 +106,14 @@ enum RampInBuilderTogglePlacement {
     ) -> Bool {
         !unifiedEntryEnabled
     }
+
+    /// Direct editor journeys skip the entry screen, so they still need the toggle.
+    static func showsOnDirectEditor(
+        skippedEntryScreen: Bool,
+        unifiedEntryEnabled: Bool = ProgramBuilderUnifiedEntryFlag.isEnabled()
+    ) -> Bool {
+        skippedEntryScreen || showsOnDownstreamBuilderScreen(unifiedEntryEnabled: unifiedEntryEnabled)
+    }
 }
 
 enum PlanSplitRowLoad {

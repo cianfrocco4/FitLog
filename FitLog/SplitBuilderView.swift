@@ -43,7 +43,13 @@ struct SplitBuilderView: View {
                     hydrateFromState: hydrateFromState != nil,
                     hydrateSplitPresetId: hydrateSplitPresetId
                 ) {
-                    DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
+                    DynamicProgramBuilderView(
+                        viewModel: viewModel,
+                        onDismissBuilder: dismissBuilderSheet,
+                        showsRampInToggle: RampInBuilderTogglePlacement.showsOnDirectEditor(
+                            skippedEntryScreen: true
+                        )
+                    )
                 } else {
                     ProgramBuilderEntryView(viewModel: viewModel, onDismissBuilder: dismissBuilderSheet)
                 }

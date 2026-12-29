@@ -86,6 +86,8 @@ struct DynamicProgramBuilderView: View {
     var hidesBuilderModePicker: Bool = false
     /// Dismisses the full builder sheet (not just a nested navigation destination).
     var onDismissBuilder: (() -> Void)? = nil
+    /// When nil, follow the unified-entry placement rule for downstream screens.
+    var showsRampInToggle: Bool? = nil
     @EnvironmentObject private var aiService: AIService
     @Environment(DataManager.self) private var dataManager
     @Environment(EntitlementStore.self) private var entitlementStore
@@ -562,7 +564,7 @@ struct DynamicProgramBuilderView: View {
             }
 
             Section("Essentials") {
-                if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
+                if showsRampInToggle ?? RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
                     RampInProgramToggleSection()
                 }
                 TextField("Program name", text: $viewModel.request.programName)
