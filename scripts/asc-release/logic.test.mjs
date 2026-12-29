@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 
 import {
@@ -1088,6 +1089,179 @@ describe("screenshot planning", () => {
       assert.match(text, /POST \/v1\/appScreenshots/);
       assert.match(text, /PATCH \/v1\/appScreenshots\/\{id\}/);
     });
+  });
+
+  it("plans the committed 00-log-every-set.png first in the 7-image v1.6 set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const committed = path.join(repoRoot, "store-assets/screenshots");
+    // The approved PNG is committed as base64 text and decoded by asc-release.yml.
+    const encoded = fs.readFileSync(path.join(committed, "00-log-every-set.png.b64"), "utf8");
+    const approved = Buffer.from(encoded, "base64");
+    assert.equal(approved.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.deepEqual(readPngDimensions(approved), { width: 1320, height: 2868 });
+    assert.equal(md5Hex(approved), "41dd69c3ab95200e87058baa4dd2a197");
+    assert.deepEqual(
+      fs.readdirSync(committed).filter((name) => name.toLowerCase().endsWith(".png")).sort(),
+      [],
+      "no file with a .png name is committed; the image ships as .png.b64"
+    );
+    const captures = [
+      "01-readiness.png",
+      "02-active-workout.png",
+      "03-history.png",
+      "04-coach.png",
+      "05-pr-share-card.png",
+      "06-paywall.png",
+    ];
+    withTempDir((dir) => {
+      for (const name of captures) {
+        fs.writeFileSync(path.join(dir, name), makePng(1320, 2868));
+      }
+      const before = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(before.ok, true, before.errors.join("; "));
+      assert.deepEqual(before.plan.screenshots.map((shot) => shot.fileName), captures);
+
+      // Mirrors the "Add committed store screenshots" step in asc-release.yml.
+      for (const name of fs.readdirSync(committed).filter((n) => n.endsWith(".png.b64"))) {
+        const decoded = Buffer.from(fs.readFileSync(path.join(committed, name), "utf8"), "base64");
+        fs.writeFileSync(path.join(dir, name.slice(0, -".b64".length)), decoded);
+      }
+      const after = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(after.ok, true, after.errors.join("; "));
+      assert.equal(after.plan.displayType, "APP_IPHONE_67");
+      assert.deepEqual(after.plan.screenshots.map((shot) => shot.fileName), [
+        "00-log-every-set.png",
+        ...captures,
+      ]);
+      assert.equal(after.plan.screenshots[0].checksum, "41dd69c3ab95200e87058baa4dd2a197");
+    });
+  });
+
+  it("fails closed when the screenshot source has no captures the planner would find", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/asc-release.yml"), "utf8");
+    const stepStart = workflow.indexOf("      - name: Add committed store screenshots\n");
+    const runStart = workflow.indexOf("      - name: Run App Store Connect action\n");
+    const step = workflow.slice(stepStart, runStart);
+    const marker = "        run: |\n";
+    const script = step
+      .slice(step.indexOf(marker) + marker.length)
+      .split("\n")
+      .map((line) => (line.startsWith("          ") ? line.slice(10) : line))
+      .join("\n");
+    const captures = [
+      "01-readiness.png",
+      "02-active-workout.png",
+      "03-history.png",
+      "04-coach.png",
+      "05-pr-share-card.png",
+      "06-paywall.png",
+    ];
+    const listFiles = (dir) =>
+      fs.readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((name) => fs.statSync(path.join(dir, name)).isFile())
+        .sort();
+    const runStep = (env) =>
+      spawnSync("bash", ["-c", script], {
+        cwd: repoRoot,
+        env: { ...process.env, SCREENSHOTS_RUN_ID: "", SCREENSHOTS_DIR: "", ...env },
+        encoding: "utf8",
+      });
+
+    const failures = [
+      {
+        label: "empty artifact folder",
+        artifact: true,
+        setup: () => {},
+      },
+      {
+        label: "screenshots_dir with no PNGs",
+        artifact: false,
+        setup: (dir) => fs.writeFileSync(path.join(dir, "notes.txt"), "no captures"),
+      },
+      {
+        label: "artifact folder containing only an empty nested folder",
+        artifact: true,
+        setup: (dir) => fs.mkdirSync(path.join(dir, "carbide-screenshots")),
+      },
+      {
+        label: "captures only in two nested folders",
+        artifact: true,
+        setup: (dir) => {
+          fs.mkdirSync(path.join(dir, "a"));
+          fs.mkdirSync(path.join(dir, "b"));
+          fs.writeFileSync(path.join(dir, "a", captures[0]), makePng(1320, 2868));
+          fs.writeFileSync(path.join(dir, "b", captures[1]), makePng(1320, 2868));
+        },
+      },
+    ];
+    for (const failure of failures) {
+      withTempDir((root) => {
+        const dir = failure.artifact ? path.join(root, "asc-screenshots") : root;
+        fs.mkdirSync(dir, { recursive: true });
+        failure.setup(dir);
+        const before = listFiles(dir);
+        const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+        assert.equal(planned.ok, false, `${failure.label}: planner should reject this source`);
+        const result = failure.artifact
+          ? runStep({ SCREENSHOTS_RUN_ID: "52537160594", RUNNER_TEMP: root })
+          : runStep({ SCREENSHOTS_DIR: dir });
+        assert.notEqual(result.status, 0, `${failure.label}: step should fail`);
+        assert.match(result.stderr, /No \.png screenshots found/, failure.label);
+        assert.deepEqual(listFiles(dir), before, `${failure.label}: step must inject nothing`);
+      });
+    }
+
+    const successes = [
+      { label: "flat screenshots_dir", artifact: false, sub: "" },
+      { label: "nested artifact folder", artifact: true, sub: "carbide-screenshots" },
+    ];
+    for (const success of successes) {
+      withTempDir((root) => {
+        const dir = success.artifact ? path.join(root, "asc-screenshots") : root;
+        const target = path.join(dir, success.sub);
+        fs.mkdirSync(target, { recursive: true });
+        for (const name of captures) {
+          fs.writeFileSync(path.join(target, name), makePng(1320, 2868));
+        }
+        const result = success.artifact
+          ? runStep({ SCREENSHOTS_RUN_ID: "52537160594", RUNNER_TEMP: root })
+          : runStep({ SCREENSHOTS_DIR: dir });
+        assert.equal(result.status, 0, `${success.label}: ${result.stderr}`);
+        const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+        assert.equal(planned.ok, true, planned.errors.join("; "));
+        assert.deepEqual(
+          planned.plan.screenshots.map((shot) => shot.fileName),
+          ["00-log-every-set.png", ...captures],
+          success.label
+        );
+        assert.equal(planned.plan.screenshots[0].checksum, "41dd69c3ab95200e87058baa4dd2a197");
+      });
+    }
+  });
+
+  it("adds committed store screenshots only when a screenshots input is set", () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/asc-release.yml"), "utf8");
+    const stepStart = workflow.indexOf("      - name: Add committed store screenshots\n");
+    assert.notEqual(stepStart, -1);
+    const runStart = workflow.indexOf("      - name: Run App Store Connect action\n");
+    assert.ok(stepStart < runStart, "store screenshots are copied before the App Store Connect action");
+    const step = workflow.slice(stepStart, runStart);
+    assert.match(
+      step,
+      /if: github\.event_name == 'workflow_dispatch' && \(inputs\.screenshots_run_id != '' \|\| inputs\.screenshots_dir != ''\)/
+    );
+    assert.match(step, /store-assets\/screenshots/);
+    // The screenshot directory passed to the script is unchanged.
+    assert.ok(
+      workflow.includes(
+        "ASC_SCREENSHOTS_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.screenshots_run_id != '' && format('{0}/asc-screenshots', runner.temp) || (github.event_name == 'workflow_dispatch' && inputs.screenshots_dir || '') }}"
+      )
+    );
+    const options = readOptions({ ASC_ACTION: "submit", ASC_DRY_RUN: "1" });
+    assert.equal(options.screenshotsDir, null);
   });
 
   it("treats COMPLETE as the only successful screenshot delivery state", () => {
