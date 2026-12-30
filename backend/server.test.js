@@ -21,6 +21,7 @@ const {
   resetRateBuckets,
   getFunnelCountTotals,
   resetFunnelCountTotals,
+  logFunnelCountsReset,
 } = require('./server');
 const { signSessionJwt } = require('./session');
 
@@ -1227,6 +1228,84 @@ describe('POST /v1/funnel-counts', () => {
       totals.find((row) => row.day === '2026-12-26' && row.app_version === '1.7')?.counts,
       { paywall_shown: 2 },
     );
+  });
+
+  function addCounts(into, counts) {
+    for (const [key, value] of Object.entries(counts)) {
+      into[key] = (into[key] || 0) + value;
+    }
+  }
+
+  function recoverFunnelTotalsFromLogs(lines) {
+    const recovered = {};
+    let lifetimeLast = {};
+    const flushLifetime = () => {
+      for (const [bucket, counts] of Object.entries(lifetimeLast)) {
+        recovered[bucket] = recovered[bucket] || {};
+        addCounts(recovered[bucket], counts);
+      }
+      lifetimeLast = {};
+    };
+    for (const line of lines) {
+      if (line === 'funnel_counts_reset') {
+        flushLifetime();
+        continue;
+      }
+      if (!line.startsWith('funnel_counts_total ')) continue;
+      const row = JSON.parse(line.slice('funnel_counts_total '.length));
+      lifetimeLast[`${row.day}|${row.app_version}`] = { ...row.counts };
+    }
+    flushLifetime();
+    return recovered;
+  }
+
+  it('recovers accepted totals across a process restart from logs', async () => {
+    resetRateBuckets();
+    resetFunnelCountTotals();
+    const lines = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      lines.push(args.map(String).join(' '));
+    };
+    try {
+      logFunnelCountsReset();
+      assert.equal((await postFunnel({
+        day: '2026-12-24',
+        app_version: '1.6',
+        counts: { paywall_shown: 5, trial_started: 1 },
+      })).status, 200);
+      assert.equal((await postFunnel({
+        day: '2026-12-24',
+        app_version: '1.6',
+        counts: { paywall_shown: 2 },
+      })).status, 200);
+
+      resetFunnelCountTotals();
+      logFunnelCountsReset();
+      assert.equal((await postFunnel({
+        day: '2026-12-24',
+        app_version: '1.6',
+        counts: { paywall_shown: 3, purchase_started: 1 },
+      })).status, 200);
+    } finally {
+      console.log = origLog;
+    }
+
+    const totals = parseFunnelTotalLines(lines);
+    assert.equal(totals.length, 3);
+    assert.deepEqual(totals[2].counts, { paywall_shown: 3, purchase_started: 1 });
+    assert.notDeepEqual(totals[2].counts, {
+      paywall_shown: 10,
+      trial_started: 1,
+      purchase_started: 1,
+    });
+
+    const recovered = recoverFunnelTotalsFromLogs(lines);
+    assert.deepEqual(recovered['2026-12-24|1.6'], {
+      paywall_shown: 10,
+      trial_started: 1,
+      purchase_started: 1,
+    });
   });
 });
 

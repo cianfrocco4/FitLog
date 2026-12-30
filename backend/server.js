@@ -73,6 +73,7 @@ const {
   addToTotals,
   getFunnelCountTotals,
   resetFunnelCountTotals,
+  logFunnelCountsReset,
   logFunnelCountsTotal,
   readBodyLimited,
 } = require('./funnelCounts');
@@ -1119,6 +1120,7 @@ function createServer() {
 }
 
 if (require.main === module) {
+  logFunnelCountsReset();
   const server = createServer();
   const port = process.env.PORT || 3000;
   server.listen(port, () => {
@@ -1143,4 +1145,5 @@ module.exports = {
   isTrustedProxyPeer,
   getFunnelCountTotals,
   resetFunnelCountTotals,
+  logFunnelCountsReset,
 };

@@ -127,7 +127,15 @@ function resetFunnelCountTotals() {
 }
 
 /**
+ * Mark a new process lifetime. In-memory totals start at zero after this line.
+ */
+function logFunnelCountsReset() {
+  console.log('funnel_counts_reset');
+}
+
+/**
  * Emit combined running totals for a day|app_version (no request/batch metadata).
+ * Counts cover accepted batches since the latest funnel_counts_reset.
  * @param {{ day: string, app_version: string, counts: Record<string, number> }} entry
  */
 function logFunnelCountsTotal(entry) {
@@ -160,6 +168,7 @@ module.exports = {
   addToTotals,
   getFunnelCountTotals,
   resetFunnelCountTotals,
+  logFunnelCountsReset,
   logFunnelCountsTotal,
   readBodyLimited,
   isAllowedCountKey,

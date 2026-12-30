@@ -114,9 +114,9 @@ Use `https://your-app-name.fly.dev` as the base URL.
 - Requires `X-FitLog-Proxy-Secret`. Does **not** use App Attest, `X-FitLog-RC-User`, or any device identifier.
 - Body (unknown keys or values → **400**): `{ "day": "YYYY-MM-DD", "app_version": "1.6", "counts": { "paywall_shown": 2 } }`
 - Body limit **4096** bytes. Global in-memory rate limit default **30**/min (`FUNNEL_COUNTS_RATE_LIMIT_PER_MIN`).
-- This route does not log the request IP or headers. Individual uploads are not logged. After each accepted batch, stdout gets one line with the **updated combined** totals for that `day|app_version`: `funnel_counts_total {"day","app_version","counts"}` (`counts` is the running sum in memory).
+- This route does not log the request IP or headers. Individual uploads are not logged. On process start, stdout gets `funnel_counts_reset`. After each accepted batch, stdout gets one line with the **updated combined** totals for that `day|app_version` since the latest reset: `funnel_counts_total {"day","app_version","counts"}` (`counts` is the running sum in memory for the current process lifetime).
 - Running totals are kept **in memory** per `day|app_version`. They reset on process restart or Render spin-down. There is no paid disk, Postgres, or Key Value store.
-- To read totals from Render logs, take the **last** `funnel_counts_total` line for each `day` and `app_version` pair. Durable persistence would need owner-approved paid infrastructure.
+- To read totals from Render logs, split the stream at each `funnel_counts_reset`. For each process lifetime, take the **last** `funnel_counts_total` line for each `day` and `app_version` pair, then **sum** those last lines across lifetimes. The last line of the current process is not the day's total after a restart. Durable persistence would need owner-approved paid infrastructure.
 
 ### OpenAI (Chat Completions)
 
