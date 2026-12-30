@@ -2583,7 +2583,12 @@ struct CurrentWorkoutPullUpSheet: View {
             let wasCompleted = currentVM.currentSession?.completedExerciseIds.contains(exerciseId) == true
             currentVM.markExerciseCompleted(exerciseId: exerciseId)
             if offerAutoDoneUndo, !wasCompleted {
-                pendingUndoSet = nil
+                // Replace only this exercise's just-logged set undo so an unrelated
+                // delete, drop, or other-exercise undo stays available on the snackbar.
+                if pendingUndoSet?.kind == .logged,
+                   pendingUndoSet?.set.id == logs[index].loggedSets.last?.id {
+                    pendingUndoSet = nil
+                }
                 scheduleAutoDoneUndo(exerciseId: exerciseId, exerciseIndex: index)
             }
         }
