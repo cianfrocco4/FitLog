@@ -2066,6 +2066,13 @@ struct CurrentWorkoutPullUpSheet: View {
                     workingSetCount: log.workingSetCount,
                     recommendedSets: displayedRecommendedSets(for: log.workoutExercise)
                 )
+                if let sessionAfter = currentVM.currentSession {
+                    currentVM.restoreWorkoutRound(
+                        activeExerciseIds: undo.activeExerciseIds,
+                        completedExerciseIds: sessionAfter.completedExerciseIds,
+                        supersetTagsByLogId: undo.supersetTagsByLogId
+                    )
+                }
             }
         case .logged:
             _ = currentVM.deleteSet(id: undo.set.id)
@@ -5665,6 +5672,9 @@ struct CurrentWorkoutPullUpSheet: View {
     private func deleteLoggedSet(exerciseIndex: Int, setIndex: Int, set: LoggedSet) {
         clearEditingSetIfNeeded(setId: set.id)
         let deletedSetId = set.id
+        let activeSnapshot = currentVM.currentSession?.activeExerciseIds ?? []
+        let completedSnapshot = currentVM.currentSession?.completedExerciseIds ?? []
+        let supersetSnapshot = currentSupersetTags()
         currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
         let revertedExerciseId = reconcileAutoDoneAfterTriggeringSetDeleted(
             exerciseIndex: exerciseIndex,
@@ -5674,6 +5684,9 @@ struct CurrentWorkoutPullUpSheet: View {
             exerciseIndex: exerciseIndex,
             insertAt: setIndex,
             set: set,
+            activeExerciseIds: activeSnapshot,
+            completedExerciseIds: completedSnapshot,
+            supersetTagsByLogId: supersetSnapshot,
             autoDoneCompletionRevertedExerciseId: revertedExerciseId
         )
         pendingUndoSet = undo

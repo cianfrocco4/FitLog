@@ -218,6 +218,70 @@ struct ActiveWorkoutAutoDoneTests {
         #expect(log.lastProgressSetId == workingId)
     }
 
+    @Test func restoreDeletedTriggeringSet_keepsPreDeletePrimaryExercise() throws {
+        let container = try makeInMemoryContainer()
+        let dm = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        let exerciseA = UUID()
+        let exerciseB = UUID()
+        let weA = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: exerciseA, nameAtTimeOfLog: "A")),
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        let weB = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: exerciseB, nameAtTimeOfLog: "B")),
+            recommendedSets: 3,
+            recommendedReps: "8"
+        )
+        vm.currentSession = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Session", exercises: [weA, weB]),
+            startTime: Date(),
+            exerciseLogs: [
+                ExerciseLog(id: UUID(), workoutExercise: weA, loggedSets: []),
+                ExerciseLog(id: UUID(), workoutExercise: weB, loggedSets: [])
+            ],
+            activeExerciseIds: [exerciseA, exerciseB]
+        )
+        for _ in 0..<3 {
+            #expect(vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        vm.markExerciseCompleted(exerciseId: exerciseA)
+        vm.setPrimaryExercise(exerciseId: exerciseB)
+        let activeBeforeDelete = try #require(vm.currentSession?.activeExerciseIds)
+        #expect(activeBeforeDelete.first == exerciseB)
+        let lastId = try #require(vm.currentSession?.exerciseLogs[0].lastProgressSetId)
+        vm.deleteSet(id: lastId)
+        vm.reconcileAutoDoneAfterDeletingTriggeringSet(
+            exerciseId: exerciseA,
+            workingSetCount: 2,
+            recommendedSets: 3,
+            deletedSetWasAutoDoneTrigger: true
+        )
+        vm.insertLoggedSet(
+            LoggedSet(id: lastId, weight: 100, reps: 8, restTime: 90, timestamp: Date(), setType: .working),
+            exerciseIndex: 0,
+            at: 2
+        )
+        vm.reconcileAutoDoneAfterRestoringDeletedTriggeringSet(
+            exerciseId: exerciseA,
+            workingSetCount: 3,
+            recommendedSets: 3
+        )
+        let sessionAfter = try #require(vm.currentSession)
+        vm.restoreWorkoutRound(
+            activeExerciseIds: activeBeforeDelete,
+            completedExerciseIds: sessionAfter.completedExerciseIds,
+            supersetTagsByLogId: [:]
+        )
+        let restored = try #require(vm.currentSession)
+        #expect(restored.activeExerciseIds == activeBeforeDelete)
+        #expect(restored.completedExerciseIds.contains(exerciseA))
+    }
+
     @Test func restoreDeletedTriggeringSet_reappliesAutoDoneCompletion() throws {
         let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
         fixture.vm.currentSession = fixture.session
