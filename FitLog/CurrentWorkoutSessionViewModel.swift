@@ -2048,6 +2048,19 @@ final class CurrentWorkoutSessionViewModel {
         markExerciseNotCompleted(exerciseId: exerciseId)
     }
 
+    /// Swipe-delete undo for a set that had reverted auto-done completion.
+    func reconcileAutoDoneAfterRestoringDeletedTriggeringSet(
+        exerciseId: UUID,
+        workingSetCount: Int,
+        recommendedSets: Int
+    ) {
+        guard recommendedSets > 0, workingSetCount >= recommendedSets else { return }
+        guard let session = currentSession,
+              !session.completedExerciseIds.contains(exerciseId)
+        else { return }
+        markExerciseCompleted(exerciseId: exerciseId)
+    }
+
     // MARK: - Starting a workout while another may be active
 
     /// Whether the in-progress session is the same logical plan as the workout being started.

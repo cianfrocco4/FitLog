@@ -782,6 +782,8 @@ struct CurrentWorkoutPullUpSheet: View {
         let expandedExerciseIndex: Int?
         let supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
         let dropIndex: Int?
+        /// Exercise whose auto-done completion was reverted by this delete; restore on undo insert.
+        let autoDoneCompletionRevertedExerciseId: UUID?
 
         init(
             exerciseIndex: Int,
@@ -793,7 +795,8 @@ struct CurrentWorkoutPullUpSheet: View {
             completedExerciseIds: [UUID] = [],
             expandedExerciseIndex: Int? = nil,
             supersetTagsByLogId: [UUID: ExerciseSupersetTag?] = [:],
-            dropIndex: Int? = nil
+            dropIndex: Int? = nil,
+            autoDoneCompletionRevertedExerciseId: UUID? = nil
         ) {
             self.id = UUID()
             self.exerciseIndex = exerciseIndex
@@ -806,6 +809,7 @@ struct CurrentWorkoutPullUpSheet: View {
             self.expandedExerciseIndex = expandedExerciseIndex
             self.supersetTagsByLogId = supersetTagsByLogId
             self.dropIndex = dropIndex
+            self.autoDoneCompletionRevertedExerciseId = autoDoneCompletionRevertedExerciseId
         }
     }
 
@@ -2008,14 +2012,16 @@ struct CurrentWorkoutPullUpSheet: View {
         deferredAutoDoneUndoQueue.removeAll { $0.exerciseId == exerciseId }
     }
 
+    @discardableResult
     private func reconcileAutoDoneAfterTriggeringSetDeleted(
         exerciseIndex: Int,
         deletedSetId: UUID
-    ) {
+    ) -> UUID? {
         guard let session = currentVM.currentSession,
               session.exerciseLogs.indices.contains(exerciseIndex),
               let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
-        else { return }
+        else { return nil }
+        let wasCompleted = session.completedExerciseIds.contains(exerciseId)
         let deletedSetWasTrigger = autoDoneReferencesTriggeringSet(exerciseId: exerciseId, setId: deletedSetId)
         let log = session.exerciseLogs[exerciseIndex]
         let recommended = displayedRecommendedSets(for: log.workoutExercise)
@@ -2029,6 +2035,11 @@ struct CurrentWorkoutPullUpSheet: View {
             clearAutoDoneUndoState(forExerciseId: exerciseId)
         }
         discardStaleDeferredAutoDoneUndoIfNeeded()
+        let stillCompleted = currentVM.currentSession?.completedExerciseIds.contains(exerciseId) == true
+        if wasCompleted, !stillCompleted, deletedSetWasTrigger {
+            return exerciseId
+        }
+        return nil
     }
 
     private func applyPendingAutoDoneUndo() {
@@ -2046,6 +2057,16 @@ struct CurrentWorkoutPullUpSheet: View {
         switch undo.kind {
         case .deleted:
             currentVM.insertLoggedSet(undo.set, exerciseIndex: undo.exerciseIndex, at: undo.insertAt)
+            if let exerciseId = undo.autoDoneCompletionRevertedExerciseId,
+               let session = currentVM.currentSession,
+               session.exerciseLogs.indices.contains(undo.exerciseIndex) {
+                let log = session.exerciseLogs[undo.exerciseIndex]
+                currentVM.reconcileAutoDoneAfterRestoringDeletedTriggeringSet(
+                    exerciseId: exerciseId,
+                    workingSetCount: log.workingSetCount,
+                    recommendedSets: displayedRecommendedSets(for: log.workoutExercise)
+                )
+            }
         case .logged:
             _ = currentVM.deleteSet(id: undo.set.id)
             currentVM.cancelRestTimer()
@@ -2582,7 +2603,8 @@ struct CurrentWorkoutPullUpSheet: View {
             moveOnFromExercise(
                 at: index,
                 markFinished: !isSupersetLoggingContext(exerciseIndex: index),
-                offerAutoDoneUndo: true
+                offerAutoDoneUndo: true,
+                triggeringLoggedSetId: log.lastProgressSetId
             )
         }
     }
@@ -2612,7 +2634,13 @@ struct CurrentWorkoutPullUpSheet: View {
         else { return false }
         pendingAutoAdvanceLogId = nil
         let keepRound = isSupersetLoggingContext(exerciseIndex: index)
-        moveOnFromExercise(at: index, markFinished: !keepRound, offerAutoDoneUndo: true)
+        let log = logs[index]
+        moveOnFromExercise(
+            at: index,
+            markFinished: !keepRound,
+            offerAutoDoneUndo: true,
+            triggeringLoggedSetId: log.lastProgressSetId
+        )
         return true
     }
 
@@ -2685,7 +2713,12 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     /// Leaves the exercise. `markFinished` records it complete. Superset rounds stay intact until an explicit skip or Done.
-    private func moveOnFromExercise(at index: Int, markFinished: Bool, offerAutoDoneUndo: Bool = false) {
+    private func moveOnFromExercise(
+        at index: Int,
+        markFinished: Bool,
+        offerAutoDoneUndo: Bool = false,
+        triggeringLoggedSetId: UUID? = nil
+    ) {
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else { return }
         let nextIndex = nextFocusIndex(after: index, logs: logs)
         if markFinished, let exerciseId = logs[index].workoutExercise.exerciseId {
@@ -2695,7 +2728,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 queueAutoDoneUndo(
                     exerciseId: exerciseId,
                     exerciseIndex: index,
-                    triggeringLoggedSetId: logs[index].loggedSets.last?.id
+                    triggeringLoggedSetId: triggeringLoggedSetId ?? logs[index].lastProgressSetId
                 )
             }
         }
@@ -5632,17 +5665,18 @@ struct CurrentWorkoutPullUpSheet: View {
     private func deleteLoggedSet(exerciseIndex: Int, setIndex: Int, set: LoggedSet) {
         clearEditingSetIfNeeded(setId: set.id)
         let deletedSetId = set.id
-        let undo = PendingUndoSet(
-            exerciseIndex: exerciseIndex,
-            insertAt: setIndex,
-            set: set
-        )
-        pendingUndoSet = undo
         currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
-        reconcileAutoDoneAfterTriggeringSetDeleted(
+        let revertedExerciseId = reconcileAutoDoneAfterTriggeringSetDeleted(
             exerciseIndex: exerciseIndex,
             deletedSetId: deletedSetId
         )
+        let undo = PendingUndoSet(
+            exerciseIndex: exerciseIndex,
+            insertAt: setIndex,
+            set: set,
+            autoDoneCompletionRevertedExerciseId: revertedExerciseId
+        )
+        pendingUndoSet = undo
         resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {

@@ -1185,6 +1185,11 @@ extension ExerciseLog {
         loggedSets.filter(\.countsTowardRecommendedSets).count
     }
 
+    /// Last logged set that counts toward `recommendedSets` (ignores warm-ups appended later).
+    var lastProgressSetId: UUID? {
+        loggedSets.last(where: \.countsTowardRecommendedSets)?.id
+    }
+
     var warmupSetCount: Int {
         loggedSets.filter { $0.setType == .warmup }.count
     }

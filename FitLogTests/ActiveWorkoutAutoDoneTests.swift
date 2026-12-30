@@ -199,6 +199,55 @@ struct ActiveWorkoutAutoDoneTests {
         )
     }
 
+    @Test func lastProgressSetId_ignoresWarmupLoggedAfterWorkingSets() {
+        let workingId = UUID()
+        let warmupId = UUID()
+        var log = ExerciseLog(
+            id: UUID(),
+            workoutExercise: WorkoutExercise(
+                id: UUID(),
+                resolution: .concrete(ExerciseSnapshot(exerciseId: UUID(), nameAtTimeOfLog: "Press")),
+                recommendedSets: 3,
+                recommendedReps: "8"
+            ),
+            loggedSets: [
+                LoggedSet(id: workingId, weight: 100, reps: 8, restTime: 90, timestamp: Date(), setType: .working),
+                LoggedSet(id: warmupId, weight: 45, reps: 10, restTime: 90, timestamp: Date(), setType: .warmup)
+            ]
+        )
+        #expect(log.lastProgressSetId == workingId)
+    }
+
+    @Test func restoreDeletedTriggeringSet_reappliesAutoDoneCompletion() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        let lastId = try #require(fixture.vm.currentSession?.exerciseLogs[0].lastProgressSetId)
+        fixture.vm.deleteSet(id: lastId)
+        fixture.vm.reconcileAutoDoneAfterDeletingTriggeringSet(
+            exerciseId: exerciseId,
+            workingSetCount: 2,
+            recommendedSets: 3,
+            deletedSetWasAutoDoneTrigger: true
+        )
+        fixture.vm.insertLoggedSet(
+            LoggedSet(id: lastId, weight: 100, reps: 8, restTime: 90, timestamp: Date(), setType: .working),
+            exerciseIndex: 0,
+            at: 2
+        )
+        fixture.vm.reconcileAutoDoneAfterRestoringDeletedTriggeringSet(
+            exerciseId: exerciseId,
+            workingSetCount: 3,
+            recommendedSets: 3
+        )
+        let session = try #require(fixture.vm.currentSession)
+        #expect(session.completedExerciseIds.contains(exerciseId))
+    }
+
     @Test func deleteTriggeringSet_revertsCompletionWhenBelowRecommended() throws {
         let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
         fixture.vm.currentSession = fixture.session
