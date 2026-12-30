@@ -1126,7 +1126,13 @@ describe('POST /v1/funnel-counts', () => {
     assert.equal(lastStatus, 429);
   });
 
-  it('logs an aggregated line with no IP or identifier', async () => {
+  function parseFunnelTotalLines(lines) {
+    return lines
+      .filter((line) => line.startsWith('funnel_counts_total '))
+      .map((line) => JSON.parse(line.slice('funnel_counts_total '.length)));
+  }
+
+  it('logs combined totals after each upload, never per-batch counts alone', async () => {
     resetRateBuckets();
     resetFunnelCountTotals();
     const lines = [];
@@ -1135,22 +1141,41 @@ describe('POST /v1/funnel-counts', () => {
       lines.push(args.map(String).join(' '));
     };
     try {
-      const res = await postFunnel({
+      const first = await postFunnel({
         day: '2026-12-26',
         app_version: '1.6',
-        counts: { trial_started: 1 },
+        counts: { trial_started: 3, paywall_shown: 2 },
       }, {
         headers: {
           'X-FitLog-RC-User': '$RCAnonymousID:should-not-log',
           'X-Forwarded-For': '203.0.113.9',
         },
       });
-      assert.equal(res.status, 200);
+      assert.equal(first.status, 200);
+
+      const second = await postFunnel({
+        day: '2026-12-26',
+        app_version: '1.6',
+        counts: { trial_started: 1, purchase_started: 4 },
+      });
+      assert.equal(second.status, 200);
     } finally {
       console.log = origLog;
     }
+
+    assert.equal(lines.filter((line) => line.startsWith('funnel_counts ')).length, 0);
+
+    const totals = parseFunnelTotalLines(lines);
+    assert.equal(totals.length, 2);
+    assert.deepEqual(totals[0].counts, { trial_started: 3, paywall_shown: 2 });
+    assert.deepEqual(totals[1].counts, {
+      trial_started: 4,
+      paywall_shown: 2,
+      purchase_started: 4,
+    });
+    assert.notDeepEqual(totals[1].counts, { trial_started: 1, purchase_started: 4 });
+
     const joined = lines.join('\n');
-    assert.match(joined, /funnel_counts /);
     assert.match(joined, /"day":"2026-12-26"/);
     assert.doesNotMatch(joined, /203\.0\.113\.9/);
     assert.doesNotMatch(joined, /127\.0\.0\.1/);
@@ -1158,6 +1183,50 @@ describe('POST /v1/funnel-counts', () => {
     assert.doesNotMatch(joined, /should-not-log/);
     assert.doesNotMatch(joined, /X-FitLog/);
     assert.doesNotMatch(joined, /ip=/i);
+  });
+
+  it('logs separate combined totals per UTC day and app_version', async () => {
+    resetRateBuckets();
+    resetFunnelCountTotals();
+    const lines = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      lines.push(args.map(String).join(' '));
+    };
+    try {
+      assert.equal((await postFunnel({
+        day: '2026-12-25',
+        app_version: '1.6',
+        counts: { paywall_shown: 1 },
+      })).status, 200);
+      assert.equal((await postFunnel({
+        day: '2026-12-26',
+        app_version: '1.6',
+        counts: { paywall_shown: 5 },
+      })).status, 200);
+      assert.equal((await postFunnel({
+        day: '2026-12-26',
+        app_version: '1.7',
+        counts: { paywall_shown: 2 },
+      })).status, 200);
+    } finally {
+      console.log = origLog;
+    }
+
+    const totals = parseFunnelTotalLines(lines);
+    assert.equal(totals.length, 3);
+    assert.deepEqual(
+      totals.find((row) => row.day === '2026-12-25' && row.app_version === '1.6')?.counts,
+      { paywall_shown: 1 },
+    );
+    assert.deepEqual(
+      totals.find((row) => row.day === '2026-12-26' && row.app_version === '1.6')?.counts,
+      { paywall_shown: 5 },
+    );
+    assert.deepEqual(
+      totals.find((row) => row.day === '2026-12-26' && row.app_version === '1.7')?.counts,
+      { paywall_shown: 2 },
+    );
   });
 });
 

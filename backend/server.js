@@ -73,7 +73,7 @@ const {
   addToTotals,
   getFunnelCountTotals,
   resetFunnelCountTotals,
-  logFunnelCounts,
+  logFunnelCountsTotal,
   readBodyLimited,
 } = require('./funnelCounts');
 
@@ -977,8 +977,12 @@ async function handleFunnelCounts(req, res) {
     sendJSON(res, 400, { error: validated.error });
     return;
   }
-  addToTotals(validated.payload);
-  logFunnelCounts(validated.payload);
+  const combined = addToTotals(validated.payload);
+  logFunnelCountsTotal({
+    day: validated.payload.day,
+    app_version: validated.payload.app_version,
+    counts: combined,
+  });
   sendJSON(res, 200, { ok: true });
 }
 

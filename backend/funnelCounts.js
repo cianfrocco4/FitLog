@@ -126,11 +126,15 @@ function resetFunnelCountTotals() {
   totals.clear();
 }
 
-function logFunnelCounts(payload) {
-  console.log(`funnel_counts ${JSON.stringify({
-    day: payload.day,
-    app_version: payload.app_version,
-    counts: payload.counts,
+/**
+ * Emit combined running totals for a day|app_version (no request/batch metadata).
+ * @param {{ day: string, app_version: string, counts: Record<string, number> }} entry
+ */
+function logFunnelCountsTotal(entry) {
+  console.log(`funnel_counts_total ${JSON.stringify({
+    day: entry.day,
+    app_version: entry.app_version,
+    counts: entry.counts,
   })}`);
 }
 
@@ -156,7 +160,7 @@ module.exports = {
   addToTotals,
   getFunnelCountTotals,
   resetFunnelCountTotals,
-  logFunnelCounts,
+  logFunnelCountsTotal,
   readBodyLimited,
   isAllowedCountKey,
 };
