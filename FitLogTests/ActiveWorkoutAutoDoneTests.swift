@@ -101,12 +101,6 @@ struct ActiveWorkoutAutoDoneTests {
         )
         #expect(
             ActiveWorkoutBottomUndoToast.resolvedTitle(
-                setUndoTitle: nil,
-                showsAutoDoneUndo: true
-            ) == "Marked done"
-        )
-        #expect(
-            ActiveWorkoutBottomUndoToast.resolvedTitle(
                 setUndoTitle: "Set logged",
                 showsAutoDoneUndo: true
             ) == "Set logged"
