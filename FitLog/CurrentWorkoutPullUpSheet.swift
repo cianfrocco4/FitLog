@@ -740,6 +740,7 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var showPRCompareSheet = false
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
+    @State private var pendingAutoDoneUndo: PendingAutoDoneUndo?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
     @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
@@ -753,6 +754,14 @@ struct CurrentWorkoutPullUpSheet: View {
     @State private var supersetPairingPresentation: SupersetPairingPresentationToken?
     @State private var supersetAdvanceToastMessage: String?
     @State private var supersetAdvanceHapticTick = 0
+
+    private struct PendingAutoDoneUndo: Identifiable {
+        let id = UUID()
+        let exerciseId: UUID
+        let exerciseIndex: Int
+        let expandedExerciseIndex: Int?
+        let triggeringLoggedSetId: UUID?
+    }
 
     private struct PendingUndoSet: Identifiable {
         enum Kind {
@@ -772,7 +781,6 @@ struct CurrentWorkoutPullUpSheet: View {
         let expandedExerciseIndex: Int?
         let supersetTagsByLogId: [UUID: ExerciseSupersetTag?]
         let dropIndex: Int?
-
         init(
             exerciseIndex: Int,
             insertAt: Int,
@@ -1334,8 +1342,16 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private var resolvedBottomToast: ActiveWorkoutResolvedToast? {
         ActiveWorkoutToastArbitration.resolve(
-            undoTitle: pendingUndoSet.map { undoSnackBarTitle($0.kind) },
+            undoTitle: bottomToastUndoTitle,
             personalRecordTitle: celebratedPREvent?.title
+        )
+    }
+
+    private var bottomToastUndoTitle: String? {
+        let setTitle = pendingUndoSet.map { undoSnackBarTitle($0.kind) }
+        return ActiveWorkoutBottomUndoToast.resolvedTitle(
+            setUndoTitle: setTitle,
+            showsAutoDoneUndo: pendingAutoDoneUndo != nil
         )
     }
 
@@ -1345,11 +1361,11 @@ struct CurrentWorkoutPullUpSheet: View {
             if let resolved = resolvedBottomToast {
                 ActiveWorkoutBottomToastBar(
                     resolved: resolved,
-                    undoAccessibilityLabel: pendingUndoSet.map { undoSnackBarAccessibilityLabel($0.kind) },
-                    undoAccessibilityHint: pendingUndoSet.map { undoSnackBarAccessibilityHint($0.kind) },
-                    onUndo: pendingUndoSet.map { undo in
-                        { applyPendingUndo(undo) }
-                    },
+                    undoAccessibilityLabel: pendingUndoSet.map { undoSnackBarAccessibilityLabel($0.kind) }
+                        ?? (pendingAutoDoneUndo == nil ? nil : "Undo mark done"),
+                    undoAccessibilityHint: pendingUndoSet.map { undoSnackBarAccessibilityHint($0.kind) }
+                        ?? (pendingAutoDoneUndo == nil ? nil : "Marks the exercise in progress again"),
+                    onUndo: bottomToastUndoAction,
                     onOpenPersonalRecord: celebratedPREvent == nil ? nil : {
                         showPRCompareSheet = true
                     },
@@ -1884,6 +1900,65 @@ struct CurrentWorkoutPullUpSheet: View {
         }
     }
 
+    private var bottomToastUndoAction: (() -> Void)? {
+        if let pendingUndoSet {
+            let undo = pendingUndoSet
+            return { applyPendingUndo(undo) }
+        }
+        if pendingAutoDoneUndo != nil {
+            return { applyPendingAutoDoneUndo() }
+        }
+        return nil
+    }
+
+    private func queueAutoDoneUndo(
+        exerciseId: UUID,
+        exerciseIndex: Int,
+        triggeringLoggedSetId: UUID?
+    ) {
+        let toast = PendingAutoDoneUndo(
+            exerciseId: exerciseId,
+            exerciseIndex: exerciseIndex,
+            expandedExerciseIndex: expandedExerciseIndex,
+            triggeringLoggedSetId: triggeringLoggedSetId
+        )
+        presentAutoDoneUndo(toast)
+    }
+
+    private func sessionContainsLoggedSet(id setId: UUID) -> Bool {
+        currentVM.currentSession?.exerciseLogs.contains { log in
+            log.loggedSets.contains { $0.id == setId }
+        } ?? false
+    }
+
+    private func autoDoneUndoStillApplies(_ toast: PendingAutoDoneUndo) -> Bool {
+        let exerciseCompleted = currentVM.currentSession?.completedExerciseIds.contains(toast.exerciseId) == true
+        guard exerciseCompleted else { return false }
+        guard let setId = toast.triggeringLoggedSetId else { return true }
+        return sessionContainsLoggedSet(id: setId)
+    }
+
+    private func presentAutoDoneUndo(_ toast: PendingAutoDoneUndo) {
+        guard autoDoneUndoStillApplies(toast) else { return }
+        pendingUndoSet = nil
+        pendingAutoDoneUndo = toast
+        let undoId = toast.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            if pendingAutoDoneUndo?.id == undoId {
+                pendingAutoDoneUndo = nil
+            }
+        }
+    }
+
+    private func applyPendingAutoDoneUndo() {
+        guard let undo = pendingAutoDoneUndo else { return }
+        currentVM.markExerciseNotCompleted(exerciseId: undo.exerciseId)
+        if let expanded = undo.expandedExerciseIndex {
+            expandedExerciseIndex = expanded
+        }
+        pendingAutoDoneUndo = nil
+    }
+
     private func applyPendingUndo(_ undo: PendingUndoSet) {
         switch undo.kind {
         case .deleted:
@@ -1978,6 +2053,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func scheduleUndo(_ undo: PendingUndoSet) {
+        pendingAutoDoneUndo = nil
         pendingUndoSet = undo
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -2325,7 +2401,10 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func handleRestCompleteAutoAdvance() {
         let moved = applyPendingAutoAdvanceIfNeeded()
-        if !moved && !restEndLeaveIsHeld() {
+        if ActiveWorkoutAutoAdvancePlanner.shouldRunPrimaryExpansionFallback(
+            appliedPendingAutoAdvance: moved,
+            restEndLeaveHeld: restEndLeaveIsHeld()
+        ) {
             advanceToNextExerciseAfterRestIfNeeded()
         }
         let name: String? = {
@@ -2362,23 +2441,65 @@ struct CurrentWorkoutPullUpSheet: View {
         guard let logs = currentVM.currentSession?.exerciseLogs,
               let index = logs.firstIndex(where: { $0.id == logId })
         else { return }
+        applyAutoAdvancePlanner(
+            exerciseIndex: index,
+            logId: logId,
+            oldWorkingSetCount: oldCount,
+            newWorkingSetCount: newCount
+        )
+    }
+
+    private func applyAutoAdvanceAfterLogging(exerciseIndex: Int, previousWorkingSetCount: Int) {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              logs.indices.contains(exerciseIndex)
+        else { return }
+        let log = logs[exerciseIndex]
+        applyAutoAdvancePlanner(
+            exerciseIndex: exerciseIndex,
+            logId: log.id,
+            oldWorkingSetCount: previousWorkingSetCount,
+            newWorkingSetCount: log.workingSetCount
+        )
+    }
+
+    private func applyAutoAdvancePlanner(
+        exerciseIndex: Int,
+        logId: UUID,
+        oldWorkingSetCount: Int,
+        newWorkingSetCount: Int
+    ) {
+        guard let logs = currentVM.currentSession?.exerciseLogs,
+              let index = logs.firstIndex(where: { $0.id == logId })
+        else { return }
         let log = logs[index]
         let recommended = displayedRecommendedSets(for: log.workoutExercise)
-        if recommended <= 0 || newCount < recommended || newCount <= oldCount {
-            if pendingAutoAdvanceLogId == log.id {
+        let effect = ActiveWorkoutAutoAdvancePlanner.effectAfterWorkingSetCountChange(
+            logId: logId,
+            oldCount: oldWorkingSetCount,
+            newCount: newWorkingSetCount,
+            recommendedSets: recommended,
+            isAutoAdvanceHeld: autoAdvanceHeldLogIds.contains(logId),
+            isSlotPlaceholder: log.workoutExercise.isSlotPlaceholder,
+            isSupersetLoggingContext: isSupersetLoggingContext(exerciseIndex: index),
+            isRestCountdownActive: currentVM.isRestCountdownActive,
+            pendingAutoAdvanceLogId: pendingAutoAdvanceLogId
+        )
+        switch effect {
+        case .none:
+            break
+        case .clearPending(let id):
+            if pendingAutoAdvanceLogId == id {
                 pendingAutoAdvanceLogId = nil
             }
-            return
-        }
-        guard !autoAdvanceHeldLogIds.contains(log.id) else { return }
-        guard !log.workoutExercise.isSlotPlaceholder else { return }
-        // Persistent supersets advance inside the ViewModel as soon as the working set is logged.
-        guard !isSupersetLoggingContext(exerciseIndex: index) else { return }
-
-        if !currentVM.isRestCountdownActive {
-            moveOnFromExercise(at: index, markFinished: !isSupersetLoggingContext(exerciseIndex: index))
-        } else {
-            pendingAutoAdvanceLogId = log.id
+        case .armPendingUntilRestEnds(let id):
+            pendingAutoAdvanceLogId = id
+        case .finishNow:
+            moveOnFromExercise(
+                at: index,
+                markFinished: !isSupersetLoggingContext(exerciseIndex: index),
+                offerAutoDoneUndo: true,
+                triggeringLoggedSetId: log.lastProgressSetId
+            )
         }
     }
 
@@ -2407,7 +2528,13 @@ struct CurrentWorkoutPullUpSheet: View {
         else { return false }
         pendingAutoAdvanceLogId = nil
         let keepRound = isSupersetLoggingContext(exerciseIndex: index)
-        moveOnFromExercise(at: index, markFinished: !keepRound)
+        let log = logs[index]
+        moveOnFromExercise(
+            at: index,
+            markFinished: !keepRound,
+            offerAutoDoneUndo: true,
+            triggeringLoggedSetId: log.lastProgressSetId
+        )
         return true
     }
 
@@ -2416,7 +2543,7 @@ struct CurrentWorkoutPullUpSheet: View {
               let index = logs.firstIndex(where: { $0.id == log.id })
         else { return }
         pendingAutoAdvanceLogId = nil
-        moveOnFromExercise(at: index, markFinished: true)
+        moveOnFromExercise(at: index, markFinished: true, offerAutoDoneUndo: false)
     }
 
     private func requestSkipOrEarlyEnd(log: ExerciseLog, isSkip: Bool) {
@@ -2480,11 +2607,24 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     /// Leaves the exercise. `markFinished` records it complete. Superset rounds stay intact until an explicit skip or Done.
-    private func moveOnFromExercise(at index: Int, markFinished: Bool) {
+    private func moveOnFromExercise(
+        at index: Int,
+        markFinished: Bool,
+        offerAutoDoneUndo: Bool = false,
+        triggeringLoggedSetId: UUID? = nil
+    ) {
         guard let logs = currentVM.currentSession?.exerciseLogs, logs.indices.contains(index) else { return }
         let nextIndex = nextFocusIndex(after: index, logs: logs)
         if markFinished, let exerciseId = logs[index].workoutExercise.exerciseId {
+            let wasCompleted = currentVM.currentSession?.completedExerciseIds.contains(exerciseId) == true
             currentVM.markExerciseCompleted(exerciseId: exerciseId)
+            if offerAutoDoneUndo, !wasCompleted {
+                queueAutoDoneUndo(
+                    exerciseId: exerciseId,
+                    exerciseIndex: index,
+                    triggeringLoggedSetId: triggeringLoggedSetId ?? logs[index].lastProgressSetId
+                )
+            }
         }
         guard let nextIndex, logs.indices.contains(nextIndex) else { return }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
@@ -3174,6 +3314,7 @@ struct CurrentWorkoutPullUpSheet: View {
             ? currentUnilateralDraft(logId: logId)
             : nil
         let previousSetCount = exerciseLog.loggedSets.count
+        let previousWorkingSetCount = exerciseLog.workingSetCount
         let roundSnapshot = currentRoundSnapshot()
         let didLog = currentVM.logSet(
             exerciseIndex: exerciseIndex,
@@ -3192,6 +3333,12 @@ struct CurrentWorkoutPullUpSheet: View {
             previousSetCount: previousSetCount,
             roundSnapshot: roundSnapshot
         )
+        if resolvedSetType != .warmup {
+            applyAutoAdvanceAfterLogging(
+                exerciseIndex: exerciseIndex,
+                previousWorkingSetCount: previousWorkingSetCount
+            )
+        }
         // Warm-up, AMRAP, failure and timed are exceptions, not defaults: the chip returns to
         // Work so the next quick-log does not silently repeat the exception.
         draftStore.setTypeByLogId[logId] = .working
@@ -5411,13 +5558,20 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func deleteLoggedSet(exerciseIndex: Int, setIndex: Int, set: LoggedSet) {
         clearEditingSetIfNeeded(setId: set.id)
+        let activeSnapshot = currentVM.currentSession?.activeExerciseIds ?? []
+        let completedSnapshot = currentVM.currentSession?.completedExerciseIds ?? []
+        let supersetSnapshot = currentSupersetTags()
+        currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+        pendingAutoDoneUndo = nil
         let undo = PendingUndoSet(
             exerciseIndex: exerciseIndex,
             insertAt: setIndex,
-            set: set
+            set: set,
+            activeExerciseIds: activeSnapshot,
+            completedExerciseIds: completedSnapshot,
+            supersetTagsByLogId: supersetSnapshot
         )
         pendingUndoSet = undo
-        currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
         resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {

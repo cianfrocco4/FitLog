@@ -1075,31 +1075,7 @@ final class CurrentWorkoutSessionViewModel {
         if resolvedSetType != .warmup || upcomingTemplate?.setType == .warmup {
             session.exerciseLogs[exerciseIndex].advancePrefillCursorAfterLogging()
         }
-        let isAlreadyActive = session.activeExerciseIds.contains(exId)
-        if isAlreadyActive {
-            SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session, loggedExerciseId: exId)
-        }
-
-        // If logging a set on a different, not-yet-active exercise, complete the previous primary
-        // and switch the primary to this exercise.
-        if let current = session.activeExerciseIds.first,
-           current != exId,
-           !isAlreadyActive {
-            if !session.completedExerciseIds.contains(current) {
-                session.completedExerciseIds.append(current)
-            }
-            session.activeExerciseIds.removeAll { $0 == current }
-        }
-
-        if isAlreadyActive {
-            // Already in superset — keep existing order stable.
-        } else {
-            // New exercise — make it active and primary (insert at front).
-            session.activeExerciseIds.insert(exId, at: 0)
-        }
-
-        // Once we log a set again, it is no longer considered explicitly completed.
-        session.completedExerciseIds.removeAll { $0 == exId }
+        promoteLoggedExerciseAsPrimary(exerciseId: exId, session: &session)
 
         var restToStart = restTime
         var restExercise = exerciseIndex
@@ -2601,18 +2577,28 @@ final class CurrentWorkoutSessionViewModel {
     }
 
     private func activateExerciseIfNeeded(exerciseId: UUID, session: inout WorkoutSession) {
+        promoteLoggedExerciseAsPrimary(exerciseId: exerciseId, session: &session)
+    }
+
+    /// Switches primary to the exercise being logged without auto-marking the previous exercise done.
+    private func promoteLoggedExerciseAsPrimary(exerciseId: UUID, session: inout WorkoutSession) {
         let isAlreadyActive = session.activeExerciseIds.contains(exerciseId)
+        if isAlreadyActive {
+            SupersetPairing.stampLegacyActiveRoundIfNeeded(in: &session, loggedExerciseId: exerciseId)
+        }
+
         if let current = session.activeExerciseIds.first,
            current != exerciseId,
            !isAlreadyActive {
-            if !session.completedExerciseIds.contains(current) {
-                session.completedExerciseIds.append(current)
-            }
             session.activeExerciseIds.removeAll { $0 == current }
         }
-        if !isAlreadyActive {
+
+        if isAlreadyActive {
+            // Already in superset — keep existing order stable.
+        } else {
             session.activeExerciseIds.insert(exerciseId, at: 0)
         }
+
         session.completedExerciseIds.removeAll { $0 == exerciseId }
     }
 
