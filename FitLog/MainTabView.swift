@@ -51,6 +51,7 @@ struct MainTabView: View {
                     .tabItem { Label("Home", systemImage: "house") }
                     .tag(FitlogRootTab.home)
                 PlanCalendarView()
+                    .environmentObject(userPreferences)
                     .workoutCollapsedBarInset()
                     .tabItem { Label("Plan", systemImage: "calendar") }
                     .tag(FitlogRootTab.plan)
@@ -369,23 +370,6 @@ struct MainTabView: View {
         case .none:
             pendingFirstRunSheet = false
             firstRunGuidance.blockingSheetPresented = false
-        case .homeProgramBuilder:
-            pendingFirstRunSheet = true
-            firstRunGuidance.blockingSheetPresented = false
-            rootTab = .home
-            presentFirstRunSheet {
-                NotificationCenter.default.post(name: .fitlogPresentSplitBuilder, object: nil)
-            }
-        case .homeNewWorkout:
-            pendingFirstRunSheet = true
-            firstRunGuidance.blockingSheetPresented = false
-            rootTab = .home
-            presentFirstRunSheet {
-                NotificationCenter.default.post(
-                    name: .fitlogPresentNewWorkout,
-                    object: NewWorkoutLaunchHint.templatesFirst
-                )
-            }
         case .homeImportedHistory:
             pendingFirstRunSheet = false
             firstRunGuidance.blockingSheetPresented = false

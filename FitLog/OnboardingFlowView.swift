@@ -8,8 +8,6 @@ import UniformTypeIdentifiers
 
 enum PostOnboardingRoutineAction: Equatable {
     case none
-    case homeProgramBuilder
-    case homeNewWorkout
     /// Imported competitor history during first-run. Land on Home without the empty-state tour.
     case homeImportedHistory
     /// Day-1 workout is scheduled; land on Home with it in the hero.

@@ -47,7 +47,7 @@ enum RampInCopy {
         "It's been a couple of weeks since your last session. Ramp-in can suggest lighter loads and fewer sets for your first few workouts."
     static let offerEnable = "Turn on Ramp-in"
     static let offerDismiss = "Not now"
-    static let builderToggleTitle = "Week-1 Ramp-in"
+    static var builderToggleTitle: String { ProgramBuilderCopy.rampInToggleTitle() }
     static let builderToggleHint =
         "Optional. First 3–6 sessions use fewer working sets and easier effort targets. Saved program volume stays intact."
     static let whyPrefix = "Ramp-in"

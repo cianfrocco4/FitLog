@@ -84,6 +84,8 @@ struct DynamicProgramBuilderView: View {
     @Bindable var viewModel: DynamicProgramBuilderViewModel
     /// When true (Advanced Builder path), hide the AI/Manual segmented control.
     var hidesBuilderModePicker: Bool = false
+    /// Saved-split and active-program editors skip the entry screen, so they keep Ramp-in.
+    var isDirectEditorRoot: Bool = false
     /// Dismisses the full builder sheet (not just a nested navigation destination).
     var onDismissBuilder: (() -> Void)? = nil
     @EnvironmentObject private var aiService: AIService
@@ -178,7 +180,7 @@ struct DynamicProgramBuilderView: View {
                 )
             }
         }
-        .navigationTitle(hidesBuilderModePicker ? ProgramReviewPresentation.screenTitle : "Custom build")
+        .navigationTitle(hidesBuilderModePicker ? ProgramReviewPresentation.screenTitle : ProgramBuilderCopy.customBuildTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if showsReviewActionsMenu {
@@ -562,7 +564,11 @@ struct DynamicProgramBuilderView: View {
             }
 
             Section("Essentials") {
-                RampInProgramToggleSection()
+                if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen(
+                    isDirectEditorRoot: isDirectEditorRoot
+                ) {
+                    RampInProgramToggleSection()
+                }
                 TextField("Program name", text: $viewModel.request.programName)
                     .textInputAutocapitalization(.words)
 

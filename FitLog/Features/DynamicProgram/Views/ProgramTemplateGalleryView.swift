@@ -28,14 +28,16 @@ struct ProgramTemplateGalleryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                RampInProgramToggleSection()
+                if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
+                    RampInProgramToggleSection()
+                }
                 categoryFilters
                 templateGrid
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
-        .navigationTitle("Quick Start")
+        .navigationTitle(ProgramBuilderCopy.templatesTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $navigateToReview) {
             DynamicProgramBuilderView(viewModel: viewModel, onDismissBuilder: onDismissBuilder)

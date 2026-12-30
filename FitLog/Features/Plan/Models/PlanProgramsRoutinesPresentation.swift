@@ -22,6 +22,7 @@ struct PlanProgramsRowPresentation: Equatable, Identifiable, Sendable {
     var subtitle: String
     var systemImage: String
     var workoutId: UUID?
+    var splitPresetId: UUID? = nil
     var accessibilityLabel: String
     var accessibilityHint: String
 }
@@ -61,31 +62,34 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
                     accessibilityHint: "Opens your active program details"
                 )
             )
-        } else if !cycleWorkoutNames.isEmpty {
-            programRows.append(
-                PlanProgramsRowPresentation(
-                    id: "weekly-lineup",
-                    kind: .weeklyLineup,
-                    title: "Weekly lineup",
-                    subtitle: "\(cycleWorkoutNames.count) training days",
-                    systemImage: "calendar",
-                    workoutId: nil,
-                    accessibilityLabel: "Weekly lineup, \(cycleWorkoutNames.count) training days",
-                    accessibilityHint: "Opens your weekly schedule and program"
+            // Unified entry moved Plan's toolbar off the schedule sheet, so keep
+            // Weekly lineup reachable even while a generated program owns the calendar.
+            if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+                programRows.append(
+                    weeklyLineupRow(
+                        dayCount: cycleWorkoutNames.count,
+                        programOwnsCalendar: true
+                    )
                 )
-            )
+            }
+        } else if !cycleWorkoutNames.isEmpty {
+            programRows.append(weeklyLineupRow(dayCount: cycleWorkoutNames.count))
+        } else if ProgramBuilderUnifiedEntryFlag.isEnabled() {
+            programRows.append(weeklyLineupRow(dayCount: 0))
         }
 
         programRows.append(
             PlanProgramsRowPresentation(
                 id: "build-program",
                 kind: .buildProgram,
-                title: "Program builder",
+                title: ProgramBuilderCopy.planProgramsRowTitle,
                 subtitle: "Create or edit a training program",
                 systemImage: "calendar.badge.clock",
                 workoutId: nil,
-                accessibilityLabel: "Program builder",
-                accessibilityHint: "Opens the program builder"
+                accessibilityLabel: ProgramBuilderCopy.planProgramsRowTitle,
+                accessibilityHint: ProgramBuilderUnifiedEntryFlag.isEnabled()
+                    ? "Opens Build a program"
+                    : "Opens the program builder"
             )
         )
 
@@ -110,8 +114,9 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
                 subtitle: "\(preset.dayCount) days",
                 systemImage: "square.stack.3d.up",
                 workoutId: nil,
+                splitPresetId: preset.id,
                 accessibilityLabel: "\(preset.name), \(preset.dayCount) days",
-                accessibilityHint: "Opens the split builder"
+                accessibilityHint: "Loads this saved split"
             )
         }
 
@@ -141,6 +146,33 @@ struct PlanProgramsRoutinesPresentation: Equatable, Sendable {
             splitRows: splitRows,
             templateRows: templateRows,
             weeklySets: weeklySets
+        )
+    }
+
+    private static func weeklyLineupRow(
+        dayCount: Int,
+        programOwnsCalendar: Bool = false
+    ) -> PlanProgramsRowPresentation {
+        let subtitle: String
+        if dayCount == 0 {
+            subtitle = programOwnsCalendar
+                ? "Your generated program controls this lineup"
+                : "Schedule training days"
+        } else {
+            subtitle = "\(dayCount) training days"
+        }
+        let accessibilityLabel = dayCount == 0
+            ? ProgramBuilderCopy.weeklyLineupTitle
+            : "Weekly lineup, \(dayCount) training days"
+        return PlanProgramsRowPresentation(
+            id: "weekly-lineup",
+            kind: .weeklyLineup,
+            title: ProgramBuilderCopy.weeklyLineupTitle,
+            subtitle: subtitle,
+            systemImage: "calendar",
+            workoutId: nil,
+            accessibilityLabel: accessibilityLabel,
+            accessibilityHint: "Opens your weekly schedule and program"
         )
     }
 }

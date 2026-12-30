@@ -11,7 +11,9 @@ struct ActiveProgramDetailView: View {
     @Environment(DataManager.self) private var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) private var currentVM
     @EnvironmentObject private var aiService: AIService
+    @EnvironmentObject private var userPreferences: UserPreferences
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.firstRunGuidance) private var firstRunGuidance
 
     @State private var nameDraft: String = ""
     @State private var sessionsPerWeek: Int = 3
@@ -67,12 +69,17 @@ struct ActiveProgramDetailView: View {
             } message: {
                 Text("The Plan tab will use your saved training rotation again. Workout templates remain in your library.")
             }
-            .sheet(isPresented: $showHydratedBuilder, onDismiss: { builderHydration = nil }) {
+            .sheet(isPresented: $showHydratedBuilder, onDismiss: {
+                builderHydration = nil
+                // The active-program sheet is still presented after the nested editor closes.
+                firstRunGuidance?.blockingSheetPresented = true
+            }) {
                 if let snapshot = builderHydration {
                     SplitBuilderView(hydrateFromState: snapshot)
                         .environment(dataVM)
                         .environment(currentVM)
                         .environmentObject(aiService)
+                        .environmentObject(userPreferences)
                 }
             }
         }
@@ -234,7 +241,7 @@ struct ActiveProgramDetailView: View {
             } header: {
                 Text("Blocks & templates")
             } footer: {
-                Text("Open a template to edit exercises in your library. Use Program builder for phase-wide template edits.")
+                Text("Open a template to edit exercises in your library. Use \(ProgramBuilderCopy.entryTitle) for phase-wide template edits.")
                     .font(.caption)
             }
 
@@ -246,7 +253,7 @@ struct ActiveProgramDetailView: View {
                         showHydratedBuilder = true
                     }
                 } label: {
-                    Label("Edit in Program builder", systemImage: "calendar.badge.clock")
+                    Label("Edit in \(ProgramBuilderCopy.entryTitle)", systemImage: "calendar.badge.clock")
                 }
                 .accessibilityHint("Opens the program builder on the preview step with your current program loaded")
 
