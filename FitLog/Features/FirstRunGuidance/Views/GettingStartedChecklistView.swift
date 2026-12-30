@@ -57,7 +57,11 @@ struct GettingStartedChecklistView: View {
                         .carbideRowTitle()
                         .foregroundStyle(FitlogPalette.primaryText)
                         .strikethrough(complete, color: FitlogPalette.secondaryText)
-                    if item == .rampIn {
+                    if item == .openHistory {
+                        Text(FirstRunGuidanceCopy.checklistHistoryDetail)
+                            .carbideCaption()
+                            .foregroundStyle(FitlogPalette.secondaryText)
+                    } else if item == .rampIn {
                         Text(FirstRunGuidanceCopy.checklistRampInDetail)
                             .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
@@ -88,8 +92,9 @@ struct GettingStartedChecklistView: View {
             startedWorkout: true,
             loggedSet: false,
             finishedWorkout: false,
+            openedHistory: false,
             triedPlan: false,
-            triedRampIn: false
+            triedRampIn: false)
         ),
         onDismiss: {},
         onSelect: { _ in }

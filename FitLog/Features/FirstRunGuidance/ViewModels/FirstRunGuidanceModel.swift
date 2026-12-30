@@ -120,6 +120,9 @@ final class FirstRunGuidanceModel {
                 FirstRunTipsRuntime.donateWorkoutFinished()
             }
         }
+        if currentTab == .history {
+            preferences.gettingStartedOpenedHistory = true
+        }
         if currentTab == .plan {
             preferences.gettingStartedTriedPlan = true
         }
@@ -132,6 +135,7 @@ final class FirstRunGuidanceModel {
             workoutStarted: workoutInProgress || preferences.gettingStartedStartedWorkout,
             firstSetLogged: loggedSetCount > 0 || preferences.gettingStartedLoggedSet,
             completedSessionCount: completedSessionCount,
+            openedHistory: currentTab == .history || preferences.gettingStartedOpenedHistory,
             openedPlan: currentTab == .plan || preferences.gettingStartedTriedPlan,
             triedRampIn: rampInActive || preferences.gettingStartedTriedRampIn
         )
@@ -211,6 +215,7 @@ final class FirstRunGuidanceModel {
         preferences.gettingStartedStartedWorkout = checklist.startedWorkout
         preferences.gettingStartedLoggedSet = checklist.loggedSet
         preferences.gettingStartedFinishedWorkout = checklist.finishedWorkout
+        preferences.gettingStartedOpenedHistory = checklist.openedHistory
         preferences.gettingStartedTriedPlan = checklist.triedPlan
         preferences.gettingStartedTriedRampIn = checklist.triedRampIn
     }

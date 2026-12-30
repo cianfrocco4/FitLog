@@ -445,6 +445,7 @@ struct MainTabView: View {
         currentVM.pendingWorkoutCompletionSummary = nil
         currentVM.pendingSessionWinHero = nil
         if kind == .viewInHistory {
+            userPreferences.gettingStartedOpenedHistory = true
             rootTab = .history
             NotificationCenter.default.post(
                 name: .fitlogOpenHistorySession,

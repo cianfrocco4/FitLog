@@ -154,6 +154,7 @@ struct FirstRunGuidanceCoordinatorTests {
             workoutStarted: true,
             firstSetLogged: true,
             completedSessionCount: 1,
+            openedHistory: true,
             openedPlan: true,
             triedRampIn: false
         )
@@ -166,6 +167,118 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!dismissed.isVisible)
     }
 
+    @Test func checklist_staysVisibleUntilHistoryIsOpened() {
+        var state = GettingStartedChecklistPolicy.applyingProgress(
+            to: .fresh,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedHistory: false,
+            openedPlan: true,
+            triedRampIn: false
+        )
+        #expect(state.finishedWorkout)
+        #expect(state.triedPlan)
+        #expect(!state.openedHistory)
+        #expect(!state.requiredItemsComplete)
+        #expect(state.isVisible)
+
+        state = GettingStartedChecklistPolicy.applyingProgress(
+            to: state,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedHistory: true,
+            openedPlan: true,
+            triedRampIn: false
+        )
+        #expect(state.openedHistory)
+        #expect(state.requiredItemsComplete)
+        #expect(!state.isVisible)
+    }
+
+    @Test func checklist_ordersHistoryAfterFinish() {
+        let items = GettingStartedChecklistItem.allCases
+        let finish = items.firstIndex(of: .finishWorkout)
+        let history = items.firstIndex(of: .openHistory)
+        let plan = items.firstIndex(of: .tryPlan)
+        #expect(finish != nil && history != nil && plan != nil)
+        #expect(finish! < history!)
+        #expect(history! < plan!)
+        #expect(FirstRunGuidanceCopy.checklistHistory == "See it in History")
+        #expect(FirstRunGuidanceCopy.checklistHistoryDetail.contains("History")
+            || FirstRunGuidanceCopy.checklistHistoryDetail.localizedCaseInsensitiveContains("saved"))
+    }
+
+    @Test @MainActor func openedHistory_defaultsTrueWhenLegacyUserAlreadyFinished() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.history-legacy.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(prefs.gettingStartedOpenedHistory)
+        #expect(UserPreferences.resolvedOpenedHistory(from: suite))
+    }
+
+    @Test @MainActor func openedHistory_defaultsFalseForNewUser() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.history-new.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedHistory)
+        #expect(!UserPreferences.resolvedOpenedHistory(from: suite))
+    }
+
+    @Test @MainActor func openedHistory_respectsExplicitFalseAfterFinish() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.history-explicit.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        suite.set(false, forKey: "fitlog.gettingStarted.openedHistory")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedHistory)
+    }
+
+    @Test @MainActor func refresh_marksHistoryWhenHistoryTabIsSelected() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.history-tab.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: false, loggedSetCount: 0, restBarPresented: false)
+        #expect(!prefs.gettingStartedOpenedHistory)
+
+        model.refresh(
+            preferences: prefs,
+            completedSessionCount: 1,
+            workoutInProgress: false,
+            loggedSetCount: 1,
+            restBarPresented: false,
+            onboardingPresented: false,
+            paywallPresented: false,
+            toastVisible: false,
+            currentTab: .history,
+            todayStartVisible: false,
+            rampInActive: false
+        )
+        #expect(prefs.gettingStartedOpenedHistory)
+        #expect(model.checklist.openedHistory)
+    }
+
+    @Test func homeAndCompletion_wireHistoryChecklistActions() throws {
+        if let home = try sourceFile("FitLog/HomeView.swift") {
+            #expect(home.contains("case .openHistory:"))
+            #expect(home.contains("gettingStartedOpenedHistory = true"))
+            #expect(home.contains("rootTabSelection?.wrappedValue = .history"))
+        }
+        if let tabs = try sourceFile("FitLog/MainTabView.swift") {
+            #expect(tabs.contains("gettingStartedOpenedHistory = true"))
+            #expect(tabs.contains("kind == .viewInHistory"))
+        }
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String? {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let url = root.appending(path: relativePath)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test @MainActor func replayTips_resetsChecklistAndDismissedTips() {
         let suite = UserDefaults(suiteName: "fitlog.tests.replay-tips.\(UUID().uuidString)")!
         let prefs = UserPreferences(defaults: suite)
@@ -173,6 +286,7 @@ struct FirstRunGuidanceCoordinatorTests {
         prefs.gettingStartedStartedWorkout = true
         prefs.gettingStartedLoggedSet = true
         prefs.gettingStartedFinishedWorkout = true
+        prefs.gettingStartedOpenedHistory = true
         prefs.gettingStartedTriedPlan = true
         prefs.gettingStartedTriedRampIn = true
         prefs.dismissFirstRunTip(.homeTab)
@@ -184,6 +298,7 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!prefs.gettingStartedStartedWorkout)
         #expect(!prefs.gettingStartedLoggedSet)
         #expect(!prefs.gettingStartedFinishedWorkout)
+        #expect(!prefs.gettingStartedOpenedHistory)
         #expect(!prefs.gettingStartedTriedPlan)
         #expect(!prefs.gettingStartedTriedRampIn)
         #expect(prefs.dismissedFirstRunTipIDs.isEmpty)

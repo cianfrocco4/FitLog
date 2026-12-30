@@ -753,6 +753,9 @@ struct HomeView: View {
                 newWorkoutLaunchHint = nil
                 showNewWorkout = true
             }
+        case .openHistory:
+            userPreferences.gettingStartedOpenedHistory = true
+            rootTabSelection?.wrappedValue = .history
         case .tryPlan:
             userPreferences.gettingStartedTriedPlan = true
             rootTabSelection?.wrappedValue = .plan

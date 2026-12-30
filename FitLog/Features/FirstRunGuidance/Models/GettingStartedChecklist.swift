@@ -11,6 +11,7 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
     case startWorkout
     case logSet
     case finishWorkout
+    case openHistory
     case tryPlan
     case rampIn
 
@@ -23,6 +24,7 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
         case .startWorkout: return FirstRunGuidanceCopy.checklistStart
         case .logSet: return FirstRunGuidanceCopy.checklistLogSet
         case .finishWorkout: return FirstRunGuidanceCopy.checklistFinish
+        case .openHistory: return FirstRunGuidanceCopy.checklistHistory
         case .tryPlan: return FirstRunGuidanceCopy.checklistPlan
         case .rampIn: return FirstRunGuidanceCopy.checklistRampIn
         }
@@ -34,6 +36,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
     var startedWorkout: Bool
     var loggedSet: Bool
     var finishedWorkout: Bool
+    var openedHistory: Bool
     var triedPlan: Bool
     var triedRampIn: Bool
 
@@ -42,6 +45,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
         startedWorkout: false,
         loggedSet: false,
         finishedWorkout: false,
+        openedHistory: false,
         triedPlan: false,
         triedRampIn: false
     )
@@ -51,13 +55,14 @@ struct GettingStartedChecklistState: Equatable, Sendable {
         case .startWorkout: return startedWorkout
         case .logSet: return loggedSet
         case .finishWorkout: return finishedWorkout
+        case .openHistory: return openedHistory
         case .tryPlan: return triedPlan
         case .rampIn: return triedRampIn
         }
     }
 
     var requiredItemsComplete: Bool {
-        startedWorkout && loggedSet && finishedWorkout && triedPlan
+        startedWorkout && loggedSet && finishedWorkout && openedHistory && triedPlan
     }
 
     /// Visible until the user dismisses it or every required item is done.
@@ -73,6 +78,7 @@ enum GettingStartedChecklistPolicy {
         workoutStarted: Bool,
         firstSetLogged: Bool,
         completedSessionCount: Int,
+        openedHistory: Bool,
         openedPlan: Bool,
         triedRampIn: Bool
     ) -> GettingStartedChecklistState {
@@ -85,6 +91,9 @@ enum GettingStartedChecklistPolicy {
         }
         if completedSessionCount > 0 {
             next.finishedWorkout = true
+        }
+        if openedHistory {
+            next.openedHistory = true
         }
         if openedPlan {
             next.triedPlan = true
