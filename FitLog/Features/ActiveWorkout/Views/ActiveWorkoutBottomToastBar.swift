@@ -75,6 +75,19 @@ struct ActiveWorkoutBottomToastBar: View {
     }
 }
 
+#Preview("Marked done") {
+    ActiveWorkoutBottomToastBar(
+        resolved: ActiveWorkoutToastArbitration.resolve(
+            undoTitle: ActiveWorkoutExerciseAutoDoneCopy.markedDoneTitle,
+            personalRecordTitle: nil
+        )!,
+        undoAccessibilityLabel: "Undo mark done",
+        onUndo: {}
+    )
+    .padding(.vertical)
+    .background(FitlogPalette.canvas)
+}
+
 #Preview("Set logged") {
     ActiveWorkoutBottomToastBar(
         resolved: ActiveWorkoutToastArbitration.resolve(

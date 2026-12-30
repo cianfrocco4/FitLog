@@ -52,4 +52,16 @@ enum ActiveWorkoutAutoAdvancePlanner {
     ) -> Bool {
         !appliedPendingAutoAdvance && !restEndLeaveHeld
     }
+
+    /// Reopen auto-done completion when the triggering working set is removed and prescribed volume is no longer met.
+    static func shouldRevertAutoDoneAfterTriggeringSetRemoved(
+        exerciseIsCompleted: Bool,
+        workingSetCount: Int,
+        recommendedSets: Int,
+        deletedSetWasProgressSet: Bool
+    ) -> Bool {
+        guard exerciseIsCompleted, deletedSetWasProgressSet else { return false }
+        guard recommendedSets > 0 else { return false }
+        return workingSetCount < recommendedSets
+    }
 }
