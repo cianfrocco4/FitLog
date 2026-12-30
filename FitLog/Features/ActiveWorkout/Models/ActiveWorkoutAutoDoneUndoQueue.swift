@@ -15,8 +15,26 @@ enum ActiveWorkoutAutoDoneUndoQueue {
         case present
     }
 
+    struct DeferredEntry: Equatable, Sendable {
+        let exerciseId: UUID
+        let triggeringLoggedSetId: UUID?
+    }
+
     static func shouldDeferForActiveSetUndo(pendingSetUndoPresent: Bool) -> Bool {
         pendingSetUndoPresent
+    }
+
+    /// FIFO queue for deferred Marked done toasts (single bottom snackbar slot).
+    static func enqueueDeferred(_ queue: [DeferredEntry], entry: DeferredEntry) -> [DeferredEntry] {
+        queue + [entry]
+    }
+
+    /// Drops entries that no longer qualify while preserving FIFO order.
+    static func pruningStaleDeferred(
+        _ queue: [DeferredEntry],
+        isStillValid: (DeferredEntry) -> Bool
+    ) -> [DeferredEntry] {
+        queue.filter(isStillValid)
     }
 
     /// Deferred **Marked done** applies only while the exercise stays completed and the set that triggered it still exists.
@@ -27,17 +45,29 @@ enum ActiveWorkoutAutoDoneUndoQueue {
         exerciseIsCompleted && triggeringLoggedSetStillPresent
     }
 
-    /// Decide whether a deferred Marked done toast should stay queued, be dropped, or appear.
+    /// After swipe-deleting the auto-done triggering set, revert completion when prescribed work is no longer met.
+    static func shouldRevertAutoDoneAfterTriggeringSetRemoved(
+        exerciseIsCompleted: Bool,
+        workingSetCount: Int,
+        recommendedSets: Int,
+        deletedSetWasAutoDoneTrigger: Bool
+    ) -> Bool {
+        guard exerciseIsCompleted, deletedSetWasAutoDoneTrigger else { return false }
+        guard recommendedSets > 0 else { return false }
+        return workingSetCount < recommendedSets
+    }
+
+    /// Decide whether the head of the deferred FIFO should stay queued, be dropped, or appear.
     static func deferredFlushAction(
-        hasDeferredAutoDone: Bool,
+        deferredQueueCount: Int,
         pendingSetUndoPresent: Bool,
         pendingAutoDoneUndoPresent: Bool,
-        deferredAutoDoneStillApplies: Bool
+        headDeferredStillApplies: Bool
     ) -> DeferredFlushAction {
-        guard hasDeferredAutoDone else { return .none }
+        guard deferredQueueCount > 0 else { return .none }
         if pendingSetUndoPresent || pendingAutoDoneUndoPresent {
             return .wait
         }
-        return deferredAutoDoneStillApplies ? .present : .discard
+        return headDeferredStillApplies ? .present : .discard
     }
 }

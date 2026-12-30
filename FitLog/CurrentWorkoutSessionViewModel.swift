@@ -2031,6 +2031,23 @@ final class CurrentWorkoutSessionViewModel {
         saveActiveSession()
     }
 
+    /// Mirrors swipe-delete + auto-done undo: reopen when prescribed work is no longer satisfied.
+    func reconcileAutoDoneAfterDeletingTriggeringSet(
+        exerciseId: UUID,
+        workingSetCount: Int,
+        recommendedSets: Int,
+        deletedSetWasAutoDoneTrigger: Bool
+    ) {
+        guard let session = currentSession else { return }
+        guard ActiveWorkoutAutoDoneUndoQueue.shouldRevertAutoDoneAfterTriggeringSetRemoved(
+            exerciseIsCompleted: session.completedExerciseIds.contains(exerciseId),
+            workingSetCount: workingSetCount,
+            recommendedSets: recommendedSets,
+            deletedSetWasAutoDoneTrigger: deletedSetWasAutoDoneTrigger
+        ) else { return }
+        markExerciseNotCompleted(exerciseId: exerciseId)
+    }
+
     // MARK: - Starting a workout while another may be active
 
     /// Whether the in-progress session is the same logical plan as the workout being started.

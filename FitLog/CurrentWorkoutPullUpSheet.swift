@@ -741,7 +741,7 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var pendingAutoDoneUndo: PendingAutoDoneUndo?
-    @State private var deferredAutoDoneUndo: PendingAutoDoneUndo?
+    @State private var deferredAutoDoneUndoQueue: [PendingAutoDoneUndo] = []
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
     @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
@@ -1927,7 +1927,7 @@ struct CurrentWorkoutPullUpSheet: View {
             triggeringLoggedSetId: triggeringLoggedSetId
         )
         if ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: pendingUndoSet != nil) {
-            deferredAutoDoneUndo = toast
+            deferredAutoDoneUndoQueue.append(toast)
             return
         }
         presentAutoDoneUndo(toast)
@@ -1952,10 +1952,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func discardStaleDeferredAutoDoneUndoIfNeeded() {
-        guard let deferred = deferredAutoDoneUndo,
-              !deferredAutoDoneIsStillValid(deferred)
-        else { return }
-        deferredAutoDoneUndo = nil
+        deferredAutoDoneUndoQueue = deferredAutoDoneUndoQueue.filter { deferredAutoDoneIsStillValid($0) }
     }
 
     private func presentAutoDoneUndo(_ toast: PendingAutoDoneUndo) {
@@ -1972,23 +1969,66 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func flushDeferredAutoDoneUndoIfNeeded() {
         discardStaleDeferredAutoDoneUndoIfNeeded()
-        let deferred = deferredAutoDoneUndo
-        let stillApplies = deferred.map { deferredAutoDoneIsStillValid($0) } ?? false
-        switch ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-            hasDeferredAutoDone: deferred != nil,
-            pendingSetUndoPresent: pendingUndoSet != nil,
-            pendingAutoDoneUndoPresent: pendingAutoDoneUndo != nil,
-            deferredAutoDoneStillApplies: stillApplies
-        ) {
-        case .none, .wait:
-            return
-        case .discard:
-            deferredAutoDoneUndo = nil
-        case .present:
-            guard let deferred else { return }
-            deferredAutoDoneUndo = nil
-            presentAutoDoneUndo(deferred)
+        while !deferredAutoDoneUndoQueue.isEmpty {
+            let head = deferredAutoDoneUndoQueue[0]
+            let stillApplies = deferredAutoDoneIsStillValid(head)
+            switch ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                deferredQueueCount: deferredAutoDoneUndoQueue.count,
+                pendingSetUndoPresent: pendingUndoSet != nil,
+                pendingAutoDoneUndoPresent: pendingAutoDoneUndo != nil,
+                headDeferredStillApplies: stillApplies
+            ) {
+            case .none, .wait:
+                return
+            case .discard:
+                deferredAutoDoneUndoQueue.removeFirst()
+                continue
+            case .present:
+                deferredAutoDoneUndoQueue.removeFirst()
+                presentAutoDoneUndo(head)
+                return
+            }
         }
+    }
+
+    private func autoDoneReferencesTriggeringSet(exerciseId: UUID, setId: UUID) -> Bool {
+        if pendingAutoDoneUndo?.exerciseId == exerciseId,
+           pendingAutoDoneUndo?.triggeringLoggedSetId == setId {
+            return true
+        }
+        return deferredAutoDoneUndoQueue.contains {
+            $0.exerciseId == exerciseId && $0.triggeringLoggedSetId == setId
+        }
+    }
+
+    private func clearAutoDoneUndoState(forExerciseId exerciseId: UUID) {
+        if pendingAutoDoneUndo?.exerciseId == exerciseId {
+            pendingAutoDoneUndo = nil
+        }
+        deferredAutoDoneUndoQueue.removeAll { $0.exerciseId == exerciseId }
+    }
+
+    private func reconcileAutoDoneAfterTriggeringSetDeleted(
+        exerciseIndex: Int,
+        deletedSetId: UUID
+    ) {
+        guard let session = currentVM.currentSession,
+              session.exerciseLogs.indices.contains(exerciseIndex),
+              let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
+        else { return }
+        let deletedSetWasTrigger = autoDoneReferencesTriggeringSet(exerciseId: exerciseId, setId: deletedSetId)
+        let log = session.exerciseLogs[exerciseIndex]
+        let recommended = displayedRecommendedSets(for: log.workoutExercise)
+        currentVM.reconcileAutoDoneAfterDeletingTriggeringSet(
+            exerciseId: exerciseId,
+            workingSetCount: log.workingSetCount,
+            recommendedSets: recommended,
+            deletedSetWasAutoDoneTrigger: deletedSetWasTrigger
+        )
+        if deletedSetWasTrigger {
+            clearAutoDoneUndoState(forExerciseId: exerciseId)
+        }
+        discardStaleDeferredAutoDoneUndoIfNeeded()
     }
 
     private func applyPendingAutoDoneUndo() {
@@ -5591,6 +5631,7 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func deleteLoggedSet(exerciseIndex: Int, setIndex: Int, set: LoggedSet) {
         clearEditingSetIfNeeded(setId: set.id)
+        let deletedSetId = set.id
         let undo = PendingUndoSet(
             exerciseIndex: exerciseIndex,
             insertAt: setIndex,
@@ -5598,6 +5639,10 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         pendingUndoSet = undo
         currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+        reconcileAutoDoneAfterTriggeringSetDeleted(
+            exerciseIndex: exerciseIndex,
+            deletedSetId: deletedSetId
+        )
         resyncInlineDraftAfterSetCountChange(exerciseIndex: exerciseIndex)
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {

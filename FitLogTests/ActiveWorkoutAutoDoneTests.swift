@@ -88,10 +88,10 @@ struct ActiveWorkoutAutoDoneTests {
     @Test func autoDoneUndo_discardsDeferredToastWhenExerciseIsNoLongerCompleted() {
         #expect(
             ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-                hasDeferredAutoDone: true,
+                deferredQueueCount: 1,
                 pendingSetUndoPresent: false,
                 pendingAutoDoneUndoPresent: false,
-                deferredAutoDoneStillApplies: false
+                headDeferredStillApplies: false
             ) == .discard
         )
     }
@@ -99,18 +99,18 @@ struct ActiveWorkoutAutoDoneTests {
     @Test func autoDoneUndo_waitsToFlushDeferredToastWhileAnotherUndoIsVisible() {
         #expect(
             ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-                hasDeferredAutoDone: true,
+                deferredQueueCount: 1,
                 pendingSetUndoPresent: true,
                 pendingAutoDoneUndoPresent: false,
-                deferredAutoDoneStillApplies: true
+                headDeferredStillApplies: true
             ) == .wait
         )
         #expect(
             ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-                hasDeferredAutoDone: true,
+                deferredQueueCount: 1,
                 pendingSetUndoPresent: false,
                 pendingAutoDoneUndoPresent: true,
-                deferredAutoDoneStillApplies: true
+                headDeferredStillApplies: true
             ) == .wait
         )
     }
@@ -118,20 +118,190 @@ struct ActiveWorkoutAutoDoneTests {
     @Test func autoDoneUndo_presentsDeferredToastWhenIdleAndExerciseStillCompleted() {
         #expect(
             ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-                hasDeferredAutoDone: true,
+                deferredQueueCount: 1,
                 pendingSetUndoPresent: false,
                 pendingAutoDoneUndoPresent: false,
-                deferredAutoDoneStillApplies: true
+                headDeferredStillApplies: true
             ) == .present
         )
         #expect(
             ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
-                hasDeferredAutoDone: false,
+                deferredQueueCount: 0,
                 pendingSetUndoPresent: false,
                 pendingAutoDoneUndoPresent: false,
-                deferredAutoDoneStillApplies: true
+                headDeferredStillApplies: true
             ) == .none
         )
+    }
+
+    @Test func deferredAutoDoneUndoQueue_fifoKeepsFirstDeferredWhenSecondEnqueuesWhileSetUndoVisible() {
+        let exerciseA = UUID()
+        let exerciseB = UUID()
+        let setA = UUID()
+        let setB = UUID()
+        var queue: [ActiveWorkoutAutoDoneUndoQueue.DeferredEntry] = []
+        queue = ActiveWorkoutAutoDoneUndoQueue.enqueueDeferred(
+            queue,
+            entry: ActiveWorkoutAutoDoneUndoQueue.DeferredEntry(
+                exerciseId: exerciseA,
+                triggeringLoggedSetId: setA
+            )
+        )
+        queue = ActiveWorkoutAutoDoneUndoQueue.enqueueDeferred(
+            queue,
+            entry: ActiveWorkoutAutoDoneUndoQueue.DeferredEntry(
+                exerciseId: exerciseB,
+                triggeringLoggedSetId: setB
+            )
+        )
+        #expect(queue.count == 2)
+        #expect(queue[0].exerciseId == exerciseA)
+        #expect(queue[0].triggeringLoggedSetId == setA)
+        #expect(queue[1].exerciseId == exerciseB)
+        let flushA = ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+            deferredQueueCount: queue.count,
+            pendingSetUndoPresent: false,
+            pendingAutoDoneUndoPresent: false,
+            headDeferredStillApplies: ActiveWorkoutAutoDoneUndoQueue.shouldStillOfferDeferredAutoDoneUndo(
+                exerciseIsCompleted: true,
+                triggeringLoggedSetStillPresent: true
+            )
+        )
+        #expect(flushA == .present)
+        queue.removeFirst()
+        #expect(queue.first?.exerciseId == exerciseB)
+    }
+
+    @Test func revertAutoDone_whenTriggeringSetDeletedAndBelowRecommended() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.shouldRevertAutoDoneAfterTriggeringSetRemoved(
+                exerciseIsCompleted: true,
+                workingSetCount: 2,
+                recommendedSets: 3,
+                deletedSetWasAutoDoneTrigger: true
+            )
+        )
+        #expect(
+            !ActiveWorkoutAutoDoneUndoQueue.shouldRevertAutoDoneAfterTriggeringSetRemoved(
+                exerciseIsCompleted: true,
+                workingSetCount: 3,
+                recommendedSets: 3,
+                deletedSetWasAutoDoneTrigger: true
+            )
+        )
+        #expect(
+            !ActiveWorkoutAutoDoneUndoQueue.shouldRevertAutoDoneAfterTriggeringSetRemoved(
+                exerciseIsCompleted: true,
+                workingSetCount: 2,
+                recommendedSets: 3,
+                deletedSetWasAutoDoneTrigger: false
+            )
+        )
+    }
+
+    @Test func deleteTriggeringSet_revertsCompletionWhenBelowRecommended() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        let sessionBefore = try #require(fixture.vm.currentSession)
+        #expect(sessionBefore.completedExerciseIds.contains(exerciseId))
+        let lastSetId = try #require(sessionBefore.exerciseLogs[0].loggedSets.last?.id)
+        fixture.vm.deleteSet(id: lastSetId)
+        let mid = try #require(fixture.vm.currentSession)
+        fixture.vm.reconcileAutoDoneAfterDeletingTriggeringSet(
+            exerciseId: exerciseId,
+            workingSetCount: mid.exerciseLogs[0].workingSetCount,
+            recommendedSets: 3,
+            deletedSetWasAutoDoneTrigger: true
+        )
+        let sessionAfter = try #require(fixture.vm.currentSession)
+        #expect(sessionAfter.exerciseLogs[0].workingSetCount == 2)
+        #expect(!sessionAfter.completedExerciseIds.contains(exerciseId))
+    }
+
+    @Test func autoAdvancePlanner_noAutoDoneWhenNoRecommendedSetCount() {
+        let logId = UUID()
+        let effect = ActiveWorkoutAutoAdvancePlanner.effectAfterWorkingSetCountChange(
+            logId: logId,
+            oldCount: 0,
+            newCount: 1,
+            recommendedSets: 0,
+            isAutoAdvanceHeld: false,
+            isSlotPlaceholder: false,
+            isSupersetLoggingContext: false,
+            isRestCountdownActive: false,
+            pendingAutoAdvanceLogId: nil
+        )
+        #expect(effect == .none)
+    }
+
+    @Test func autoAdvancePlanner_supersetContextExcludesPerExerciseAutoDone() {
+        let logId = UUID()
+        let effect = ActiveWorkoutAutoAdvancePlanner.effectAfterWorkingSetCountChange(
+            logId: logId,
+            oldCount: 2,
+            newCount: 3,
+            recommendedSets: 3,
+            isAutoAdvanceHeld: false,
+            isSlotPlaceholder: false,
+            isSupersetLoggingContext: true,
+            isRestCountdownActive: false,
+            pendingAutoAdvanceLogId: nil
+        )
+        #expect(effect == .none)
+    }
+
+    @Test func manualReopen_loggingSameWorkingSetCountDoesNotReAutoDone() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        fixture.vm.markExerciseNotCompleted(exerciseId: exerciseId)
+        let logId = try #require(fixture.vm.currentSession?.exerciseLogs[0].id)
+        let atRecommended = ActiveWorkoutAutoAdvancePlanner.effectAfterWorkingSetCountChange(
+            logId: logId,
+            oldCount: 3,
+            newCount: 3,
+            recommendedSets: 3,
+            isAutoAdvanceHeld: false,
+            isSlotPlaceholder: false,
+            isSupersetLoggingContext: false,
+            isRestCountdownActive: false,
+            pendingAutoAdvanceLogId: nil
+        )
+        #expect(atRecommended == .none)
+    }
+
+    @Test func manualReopen_loggingExtraWorkingSetCanAutoDoneAgain() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        fixture.vm.markExerciseNotCompleted(exerciseId: exerciseId)
+        #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        let logId = try #require(fixture.vm.currentSession?.exerciseLogs[0].id)
+        let extraSet = ActiveWorkoutAutoAdvancePlanner.effectAfterWorkingSetCountChange(
+            logId: logId,
+            oldCount: 3,
+            newCount: 4,
+            recommendedSets: 3,
+            isAutoAdvanceHeld: false,
+            isSlotPlaceholder: false,
+            isSupersetLoggingContext: false,
+            isRestCountdownActive: false,
+            pendingAutoAdvanceLogId: nil
+        )
+        #expect(extraSet == .finishNow(logId: logId))
     }
 
     @Test func autoDoneToast_usesMarkedDoneCopyWithUndo() {
@@ -190,6 +360,36 @@ struct ActiveWorkoutAutoDoneTests {
         let vm: CurrentWorkoutSessionViewModel
         let session: WorkoutSession
         let exerciseIds: [UUID]
+    }
+
+    private struct SingleExerciseFixture {
+        let dm: DataManager
+        let vm: CurrentWorkoutSessionViewModel
+        let session: WorkoutSession
+        let exerciseId: UUID
+    }
+
+    private func makeSingleExerciseFixture(recommendedSets: Int) throws -> SingleExerciseFixture {
+        let container = try makeInMemoryContainer()
+        let dm = DataManager(modelContainer: container)
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        let exerciseId = UUID()
+        let we = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(
+                ExerciseSnapshot(exerciseId: exerciseId, nameAtTimeOfLog: "Press")
+            ),
+            recommendedSets: recommendedSets,
+            recommendedReps: "8"
+        )
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Session", exercises: [we]),
+            startTime: Date(),
+            exerciseLogs: [ExerciseLog(id: UUID(), workoutExercise: we, loggedSets: [])],
+            activeExerciseIds: [exerciseId]
+        )
+        return SingleExerciseFixture(dm: dm, vm: vm, session: session, exerciseId: exerciseId)
     }
 
     private func makeFourExerciseFixture() throws -> Fixture {
