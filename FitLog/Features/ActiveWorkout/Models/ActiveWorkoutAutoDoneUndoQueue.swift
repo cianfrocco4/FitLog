@@ -8,7 +8,28 @@
 import Foundation
 
 enum ActiveWorkoutAutoDoneUndoQueue {
+    enum DeferredFlushAction: Equatable {
+        case none
+        case wait
+        case discard
+        case present
+    }
+
     static func shouldDeferForActiveSetUndo(pendingSetUndoPresent: Bool) -> Bool {
         pendingSetUndoPresent
+    }
+
+    /// Decide whether a deferred Marked done toast should stay queued, be dropped, or appear.
+    static func deferredFlushAction(
+        hasDeferredAutoDone: Bool,
+        pendingSetUndoPresent: Bool,
+        pendingAutoDoneUndoPresent: Bool,
+        deferredExerciseStillCompleted: Bool
+    ) -> DeferredFlushAction {
+        guard hasDeferredAutoDone else { return .none }
+        if pendingSetUndoPresent || pendingAutoDoneUndoPresent {
+            return .wait
+        }
+        return deferredExerciseStillCompleted ? .present : .discard
     }
 }

@@ -1933,16 +1933,31 @@ struct CurrentWorkoutPullUpSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingAutoDoneUndo?.id == undoId {
                 pendingAutoDoneUndo = nil
+                flushDeferredAutoDoneUndoIfNeeded()
             }
         }
     }
 
     private func flushDeferredAutoDoneUndoIfNeeded() {
-        guard pendingUndoSet == nil, pendingAutoDoneUndo == nil,
-              let deferred = deferredAutoDoneUndo
-        else { return }
-        deferredAutoDoneUndo = nil
-        presentAutoDoneUndo(deferred)
+        let deferred = deferredAutoDoneUndo
+        let stillCompleted = deferred.map { toast in
+            currentVM.currentSession?.completedExerciseIds.contains(toast.exerciseId) == true
+        } ?? false
+        switch ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+            hasDeferredAutoDone: deferred != nil,
+            pendingSetUndoPresent: pendingUndoSet != nil,
+            pendingAutoDoneUndoPresent: pendingAutoDoneUndo != nil,
+            deferredExerciseStillCompleted: stillCompleted
+        ) {
+        case .none, .wait:
+            return
+        case .discard:
+            deferredAutoDoneUndo = nil
+        case .present:
+            guard let deferred else { return }
+            deferredAutoDoneUndo = nil
+            presentAutoDoneUndo(deferred)
+        }
     }
 
     private func applyPendingAutoDoneUndo() {
@@ -1952,6 +1967,7 @@ struct CurrentWorkoutPullUpSheet: View {
             expandedExerciseIndex = expanded
         }
         pendingAutoDoneUndo = nil
+        flushDeferredAutoDoneUndoIfNeeded()
     }
 
     private func applyPendingUndo(_ undo: PendingUndoSet) {

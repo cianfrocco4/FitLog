@@ -64,6 +64,55 @@ struct ActiveWorkoutAutoDoneTests {
         #expect(!ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: false))
     }
 
+    @Test func autoDoneUndo_discardsDeferredToastWhenExerciseIsNoLongerCompleted() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredExerciseStillCompleted: false
+            ) == .discard
+        )
+    }
+
+    @Test func autoDoneUndo_waitsToFlushDeferredToastWhileAnotherUndoIsVisible() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: true,
+                pendingAutoDoneUndoPresent: false,
+                deferredExerciseStillCompleted: true
+            ) == .wait
+        )
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: true,
+                deferredExerciseStillCompleted: true
+            ) == .wait
+        )
+    }
+
+    @Test func autoDoneUndo_presentsDeferredToastWhenIdleAndExerciseStillCompleted() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredExerciseStillCompleted: true
+            ) == .present
+        )
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: false,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredExerciseStillCompleted: true
+            ) == .none
+        )
+    }
+
     @Test func autoDoneToast_usesMarkedDoneCopyWithUndo() {
         let resolved = ActiveWorkoutToastArbitration.resolve(
             undoTitle: ActiveWorkoutExerciseAutoDoneCopy.markedDoneTitle,
