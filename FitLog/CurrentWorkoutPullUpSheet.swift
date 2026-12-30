@@ -1972,11 +1972,23 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func flushDeferredAutoDoneUndoIfNeeded() {
         discardStaleDeferredAutoDoneUndoIfNeeded()
-        guard pendingUndoSet == nil, pendingAutoDoneUndo == nil,
-              let deferred = deferredAutoDoneUndo
-        else { return }
-        deferredAutoDoneUndo = nil
-        presentAutoDoneUndo(deferred)
+        let deferred = deferredAutoDoneUndo
+        let stillApplies = deferred.map { deferredAutoDoneIsStillValid($0) } ?? false
+        switch ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+            hasDeferredAutoDone: deferred != nil,
+            pendingSetUndoPresent: pendingUndoSet != nil,
+            pendingAutoDoneUndoPresent: pendingAutoDoneUndo != nil,
+            deferredAutoDoneStillApplies: stillApplies
+        ) {
+        case .none, .wait:
+            return
+        case .discard:
+            deferredAutoDoneUndo = nil
+        case .present:
+            guard let deferred else { return }
+            deferredAutoDoneUndo = nil
+            presentAutoDoneUndo(deferred)
+        }
     }
 
     private func applyPendingAutoDoneUndo() {

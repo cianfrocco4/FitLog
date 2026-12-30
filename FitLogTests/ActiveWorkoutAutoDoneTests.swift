@@ -85,6 +85,55 @@ struct ActiveWorkoutAutoDoneTests {
         )
     }
 
+    @Test func autoDoneUndo_discardsDeferredToastWhenExerciseIsNoLongerCompleted() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredAutoDoneStillApplies: false
+            ) == .discard
+        )
+    }
+
+    @Test func autoDoneUndo_waitsToFlushDeferredToastWhileAnotherUndoIsVisible() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: true,
+                pendingAutoDoneUndoPresent: false,
+                deferredAutoDoneStillApplies: true
+            ) == .wait
+        )
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: true,
+                deferredAutoDoneStillApplies: true
+            ) == .wait
+        )
+    }
+
+    @Test func autoDoneUndo_presentsDeferredToastWhenIdleAndExerciseStillCompleted() {
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: true,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredAutoDoneStillApplies: true
+            ) == .present
+        )
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.deferredFlushAction(
+                hasDeferredAutoDone: false,
+                pendingSetUndoPresent: false,
+                pendingAutoDoneUndoPresent: false,
+                deferredAutoDoneStillApplies: true
+            ) == .none
+        )
+    }
+
     @Test func autoDoneToast_usesMarkedDoneCopyWithUndo() {
         let resolved = ActiveWorkoutToastArbitration.resolve(
             undoTitle: ActiveWorkoutExerciseAutoDoneCopy.markedDoneTitle,
