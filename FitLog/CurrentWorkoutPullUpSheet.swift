@@ -741,6 +741,7 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var pendingAutoDoneUndo: PendingAutoDoneUndo?
+    @State private var deferredAutoDoneUndo: PendingAutoDoneUndo?
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
     @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
@@ -1913,18 +1914,35 @@ struct CurrentWorkoutPullUpSheet: View {
         return nil
     }
 
-    private func scheduleAutoDoneUndo(exerciseId: UUID, exerciseIndex: Int) {
-        pendingAutoDoneUndo = PendingAutoDoneUndo(
+    private func queueAutoDoneUndo(exerciseId: UUID, exerciseIndex: Int) {
+        let toast = PendingAutoDoneUndo(
             exerciseId: exerciseId,
             exerciseIndex: exerciseIndex,
             expandedExerciseIndex: expandedExerciseIndex
         )
-        let undoId = pendingAutoDoneUndo?.id
+        if ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: pendingUndoSet != nil) {
+            deferredAutoDoneUndo = toast
+            return
+        }
+        presentAutoDoneUndo(toast)
+    }
+
+    private func presentAutoDoneUndo(_ toast: PendingAutoDoneUndo) {
+        pendingAutoDoneUndo = toast
+        let undoId = toast.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingAutoDoneUndo?.id == undoId {
                 pendingAutoDoneUndo = nil
             }
         }
+    }
+
+    private func flushDeferredAutoDoneUndoIfNeeded() {
+        guard pendingUndoSet == nil, pendingAutoDoneUndo == nil,
+              let deferred = deferredAutoDoneUndo
+        else { return }
+        deferredAutoDoneUndo = nil
+        presentAutoDoneUndo(deferred)
     }
 
     private func applyPendingAutoDoneUndo() {
@@ -1972,6 +1990,7 @@ struct CurrentWorkoutPullUpSheet: View {
             celebratedPRSetId = nil
         }
         pendingUndoSet = nil
+        flushDeferredAutoDoneUndoIfNeeded()
         let exerciseIndex = currentVM.currentSession.flatMap { session in
             LoggedSetUndoLookup.location(of: undo.set.id, in: session.exerciseLogs)?.exerciseIndex
         } ?? undo.exerciseIndex
@@ -2035,6 +2054,7 @@ struct CurrentWorkoutPullUpSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingUndoSet?.id == undoId {
                 pendingUndoSet = nil
+                flushDeferredAutoDoneUndoIfNeeded()
             }
         }
     }
@@ -2583,8 +2603,7 @@ struct CurrentWorkoutPullUpSheet: View {
             let wasCompleted = currentVM.currentSession?.completedExerciseIds.contains(exerciseId) == true
             currentVM.markExerciseCompleted(exerciseId: exerciseId)
             if offerAutoDoneUndo, !wasCompleted {
-                pendingUndoSet = nil
-                scheduleAutoDoneUndo(exerciseId: exerciseId, exerciseIndex: index)
+                queueAutoDoneUndo(exerciseId: exerciseId, exerciseIndex: index)
             }
         }
         guard let nextIndex, logs.indices.contains(nextIndex) else { return }
@@ -5531,6 +5550,7 @@ struct CurrentWorkoutPullUpSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingUndoSet?.id == undoId {
                 pendingUndoSet = nil
+                flushDeferredAutoDoneUndoIfNeeded()
             }
         }
     }

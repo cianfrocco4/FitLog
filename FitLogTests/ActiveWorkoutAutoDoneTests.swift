@@ -59,6 +59,11 @@ struct ActiveWorkoutAutoDoneTests {
         #expect(effect == .none)
     }
 
+    @Test func autoDoneUndo_defersWhileSetUndoIsActive() {
+        #expect(ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: true))
+        #expect(!ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: false))
+    }
+
     @Test func autoDoneToast_usesMarkedDoneCopyWithUndo() {
         let resolved = ActiveWorkoutToastArbitration.resolve(
             undoTitle: ActiveWorkoutExerciseAutoDoneCopy.markedDoneTitle,
