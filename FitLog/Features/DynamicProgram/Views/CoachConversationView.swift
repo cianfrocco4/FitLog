@@ -98,9 +98,11 @@ struct CoachConversationView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-            RampInProgramToggleSection()
-                .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
-                .padding(.top, CarbideSpacing.xs)
+            if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
+                RampInProgramToggleSection()
+                    .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                    .padding(.top, CarbideSpacing.xs)
+            }
 
             if let error = coachVM.errorMessage {
                 Text(error)
@@ -221,9 +223,11 @@ struct CoachConversationView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-            RampInProgramToggleSection()
-                .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
-                .padding(.top, CarbideSpacing.xs)
+            if RampInBuilderTogglePlacement.showsOnDownstreamBuilderScreen() {
+                RampInProgramToggleSection()
+                    .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+                    .padding(.top, CarbideSpacing.xs)
+            }
 
             if let error = coachVM.errorMessage {
                 Text(error)

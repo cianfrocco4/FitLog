@@ -16,9 +16,10 @@ import Testing
         )
         #expect(HomeAddMenuPresentation.creationActionTitles == [
             "New workout",
-            "Build program",
+            ProgramBuilderCopy.homeAddMenuTitle,
             "New exercise"
         ])
+        #expect(HomeAddMenuPresentation.buildProgramTitle == ProgramBuilderCopy.homeAddMenuTitle)
         #expect(
             HomeAddMenuPresentation.excludesViewShortcuts(
                 HomeAddMenuPresentation.creationActionTitles

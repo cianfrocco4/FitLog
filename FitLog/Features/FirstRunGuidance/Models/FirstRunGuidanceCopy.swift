@@ -42,7 +42,7 @@ enum FirstRunGuidanceCopy {
     static let checklistStart = "Start your first workout"
     static let checklistLogSet = "Log your first set"
     static let checklistFinish = "Finish a workout"
-    static let checklistPlan = "Try Plan / Build program"
+    static let checklistPlan = "Try Plan / Build a program"
     static let checklistRampIn = "Try Ramp-in"
     static let checklistRampInDetail = "Optional lighter loads for a few sessions"
 

@@ -381,7 +381,7 @@ struct HomeView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(spacing: CarbideSpacing.sm) {
-                Button("Open Program builder") {
+                Button(ProgramBuilderCopy.homeBannerActionTitle) {
                     openProgramBuilderFromAssignmentBanner()
                 }
                 .buttonStyle(.borderedProminent)
@@ -401,16 +401,21 @@ struct HomeView: View {
     }
 
     private func openProgramBuilderFromAssignmentBanner() {
-        openPlanProgramSurface()
+        openPlanProgramSurface(from: .assignWorkoutsBanner)
     }
 
-    private func openPlanProgramSurface() {
-        if let tab = rootTabSelection {
-            tab.wrappedValue = .plan
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            NotificationCenter.default.post(name: .fitlogOpenProgramBuilder, object: nil)
+    private func openPlanProgramSurface(from entry: ProgramBuilderEntryPoint = .homeAddMenu) {
+        switch ProgramBuilderEntryRouting.destination(for: entry) {
+        case .builderEntry:
+            showSplitBuilder = true
+        case .planProgramSurface, .weeklyLineupSheet:
+            if let tab = rootTabSelection {
+                tab.wrappedValue = .plan
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                NotificationCenter.default.post(name: .fitlogOpenProgramBuilder, object: nil)
+            }
         }
     }
 
@@ -663,7 +668,7 @@ struct HomeView: View {
                         newWorkoutLaunchHint = .templatesFirst
                         showNewWorkout = true
                     },
-                    onBuildProgram: { openPlanProgramSurface() },
+                    onBuildProgram: { openPlanProgramSurface(from: .firstRunHero) },
                     readinessPill: HomeReadinessHeroPillPresentation.make(
                         score: readinessVM.todayScore,
                         isLoading: readinessVM.isLoading,
@@ -1220,9 +1225,6 @@ struct HomeView: View {
                 }
                 showNewWorkout = true
             }
-            .onReceive(NotificationCenter.default.publisher(for: .fitlogPresentSplitBuilder)) { _ in
-                showSplitBuilder = true
-            }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogDynamicProgramBlockChanged)) { note in
                 let name = (note.userInfo?["newBlockName"] as? String) ?? "Next block"
                 let idx = (note.userInfo?["newBlockIndex"] as? Int) ?? 0
@@ -1241,12 +1243,18 @@ struct HomeView: View {
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
+                    .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
-            .sheet(isPresented: $showActiveProgramDetail) {
+            .sheet(isPresented: $showActiveProgramDetail, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder || showNewWorkout
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
             }
             .sheet(isPresented: $showPaywall) {
                 PaywallView(

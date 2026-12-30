@@ -145,6 +145,11 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(FirstRunGuidanceCoordinator.activeTip(snapshot) == .moreTab)
     }
 
+    @Test func checklistPlanCopy_usesBuildAProgramName() {
+        #expect(FirstRunGuidanceCopy.checklistPlan == "Try Plan / Build a program")
+        #expect(FirstRunGuidanceCopy.planTabMessage.contains("Build a program"))
+    }
+
     @Test func checklist_hidesWhenRequiredItemsCompleteOrDismissed() {
         var state = GettingStartedChecklistState.fresh
         #expect(state.isVisible)

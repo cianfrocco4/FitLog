@@ -52,8 +52,6 @@ enum FitlogRootTab: Int, Hashable {
 extension Notification.Name {
     /// Home / onboarding asks Plan to present the program builder sheet.
     static let fitlogOpenProgramBuilder = Notification.Name("fitlogOpenProgramBuilder")
-    /// Home / onboarding presents the dynamic program builder (`SplitBuilderView`) on Home.
-    static let fitlogPresentSplitBuilder = Notification.Name("fitlogPresentSplitBuilder")
     /// Posted after erase-all-app-data so first-run flags and tips can reset.
     static let fitlogDidEraseUserData = Notification.Name("fitlogDidEraseUserData")
     /// Posted after More → Replay tips so the tab shell can refresh live tip eligibility.

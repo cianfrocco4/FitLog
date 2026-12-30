@@ -39,7 +39,7 @@ struct SplitApplyConfirmationView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Apply Split")
+            .navigationTitle(ProgramBuilderCopy.applySplitTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

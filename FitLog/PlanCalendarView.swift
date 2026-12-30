@@ -26,6 +26,7 @@ struct PlanCalendarView: View {
     @Environment(DataManager.self) var dataVM
     @Environment(CurrentWorkoutSessionViewModel.self) var currentVM
     @EnvironmentObject var aiService: AIService
+    @EnvironmentObject var userPreferences: UserPreferences
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(EntitlementStore.self) private var entitlementStore
     @Environment(TrainingLimitationsModel.self) private var trainingLimitationsModel
@@ -39,6 +40,8 @@ struct PlanCalendarView: View {
     @State private var weekEditAnchor: Date?
     @State private var showProgramBuilder = false
     @State private var showSplitBuilder = false
+    @State private var pendingSplitPresetId: UUID?
+    @State private var presentBuilderAfterLineupDismiss = false
     @State private var showActiveProgramDetail = false
     @State private var showPremiumPaywall = false
     @State private var showCalendarTips = false
@@ -142,7 +145,7 @@ struct PlanCalendarView: View {
         planCalendarScroll
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenProgramBuilder)) { _ in
                 planSegmentState.select(.programsAndRoutines)
-                showProgramBuilder = true
+                openPlanProgramEntry(fromToolbar: false)
             }
             .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenRoutineImport)) { note in
                 planSegmentState.select(.programsAndRoutines)
@@ -195,7 +198,7 @@ struct PlanCalendarView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showProgramBuilder = true
+                        openPlanProgramEntry(fromToolbar: true)
                     } label: {
                         Label(PlanCalendarPresentation.programActionTitle, systemImage: "rectangle.grid.1x2")
                     }
@@ -254,11 +257,11 @@ struct PlanCalendarView: View {
                 WeekOverrideSheet(weekContaining: item.anchor)
                     .environment(dataVM)
             }
-            .sheet(isPresented: $showProgramBuilder) {
+            .sheet(isPresented: $showProgramBuilder, onDismiss: presentPendingBuilderAfterLineupDismiss) {
                 ProgramBuilderSheet(
                     onBuildProgram: {
+                        presentBuilderAfterLineupDismiss = true
                         showProgramBuilder = false
-                        presentSplitBuilderAfterDismissal()
                     },
                     onViewActiveProgram: {
                         showProgramBuilder = false
@@ -269,21 +272,36 @@ struct PlanCalendarView: View {
                     .environment(currentVM)
                     .environmentObject(aiService)
             }
-            .sheet(isPresented: $showSplitBuilder) {
-                SplitBuilderView()
+            .sheet(isPresented: $showSplitBuilder, onDismiss: {
+                pendingSplitPresetId = nil
+                firstRunGuidance?.blockingSheetPresented = showProgramBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
+                SplitBuilderView(hydrateSplitPresetId: pendingSplitPresetId)
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
                     .environment(\.fitlogAISplitCoachPrefill, dataVM.planCycleContextLineForCoach())
             }
-            .sheet(isPresented: $showActiveProgramDetail) {
+            .sheet(isPresented: $showActiveProgramDetail, onDismiss: {
+                firstRunGuidance?.blockingSheetPresented = showSplitBuilder || showProgramBuilder
+                NotificationCenter.default.post(name: .fitlogFirstRunSheetDismissed, object: nil)
+            }) {
                 ActiveProgramDetailView()
                     .environment(dataVM)
                     .environment(currentVM)
                     .environmentObject(aiService)
+                    .environmentObject(userPreferences)
             }
             .onChange(of: blockTransitionToast) { _, toast in
                 firstRunGuidance?.setToastVisible(toast != nil, source: .plan)
+            }
+            .onChange(of: showSplitBuilder) { _, presented in
+                firstRunGuidance?.blockingSheetPresented = presented || showProgramBuilder
+            }
+            .onChange(of: showProgramBuilder) { _, presented in
+                firstRunGuidance?.blockingSheetPresented = presented || showSplitBuilder
             }
             .sheet(isPresented: $showPremiumPaywall) {
                 PaywallView(
@@ -885,7 +903,7 @@ struct PlanCalendarView: View {
                 showProgramBuilder = true
             }
         case .split:
-            presentSplitBuilder()
+            presentSplitBuilder(loadingSplitPresetId: PlanSplitRowLoad.presetID(for: row))
         case .template:
             if let workoutId = row.workoutId {
                 editingTemplateWorkoutId = workoutId
@@ -908,16 +926,26 @@ struct PlanCalendarView: View {
         }
     }
 
-    private func presentSplitBuilder() {
+    private func openPlanProgramEntry(fromToolbar: Bool) {
+        let entry: ProgramBuilderEntryPoint = fromToolbar ? .planToolbar : .homeAddMenu
+        switch ProgramBuilderEntryRouting.destination(for: entry) {
+        case .builderEntry:
+            presentSplitBuilder()
+        case .weeklyLineupSheet, .planProgramSurface:
+            showProgramBuilder = true
+        }
+    }
+
+    private func presentSplitBuilder(loadingSplitPresetId: UUID? = nil) {
+        pendingSplitPresetId = loadingSplitPresetId
         FitlogHaptics.lightImpact()
         showSplitBuilder = true
     }
 
-    private func presentSplitBuilderAfterDismissal() {
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            presentSplitBuilder()
-        }
+    private func presentPendingBuilderAfterLineupDismiss() {
+        guard presentBuilderAfterLineupDismiss else { return }
+        presentBuilderAfterLineupDismiss = false
+        presentSplitBuilder()
     }
 
     private func presentNewWorkoutFromPlan() {
@@ -1882,17 +1910,21 @@ struct ProgramBuilderSheet: View {
                                 systemImage: "rectangle.stack.fill"
                             )
                             .font(.subheadline)
-                            Text("Open Program builder to change phases, templates, or regenerate.")
+                            Text("Open \(ProgramBuilderCopy.entryTitle) to change phases, templates, or regenerate.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Button {
                                 dismiss()
                                 onBuildProgram()
                             } label: {
-                                Label("Open program builder", systemImage: "calendar.badge.clock")
+                                Label(ProgramBuilderCopy.entryTitle, systemImage: "calendar.badge.clock")
                             }
                             .buttonStyle(.borderedProminent)
-                            .accessibilityHint("Opens the program builder")
+                            .accessibilityHint(
+                                ProgramBuilderUnifiedEntryFlag.isEnabled()
+                                    ? "Opens Build a program"
+                                    : "Opens the program builder"
+                            )
                         }
                     } header: {
                         Text("Program lineup")
@@ -1946,9 +1978,13 @@ struct ProgramBuilderSheet: View {
                         dismiss()
                         onBuildProgram()
                     } label: {
-                        Label("Open program builder", systemImage: "calendar.badge.clock")
+                        Label(ProgramBuilderCopy.entryTitle, systemImage: "calendar.badge.clock")
                     }
-                    .accessibilityHint("Opens the program builder to create or edit a training program")
+                    .accessibilityHint(
+                        ProgramBuilderUnifiedEntryFlag.isEnabled()
+                            ? "Opens Build a program to create or edit a training program"
+                            : "Opens the program builder to create or edit a training program"
+                    )
                 } header: {
                     Text("Quick actions")
                 }
@@ -2014,7 +2050,7 @@ struct ProgramBuilderSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Program")
+            .navigationTitle(ProgramBuilderCopy.weeklyLineupSheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -2080,7 +2116,7 @@ struct ProgramBuilderSheet: View {
 
     private var programBuilderTrainingDayOrderFooter: String {
         if hasActiveDynamicProgram {
-            return "This lineup mirrors your generated program’s current block. Use Program builder in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
+            return "This lineup mirrors your generated program’s current block. Use \(ProgramBuilderCopy.coachMenuTitle) in Coach for block-level changes; you can still reorder or duplicate days here for the repeating rotation."
         }
         return "This is the repeating lineup (e.g. Push → Pull → Legs). Open a row to edit exercises. Duplicate adds another step."
     }
