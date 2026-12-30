@@ -59,33 +59,6 @@ struct ActiveWorkoutAutoDoneTests {
         #expect(effect == .none)
     }
 
-    @Test func revertAutoDone_whenTriggeringSetDeletedAndBelowRecommended() {
-        #expect(
-            ActiveWorkoutAutoAdvancePlanner.shouldRevertAutoDoneAfterTriggeringSetRemoved(
-                exerciseIsCompleted: true,
-                workingSetCount: 2,
-                recommendedSets: 3,
-                deletedSetWasProgressSet: true
-            )
-        )
-        #expect(
-            !ActiveWorkoutAutoAdvancePlanner.shouldRevertAutoDoneAfterTriggeringSetRemoved(
-                exerciseIsCompleted: true,
-                workingSetCount: 3,
-                recommendedSets: 3,
-                deletedSetWasProgressSet: true
-            )
-        )
-        #expect(
-            !ActiveWorkoutAutoAdvancePlanner.shouldRevertAutoDoneAfterTriggeringSetRemoved(
-                exerciseIsCompleted: true,
-                workingSetCount: 2,
-                recommendedSets: 3,
-                deletedSetWasProgressSet: false
-            )
-        )
-    }
-
     @Test func autoDoneUndo_replacesVisibleSetLoggedUndoSnackbar() {
         #expect(
             ActiveWorkoutBottomUndoToast.resolvedTitle(
@@ -116,16 +89,25 @@ struct ActiveWorkoutAutoDoneTests {
         }
         fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
         let lastSetId = try #require(fixture.vm.currentSession?.exerciseLogs[0].lastProgressSetId)
-        fixture.vm.deleteSet(id: lastSetId)
-        let mid = try #require(fixture.vm.currentSession)
-        fixture.vm.reconcileAutoDoneAfterDeletingTriggeringSet(
-            exerciseId: exerciseId,
-            workingSetCount: mid.exerciseLogs[0].workingSetCount,
-            recommendedSets: 3,
-            deletedSetWasAutoDoneTrigger: false
-        )
+        #expect(fixture.vm.deleteSet(id: lastSetId))
         let sessionAfter = try #require(fixture.vm.currentSession)
         #expect(sessionAfter.completedExerciseIds.contains(exerciseId))
+        #expect(sessionAfter.exerciseLogs[0].workingSetCount == 1)
+    }
+
+    @Test func deleteProgressSet_doesNotRevertAutoDoneCompletion() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<3 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        let lastSetId = try #require(fixture.vm.currentSession?.exerciseLogs[0].lastProgressSetId)
+        #expect(fixture.vm.deleteSet(id: lastSetId))
+        let sessionAfter = try #require(fixture.vm.currentSession)
+        #expect(sessionAfter.completedExerciseIds.contains(exerciseId))
+        #expect(sessionAfter.exerciseLogs[0].workingSetCount == 2)
     }
 
     @Test func lastProgressSetId_ignoresWarmupLoggedAfterWorkingSets() {
@@ -145,30 +127,6 @@ struct ActiveWorkoutAutoDoneTests {
             ]
         )
         #expect(log.lastProgressSetId == workingId)
-    }
-
-    @Test func deleteTriggeringSet_revertsCompletionWhenBelowRecommended() throws {
-        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
-        fixture.vm.currentSession = fixture.session
-        let exerciseId = fixture.exerciseId
-        for _ in 0..<3 {
-            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
-        }
-        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
-        let sessionBefore = try #require(fixture.vm.currentSession)
-        #expect(sessionBefore.completedExerciseIds.contains(exerciseId))
-        let lastSetId = try #require(sessionBefore.exerciseLogs[0].loggedSets.last?.id)
-        fixture.vm.deleteSet(id: lastSetId)
-        let mid = try #require(fixture.vm.currentSession)
-        fixture.vm.reconcileAutoDoneAfterDeletingTriggeringSet(
-            exerciseId: exerciseId,
-            workingSetCount: mid.exerciseLogs[0].workingSetCount,
-            recommendedSets: 3,
-            deletedSetWasAutoDoneTrigger: true
-        )
-        let sessionAfter = try #require(fixture.vm.currentSession)
-        #expect(sessionAfter.exerciseLogs[0].workingSetCount == 2)
-        #expect(!sessionAfter.completedExerciseIds.contains(exerciseId))
     }
 
     @Test func autoAdvancePlanner_noAutoDoneWhenNoRecommendedSetCount() {
