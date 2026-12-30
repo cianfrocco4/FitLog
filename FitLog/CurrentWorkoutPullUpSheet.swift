@@ -741,6 +741,8 @@ struct CurrentWorkoutPullUpSheet: View {
     /// Swipe-delete undo (brief window).
     @State private var pendingUndoSet: PendingUndoSet?
     @State private var pendingAutoDoneUndo: PendingAutoDoneUndo?
+    /// Triggering progress set per auto-done completion (not manual Done/Skip); drives swipe-delete revert.
+    @State private var autoDoneTriggeringSetByExerciseId: [UUID: UUID] = [:]
     @State private var exerciseOptionsPresentation: ActiveWorkoutExerciseOptionsPresentation?
     @State private var unilateralFocusedField: UnilateralSetEntryField?
     @State private var unilateralLastSideByLogId: [UUID: ExerciseSide] = [:]
@@ -1361,12 +1363,10 @@ struct CurrentWorkoutPullUpSheet: View {
             if let resolved = resolvedBottomToast {
                 ActiveWorkoutBottomToastBar(
                     resolved: resolved,
-                    undoAccessibilityLabel: pendingAutoDoneUndo != nil
-                        ? "Undo mark done"
-                        : pendingUndoSet.map { undoSnackBarAccessibilityLabel($0.kind) },
-                    undoAccessibilityHint: pendingAutoDoneUndo != nil
-                        ? "Marks the exercise in progress again"
-                        : pendingUndoSet.map { undoSnackBarAccessibilityHint($0.kind) },
+                    undoAccessibilityLabel: pendingUndoSet.map { undoSnackBarAccessibilityLabel($0.kind) }
+                        ?? (pendingAutoDoneUndo == nil ? nil : "Undo mark done"),
+                    undoAccessibilityHint: pendingUndoSet.map { undoSnackBarAccessibilityHint($0.kind) }
+                        ?? (pendingAutoDoneUndo == nil ? nil : "Marks the exercise in progress again"),
                     onUndo: bottomToastUndoAction,
                     onOpenPersonalRecord: celebratedPREvent == nil ? nil : {
                         showPRCompareSheet = true
@@ -1903,12 +1903,12 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private var bottomToastUndoAction: (() -> Void)? {
-        if pendingAutoDoneUndo != nil {
-            return { applyPendingAutoDoneUndo() }
-        }
         if let pendingUndoSet {
             let undo = pendingUndoSet
             return { applyPendingUndo(undo) }
+        }
+        if pendingAutoDoneUndo != nil {
+            return { applyPendingAutoDoneUndo() }
         }
         return nil
     }
@@ -1943,6 +1943,9 @@ struct CurrentWorkoutPullUpSheet: View {
     private func presentAutoDoneUndo(_ toast: PendingAutoDoneUndo) {
         guard autoDoneUndoStillApplies(toast) else { return }
         pendingUndoSet = nil
+        if let trigger = toast.triggeringLoggedSetId {
+            autoDoneTriggeringSetByExerciseId[toast.exerciseId] = trigger
+        }
         pendingAutoDoneUndo = toast
         let undoId = toast.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -1953,6 +1956,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func clearAutoDoneUndoState(forExerciseId exerciseId: UUID) {
+        autoDoneTriggeringSetByExerciseId.removeValue(forKey: exerciseId)
         if pendingAutoDoneUndo?.exerciseId == exerciseId {
             pendingAutoDoneUndo = nil
         }
@@ -1960,29 +1964,29 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func reconcileAutoDoneAfterTriggeringSetDeleted(
         exerciseIndex: Int,
-        deletedSetId: UUID,
-        progressSetIdBeforeDelete: UUID?
+        deletedSetId: UUID
     ) {
         guard let session = currentVM.currentSession,
               session.exerciseLogs.indices.contains(exerciseIndex),
               let exerciseId = session.exerciseLogs[exerciseIndex].workoutExercise.exerciseId
         else { return }
-        let deletedSetWasProgressSet = progressSetIdBeforeDelete == deletedSetId
+        let deletedSetWasAutoDoneTrigger = autoDoneTriggeringSetByExerciseId[exerciseId] == deletedSetId
         let log = session.exerciseLogs[exerciseIndex]
         let recommended = displayedRecommendedSets(for: log.workoutExercise)
         currentVM.reconcileAutoDoneAfterDeletingTriggeringSet(
             exerciseId: exerciseId,
             workingSetCount: log.workingSetCount,
             recommendedSets: recommended,
-            deletedSetWasAutoDoneTrigger: deletedSetWasProgressSet
+            deletedSetWasAutoDoneTrigger: deletedSetWasAutoDoneTrigger
         )
-        if deletedSetWasProgressSet {
+        if deletedSetWasAutoDoneTrigger {
             clearAutoDoneUndoState(forExerciseId: exerciseId)
         }
     }
 
     private func applyPendingAutoDoneUndo() {
         guard let undo = pendingAutoDoneUndo else { return }
+        autoDoneTriggeringSetByExerciseId.removeValue(forKey: undo.exerciseId)
         currentVM.markExerciseNotCompleted(exerciseId: undo.exerciseId)
         if let expanded = undo.expandedExerciseIndex {
             expandedExerciseIndex = expanded
@@ -2084,6 +2088,7 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func scheduleUndo(_ undo: PendingUndoSet) {
+        pendingAutoDoneUndo = nil
         pendingUndoSet = undo
         let undoId = undo.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -5589,18 +5594,15 @@ struct CurrentWorkoutPullUpSheet: View {
     private func deleteLoggedSet(exerciseIndex: Int, setIndex: Int, set: LoggedSet) {
         clearEditingSetIfNeeded(setId: set.id)
         let deletedSetId = set.id
-        let progressSetIdBeforeDelete = currentVM.currentSession?
-            .exerciseLogs[exerciseIndex]
-            .lastProgressSetId
         let activeSnapshot = currentVM.currentSession?.activeExerciseIds ?? []
         let completedSnapshot = currentVM.currentSession?.completedExerciseIds ?? []
         let supersetSnapshot = currentSupersetTags()
         currentVM.deleteSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
         reconcileAutoDoneAfterTriggeringSetDeleted(
             exerciseIndex: exerciseIndex,
-            deletedSetId: deletedSetId,
-            progressSetIdBeforeDelete: progressSetIdBeforeDelete
+            deletedSetId: deletedSetId
         )
+        pendingAutoDoneUndo = nil
         let undo = PendingUndoSet(
             exerciseIndex: exerciseIndex,
             insertAt: setIndex,

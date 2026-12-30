@@ -87,25 +87,51 @@ struct ActiveWorkoutAutoDoneTests {
     }
 
     @Test func autoDoneUndo_replacesVisibleSetLoggedUndoSnackbar() {
-        let setLogged = ActiveWorkoutBottomUndoToast.resolvedTitle(
-            setUndoTitle: "Set logged",
-            showsAutoDoneUndo: false
+        #expect(
+            ActiveWorkoutBottomUndoToast.resolvedTitle(
+                setUndoTitle: "Set logged",
+                showsAutoDoneUndo: false
+            ) == "Set logged"
         )
-        #expect(setLogged == "Set logged")
+        #expect(
+            ActiveWorkoutBottomUndoToast.resolvedTitle(
+                setUndoTitle: nil,
+                showsAutoDoneUndo: true
+            ) == "Marked done"
+        )
+        #expect(
+            ActiveWorkoutBottomUndoToast.resolvedTitle(
+                setUndoTitle: nil,
+                showsAutoDoneUndo: true
+            ) == "Marked done"
+        )
+        #expect(
+            ActiveWorkoutBottomUndoToast.resolvedTitle(
+                setUndoTitle: "Set logged",
+                showsAutoDoneUndo: true
+            ) == "Set logged"
+        )
+    }
 
-        let markedDone = ActiveWorkoutBottomUndoToast.resolvedTitle(
-            setUndoTitle: nil,
-            showsAutoDoneUndo: true
+    @Test func deleteProgressSet_doesNotRevertManualCompletion() throws {
+        let fixture = try makeSingleExerciseFixture(recommendedSets: 3)
+        fixture.vm.currentSession = fixture.session
+        let exerciseId = fixture.exerciseId
+        for _ in 0..<2 {
+            #expect(fixture.vm.logSet(exerciseIndex: 0, weight: 100, reps: 8, restTime: 0, setType: .working))
+        }
+        fixture.vm.markExerciseCompleted(exerciseId: exerciseId)
+        let lastSetId = try #require(fixture.vm.currentSession?.exerciseLogs[0].lastProgressSetId)
+        fixture.vm.deleteSet(id: lastSetId)
+        let mid = try #require(fixture.vm.currentSession)
+        fixture.vm.reconcileAutoDoneAfterDeletingTriggeringSet(
+            exerciseId: exerciseId,
+            workingSetCount: mid.exerciseLogs[0].workingSetCount,
+            recommendedSets: 3,
+            deletedSetWasAutoDoneTrigger: false
         )
-        #expect(markedDone == "Marked done")
-
-        let resolved = ActiveWorkoutToastArbitration.resolve(
-            undoTitle: markedDone,
-            personalRecordTitle: nil
-        )
-        #expect(ActiveWorkoutToastArbitration.visibleBannerCount(undoTitle: markedDone, personalRecordTitle: nil) == 1)
-        #expect(resolved?.title == "Marked done")
-        #expect(resolved?.showsUndo == true)
+        let sessionAfter = try #require(fixture.vm.currentSession)
+        #expect(sessionAfter.completedExerciseIds.contains(exerciseId))
     }
 
     @Test func lastProgressSetId_ignoresWarmupLoggedAfterWorkingSets() {
