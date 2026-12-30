@@ -761,6 +761,7 @@ struct CurrentWorkoutPullUpSheet: View {
         let exerciseId: UUID
         let exerciseIndex: Int
         let expandedExerciseIndex: Int?
+        let triggeringLoggedSetId: UUID?
     }
 
     private struct PendingUndoSet: Identifiable {
@@ -1914,11 +1915,16 @@ struct CurrentWorkoutPullUpSheet: View {
         return nil
     }
 
-    private func queueAutoDoneUndo(exerciseId: UUID, exerciseIndex: Int) {
+    private func queueAutoDoneUndo(
+        exerciseId: UUID,
+        exerciseIndex: Int,
+        triggeringLoggedSetId: UUID?
+    ) {
         let toast = PendingAutoDoneUndo(
             exerciseId: exerciseId,
             exerciseIndex: exerciseIndex,
-            expandedExerciseIndex: expandedExerciseIndex
+            expandedExerciseIndex: expandedExerciseIndex,
+            triggeringLoggedSetId: triggeringLoggedSetId
         )
         if ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: pendingUndoSet != nil) {
             deferredAutoDoneUndo = toast
@@ -1927,17 +1933,45 @@ struct CurrentWorkoutPullUpSheet: View {
         presentAutoDoneUndo(toast)
     }
 
+    private func sessionContainsLoggedSet(id setId: UUID) -> Bool {
+        currentVM.currentSession?.exerciseLogs.contains { log in
+            log.loggedSets.contains { $0.id == setId }
+        } ?? false
+    }
+
+    private func deferredAutoDoneIsStillValid(_ deferred: PendingAutoDoneUndo) -> Bool {
+        let exerciseCompleted = currentVM.currentSession?.completedExerciseIds.contains(deferred.exerciseId) == true
+        let triggerStillPresent: Bool = {
+            guard let setId = deferred.triggeringLoggedSetId else { return true }
+            return sessionContainsLoggedSet(id: setId)
+        }()
+        return ActiveWorkoutAutoDoneUndoQueue.shouldStillOfferDeferredAutoDoneUndo(
+            exerciseIsCompleted: exerciseCompleted,
+            triggeringLoggedSetStillPresent: triggerStillPresent
+        )
+    }
+
+    private func discardStaleDeferredAutoDoneUndoIfNeeded() {
+        guard let deferred = deferredAutoDoneUndo,
+              !deferredAutoDoneIsStillValid(deferred)
+        else { return }
+        deferredAutoDoneUndo = nil
+    }
+
     private func presentAutoDoneUndo(_ toast: PendingAutoDoneUndo) {
+        guard deferredAutoDoneIsStillValid(toast) else { return }
         pendingAutoDoneUndo = toast
         let undoId = toast.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if pendingAutoDoneUndo?.id == undoId {
                 pendingAutoDoneUndo = nil
+                flushDeferredAutoDoneUndoIfNeeded()
             }
         }
     }
 
     private func flushDeferredAutoDoneUndoIfNeeded() {
+        discardStaleDeferredAutoDoneUndoIfNeeded()
         guard pendingUndoSet == nil, pendingAutoDoneUndo == nil,
               let deferred = deferredAutoDoneUndo
         else { return }
@@ -1952,6 +1986,8 @@ struct CurrentWorkoutPullUpSheet: View {
             expandedExerciseIndex = expanded
         }
         pendingAutoDoneUndo = nil
+        discardStaleDeferredAutoDoneUndoIfNeeded()
+        flushDeferredAutoDoneUndoIfNeeded()
     }
 
     private func applyPendingUndo(_ undo: PendingUndoSet) {
@@ -1990,6 +2026,7 @@ struct CurrentWorkoutPullUpSheet: View {
             celebratedPRSetId = nil
         }
         pendingUndoSet = nil
+        discardStaleDeferredAutoDoneUndoIfNeeded()
         flushDeferredAutoDoneUndoIfNeeded()
         let exerciseIndex = currentVM.currentSession.flatMap { session in
             LoggedSetUndoLookup.location(of: undo.set.id, in: session.exerciseLogs)?.exerciseIndex
@@ -2603,7 +2640,11 @@ struct CurrentWorkoutPullUpSheet: View {
             let wasCompleted = currentVM.currentSession?.completedExerciseIds.contains(exerciseId) == true
             currentVM.markExerciseCompleted(exerciseId: exerciseId)
             if offerAutoDoneUndo, !wasCompleted {
-                queueAutoDoneUndo(exerciseId: exerciseId, exerciseIndex: index)
+                queueAutoDoneUndo(
+                    exerciseId: exerciseId,
+                    exerciseIndex: index,
+                    triggeringLoggedSetId: logs[index].loggedSets.last?.id
+                )
             }
         }
         guard let nextIndex, logs.indices.contains(nextIndex) else { return }

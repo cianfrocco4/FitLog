@@ -64,6 +64,27 @@ struct ActiveWorkoutAutoDoneTests {
         #expect(!ActiveWorkoutAutoDoneUndoQueue.shouldDeferForActiveSetUndo(pendingSetUndoPresent: false))
     }
 
+    @Test func deferredAutoDone_skippedAfterTriggeringSetUndoed() {
+        #expect(
+            !ActiveWorkoutAutoDoneUndoQueue.shouldStillOfferDeferredAutoDoneUndo(
+                exerciseIsCompleted: false,
+                triggeringLoggedSetStillPresent: true
+            )
+        )
+        #expect(
+            !ActiveWorkoutAutoDoneUndoQueue.shouldStillOfferDeferredAutoDoneUndo(
+                exerciseIsCompleted: true,
+                triggeringLoggedSetStillPresent: false
+            )
+        )
+        #expect(
+            ActiveWorkoutAutoDoneUndoQueue.shouldStillOfferDeferredAutoDoneUndo(
+                exerciseIsCompleted: true,
+                triggeringLoggedSetStillPresent: true
+            )
+        )
+    }
+
     @Test func autoDoneToast_usesMarkedDoneCopyWithUndo() {
         let resolved = ActiveWorkoutToastArbitration.resolve(
             undoTitle: ActiveWorkoutExerciseAutoDoneCopy.markedDoneTitle,
