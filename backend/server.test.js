@@ -1032,6 +1032,7 @@ describe('POST /v1/funnel-counts', () => {
     configureFunnelStoreForTests({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: () => new Date(Date.UTC(2026, 11, 31, 0, 0, 0)),
     });
     resetRateBuckets();

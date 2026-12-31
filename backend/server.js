@@ -35,6 +35,7 @@
  *   ATTEST_MAX_CHALLENGES_PER_CLIENT (optional) default 8 outstanding challenges per client
  *   FUNNEL_STATE_DIR              (optional) directory for funnel totals JSON (default ./.funnel-state)
  *   FUNNEL_MIN_UPLOADS            (optional) min uploads before emitting counts for a closed day (default 3)
+ *   FUNNEL_EMIT_GRACE_DAYS        (optional) UTC days after close before emitting (default 14, matches iOS retention)
  *
  * GET  /health
  * POST /v1/funnel-counts

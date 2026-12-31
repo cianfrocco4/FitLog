@@ -15,6 +15,8 @@ const DEFAULT_STATE_DIR = './.funnel-state';
 const STATE_FILENAME = 'state.json';
 const EMIT_INTERVAL_MS = 15 * 60 * 1000;
 const RETENTION_DAYS = 7;
+/** Default matches iOS `FunnelDailyAggregator.maxRetainedDays` (14 UTC buckets). */
+const DEFAULT_EMIT_GRACE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const BARE_KEYS = new Set([
@@ -39,6 +41,13 @@ function envInt(name, fallback) {
   if (raw == null || !String(raw).trim()) return fallback;
   const n = Number.parseInt(String(raw).trim(), 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function envNonNegativeInt(name, fallback) {
+  const raw = process.env[name];
+  if (raw == null || !String(raw).trim()) return fallback;
+  const n = Number.parseInt(String(raw).trim(), 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
 function totalsKey(day, appVersion) {
@@ -140,12 +149,16 @@ function logFunnelCountsDaily(payload) {
 
 class FunnelCountsStore {
   /**
-   * @param {{ stateDir: string, minUploads?: number, now?: () => Date }} options
+   * @param {{ stateDir: string, minUploads?: number, emitGraceDays?: number, now?: () => Date }} options
    */
   constructor(options) {
     this.stateDir = options.stateDir;
     this.statePath = path.join(this.stateDir, STATE_FILENAME);
     this.minUploads = options.minUploads ?? envInt('FUNNEL_MIN_UPLOADS', 3);
+    this.emitGraceDays = options.emitGraceDays ?? envNonNegativeInt(
+      'FUNNEL_EMIT_GRACE_DAYS',
+      DEFAULT_EMIT_GRACE_DAYS,
+    );
     this.now = options.now ?? (() => new Date());
     /** @type {{ keys: Record<string, { counts: Record<string, number>, uploads: number, emitted: boolean }> }} */
     this.state = { keys: {} };
@@ -194,6 +207,11 @@ class FunnelCountsStore {
 
   isDayClosed(day) {
     return day < this.currentUtcDay();
+  }
+
+  /** True when the UTC day has ended and the emit grace window has passed. */
+  isReadyToEmit(day) {
+    return this.isDayClosed(day) && this.daysSince(day) > this.emitGraceDays;
   }
 
   daysSince(day) {
@@ -245,6 +263,10 @@ class FunnelCountsStore {
   async recordUpload(payload) {
     return this.enqueue(async () => {
       const key = totalsKey(payload.day, payload.app_version);
+      const existing = this.state.keys[key];
+      if (existing?.emitted) {
+        return { ...existing.counts };
+      }
       const combined = this.mergePayloadIntoKey(key, payload);
       await this.persistAtomic();
       return combined;
@@ -258,8 +280,7 @@ class FunnelCountsStore {
       const parsed = parseTotalsKey(key);
       if (!parsed) continue;
       const { day, app_version } = parsed;
-      const closed = this.isDayClosed(day);
-      if (closed && !entry.emitted) {
+      if (!entry.emitted && this.isReadyToEmit(day)) {
         if (entry.uploads < this.minUploads) {
           logFunnelCountsDaily({ day, app_version, suppressed: true });
         } else {
@@ -268,7 +289,7 @@ class FunnelCountsStore {
         entry.emitted = true;
         dirty = true;
       }
-      if (entry.emitted && closed && this.daysSince(day) > RETENTION_DAYS) {
+      if (entry.emitted && this.daysSince(day) > this.emitGraceDays + RETENTION_DAYS) {
         toPrune.push(key);
       }
     }
@@ -345,7 +366,7 @@ function initFunnelCountsOnStartup() {
 }
 
 /**
- * @param {{ stateDir: string, minUploads?: number, now?: () => Date }} options
+ * @param {{ stateDir: string, minUploads?: number, emitGraceDays?: number, now?: () => Date }} options
  */
 function configureFunnelStoreForTests(options) {
   if (runtime) runtime.stopBackgroundEmitter();
@@ -388,6 +409,7 @@ async function readBodyLimited(req, maxBytes = MAX_BODY_BYTES) {
 module.exports = {
   MAX_BODY_BYTES,
   MAX_COUNT,
+  DEFAULT_EMIT_GRACE_DAYS,
   validateFunnelCountsBody,
   getFunnelCountTotals,
   resetFunnelCountTotals,

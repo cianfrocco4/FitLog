@@ -45,6 +45,7 @@ describe('FunnelCountsStore', () => {
     const store = new FunnelCountsStore({
       stateDir: nested,
       minUploads: 3,
+      emitGraceDays: 0,
       now: () => new Date(Date.UTC(2026, 11, 31, 12, 0, 0)),
     });
     store.initSync();
@@ -64,6 +65,7 @@ describe('FunnelCountsStore', () => {
     const store = configureFunnelStoreForTests({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: () => new Date(Date.UTC(2026, 11, 31, 0, 0, 0)),
     });
 
@@ -95,6 +97,7 @@ describe('FunnelCountsStore', () => {
     const first = new FunnelCountsStore({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: nowAfterClose,
     });
     first.initSync();
@@ -117,6 +120,7 @@ describe('FunnelCountsStore', () => {
     const restarted = new FunnelCountsStore({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: nowAfterClose,
     });
     restarted.initSync();
@@ -143,6 +147,7 @@ describe('FunnelCountsStore', () => {
     const secondRestart = new FunnelCountsStore({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: nowAfterClose,
     });
     secondRestart.initSync();
@@ -155,6 +160,7 @@ describe('FunnelCountsStore', () => {
     const store = configureFunnelStoreForTests({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: () => new Date(Date.UTC(2026, 11, 31, 0, 0, 0)),
     });
 
@@ -174,6 +180,7 @@ describe('FunnelCountsStore', () => {
     const store = configureFunnelStoreForTests({
       stateDir,
       minUploads: 2,
+      emitGraceDays: 0,
       now: () => new Date(nowMs),
     });
 
@@ -225,6 +232,7 @@ describe('FunnelCountsStore', () => {
     const store = configureFunnelStoreForTests({
       stateDir,
       minUploads: 3,
+      emitGraceDays: 0,
       now: () => new Date(Date.UTC(2026, 11, 30, 0, 0, 0)),
     });
 
@@ -255,6 +263,7 @@ describe('FunnelCountsStore', () => {
     const store = configureFunnelStoreForTests({
       stateDir,
       minUploads: 1,
+      emitGraceDays: 0,
       now: () => now,
     });
 
@@ -274,5 +283,158 @@ describe('FunnelCountsStore', () => {
     logFunnelCountsDaily({ day: '2026-12-01', app_version: '1.6', counts: { paywall_shown: 1 } });
     assert.equal(logLines.length, 1);
     assert.match(logLines[0], /^funnel_counts_daily /);
+  });
+
+  it('merges uploads that arrive within FUNNEL_EMIT_GRACE_DAYS into one emitted line', async () => {
+    const closedDay = '2026-12-28';
+    let nowMs = Date.UTC(2026, 11, 29, 12, 0, 0);
+    const store = configureFunnelStoreForTests({
+      stateDir: tempStateDir('funnel-grace-merge-'),
+      minUploads: 1,
+      emitGraceDays: 3,
+      now: () => new Date(nowMs),
+    });
+
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    });
+    nowMs = Date.UTC(2026, 11, 30, 12, 0, 0);
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 2 },
+    });
+    nowMs = Date.UTC(2026, 11, 31, 12, 0, 0);
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { trial_started: 1 },
+    });
+
+    store.emitClosedDaysSync();
+    assert.equal(parseDailyLines(logLines).length, 0);
+
+    nowMs = Date.UTC(2027, 0, 1, 1, 0, 0);
+    logLines.length = 0;
+    store.emitClosedDaysSync();
+    const daily = parseDailyLines(logLines);
+    assert.equal(daily.length, 1);
+    assert.deepEqual(daily[0].counts, { paywall_shown: 3, trial_started: 1 });
+  });
+
+  it('emits unsuppressed totals for four uploads split across the grace window', async () => {
+    const closedDay = '2026-12-28';
+    let nowMs = Date.UTC(2026, 11, 29, 8, 0, 0);
+    const stateDir = tempStateDir('funnel-grace-four-');
+    const store = configureFunnelStoreForTests({
+      stateDir,
+      minUploads: 3,
+      emitGraceDays: 3,
+      now: () => new Date(nowMs),
+    });
+
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    });
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    });
+    nowMs = Date.UTC(2026, 11, 30, 10, 0, 0);
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    });
+    nowMs = Date.UTC(2026, 11, 31, 10, 0, 0);
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    });
+    assert.equal(store.getKeyEntry(totalsKey(closedDay, '1.6'))?.uploads, 4);
+
+    nowMs = Date.UTC(2027, 0, 1, 0, 0, 0);
+    logLines.length = 0;
+    store.emitClosedDaysSync();
+    const daily = parseDailyLines(logLines);
+    assert.equal(daily.length, 1);
+    assert.equal(daily[0].suppressed, undefined);
+    assert.deepEqual(daily[0].counts, { paywall_shown: 4 });
+  });
+
+  it('does not emit before the grace window ends, including across restart', async () => {
+    const closedDay = '2026-12-28';
+    let nowMs = Date.UTC(2026, 11, 29, 6, 0, 0);
+    const stateDir = tempStateDir('funnel-grace-wait-');
+    const first = new FunnelCountsStore({
+      stateDir,
+      minUploads: 1,
+      emitGraceDays: 3,
+      now: () => new Date(nowMs),
+    });
+    first.initSync();
+    await first.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 2 },
+    });
+
+    nowMs = Date.UTC(2026, 11, 31, 23, 0, 0);
+    logLines.length = 0;
+    first.emitClosedDaysSync();
+    assert.equal(parseDailyLines(logLines).length, 0);
+
+    const restarted = new FunnelCountsStore({
+      stateDir,
+      minUploads: 1,
+      emitGraceDays: 3,
+      now: () => new Date(nowMs),
+    });
+    restarted.initSync();
+    restarted.emitClosedDaysSync();
+    assert.equal(parseDailyLines(logLines).length, 0);
+
+    nowMs = Date.UTC(2027, 0, 1, 12, 0, 0);
+    logLines.length = 0;
+    restarted.emitClosedDaysSync();
+    assert.equal(parseDailyLines(logLines).length, 1);
+  });
+
+  it('ignores late uploads after emission without per-upload logs', async () => {
+    const closedDay = '2026-12-28';
+    const stateDir = tempStateDir('funnel-grace-late-');
+    const store = configureFunnelStoreForTests({
+      stateDir,
+      minUploads: 1,
+      emitGraceDays: 0,
+      now: () => new Date(Date.UTC(2026, 11, 29, 6, 0, 0)),
+    });
+
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 5 },
+    });
+    logLines.length = 0;
+    store.emitClosedDaysSync();
+    assert.equal(parseDailyLines(logLines).length, 1);
+
+    logLines.length = 0;
+    await store.recordUpload({
+      day: closedDay,
+      app_version: '1.6',
+      counts: { paywall_shown: 100 },
+    });
+    assert.equal(logLines.filter((line) => line.includes('funnel')).length, 0);
+    assert.deepEqual(store.getTotalsSnapshot()[totalsKey(closedDay, '1.6')], {
+      paywall_shown: 5,
+    });
+    assert.equal(store.getKeyEntry(totalsKey(closedDay, '1.6'))?.uploads, 1);
   });
 });
