@@ -108,6 +108,19 @@ Use `https://your-app-name.fly.dev` as the base URL.
 
 - **GET** `/health` — returns `{"ok":true,"service":"fitlog-proxy","formGuide":true}`. Does **not** call OpenAI or MuscleWiki. The iOS app pings this on launch when using proxy base URLs so hosts that sleep after idle (e.g. Render free tier) start warming up before the user needs AI or form guide features.
 
+### Paywall funnel counts
+
+- **POST** `/v1/funnel-counts`
+- Requires `X-FitLog-Proxy-Secret`. Does **not** use App Attest, `X-FitLog-RC-User`, or any device identifier.
+- Body (unknown keys or values → **400**): `{ "day": "YYYY-MM-DD", "app_version": "1.6", "counts": { "paywall_shown": 2 } }`
+- Body limit **4096** bytes. Global in-memory rate limit default **30**/min (`FUNNEL_COUNTS_RATE_LIMIT_PER_MIN`).
+- This route does not log the request IP, headers, or anything per upload. Accepted batches update **combined** totals only in a small JSON store under `FUNNEL_STATE_DIR` (default `./.funnel-state` for local dev). The directory is created at startup (`mkdir -p`). Writes are serialized in-process and flushed atomically (temp file + fsync + rename).
+- Each `day|app_version` key stores summed `counts`, an upload counter, and whether that closed day was already emitted to logs. The **open** UTC day is never logged.
+- After a UTC day closes, the server waits **`FUNNEL_EMIT_GRACE_DAYS`** (default **14**, matching the iOS client’s 14-day UserDefaults retention for unsent completed days) before emitting. Until then, uploads for that day keep merging into the restart-safe store. Late uploads after emission are accepted with **200** but do not change stored totals or logs (no per-upload lines).
+- When the grace window ends, stdout gets **exactly one** line per closed `day|app_version`: `funnel_counts_daily {"day","app_version","counts"}` when uploads ≥ `FUNNEL_MIN_UPLOADS` (default **3**), or `funnel_counts_daily {"day","app_version","suppressed":true}` with no counts when the cohort is too small. Emission runs at startup and every 15 minutes. Emitted keys are pruned only after **grace + 7** UTC days.
+- **Production (Render):** mount a persistent disk (for example at `/var/data`) and set `FUNNEL_STATE_DIR=/var/data/funnel-state` so totals survive restarts. Without persistent storage, open-day totals are lost on deploy/restart; nothing per-upload is ever written to logs either way.
+- **Read totals:** filter Render stdout for `funnel_counts_daily`. One line per closed `day` + `app_version`; ignore `suppressed:true` rows when you need numeric counts.
+
 ### OpenAI (Chat Completions)
 
 Single forwarding endpoint, same shape as OpenAI Chat Completions:

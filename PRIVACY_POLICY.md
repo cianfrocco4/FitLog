@@ -1,6 +1,6 @@
 # Privacy Policy for Carbide
 
-**Last updated:** December 24, 2026
+**Last updated:** December 29, 2026
 
 Carbide ("the app", formerly Workout Log AI) is a local-first workout tracker with optional Premium subscriptions and Apple Health readiness insights. This policy describes what data the app uses, where it is stored, and what may be sent off your device. No account is required to log. Sign-in is optional. Workouts are stored on your iPhone.
 
@@ -30,6 +30,10 @@ If you enable Health sync or grant read access for readiness, the app may read s
 
 Premium subscriptions are processed by Apple and managed through RevenueCat. We receive subscription status and a RevenueCat App User ID to unlock Premium features. The App User ID is anonymous by default (`$RCAnonymousID`) or, when you are signed in, your opaque Sign in with Apple user identifier. Payment details are handled by Apple, not stored in the app.
 
+### Paywall counts (anonymous)
+
+Once a day, the app may send anonymous daily totals of Premium paywall events to our proxy. These totals are counts for a calendar day, such as how many times the paywall was shown, whether subscription plans loaded, and whether a purchase started, was pending, failed, or was cancelled. They do not include your name, email, Apple ID, RevenueCat App User ID, device identifier, App Attest key, install identifier, receipt, or a time finer than the day. We keep combined totals only. We do not use these counts to identify you.
+
 ### Device ID (App Attest)
 
 When you use optional AI features on a device that supports Apple App Attest, the app creates a per-install App Attest key and stores its identifier on your device. The app sends that identifier to our AI proxy so the proxy can confirm the request comes from a genuine Carbide install. The proxy HMAC-hashes the identifier with a server-side salt and uses the hashed value as a pseudonymous **Device ID**.
@@ -55,7 +59,7 @@ No email or name is sent with these requests. AI chat requests include an `X-Fit
 - **On your device:** workouts, history, programs, sign-in state, name, email, body metrics, progress photos, Apple Health raw records used by the app, and the App Attest key identifier
 - **Apple Health:** only when you enable sync
 - **RevenueCat:** subscription status and App User ID
-- **AI proxy:** hashed per-install App Attest Device ID used for session authentication, rate limiting / fair use, and abuse prevention. This identifier is not linked to your identity
+- **AI proxy:** hashed per-install App Attest Device ID used for session authentication, rate limiting / fair use, and abuse prevention. This identifier is not linked to your identity. The proxy may also keep anonymous daily paywall count totals that are not linked to you
 - **Third-party AI providers:** exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries processed transiently when you use optional AI features, subject to those providers' policies
 
 ---
@@ -67,6 +71,7 @@ No email or name is sent with these requests. AI chat requests include an `X-Fit
 - To **optionally provide AI tips and program suggestions** by sending the exercise/workout text, coach messages, program notes, and cloud-fallback readiness summaries described above
 - To **authenticate AI proxy sessions and apply fair-use limits** using a hashed per-install App Attest Device ID that is not linked to your identity
 - To **manage Premium access** using RevenueCat subscription status and App User ID
+- To **understand Premium paywall drop-off** using anonymous daily counts that are not linked to you
 
 We do **not** sell your data. The app does **not** show third-party ads.
 

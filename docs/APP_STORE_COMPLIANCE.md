@@ -20,6 +20,7 @@ Declare these five types as **Collected** and **Linked to You**. Do **not** decl
 | Fitness | Yes (optional AI / cloud fallback) | Yes | No | App Functionality |
 | Health | Yes (optional cloud-fallback readiness summaries) | Yes | No | App Functionality |
 | Other User Content | Yes (optional AI coach chat and program notes) | Yes | No | App Functionality |
+| Product Interaction | Yes (anonymous daily paywall funnel counts) | No | No | Analytics |
 
 Operator click-path: [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md) §3.4.
 
@@ -49,6 +50,12 @@ Operator click-path: [SHIP_CHECKLIST.md](SHIP_CHECKLIST.md) §3.4.
 - Free-text coach chat messages and program notes (`limitationsNotes`, `additionalNotes`, `priorityMusclesOrLiftsNotes`, `recoveryContextNotes`) are sent to the Render AI proxy → OpenAI with `X-FitLog-RC-User`
 - Linked for signed-in users because that header carries the Sign in with Apple user identifier as the RevenueCat App User ID
 - MuscleWiki form guide requests send mapped exercise names with no user header
+
+### Product Interaction — detail
+- Once a day the app may send anonymous daily totals of Premium paywall events to the Render proxy (`POST /v1/funnel-counts`)
+- Payload is a UTC day, coarse app version, and allowlisted counts only
+- No user id, RevenueCat App User ID, device id, App Attest key, install id, receipt, or sub-day timestamp
+- Totals are not linked to identity and are not used for tracking
 
 ### Data Not Collected (on-device only)
 - **Email Address** and **Name:** stored only in on-device `@AppStorage`, shown only in local UI

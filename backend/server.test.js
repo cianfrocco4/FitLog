@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const http = require('node:http');
-const { after, before, describe, it } = require('node:test');
+const os = require('node:os');
+const path = require('node:path');
+const { after, before, beforeEach, describe, it } = require('node:test');
 
 process.env.CHAT_RATE_LIMIT_PER_MIN = '10000';
 process.env.CHAT_RATE_LIMIT_PER_DAY = '10000';
@@ -18,6 +21,11 @@ const {
   DEFAULT_MODEL,
   DEFAULT_MAX_CHAT_MESSAGES,
   quotaStore,
+  resetRateBuckets,
+  getFunnelCountTotals,
+  resetFunnelCountTotals,
+  configureFunnelStoreForTests,
+  emitFunnelClosedDays,
 } = require('./server');
 const { signSessionJwt } = require('./session');
 
@@ -907,6 +915,7 @@ describe('unknown paths 404 before auth', () => {
     { method: 'GET', path: '/v1/form-guide/unknown' },
     { method: 'POST', path: '/no-such-route' },
     { method: 'GET', path: '/v1/chat/completions' },
+    { method: 'GET', path: '/v1/funnel-counts' },
   ];
 
   it('returns 404 for unknown paths without a secret', async () => {
@@ -940,6 +949,7 @@ describe('unknown paths 404 before auth', () => {
     { method: 'GET', path: '/v1/form-guide/search?q=squat&limit=1' },
     { method: 'GET', path: '/v1/form-guide/exercises/1' },
     { method: 'GET', path: '/v1/form-guide/stream/videos/branded/clip.mp4' },
+    { method: 'POST', path: '/v1/funnel-counts', body: { day: '2026-12-28', app_version: '1.6', counts: { paywall_shown: 1 } } },
   ];
 
   it('returns 401 for each real protected route without a secret', async () => {
@@ -990,6 +1000,237 @@ describe('unknown paths 404 before auth', () => {
 
     const stream = await request('/v1/form-guide/stream/videos/branded/clip.mp4', { secret: SECRET });
     assert.equal(stream.status, 200);
+
+    const funnel = await request('/v1/funnel-counts', {
+      method: 'POST',
+      secret: SECRET,
+      body: { day: '2026-12-28', app_version: '1.6', counts: { paywall_shown: 1 } },
+    });
+    assert.equal(funnel.status, 200);
+  });
+});
+
+describe('POST /v1/funnel-counts', () => {
+  /** @type {import('http').Server} */
+  let server;
+  let port;
+
+  before(async () => {
+    server = createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  after(async () => {
+    await new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
+  beforeEach(() => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'funnel-server-'));
+    configureFunnelStoreForTests({
+      stateDir,
+      minUploads: 3,
+      emitGraceDays: 0,
+      now: () => new Date(Date.UTC(2026, 11, 31, 0, 0, 0)),
+    });
+    resetRateBuckets();
+  });
+
+  async function postFunnel(body, { secret = SECRET, headers = {}, raw } = {}) {
+    const reqHeaders = {
+      'Content-Type': 'application/json',
+      ...headers,
+    };
+    if (secret) reqHeaders['X-FitLog-Proxy-Secret'] = secret;
+    const res = await realFetch(`http://127.0.0.1:${port}/v1/funnel-counts`, {
+      method: 'POST',
+      headers: reqHeaders,
+      body: raw != null ? raw : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    return { status: res.status, text, json };
+  }
+
+  it('accepts an allowlisted batch and accumulates totals', async () => {
+    const first = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_shown: 2, 'paywall_products_loaded:both': 1 },
+    });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json, { ok: true });
+
+    const second = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_shown: 3, purchase_started: 1 },
+    });
+    assert.equal(second.status, 200);
+    assert.deepEqual(getFunnelCountTotals()['2026-12-28|1.6'], {
+      paywall_shown: 5,
+      'paywall_products_loaded:both': 1,
+      purchase_started: 1,
+    });
+  });
+
+  it('returns 401 without the shared secret', async () => {
+    resetRateBuckets();
+    const res = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    }, { secret: null });
+    assert.equal(res.status, 401);
+    assert.deepEqual(res.json, { error: 'Unauthorized' });
+  });
+
+  it('returns 400 for an unknown top-level key, count key, or value', async () => {
+    resetRateBuckets();
+    const unknownTop = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+      user_id: 'abc',
+    });
+    assert.equal(unknownTop.status, 400);
+
+    const unknownCount = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_viewed: 1 },
+    });
+    assert.equal(unknownCount.status, 400);
+
+    const unknownValue = await postFunnel({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { 'paywall_products_loaded:maybe': 1 },
+    });
+    assert.equal(unknownValue.status, 400);
+  });
+
+  it('returns 400 for an oversize body', async () => {
+    resetRateBuckets();
+    const raw = JSON.stringify({
+      day: '2026-12-28',
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+      padding: 'x'.repeat(5000),
+    });
+    const res = await postFunnel(null, { raw });
+    assert.equal(res.status, 400);
+  });
+
+  it('rate-limits the route', async () => {
+    resetRateBuckets();
+    let lastStatus = 0;
+    for (let i = 0; i < 31; i += 1) {
+      const res = await postFunnel({
+        day: '2026-12-27',
+        app_version: '1.6',
+        counts: { paywall_shown: 1 },
+      });
+      lastStatus = res.status;
+      if (res.status === 429) break;
+    }
+    assert.equal(lastStatus, 429);
+  });
+
+  it('does not log funnel output on upload', async () => {
+    const lines = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      lines.push(args.map(String).join(' '));
+    };
+    try {
+      const first = await postFunnel({
+        day: '2026-12-26',
+        app_version: '1.6',
+        counts: { trial_started: 3, paywall_shown: 2 },
+      }, {
+        headers: {
+          'X-FitLog-RC-User': '$RCAnonymousID:should-not-log',
+          'X-Forwarded-For': '203.0.113.9',
+        },
+      });
+      assert.equal(first.status, 200);
+
+      const second = await postFunnel({
+        day: '2026-12-26',
+        app_version: '1.6',
+        counts: { trial_started: 1, purchase_started: 4 },
+      });
+      assert.equal(second.status, 200);
+    } finally {
+      console.log = origLog;
+    }
+
+    const funnelLines = lines.filter((line) => /funnel_counts/.test(line));
+    assert.equal(funnelLines.length, 0);
+
+    const joined = lines.join('\n');
+    assert.doesNotMatch(joined, /203\.0\.113\.9/);
+    assert.doesNotMatch(joined, /127\.0\.0\.1/);
+    assert.doesNotMatch(joined, /RCAnonymousID/);
+    assert.doesNotMatch(joined, /should-not-log/);
+    assert.doesNotMatch(joined, /X-FitLog/);
+    assert.doesNotMatch(joined, /ip=/i);
+  });
+
+  it('persists separate combined totals per UTC day and app_version', async () => {
+    assert.equal((await postFunnel({
+      day: '2026-12-25',
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    })).status, 200);
+    assert.equal((await postFunnel({
+      day: '2026-12-26',
+      app_version: '1.6',
+      counts: { paywall_shown: 5 },
+    })).status, 200);
+    assert.equal((await postFunnel({
+      day: '2026-12-26',
+      app_version: '1.7',
+      counts: { paywall_shown: 2 },
+    })).status, 200);
+
+    const totals = getFunnelCountTotals();
+    assert.deepEqual(totals['2026-12-25|1.6'], { paywall_shown: 1 });
+    assert.deepEqual(totals['2026-12-26|1.6'], { paywall_shown: 5 });
+    assert.deepEqual(totals['2026-12-26|1.7'], { paywall_shown: 2 });
+  });
+
+  it('emits funnel_counts_daily only when a UTC day is closed', async () => {
+    const lines = [];
+    const origLog = console.log;
+    console.log = (...args) => {
+      lines.push(args.map(String).join(' '));
+    };
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal((await postFunnel({
+          day: '2026-12-28',
+          app_version: '1.6',
+          counts: { paywall_shown: 1 },
+        })).status, 200);
+      }
+      emitFunnelClosedDays();
+      const firstPass = lines.filter((line) => line.startsWith('funnel_counts_daily '));
+      assert.equal(firstPass.length, 1);
+      const row = JSON.parse(firstPass[0].slice('funnel_counts_daily '.length));
+      assert.equal(row.day, '2026-12-28');
+      assert.deepEqual(row.counts, { paywall_shown: 3 });
+
+      lines.length = 0;
+      emitFunnelClosedDays();
+      assert.equal(lines.filter((line) => line.startsWith('funnel_counts_daily ')).length, 0);
+    } finally {
+      console.log = origLog;
+    }
   });
 });
 
