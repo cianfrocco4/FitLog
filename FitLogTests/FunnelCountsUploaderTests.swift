@@ -28,7 +28,7 @@ struct FunnelCountsUploaderTests {
 
         #expect(await harness.uploader.uploadIfNeeded())
         #expect(harness.transport.posted.map(\.day) == ["2026-12-28"])
-        #expect(harness.transport.posted.first?.appVersion == "1.6")
+        #expect(harness.transport.posted.first?.appVersion == "1.7")
         #expect(harness.store.aggregator.counts(for: "2026-12-28").isEmpty)
         #expect(harness.store.aggregator.counts(for: "2026-12-29")["purchase_started"] == 1)
 
@@ -121,7 +121,7 @@ struct FunnelCountsUploaderTests {
             store: store,
             transport: transport,
             now: { clock.date },
-            appVersion: { "1.6" }
+            appVersion: { "1.7" }
         )
         return Harness(
             suiteName: suiteName,

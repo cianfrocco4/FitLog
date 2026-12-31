@@ -207,7 +207,7 @@ struct FunnelCountsUploadPayload: Equatable, Sendable {
 }
 
 enum FunnelCountsAppVersion {
-    /// Coarse marketing version (`1.6`), never a build number or device token.
+    /// Coarse marketing version (`1.7`), never a build number or device token.
     static func coarse(from raw: String?) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let token = trimmed.split(separator: " ").first.map(String.init) ?? trimmed
@@ -216,7 +216,7 @@ enum FunnelCountsAppVersion {
               parts[0].allSatisfy(\.isNumber),
               parts[1].allSatisfy(\.isNumber)
         else {
-            return "1.6"
+            return "1.7"
         }
         return "\(parts[0]).\(parts[1])"
     }
