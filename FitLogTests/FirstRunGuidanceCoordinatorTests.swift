@@ -158,17 +158,141 @@ struct FirstRunGuidanceCoordinatorTests {
             to: state,
             workoutStarted: true,
             firstSetLogged: true,
+            restStepCompleted: true,
             completedSessionCount: 1,
             openedPlan: true,
             triedRampIn: false
         )
         #expect(state.requiredItemsComplete)
+        #expect(state.restCompleted)
         #expect(!state.isVisible)
         #expect(!state.triedRampIn)
 
         var dismissed = GettingStartedChecklistState.fresh
         dismissed.dismissed = true
         #expect(!dismissed.isVisible)
+    }
+
+    @Test func checklist_ordersRestAfterLogSet() {
+        let items = GettingStartedChecklistItem.allCases
+        let logSet = items.firstIndex(of: .logSet)
+        let rest = items.firstIndex(of: .restTimer)
+        let finish = items.firstIndex(of: .finishWorkout)
+        #expect(logSet != nil && rest != nil && finish != nil)
+        #expect(logSet! < rest!)
+        #expect(rest! < finish!)
+        #expect(FirstRunGuidanceCopy.checklistRest == "Use the rest timer")
+        #expect(FirstRunGuidanceCopy.checklistRestDetail.localizedCaseInsensitiveContains("rest"))
+        #expect(GettingStartedChecklistItem.restTimer.detail == FirstRunGuidanceCopy.checklistRestDetail)
+        #expect(!GettingStartedChecklistItem.restTimer.isOptional)
+    }
+
+    @Test func checklist_staysVisibleUntilRestCompletes() {
+        var state = GettingStartedChecklistPolicy.applyingProgress(
+            to: .fresh,
+            workoutStarted: true,
+            firstSetLogged: true,
+            restStepCompleted: false,
+            completedSessionCount: 0,
+            openedPlan: true,
+            triedRampIn: false
+        )
+        #expect(state.loggedSet)
+        #expect(state.triedPlan)
+        #expect(!state.restCompleted)
+        #expect(!state.requiredItemsComplete)
+        #expect(state.isVisible)
+
+        state = GettingStartedChecklistPolicy.applyingProgress(
+            to: state,
+            workoutStarted: true,
+            firstSetLogged: true,
+            restStepCompleted: true,
+            completedSessionCount: 0,
+            openedPlan: true,
+            triedRampIn: false
+        )
+        #expect(state.restCompleted)
+        #expect(!state.finishedWorkout)
+        #expect(!state.requiredItemsComplete)
+        #expect(state.isVisible)
+    }
+
+    @Test func checklist_grandfathersRestWhenWorkoutAlreadyFinished() {
+        let state = GettingStartedChecklistPolicy.applyingProgress(
+            to: .fresh,
+            workoutStarted: true,
+            firstSetLogged: true,
+            restStepCompleted: false,
+            completedSessionCount: 1,
+            openedPlan: true,
+            triedRampIn: false
+        )
+        #expect(state.restCompleted)
+        #expect(state.finishedWorkout)
+        #expect(state.requiredItemsComplete)
+        #expect(!state.isVisible)
+    }
+
+    @Test @MainActor func restCompleted_defaultsTrueWhenLegacyUserAlreadyFinished() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.rest-legacy.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(prefs.gettingStartedRestStepCompleted)
+        #expect(UserPreferences.resolvedRestCompleted(from: suite))
+    }
+
+    @Test @MainActor func restCompleted_defaultsFalseForNewUser() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.rest-new.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedRestStepCompleted)
+        #expect(!UserPreferences.resolvedRestCompleted(from: suite))
+    }
+
+    @Test @MainActor func restCompleted_respectsExplicitFalseAfterFinish() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.rest-explicit.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        suite.set(false, forKey: "fitlog.gettingStarted.restStepCompleted")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedRestStepCompleted)
+        #expect(!UserPreferences.resolvedRestCompleted(from: suite))
+    }
+
+    @Test @MainActor func refresh_marksChecklistRestWhenRestBarHides() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.rest-checklist.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: true)
+        #expect(!prefs.gettingStartedRestStepCompleted)
+        #expect(!model.checklist.restCompleted)
+
+        refresh(model, preferences: prefs, workoutInProgress: true, loggedSetCount: 1, restBarPresented: false)
+        #expect(prefs.gettingStartedRestStepCompleted)
+        #expect(model.checklist.restCompleted)
+        #expect(model.checklist.isComplete(.restTimer))
+    }
+
+    @Test func home_wiresRestChecklistAction() throws {
+        if let home = try sourceFile("FitLog/HomeView.swift") {
+            #expect(home.contains("case .startWorkout, .logSet, .restTimer, .finishWorkout:"))
+        }
+        if let checklist = try sourceFile("FitLog/Features/FirstRunGuidance/Models/GettingStartedChecklist.swift") {
+            #expect(checklist.contains("case restTimer"))
+            #expect(checklist.contains("restCompleted && finishedWorkout"))
+        }
+        if let copy = try sourceFile("FitLog/Features/FirstRunGuidance/Models/FirstRunGuidanceCopy.swift") {
+            #expect(copy.contains("Use the rest timer"))
+        }
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String? {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let url = root.appending(path: relativePath)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     @Test @MainActor func replayTips_resetsChecklistAndDismissedTips() {
@@ -178,6 +302,7 @@ struct FirstRunGuidanceCoordinatorTests {
         prefs.gettingStartedStartedWorkout = true
         prefs.gettingStartedLoggedSet = true
         prefs.gettingStartedFinishedWorkout = true
+        prefs.gettingStartedRestStepCompleted = true
         prefs.gettingStartedTriedPlan = true
         prefs.gettingStartedTriedRampIn = true
         prefs.dismissFirstRunTip(.homeTab)
@@ -189,6 +314,7 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!prefs.gettingStartedStartedWorkout)
         #expect(!prefs.gettingStartedLoggedSet)
         #expect(!prefs.gettingStartedFinishedWorkout)
+        #expect(!prefs.gettingStartedRestStepCompleted)
         #expect(!prefs.gettingStartedTriedPlan)
         #expect(!prefs.gettingStartedTriedRampIn)
         #expect(prefs.dismissedFirstRunTipIDs.isEmpty)

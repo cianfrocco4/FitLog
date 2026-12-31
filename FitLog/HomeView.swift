@@ -749,7 +749,7 @@ struct HomeView: View {
 
     private func handleGettingStartedSelection(_ item: GettingStartedChecklistItem) {
         switch item {
-        case .startWorkout, .logSet, .finishWorkout:
+        case .startWorkout, .logSet, .restTimer, .finishWorkout:
             if currentVM.isInProgress {
                 openCurrentWorkoutSheet?()
             } else if let workout = scheduledWorkoutForToday {

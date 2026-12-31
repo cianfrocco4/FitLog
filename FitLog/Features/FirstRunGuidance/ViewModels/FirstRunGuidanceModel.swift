@@ -131,6 +131,7 @@ final class FirstRunGuidanceModel {
             to: preferences.gettingStartedChecklistState,
             workoutStarted: workoutInProgress || preferences.gettingStartedStartedWorkout,
             firstSetLogged: loggedSetCount > 0 || preferences.gettingStartedLoggedSet,
+            restStepCompleted: preferences.gettingStartedRestStepCompleted,
             completedSessionCount: completedSessionCount,
             openedPlan: currentTab == .plan || preferences.gettingStartedTriedPlan,
             triedRampIn: rampInActive || preferences.gettingStartedTriedRampIn
@@ -210,6 +211,7 @@ final class FirstRunGuidanceModel {
     private func persistChecklistProgress(_ preferences: UserPreferences) {
         preferences.gettingStartedStartedWorkout = checklist.startedWorkout
         preferences.gettingStartedLoggedSet = checklist.loggedSet
+        preferences.gettingStartedRestStepCompleted = checklist.restCompleted
         preferences.gettingStartedFinishedWorkout = checklist.finishedWorkout
         preferences.gettingStartedTriedPlan = checklist.triedPlan
         preferences.gettingStartedTriedRampIn = checklist.triedRampIn

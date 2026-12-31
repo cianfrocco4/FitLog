@@ -284,6 +284,7 @@ final class UserPreferences: ObservableObject {
             dismissed: gettingStartedChecklistDismissed,
             startedWorkout: gettingStartedStartedWorkout,
             loggedSet: gettingStartedLoggedSet,
+            restCompleted: gettingStartedRestStepCompleted,
             finishedWorkout: gettingStartedFinishedWorkout,
             triedPlan: gettingStartedTriedPlan,
             triedRampIn: gettingStartedTriedRampIn
@@ -433,7 +434,7 @@ final class UserPreferences: ObservableObject {
         _gettingStartedFinishedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedFinished))
         _gettingStartedTriedPlan = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedPlan))
         _gettingStartedTriedRampIn = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedRampIn))
-        _gettingStartedRestStepCompleted = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedRestStep))
+        _gettingStartedRestStepCompleted = Published(initialValue: Self.resolvedRestCompleted(from: defaults))
         let storedTips = defaults.stringArray(forKey: Keys.dismissedFirstRunTips) ?? []
         _dismissedFirstRunTipIDs = Published(initialValue: Set(storedTips))
         _dismissedProgramAssignmentBanner = Published(initialValue: defaults.bool(forKey: Keys.dismissedProgramAssignmentBanner))
@@ -512,6 +513,15 @@ final class UserPreferences: ObservableObject {
 
     func dismissFirstRunTip(_ tip: FirstRunTipID) {
         dismissedFirstRunTipIDs.insert(tip.rawValue)
+    }
+
+    /// Missing key: people who already finished a workout before this row shipped
+    /// should not see Getting started return. New users start unchecked.
+    static func resolvedRestCompleted(from defaults: UserDefaults) -> Bool {
+        if defaults.object(forKey: Keys.gettingStartedRestStep) != nil {
+            return defaults.bool(forKey: Keys.gettingStartedRestStep)
+        }
+        return defaults.bool(forKey: Keys.gettingStartedFinished)
     }
 
     /// Replay tips and erase-all restore the Getting started checklist.
