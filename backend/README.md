@@ -114,9 +114,11 @@ Use `https://your-app-name.fly.dev` as the base URL.
 - Requires `X-FitLog-Proxy-Secret`. Does **not** use App Attest, `X-FitLog-RC-User`, or any device identifier.
 - Body (unknown keys or values → **400**): `{ "day": "YYYY-MM-DD", "app_version": "1.6", "counts": { "paywall_shown": 2 } }`
 - Body limit **4096** bytes. Global in-memory rate limit default **30**/min (`FUNNEL_COUNTS_RATE_LIMIT_PER_MIN`).
-- This route does not log the request IP or headers. Individual uploads are not logged. On process start, stdout gets `funnel_counts_reset`. After each accepted batch, stdout gets one line with the **updated combined** totals for that `day|app_version` since the latest reset: `funnel_counts_total {"day","app_version","counts"}` (`counts` is the running sum in memory for the current process lifetime).
-- Running totals are kept **in memory** per `day|app_version`. They reset on process restart or Render spin-down. There is no paid disk, Postgres, or Key Value store.
-- To read totals from Render logs, split the stream at each `funnel_counts_reset`. For each process lifetime, take the **last** `funnel_counts_total` line for each `day` and `app_version` pair, then **sum** those last lines across lifetimes. The last line of the current process is not the day's total after a restart. Durable persistence would need owner-approved paid infrastructure.
+- This route does not log the request IP, headers, or anything per upload. Accepted batches update **combined** totals only in a small JSON store under `FUNNEL_STATE_DIR` (default `./.funnel-state` for local dev). The directory is created at startup (`mkdir -p`). Writes are serialized in-process and flushed atomically (temp file + fsync + rename).
+- Each `day|app_version` key stores summed `counts`, an upload counter, and whether that closed day was already emitted to logs. The **open** UTC day is never logged.
+- After a UTC day closes, stdout gets **exactly one** line per closed `day|app_version`: `funnel_counts_daily {"day","app_version","counts"}` when uploads ≥ `FUNNEL_MIN_UPLOADS` (default **3**), or `funnel_counts_daily {"day","app_version","suppressed":true}` with no counts when the cohort is too small. Emission runs at startup and every 15 minutes. Emitted keys older than 7 days are pruned from the store.
+- **Production (Render):** mount a persistent disk (for example at `/var/data`) and set `FUNNEL_STATE_DIR=/var/data/funnel-state` so totals survive restarts. Without persistent storage, open-day totals are lost on deploy/restart; nothing per-upload is ever written to logs either way.
+- **Read totals:** filter Render stdout for `funnel_counts_daily`. One line per closed `day` + `app_version`; ignore `suppressed:true` rows when you need numeric counts.
 
 ### OpenAI (Chat Completions)
 

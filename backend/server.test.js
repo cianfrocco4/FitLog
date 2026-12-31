@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const http = require('node:http');
-const { after, before, describe, it } = require('node:test');
+const os = require('node:os');
+const path = require('node:path');
+const { after, before, beforeEach, describe, it } = require('node:test');
 
 process.env.CHAT_RATE_LIMIT_PER_MIN = '10000';
 process.env.CHAT_RATE_LIMIT_PER_DAY = '10000';
@@ -21,7 +24,8 @@ const {
   resetRateBuckets,
   getFunnelCountTotals,
   resetFunnelCountTotals,
-  logFunnelCountsReset,
+  configureFunnelStoreForTests,
+  emitFunnelClosedDays,
 } = require('./server');
 const { signSessionJwt } = require('./session');
 
@@ -1023,6 +1027,16 @@ describe('POST /v1/funnel-counts', () => {
     });
   });
 
+  beforeEach(() => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'funnel-server-'));
+    configureFunnelStoreForTests({
+      stateDir,
+      minUploads: 3,
+      now: () => new Date(Date.UTC(2026, 11, 31, 0, 0, 0)),
+    });
+    resetRateBuckets();
+  });
+
   async function postFunnel(body, { secret = SECRET, headers = {}, raw } = {}) {
     const reqHeaders = {
       'Content-Type': 'application/json',
@@ -1041,8 +1055,6 @@ describe('POST /v1/funnel-counts', () => {
   }
 
   it('accepts an allowlisted batch and accumulates totals', async () => {
-    resetFunnelCountTotals();
-    resetRateBuckets();
     const first = await postFunnel({
       day: '2026-12-28',
       app_version: '1.6',
@@ -1127,15 +1139,7 @@ describe('POST /v1/funnel-counts', () => {
     assert.equal(lastStatus, 429);
   });
 
-  function parseFunnelTotalLines(lines) {
-    return lines
-      .filter((line) => line.startsWith('funnel_counts_total '))
-      .map((line) => JSON.parse(line.slice('funnel_counts_total '.length)));
-  }
-
-  it('logs combined totals after each upload, never per-batch counts alone', async () => {
-    resetRateBuckets();
-    resetFunnelCountTotals();
+  it('does not log funnel output on upload', async () => {
     const lines = [];
     const origLog = console.log;
     console.log = (...args) => {
@@ -1164,20 +1168,10 @@ describe('POST /v1/funnel-counts', () => {
       console.log = origLog;
     }
 
-    assert.equal(lines.filter((line) => line.startsWith('funnel_counts ')).length, 0);
-
-    const totals = parseFunnelTotalLines(lines);
-    assert.equal(totals.length, 2);
-    assert.deepEqual(totals[0].counts, { trial_started: 3, paywall_shown: 2 });
-    assert.deepEqual(totals[1].counts, {
-      trial_started: 4,
-      paywall_shown: 2,
-      purchase_started: 4,
-    });
-    assert.notDeepEqual(totals[1].counts, { trial_started: 1, purchase_started: 4 });
+    const funnelLines = lines.filter((line) => /funnel_counts/.test(line));
+    assert.equal(funnelLines.length, 0);
 
     const joined = lines.join('\n');
-    assert.match(joined, /"day":"2026-12-26"/);
     assert.doesNotMatch(joined, /203\.0\.113\.9/);
     assert.doesNotMatch(joined, /127\.0\.0\.1/);
     assert.doesNotMatch(joined, /RCAnonymousID/);
@@ -1186,126 +1180,56 @@ describe('POST /v1/funnel-counts', () => {
     assert.doesNotMatch(joined, /ip=/i);
   });
 
-  it('logs separate combined totals per UTC day and app_version', async () => {
-    resetRateBuckets();
-    resetFunnelCountTotals();
-    const lines = [];
-    const origLog = console.log;
-    console.log = (...args) => {
-      lines.push(args.map(String).join(' '));
-    };
-    try {
-      assert.equal((await postFunnel({
-        day: '2026-12-25',
-        app_version: '1.6',
-        counts: { paywall_shown: 1 },
-      })).status, 200);
-      assert.equal((await postFunnel({
-        day: '2026-12-26',
-        app_version: '1.6',
-        counts: { paywall_shown: 5 },
-      })).status, 200);
-      assert.equal((await postFunnel({
-        day: '2026-12-26',
-        app_version: '1.7',
-        counts: { paywall_shown: 2 },
-      })).status, 200);
-    } finally {
-      console.log = origLog;
-    }
+  it('persists separate combined totals per UTC day and app_version', async () => {
+    assert.equal((await postFunnel({
+      day: '2026-12-25',
+      app_version: '1.6',
+      counts: { paywall_shown: 1 },
+    })).status, 200);
+    assert.equal((await postFunnel({
+      day: '2026-12-26',
+      app_version: '1.6',
+      counts: { paywall_shown: 5 },
+    })).status, 200);
+    assert.equal((await postFunnel({
+      day: '2026-12-26',
+      app_version: '1.7',
+      counts: { paywall_shown: 2 },
+    })).status, 200);
 
-    const totals = parseFunnelTotalLines(lines);
-    assert.equal(totals.length, 3);
-    assert.deepEqual(
-      totals.find((row) => row.day === '2026-12-25' && row.app_version === '1.6')?.counts,
-      { paywall_shown: 1 },
-    );
-    assert.deepEqual(
-      totals.find((row) => row.day === '2026-12-26' && row.app_version === '1.6')?.counts,
-      { paywall_shown: 5 },
-    );
-    assert.deepEqual(
-      totals.find((row) => row.day === '2026-12-26' && row.app_version === '1.7')?.counts,
-      { paywall_shown: 2 },
-    );
+    const totals = getFunnelCountTotals();
+    assert.deepEqual(totals['2026-12-25|1.6'], { paywall_shown: 1 });
+    assert.deepEqual(totals['2026-12-26|1.6'], { paywall_shown: 5 });
+    assert.deepEqual(totals['2026-12-26|1.7'], { paywall_shown: 2 });
   });
 
-  function addCounts(into, counts) {
-    for (const [key, value] of Object.entries(counts)) {
-      into[key] = (into[key] || 0) + value;
-    }
-  }
-
-  function recoverFunnelTotalsFromLogs(lines) {
-    const recovered = {};
-    let lifetimeLast = {};
-    const flushLifetime = () => {
-      for (const [bucket, counts] of Object.entries(lifetimeLast)) {
-        recovered[bucket] = recovered[bucket] || {};
-        addCounts(recovered[bucket], counts);
-      }
-      lifetimeLast = {};
-    };
-    for (const line of lines) {
-      if (line === 'funnel_counts_reset') {
-        flushLifetime();
-        continue;
-      }
-      if (!line.startsWith('funnel_counts_total ')) continue;
-      const row = JSON.parse(line.slice('funnel_counts_total '.length));
-      lifetimeLast[`${row.day}|${row.app_version}`] = { ...row.counts };
-    }
-    flushLifetime();
-    return recovered;
-  }
-
-  it('recovers accepted totals across a process restart from logs', async () => {
-    resetRateBuckets();
-    resetFunnelCountTotals();
+  it('emits funnel_counts_daily only when a UTC day is closed', async () => {
     const lines = [];
     const origLog = console.log;
     console.log = (...args) => {
       lines.push(args.map(String).join(' '));
     };
     try {
-      logFunnelCountsReset();
-      assert.equal((await postFunnel({
-        day: '2026-12-24',
-        app_version: '1.6',
-        counts: { paywall_shown: 5, trial_started: 1 },
-      })).status, 200);
-      assert.equal((await postFunnel({
-        day: '2026-12-24',
-        app_version: '1.6',
-        counts: { paywall_shown: 2 },
-      })).status, 200);
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal((await postFunnel({
+          day: '2026-12-28',
+          app_version: '1.6',
+          counts: { paywall_shown: 1 },
+        })).status, 200);
+      }
+      emitFunnelClosedDays();
+      const firstPass = lines.filter((line) => line.startsWith('funnel_counts_daily '));
+      assert.equal(firstPass.length, 1);
+      const row = JSON.parse(firstPass[0].slice('funnel_counts_daily '.length));
+      assert.equal(row.day, '2026-12-28');
+      assert.deepEqual(row.counts, { paywall_shown: 3 });
 
-      resetFunnelCountTotals();
-      logFunnelCountsReset();
-      assert.equal((await postFunnel({
-        day: '2026-12-24',
-        app_version: '1.6',
-        counts: { paywall_shown: 3, purchase_started: 1 },
-      })).status, 200);
+      lines.length = 0;
+      emitFunnelClosedDays();
+      assert.equal(lines.filter((line) => line.startsWith('funnel_counts_daily ')).length, 0);
     } finally {
       console.log = origLog;
     }
-
-    const totals = parseFunnelTotalLines(lines);
-    assert.equal(totals.length, 3);
-    assert.deepEqual(totals[2].counts, { paywall_shown: 3, purchase_started: 1 });
-    assert.notDeepEqual(totals[2].counts, {
-      paywall_shown: 10,
-      trial_started: 1,
-      purchase_started: 1,
-    });
-
-    const recovered = recoverFunnelTotalsFromLogs(lines);
-    assert.deepEqual(recovered['2026-12-24|1.6'], {
-      paywall_shown: 10,
-      trial_started: 1,
-      purchase_started: 1,
-    });
   });
 });
 

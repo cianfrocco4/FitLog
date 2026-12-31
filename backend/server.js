@@ -33,6 +33,8 @@
  *   ATTEST_GLOBAL_RATE_LIMIT_PER_MIN (optional) default 300 (all App Attest routes)
  *   ATTEST_MAX_CHALLENGES       (optional) default 10000 outstanding challenges
  *   ATTEST_MAX_CHALLENGES_PER_CLIENT (optional) default 8 outstanding challenges per client
+ *   FUNNEL_STATE_DIR              (optional) directory for funnel totals JSON (default ./.funnel-state)
+ *   FUNNEL_MIN_UPLOADS            (optional) min uploads before emitting counts for a closed day (default 3)
  *
  * GET  /health
  * POST /v1/funnel-counts
@@ -70,11 +72,12 @@ const attest = require('./attest');
 const {
   MAX_BODY_BYTES,
   validateFunnelCountsBody,
-  addToTotals,
+  recordFunnelUpload,
   getFunnelCountTotals,
   resetFunnelCountTotals,
-  logFunnelCountsReset,
-  logFunnelCountsTotal,
+  initFunnelCountsOnStartup,
+  emitFunnelClosedDays,
+  configureFunnelStoreForTests,
   readBodyLimited,
 } = require('./funnelCounts');
 
@@ -978,12 +981,7 @@ async function handleFunnelCounts(req, res) {
     sendJSON(res, 400, { error: validated.error });
     return;
   }
-  const combined = addToTotals(validated.payload);
-  logFunnelCountsTotal({
-    day: validated.payload.day,
-    app_version: validated.payload.app_version,
-    counts: combined,
-  });
+  await recordFunnelUpload(validated.payload);
   sendJSON(res, 200, { ok: true });
 }
 
@@ -1120,7 +1118,7 @@ function createServer() {
 }
 
 if (require.main === module) {
-  logFunnelCountsReset();
+  initFunnelCountsOnStartup();
   const server = createServer();
   const port = process.env.PORT || 3000;
   server.listen(port, () => {
@@ -1145,5 +1143,6 @@ module.exports = {
   isTrustedProxyPeer,
   getFunnelCountTotals,
   resetFunnelCountTotals,
-  logFunnelCountsReset,
+  emitFunnelClosedDays,
+  configureFunnelStoreForTests,
 };
