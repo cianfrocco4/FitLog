@@ -750,7 +750,7 @@ describe("parseAppStoreMetadata", () => {
     assert.equal(characterCount(parsed.fields.keywords), 95);
     assert.equal(
       parsed.fields.promotionalText,
-      "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in."
+      "New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging."
     );
     assert.ok(characterCount(parsed.fields.promotionalText) <= 170);
     assert.match(parsed.fields.description, /Carbide is the iPhone workout log/);
@@ -816,7 +816,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: Diario de Pesas",
       subtitle: "Registro y rutinas de gym",
       keywords: "entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,barbell,dumbbell",
-      promotionalText: "Nuevo en Carbide 1.6: entrenamiento activo más simple, comparte rutinas y programas, tarjetas para historias, sugerencias de Coach y Ramp-in opcional.",
+      promotionalText: "Nuevo: Carbide en Apple Watch. Registra series desde tu muñeca con la Digital Crown y recibe avisos de vibración en tu descanso. Un diario de fuerza tranquilo y rápido.",
       descriptionStart: "Carbide es el registro de entrenamientos",
       whatsNewStart: "Nuevas formas de entrenar con limitaciones",
     },
@@ -824,7 +824,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength training tracker",
       keywords: "lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal,planner,programme",
-      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
+      promotionalText: "New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -832,7 +832,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength training tracker",
       keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
-      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
+      promotionalText: "New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -840,7 +840,7 @@ describe("localized App Store metadata", () => {
       name: "Carbide: AI Workout & Gym Log",
       subtitle: "Strength training tracker",
       keywords: "lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal,planner,logger",
-      promotionalText: "New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.",
+      promotionalText: "New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.",
       descriptionStart: "Carbide is the iPhone workout log",
       whatsNewStart: "New ways to train around limitations",
     },
@@ -878,7 +878,7 @@ describe("localized App Store metadata", () => {
         assert.equal(characterCount(parsed.fields.name), 24);
         assert.equal(characterCount(parsed.fields.subtitle), 25);
         assert.equal(characterCount(parsed.fields.keywords), 93);
-        assert.equal(characterCount(parsed.fields.promotionalText), 150);
+        assert.equal(characterCount(parsed.fields.promotionalText), 168);
         assert.doesNotMatch(parsed.fields.description, /Carbide is the iPhone workout log/);
       }
       if (locale === "en-GB") {
@@ -897,6 +897,45 @@ describe("localized App Store metadata", () => {
     assert.equal(validated.ok, true, validated.errors.join("; "));
     assert.deepEqual(validated.locales, ["en-US", "es-MX", "en-GB", "en-CA", "en-AU"]);
     assert.equal(validated.results.length, 5);
+  });
+
+  it("parses 1.7 What’s New for all five locales with Apple Watch first", () => {
+    const expectedNotes = {
+      "en-US": "Carbide 1.7\n\n• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics\n• Fixed the \"At a glance\" count in History, which could incorrectly show \"3 of 0 planned sessions\"\n• Fixed a layout issue on the Coach tab where a line could sit behind the title\n• Aligned the Weight and Reps headers with their fields in Active Workout",
+      "es-MX": "Carbide 1.7\n\n• Nueva app para Apple Watch: consulta tu serie actual, ajusta el peso y las repeticiones con la Digital Crown, registra series que se sincronizan con tu iPhone y usa una cuenta regresiva de descanso con avisos de vibración\n• Corregimos el conteo de la sección \"At a glance\" en Historial, que a veces mostraba por error 3 de 0 sesiones planeadas\n• Corregimos un problema de diseño en la pestaña Coach, donde una línea podía quedar detrás del título\n• Alineamos los encabezados de Peso y Repeticiones con sus campos en el entrenamiento activo",
+      "en-GB": "Carbide 1.7\n\n• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics\n• Fixed the \"At a glance\" count in History, which could incorrectly show \"3 of 0 planned sessions\"\n• Fixed a layout issue on the Coach tab where a line could sit behind the title\n• Aligned the Weight and Reps headers with their fields in Active Workout",
+      "en-CA": "Carbide 1.7\n\n• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics\n• Fixed the \"At a glance\" count in History, which could incorrectly show \"3 of 0 planned sessions\"\n• Fixed a layout issue on the Coach tab where a line could sit behind the title\n• Aligned the Weight and Reps headers with their fields in Active Workout",
+      "en-AU": "Carbide 1.7\n\n• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics\n• Fixed the \"At a glance\" count in History, which could incorrectly show \"3 of 0 planned sessions\"\n• Fixed a layout issue on the Coach tab where a line could sit behind the title\n• Aligned the Weight and Reps headers with their fields in Active Workout"
+    };
+    const expectedDescriptionAdditions = {
+      "en-US": "With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.",
+      "es-MX": "Con la app de Apple Watch, puedes consultar tu serie actual, ajustar el peso y las repeticiones con la Digital Crown, registrar series que se sincronizan con tu iPhone y usar una cuenta regresiva de descanso con avisos de vibración.",
+      "en-GB": "With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.",
+      "en-CA": "With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.",
+      "en-AU": "With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics."
+    };
+    assert.deepEqual(Object.keys(expectedNotes), listConfiguredLocales(markdown));
+    for (const locale of Object.keys(expectedNotes)) {
+      const notes = parseWhatsNew(markdown, { marketingVersion: "1.7", locale });
+      assert.equal(notes.headingVersion, "1.7", locale);
+      assert.equal(notes.text, expectedNotes[locale], locale);
+      const bullets = notes.text.split("\n").filter((line) => line.startsWith("• "));
+      assert.equal(bullets.length, 4, locale);
+      assert.match(bullets[0], locale === "es-MX" ? /^• Nueva app para Apple Watch:/ : /^• New Apple Watch app:/, locale);
+      assert.ok(characterCount(notes.text) <= 4000, locale);
+
+      const parsed = parseAppStoreMetadata(markdown, { marketingVersion: "1.7", locale });
+      assert.equal(parsed.ok, true, parsed.errors.join("; "));
+      assert.equal(parsed.fields.whatsNew, expectedNotes[locale], locale);
+      assert.equal(parsed.fields.headingVersion, "1.7", locale);
+      assert.ok(parsed.fields.description.includes(expectedDescriptionAdditions[locale]), locale);
+      assert.ok(characterCount(parsed.fields.promotionalText) <= 170, locale);
+      assert.ok(characterCount(parsed.fields.description) <= 4000, locale);
+
+      const previous = parseWhatsNew(markdown, { marketingVersion: "1.6", locale });
+      assert.equal(previous.headingVersion, "1.6", locale);
+      assert.match(previous.text, /^Carbide 1\.6\n/, locale);
+    }
   });
 
   it("throws for an unknown locale instead of falling back to en-US", () => {
