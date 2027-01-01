@@ -127,6 +127,10 @@ final class WatchSessionBridge {
             return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unsupportedVersion"))
         }
 
+        guard command.reps > 0 else {
+            return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "invalidReps"))
+        }
+
         let storedWeight = session.watchStoredPounds(displayWeight: command.weight, unit: command.weightUnit)
         let restTime = session.watchDefaultRestSeconds(exerciseIndex: exerciseIndex)
         let didLog = session.applyWatchLogSet(

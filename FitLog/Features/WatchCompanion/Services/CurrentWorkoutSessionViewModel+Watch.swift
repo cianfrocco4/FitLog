@@ -114,8 +114,26 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         if let last = log.loggedSets.last {
             return last.restTime
         }
-        let priorSets = watchPreviousSessionSets(for: log, exerciseIndex: exerciseIndex, session: session)
-        if let recent = priorSets.max(by: { $0.timestamp < $1.timestamp }) {
+        guard let targetExerciseId = log.workoutExercise.exerciseId
+            ?? log.workoutExercise.snapshot?.exerciseId
+        else {
+            return log.workoutExercise.defaultRestTime
+        }
+        var latestSet: LoggedSet?
+        for pastSession in watchPrefillHistory?.completedSessions ?? [] {
+            for pastLog in pastSession.exerciseLogs
+                where pastLog.workoutExercise.exerciseId == targetExerciseId
+                || pastLog.workoutExercise.snapshot?.exerciseId == targetExerciseId {
+                for set in pastLog.loggedSets {
+                    if let existing = latestSet {
+                        if set.timestamp > existing.timestamp { latestSet = set }
+                    } else {
+                        latestSet = set
+                    }
+                }
+            }
+        }
+        if let recent = latestSet {
             return recent.restTime
         }
         if let override = log.sessionRestOverrideSeconds {

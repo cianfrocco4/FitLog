@@ -29,7 +29,7 @@ final class WatchSessionController {
     }
 
     func logCurrentSet() {
-        guard snapshot.isActive, !isLogging, snapshot.setIndex >= 1 else { return }
+        guard snapshot.isActive, !isLogging, snapshot.setIndex >= 1, snapshot.prefillReps > 0 else { return }
         isLogging = true
         let command = WatchLogSetCommand(
             workoutId: snapshot.workoutId,
