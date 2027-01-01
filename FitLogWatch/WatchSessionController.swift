@@ -29,14 +29,15 @@ final class WatchSessionController {
     }
 
     func logCurrentSet() {
-        guard snapshot.isActive, !isLogging else { return }
+        guard snapshot.isActive, !isLogging, snapshot.setIndex >= 1 else { return }
         isLogging = true
         let command = WatchLogSetCommand(
             workoutId: snapshot.workoutId,
             exerciseId: snapshot.exerciseId,
             setIndex: snapshot.setIndex,
             weight: snapshot.prefillWeight,
-            reps: snapshot.prefillReps
+            reps: snapshot.prefillReps,
+            weightUnit: snapshot.weightUnit
         )
         do {
             try outbox.enqueue(command)

@@ -175,6 +175,9 @@ struct FitLogApp: App {
                                 }
                             }
                         }
+                        .onChange(of: userPreferences.weightDisplayUnit) { _, unit in
+                            watchBridge.updateWeightUnit(isKilograms: unit == .kilograms)
+                        }
                         .onChange(of: currentVM.isInProgress) { _, inProgress in
                             if FitLogUITestLaunch.isActive { return }
                             if inProgress {
@@ -203,6 +206,9 @@ struct FitLogApp: App {
             case .active:
                 currentVM.appDidBecomeActive()
                 currentVM.processPendingIntentActions()
+                watchBridge.updateWeightUnit(
+                    isKilograms: userPreferences.weightDisplayUnit == .kilograms
+                )
                 if !FitLogUITestLaunch.isActive {
                     userPreferences.recordForegroundResume()
                     FunnelCountsUploader.shared.scheduleUploadIfNeeded()

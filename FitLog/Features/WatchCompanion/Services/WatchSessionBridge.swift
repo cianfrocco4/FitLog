@@ -50,8 +50,17 @@ final class WatchSessionBridge {
         self.init(
             session: session,
             transport: transport,
-            ledger: AppliedCommandLedger(directory: directory)
+            ledger: AppliedCommandLedger(directory: directory),
+            weightUnit: Self.storedWeightUnit()
         )
+    }
+
+    private static func storedWeightUnit() -> WatchWeightUnit {
+        if UserDefaults.standard.string(forKey: "fitlog.weightDisplayUnit")
+            == WeightDisplayUnit.kilograms.rawValue {
+            return .kg
+        }
+        return .lb
     }
 
     func updateWeightUnit(_ unit: WatchWeightUnit) {
@@ -114,7 +123,7 @@ final class WatchSessionBridge {
             return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unexpectedSetIndex"))
         }
 
-        let storedWeight = session.watchStoredPounds(displayWeight: command.weight, unit: weightUnit)
+        let storedWeight = session.watchStoredPounds(displayWeight: command.weight, unit: command.weightUnit)
         let restTime = session.watchDefaultRestSeconds(exerciseIndex: exerciseIndex)
         let didLog = session.applyWatchLogSet(
             exerciseIndex: exerciseIndex,
@@ -131,7 +140,7 @@ final class WatchSessionBridge {
 
     private func bindTransport() {
         transport.onReceiveCommand = { [weak self] command in
-            Task { @MainActor in
+            Self.runOnMainActor {
                 self?.handle(command)
             }
         }
@@ -163,6 +172,17 @@ final class WatchSessionBridge {
             Task { @MainActor in
                 self?.publishSnapshot()
                 self?.observeSession()
+            }
+        }
+    }
+
+    /// Runs WatchConnectivity command handling before the session callback returns.
+    private static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated(work)
+        } else {
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated(work)
             }
         }
     }

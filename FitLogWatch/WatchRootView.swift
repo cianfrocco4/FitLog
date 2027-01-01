@@ -20,7 +20,7 @@ struct WatchRootView: View {
                 Button("Log Set") {
                     controller.logCurrentSet()
                 }
-                .disabled(controller.isLogging)
+                .disabled(controller.isLogging || controller.snapshot.setIndex < 1)
                 .accessibilityIdentifier("watch.logSet")
             } else {
                 Text("Carbide")
