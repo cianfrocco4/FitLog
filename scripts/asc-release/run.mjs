@@ -42,6 +42,7 @@ import {
   planMetadataSync,
   planRelease,
   planScreenshotSync,
+  planWatchScreenshotSync,
   planSubmit,
   readOptions,
   selectBuild,
@@ -611,6 +612,24 @@ async function applyScreenshotSync(token, localizationId, plan) {
   return { setId, uploaded };
 }
 
+function appendWatchScreenshotPreview(preview, options, { iphoneDirectory = null } = {}) {
+  const watchPlan = planWatchScreenshotSync({
+    directory: options.screenshotsDir,
+    iphoneDirectory,
+  });
+  if (!watchPlan.ok) {
+    preview.errors.push(...watchPlan.errors);
+    return;
+  }
+  if (watchPlan.skipped) {
+    console.log(watchPlan.skipReason);
+    return;
+  }
+  preview.watchScreenshots = watchPlan.plan;
+  console.log(formatScreenshotPlan(watchPlan.plan));
+  console.log("");
+}
+
 async function executeSubmit(token, appId, plan, options = {}) {
   let versionId = plan.version.id;
   if (plan.version.action === "create") {
@@ -671,6 +690,7 @@ async function executeSubmit(token, appId, plan, options = {}) {
   let whatsNewResult = null;
   let metadataResult = null;
   let screenshotResult = null;
+  let watchScreenshotResult = null;
   if (canEdit && options.syncMetadata) {
     const locales = options.locales?.length ? options.locales : [plan.locale];
     const metadataResults = [];
@@ -717,12 +737,22 @@ async function executeSubmit(token, appId, plan, options = {}) {
       displayType: options.screenshotDisplayType,
     });
     if (!screenshotPlan.ok) throw new Error(screenshotPlan.errors.join(" "));
+    const watchPlan = planWatchScreenshotSync({
+      directory: options.screenshotsDir,
+      iphoneDirectory: screenshotPlan.plan.directory,
+    });
+    if (!watchPlan.ok) throw new Error(watchPlan.errors.join(" "));
     const localizationId = metadataResult?.versionLocalization?.id
       || (await readVersionLocalizations(token, versionId).then((items) => findLocalization(items, plan.locale)?.id));
     if (!localizationId) {
       throw new Error(`No ${plan.locale} version localization exists to attach screenshots.`);
     }
     screenshotResult = await applyScreenshotSync(token, localizationId, screenshotPlan.plan);
+    if (watchPlan.skipped) {
+      console.log(watchPlan.skipReason);
+    } else {
+      watchScreenshotResult = await applyScreenshotSync(token, localizationId, watchPlan.plan);
+    }
   }
 
   if (plan.version.action === "create" || plan.version.buildId !== plan.build.id) {
@@ -770,6 +800,7 @@ async function executeSubmit(token, appId, plan, options = {}) {
     whatsNew: whatsNewResult,
     metadata: metadataResult,
     screenshots: screenshotResult,
+    watchScreenshots: watchScreenshotResult,
   };
 }
 
@@ -779,7 +810,7 @@ async function previewSync(token, appId, options, {
   includeWhatsNew,
   primaryLocale = options.locale,
 }) {
-  const preview = { metadata: null, screenshots: null, errors: [] };
+  const preview = { metadata: null, screenshots: null, watchScreenshots: null, errors: [] };
   if (options.syncMetadata) {
     const locales = options.locales?.length ? options.locales : [options.locale];
     const plans = [];
@@ -819,6 +850,9 @@ async function previewSync(token, appId, options, {
       preview.screenshots = screenshotPlan.plan;
       console.log(formatScreenshotPlan(screenshotPlan.plan));
       console.log("");
+      appendWatchScreenshotPreview(preview, options, {
+        iphoneDirectory: screenshotPlan.plan.directory,
+      });
     }
   }
   return preview;
@@ -848,7 +882,7 @@ async function commandSubmit(token, appId, options) {
 
   const canPreviewSync = result.plan.action !== "already-submitted"
     && (result.plan.version.action === "create" || result.plan.version.action === "reuse");
-  let preview = { metadata: null, screenshots: null, errors: [] };
+  let preview = { metadata: null, screenshots: null, watchScreenshots: null, errors: [] };
   if (canPreviewSync && (options.syncMetadata || options.screenshotsDir)) {
     preview = await previewSync(token, appId, options, {
       marketingVersion: result.plan.marketingVersion,
@@ -862,6 +896,7 @@ async function commandSubmit(token, appId, options) {
     }
     if (preview.metadata) result.plan.metadataSync = preview.metadata;
     if (preview.screenshots) result.plan.screenshotSync = preview.screenshots;
+    if (preview.watchScreenshots) result.plan.watchScreenshotSync = preview.watchScreenshots;
     if (preview.metadata) {
       const metadataMutations = Array.isArray(preview.metadata)
         ? preview.metadata.flatMap((plan) => plan.intendedMutations)
@@ -869,11 +904,13 @@ async function commandSubmit(token, appId, options) {
       result.plan.intendedMutations = [
         ...metadataMutations,
         ...(preview.screenshots?.intendedMutations || []),
+        ...(preview.watchScreenshots?.intendedMutations || []),
         ...result.plan.intendedMutations.filter((mutation) => mutation.path !== "/v1/appStoreVersionLocalizations"),
       ];
-    } else if (preview.screenshots) {
+    } else if (preview.screenshots || preview.watchScreenshots) {
       result.plan.intendedMutations = [
-        ...preview.screenshots.intendedMutations,
+        ...(preview.screenshots?.intendedMutations || []),
+        ...(preview.watchScreenshots?.intendedMutations || []),
         ...result.plan.intendedMutations,
       ];
     }
@@ -921,6 +958,7 @@ async function commandSync(token, appId, options) {
       },
       metadata: preview.metadata,
       screenshots: preview.screenshots,
+      watchScreenshots: preview.watchScreenshots,
     });
     return;
   }
@@ -958,6 +996,7 @@ async function commandSync(token, appId, options) {
     metadataResults.push({ locale, ...metadata });
   }
   let screenshots = null;
+  let watchScreenshots = null;
   if (options.screenshotsDir) {
     const primary = metadataResults[0];
     const localizationId = primary?.versionLocalization?.id;
@@ -965,6 +1004,9 @@ async function commandSync(token, appId, options) {
       throw new Error(`No ${locales[0]} version localization exists to attach screenshots.`);
     }
     screenshots = await applyScreenshotSync(token, localizationId, preview.screenshots);
+    if (preview.watchScreenshots) {
+      watchScreenshots = await applyScreenshotSync(token, localizationId, preview.watchScreenshots);
+    }
   }
   printResult({
     ok: true,
@@ -975,6 +1017,7 @@ async function commandSync(token, appId, options) {
     versionString: selected.version.versionString,
     metadata: metadataResults.length === 1 ? metadataResults[0] : metadataResults,
     screenshots,
+    watchScreenshots,
   });
 }
 
