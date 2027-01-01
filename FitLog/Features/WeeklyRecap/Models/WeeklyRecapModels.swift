@@ -39,7 +39,7 @@ struct WeeklyRecap: Equatable, Sendable {
     var streakLine: String
     var consistencyLine: String?
 
-    var citesPlannedSessions: Bool { sessionsPlanned != nil }
+    var citesPlannedSessions: Bool { HistoryWeeklySessionsLine.citesPlannedCount(sessionsPlanned) }
 
     var accessibilitySummary: String {
         var parts = [headline, sessionsLine, volumeLine, prLine, musclesLine, streakLine]

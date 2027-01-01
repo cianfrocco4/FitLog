@@ -208,13 +208,32 @@ struct AIChatView: View {
         }
     }
 
+    /// Bottom anchoring is for long Premium threads; keep the weekly check-in header below the large title.
+    private var coachScrollAnchor: UnitPoint {
+        if weeklyCheckIn != nil {
+            return .top
+        }
+        if entitlementStore.isPremium, !viewModel.messages.isEmpty {
+            return .bottom
+        }
+        return .top
+    }
+
     private var coachScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 coachTranscript
             }
-            .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
+            .contentMargins(.top, CarbideSpacing.md, for: .scrollContent)
+            .defaultScrollAnchor(coachScrollAnchor)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: weeklyCheckIn?.summary.weekKey) { _, weekKey in
+                guard weekKey != nil else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(120))
+                    scrollWeeklyCheckInIntoView(proxy: proxy)
+                }
+            }
             .onChange(of: viewModel.messages.count) { _, _ in
                 guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
                 scrollToBottom(proxy: proxy)
@@ -277,6 +296,7 @@ struct AIChatView: View {
                 onAskWeek: askCoachWhyWeeklyCheckIn,
                 onDismiss: dismissWeeklyCheckIn
             )
+            .id(FitLogA11yID.coachWeeklyCheckIn)
         }
     }
 
@@ -866,7 +886,14 @@ struct AIChatView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    private func scrollWeeklyCheckInIntoView(proxy: ScrollViewProxy) {
+        withAnimation(nil) {
+            proxy.scrollTo(FitLogA11yID.coachWeeklyCheckIn, anchor: .top)
+        }
+    }
+
     private func scrollToBottom(proxy: ScrollViewProxy) {
+        guard weeklyCheckIn == nil else { return }
         withAnimation(.easeOut(duration: 0.2)) {
             if viewModel.isSending, !viewModel.isStreaming {
                 proxy.scrollTo("typing", anchor: .bottom)

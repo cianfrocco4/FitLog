@@ -24,7 +24,7 @@ struct CoachWeeklyCheckInCard: View {
                 .fill(FitlogPalette.cardBorder)
                 .frame(height: CarbideSpacing.hairlineDividerHeight)
 
-            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
+            VStack(alignment: .leading, spacing: CarbideSpacing.md) {
                 header
                 summaryRows
                 proposalList
@@ -33,7 +33,8 @@ struct CoachWeeklyCheckInCard: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            .padding(.vertical, 14)
+            .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
+            .padding(.vertical, CarbideSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Rectangle()
@@ -137,6 +138,7 @@ struct CoachWeeklyCheckInCard: View {
             .foregroundStyle(FitlogPalette.primaryText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, CarbideSpacing.pillVerticalPadding)
             .carbideTapTarget()
             .accessibilityLabel(text)
     }

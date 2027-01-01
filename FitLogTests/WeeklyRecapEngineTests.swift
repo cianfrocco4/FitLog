@@ -82,7 +82,7 @@ struct WeeklyRecapEngineTests {
         #expect(recap.sessionsPlanned == nil)
         #expect(recap.citesPlannedSessions == false)
         #expect(!recap.sessionsLine.contains(" of "))
-        #expect(recap.sessionsLine.contains("1 session"))
+        #expect(recap.sessionsLine == "1 session")
     }
 
     @Test func emptyWeek_reportsZerosWithoutInventingASchedule() {
@@ -95,7 +95,7 @@ struct WeeklyRecapEngineTests {
         #expect(recap.volumeLbRep == 0)
         #expect(recap.prCount == 0)
         #expect(recap.topMuscles.isEmpty)
-        #expect(recap.sessionsLine.contains("0 sessions"))
+        #expect(recap.sessionsLine == "0 sessions")
         #expect(recap.volumeLine.localizedCaseInsensitiveContains("no volume"))
     }
 
@@ -167,7 +167,7 @@ struct WeeklyRecapEngineTests {
         #expect(completePlan.count == 3)
     }
 
-    @Test func completeRestPlan_citesZeroPlannedSessions() {
+    @Test func completeRestPlan_doesNotCiteZeroPlannedInCopy() {
         #expect(
             WeeklyRecapEngine.citedPlannedCount(
                 plannedSessions: 0,
@@ -178,7 +178,36 @@ struct WeeklyRecapEngineTests {
             for: input(sessions: [], plannedSessions: 0, plannedHistoryComplete: true)
         )
         #expect(recap.sessionsPlanned == 0)
-        #expect(recap.sessionsLine.contains("0 of 0"))
+        #expect(recap.citesPlannedSessions == false)
+        #expect(recap.sessionsLine == "0 sessions")
+        #expect(!recap.sessionsLine.contains(" of "))
+    }
+
+    @Test func sessionsInWeek_withoutPlan_neverShowsOfZeroPlanned() {
+        let recap = WeeklyRecapEngine.recap(
+            for: input(
+                sessions: [
+                    session(
+                        exercise: exercise(name: "Bench Press", muscles: [.chest]),
+                        sets: [workingSet(weight: 135, reps: 8, at: date(2026, 12, 22, 18))],
+                        endedAt: date(2026, 12, 22, 18)
+                    ),
+                    session(
+                        exercise: exercise(name: "Row", muscles: [.lats]),
+                        sets: [workingSet(weight: 135, reps: 8, at: date(2026, 12, 24, 18))],
+                        endedAt: date(2026, 12, 24, 18)
+                    ),
+                    session(
+                        exercise: exercise(name: "Squat", muscles: [.quads]),
+                        sets: [workingSet(weight: 225, reps: 5, at: date(2026, 12, 26, 18))],
+                        endedAt: date(2026, 12, 26, 18)
+                    )
+                ],
+                plannedSessions: 0,
+                plannedHistoryComplete: true
+            )
+        )
+        #expect(recap.sessionsLine == "3 sessions")
     }
 
     @Test func plannedHistory_liveResolveCountsSundayAssignment() {

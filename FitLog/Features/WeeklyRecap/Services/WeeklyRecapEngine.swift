@@ -268,22 +268,11 @@ enum WeeklyRecapEngine {
             headline = "Weekly recap"
         }
 
-        let sessionsLine: String
-        if lockActive {
-            if sessionsCompleted == 0 {
-                sessionsLine = "Training stayed paused this week. Consistency Lock kept the streak intact."
-            } else if sessionsCompleted == 1 {
-                sessionsLine = "1 session logged during a planned pause. The streak stayed protected."
-            } else {
-                sessionsLine = "\(sessionsCompleted) sessions logged during a planned pause. The streak stayed protected."
-            }
-        } else if let planned = sessionsPlanned {
-            sessionsLine = "\(sessionsCompleted) of \(planned) planned sessions."
-        } else if sessionsCompleted == 1 {
-            sessionsLine = "1 session logged this week."
-        } else {
-            sessionsLine = "\(sessionsCompleted) sessions logged this week."
-        }
+        let sessionsLine = HistoryWeeklySessionsLine.recapLine(
+            completed: sessionsCompleted,
+            planned: sessionsPlanned,
+            lockActive: lockActive
+        )
 
         let volumeText = WeightStoreConversion.formatVolumeLbRep(volume, unit: unit)
         let volumeLine: String
