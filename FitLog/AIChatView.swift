@@ -21,6 +21,7 @@ struct AIChatView: View {
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.firstRunGuidance) private var firstRunGuidance
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var viewModel = CoachChatViewModel()
     @FocusState private var isComposerFocused: Bool
@@ -204,7 +205,9 @@ struct AIChatView: View {
 
             coachScroll
 
-            disclaimerFooter
+            if !coachDisclaimerInScrollContent {
+                disclaimerFooter
+            }
 
             composer
         }
@@ -213,6 +216,35 @@ struct AIChatView: View {
     /// Keep the weekly check-in below the large title until the user starts or switches a conversation.
     private var coachPinsWeeklyCheckIn: Bool {
         weeklyCheckIn != nil && !coachFollowsLatestMessage
+    }
+
+    /// At large Dynamic Type the fixed disclaimer squeezed the scroll viewport and overlapped the check-in card.
+    private var coachDisclaimerInScrollContent: Bool {
+        weeklyCheckIn != nil && dynamicTypeSize >= .accessibility3
+    }
+
+    private var coachScrollTopContentMargin: CGFloat {
+        guard coachPinsWeeklyCheckIn else { return CarbideSpacing.md }
+        if dynamicTypeSize >= .accessibility5 {
+            return CarbideSpacing.md + CarbideSpacing.xxl
+        }
+        if dynamicTypeSize >= .accessibility3 {
+            return CarbideSpacing.md + CarbideSpacing.xl
+        }
+        return CarbideSpacing.md
+    }
+
+    private var weeklyCheckInScrollAnchor: UnitPoint {
+        dynamicTypeSize >= .accessibility3
+            ? UnitPoint(x: 0.5, y: 0.06)
+            : .top
+    }
+
+    private var coachScrollBottomContentMargin: CGFloat {
+        guard weeklyCheckIn != nil, dynamicTypeSize >= .accessibility3 else {
+            return coachDisclaimerInScrollContent ? CarbideSpacing.xs : 0
+        }
+        return CarbideSpacing.sectionGap
     }
 
     /// Bottom anchoring is for long Premium threads; keep the weekly check-in header below the large title.
@@ -231,7 +263,8 @@ struct AIChatView: View {
             ScrollView {
                 coachTranscript
             }
-            .contentMargins(.top, CarbideSpacing.md, for: .scrollContent)
+            .contentMargins(.top, coachScrollTopContentMargin, for: .scrollContent)
+            .contentMargins(.bottom, coachScrollBottomContentMargin, for: .scrollContent)
             .defaultScrollAnchor(coachScrollAnchor)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: weeklyCheckIn?.summary.weekKey) { _, weekKey in
@@ -297,6 +330,11 @@ struct AIChatView: View {
             if viewModel.isSending && !viewModel.isStreaming {
                 typingIndicator
                     .id("typing")
+            }
+
+            if coachDisclaimerInScrollContent {
+                disclaimerFooter
+                    .id("coach-disclaimer")
             }
         }
         .padding()
@@ -906,7 +944,7 @@ struct AIChatView: View {
 
     private func scrollWeeklyCheckInIntoView(proxy: ScrollViewProxy) {
         withAnimation(nil) {
-            proxy.scrollTo(FitLogA11yID.coachWeeklyCheckIn, anchor: .top)
+            proxy.scrollTo(FitLogA11yID.coachWeeklyCheckIn, anchor: weeklyCheckInScrollAnchor)
         }
     }
 
