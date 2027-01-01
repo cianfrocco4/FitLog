@@ -2,15 +2,27 @@ import CarbideWatchSync
 import Foundation
 import Observation
 
+enum WatchEditableField: Equatable {
+    case weight
+    case reps
+}
+
 @Observable
 @MainActor
 final class WatchSessionController {
     var snapshot: WatchWorkoutSnapshot = .inactive
     var lastAck: WatchCommandAck?
     var isLogging = false
+    var isReachable = false
+    var pendingSyncCount = 0
+    var editableWeight: Double = 0
+    var editableReps: Int = 0
+    var focusedField: WatchEditableField?
+    var showingLogConfirmation = false
 
     private let transport: WatchTransport
     private let outbox: WatchCommandOutbox
+    private var syncedSnapshotKey: String?
 
     init(
         transport: WatchTransport = WCSessionWatchTransport(),
@@ -19,54 +31,102 @@ final class WatchSessionController {
         self.transport = transport
         self.outbox = outbox ?? WatchCommandOutbox(directory: Self.storeDirectory())
         bind()
+        refreshPendingCount()
+        if let wcTransport = transport as? WCSessionWatchTransport {
+            isReachable = wcTransport.isReachable
+        }
     }
 
     func start() {
         transport.activate()
+        refreshPendingCount()
         Task {
             try? await outbox.replay(using: transport)
+        }
+    }
+
+    func syncEditableFromSnapshotIfNeeded() {
+        let key = "\(snapshot.workoutId)-\(snapshot.exerciseId)-\(snapshot.setIndex)-\(snapshot.prefillWeight)-\(snapshot.prefillReps)"
+        guard key != syncedSnapshotKey else { return }
+        syncedSnapshotKey = key
+        editableWeight = snapshot.prefillWeight
+        editableReps = snapshot.prefillReps
+        focusedField = nil
+    }
+
+    func applyCrownDelta(_ delta: Double) {
+        guard let field = focusedField else { return }
+        switch field {
+        case .weight:
+            editableWeight = WatchCrownMath.applyWeightDelta(
+                editableWeight,
+                delta: delta,
+                unit: snapshot.weightUnit
+            )
+        case .reps:
+            editableReps = WatchCrownMath.applyRepsDelta(editableReps, delta: delta)
         }
     }
 
     func logCurrentSet() {
         guard snapshot.isActive, !isLogging, snapshot.setIndex >= 1 else { return }
         isLogging = true
-        let command = WatchLogSetCommand(
-            workoutId: snapshot.workoutId,
-            exerciseId: snapshot.exerciseId,
-            setIndex: snapshot.setIndex,
-            weight: snapshot.prefillWeight,
-            reps: snapshot.prefillReps,
-            weightUnit: snapshot.weightUnit
+        let command = WatchLogSetCommand.fromWatchSession(
+            snapshot: snapshot,
+            weight: editableWeight,
+            reps: editableReps
         )
         do {
             try outbox.enqueue(command)
+            refreshPendingCount()
         } catch {
             isLogging = false
             return
         }
         Task {
             try? await transport.sendCommand(command)
+            refreshPendingCount()
             isLogging = false
+            showingLogConfirmation = true
         }
+    }
+
+    func dismissLogConfirmation() {
+        showingLogConfirmation = false
+    }
+
+    func refreshPendingCount() {
+        pendingSyncCount = outbox.pendingCommands().count
     }
 
     private func bind() {
         transport.onReceiveSnapshot = { [weak self] snapshot in
             Task { @MainActor in
-                self?.snapshot = snapshot
+                guard let self else { return }
+                if snapshot.isActive, self.showingLogConfirmation {
+                    let advanced = snapshot.setIndex > self.snapshot.setIndex
+                        || snapshot.exerciseId != self.snapshot.exerciseId
+                    if advanced || snapshot.restEndsAt != nil {
+                        self.showingLogConfirmation = false
+                    }
+                }
+                self.snapshot = snapshot
+                self.syncEditableFromSnapshotIfNeeded()
             }
         }
         transport.onReceiveAck = { [weak self] ack in
             Task { @MainActor in
                 try? self?.outbox.acknowledge(ack)
                 self?.lastAck = ack
+                self?.refreshPendingCount()
             }
         }
         transport.onReachabilityChange = { [weak self] reachable in
-            guard reachable else { return }
             Task { @MainActor in
+                self?.isReachable = reachable
+                guard reachable else { return }
                 try? await self?.outbox.replay(using: self?.transport ?? InMemoryWatchTransport())
+                self?.refreshPendingCount()
             }
         }
     }

@@ -50,6 +50,19 @@ A new user is activated when they log **3 workouts in their first 7 days**.
 
 Features, App Store copy, and social content should sharpen this positioning: calm, fast strength logging and a coach that explains progress.
 
+## Apple Watch (1.7 MVP)
+
+Carbide 1.7 ships a **companion** Apple Watch app (`FitLogWatch`) for in-session logging while a workout is already running on iPhone.
+
+| Ships in 1.7 | Deferred to 1.8 |
+| --- | --- |
+| Live workout snapshot over WatchConnectivity (exercise, set X of Y, weight/reps prefill, rest end time) | HealthKit `HKWorkoutSession` started from Watch |
+| Crown edits for weight and reps, **Log Set** through the same iPhone `logSet` path as the checkmark | Heart rate and workout metrics on Watch |
+| Rest countdown with haptics near zero | Workout mirroring / starting a workout from Watch |
+| Offline command outbox with reconnect replay | Complications and standalone Watch plans |
+
+Logging still requires an active phone session today. The Watch does not call the network or add server-side data.
+
 ## Five-tab map
 
 [`FitLog/MainTabView.swift`](../FitLog/MainTabView.swift) ships five tabs:

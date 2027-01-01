@@ -5,38 +5,29 @@ struct WatchRootView: View {
     @Bindable var controller: WatchSessionController
 
     var body: some View {
-        VStack(spacing: 8) {
-            if controller.snapshot.isActive {
-                Text(controller.snapshot.exerciseName)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("watch.exerciseName")
-                Text("Set \(controller.snapshot.setIndex) of \(controller.snapshot.totalSets)")
-                    .font(.caption)
-                    .accessibilityIdentifier("watch.setProgress")
-                Text(weightRepsLabel)
-                    .font(.title3.monospacedDigit())
-                    .accessibilityIdentifier("watch.prefill")
-                Button("Log Set") {
-                    controller.logCurrentSet()
-                }
-                .disabled(controller.isLogging || controller.snapshot.setIndex < 1)
-                .accessibilityIdentifier("watch.logSet")
-            } else {
-                Text("Carbide")
-                    .font(.headline)
-                Text("Start a workout on iPhone")
-                    .font(.caption)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("watch.idle")
+        let phase = WatchWorkoutScreenSelector.displayPhase(
+            snapshot: controller.snapshot,
+            isReachable: controller.isReachable,
+            pendingSyncCount: controller.pendingSyncCount,
+            showingLogConfirmation: controller.showingLogConfirmation,
+            now: Date()
+        )
+        Group {
+            switch phase {
+            case .idleNoWorkout:
+                WatchIdleView()
+            case .activeSet(let banner):
+                WatchCurrentSetView(controller: controller, showsUnreachableBanner: banner)
+            case .restCountdown(let banner):
+                WatchRestCountdownView(controller: controller, showsUnreachableBanner: banner)
+            case .logConfirmation:
+                WatchLogConfirmationView(controller: controller)
             }
         }
-        .padding()
-    }
-
-    private var weightRepsLabel: String {
-        let weight = controller.snapshot.prefillWeight
-        let formatted = weight == floor(weight) ? String(Int(weight)) : String(format: "%.1f", weight)
-        return "\(formatted) \(controller.snapshot.weightUnit.rawValue) × \(controller.snapshot.prefillReps)"
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(CarbideWatchPalette.canvas)
+        .onAppear {
+            controller.syncEditableFromSnapshotIfNeeded()
+        }
     }
 }
