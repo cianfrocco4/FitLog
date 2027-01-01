@@ -1064,7 +1064,22 @@ describe("screenshot planning", () => {
     assert.equal(resolveScreenshotDisplayType(1284, 2778), "APP_IPHONE_65");
     assert.equal(resolveScreenshotDisplayType(100, 100, "APP_IPHONE_67"), "APP_IPHONE_67");
     assert.throws(() => resolveScreenshotDisplayType(100, 100), /Cannot auto-detect/);
+    assert.throws(() => resolveScreenshotDisplayType(422, 514), /Cannot auto-detect/);
     assert.throws(() => readPngDimensions(Buffer.from("not a png")), /not a PNG/);
+  });
+
+  it("rejects a watch-only screenshot source before any iPhone plan is built", () => {
+    withTempDir((dir) => {
+      const watchDir = path.join(dir, "watch");
+      fs.mkdirSync(watchDir);
+      fs.writeFileSync(path.join(watchDir, "01-watch.png"), makePng(422, 514));
+      const discovered = discoverScreenshots(dir);
+      assert.equal(discovered.ok, true);
+      assert.equal(path.basename(discovered.directory), "watch");
+      const planned = planScreenshotSync({ directory: dir, displayType: "AUTO" });
+      assert.equal(planned.ok, false);
+      assert.match(planned.errors.join(" "), /Cannot auto-detect screenshot display type for 422x514/);
+    });
   });
 
   it("builds a dry-run screenshot plan with checksums and no mutations executed", () => {

@@ -91,6 +91,21 @@ export const SCREENSHOT_DISPLAY_SIZES = {
   ],
 };
 
+/** Subfolder beside the resolved iPhone screenshot directory (see planWatchScreenshotSync). */
+export const WATCH_SCREENSHOT_SUBDIR = "watch";
+export const WATCH_SCREENSHOT_DISPLAY_TYPE = "APP_WATCH_ULTRA";
+/** Ultra / Ultra 2 and Ultra 3 (series) portrait sizes accepted for APP_WATCH_ULTRA. */
+export const WATCH_SCREENSHOT_SIZES = [
+  [410, 502],
+  [422, 514],
+];
+export const WATCH_SCREENSHOT_WIDTH = 422;
+export const WATCH_SCREENSHOT_HEIGHT = 514;
+
+function isWatchScreenshotSize(width, height) {
+  return WATCH_SCREENSHOT_SIZES.some(([w, h]) => w === width && h === height);
+}
+
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_SCREENSHOTS = 10;
 
@@ -1710,6 +1725,63 @@ export function readPngDimensions(buffer) {
   return { width, height };
 }
 
+export function readPngColorType(buffer) {
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (bytes.length < 26 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new Error("File is not a PNG (missing PNG signature).");
+  }
+  if (bytes.toString("ascii", 12, 16) !== "IHDR") {
+    throw new Error("PNG is missing an IHDR header.");
+  }
+  return bytes[25];
+}
+
+/** True when the PNG stores transparency (RGBA/grayscale-alpha or a tRNS chunk). */
+export function pngHasAlphaChannel(buffer) {
+  const colorType = readPngColorType(buffer);
+  if (colorType === 4 || colorType === 6) return true;
+  let offset = 8;
+  while (offset + 12 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    if (type === "tRNS") return true;
+    if (type === "IEND") break;
+    offset += 12 + length;
+  }
+  return false;
+}
+
+export function validateWatchScreenshotPng(buffer, fileName = "screenshot") {
+  const errors = [];
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (bytes.length === 0) {
+    return [`${fileName} is empty.`];
+  }
+  let size;
+  try {
+    size = readPngDimensions(bytes);
+  } catch (err) {
+    return [`${fileName}: ${err.message}`];
+  }
+  if (!isWatchScreenshotSize(size.width, size.height)) {
+    errors.push(
+      `${fileName} is ${size.width}x${size.height}; Apple Watch Ultra screenshots must be 410x502 or 422x514.`
+    );
+  }
+  try {
+    if (pngHasAlphaChannel(bytes)) {
+      errors.push(`${fileName} has an alpha channel; Apple Watch Ultra screenshots must be opaque PNGs.`);
+    }
+  } catch (err) {
+    errors.push(`${fileName}: ${err.message}`);
+  }
+  return errors;
+}
+
+export function watchScreenshotDirectory(iphoneScreenshotDirectory) {
+  return path.join(iphoneScreenshotDirectory, WATCH_SCREENSHOT_SUBDIR);
+}
+
 export function resolveScreenshotDisplayType(width, height, requested = "AUTO") {
   const wanted = String(requested || "AUTO").trim() || "AUTO";
   if (wanted !== "AUTO") {
@@ -1873,6 +1945,135 @@ export function planScreenshotSync({
       screenshots: shots,
       intendedMutations,
     },
+  };
+}
+
+function buildScreenshotPlanFromShots({ directory, displayType, shots }) {
+  const intendedMutations = [
+    {
+      method: "POST",
+      path: "/v1/appScreenshotSets",
+      purpose: `Find or create ${displayType} screenshot set`,
+    },
+    {
+      method: "DELETE",
+      path: "/v1/appScreenshots/{id}",
+      purpose: "Delete existing screenshots in that set",
+    },
+  ];
+  for (const shot of shots) {
+    intendedMutations.push({
+      method: "POST",
+      path: "/v1/appScreenshots",
+      purpose: `Reserve ${shot.fileName} (${shot.fileSize} bytes)`,
+    });
+    intendedMutations.push({
+      method: "PUT",
+      path: "{uploadOperations.url}",
+      purpose: `Upload ${shot.fileName} chunks with Apple's requestHeaders`,
+    });
+    intendedMutations.push({
+      method: "PATCH",
+      path: "/v1/appScreenshots/{id}",
+      purpose: `Commit ${shot.fileName} uploaded=true checksum=${shot.checksum}`,
+    });
+  }
+  return {
+    directory,
+    displayType,
+    screenshots: shots,
+    intendedMutations,
+  };
+}
+
+/**
+ * Plan Apple Watch Ultra (APP_WATCH_ULTRA, 410x502 or 422x514) screenshot upload from
+ * `<resolved-iPhone-screenshot-directory>/watch/`. Missing or empty watch/ is skipped.
+ */
+export function planWatchScreenshotSync({
+  directory,
+  iphoneDirectory = null,
+} = {}) {
+  let resolvedIphoneDirectory = iphoneDirectory;
+  if (!resolvedIphoneDirectory) {
+    const iphoneDiscovered = discoverScreenshots(directory);
+    if (!iphoneDiscovered.ok) {
+      return { ok: false, errors: iphoneDiscovered.errors, plan: null, skipped: false };
+    }
+    resolvedIphoneDirectory = iphoneDiscovered.directory;
+  }
+  const watchDir = watchScreenshotDirectory(resolvedIphoneDirectory);
+  if (!fs.existsSync(watchDir) || !fs.statSync(watchDir).isDirectory()) {
+    return {
+      ok: true,
+      skipped: true,
+      skipReason: `Watch screenshot directory not found (${watchDir}); skipping Apple Watch upload.`,
+      errors: [],
+      plan: null,
+    };
+  }
+  const names = listPngNames(watchDir);
+  if (names.length === 0) {
+    return {
+      ok: true,
+      skipped: true,
+      skipReason: `No watch screenshots in ${watchDir}; skipping Apple Watch upload.`,
+      errors: [],
+      plan: null,
+    };
+  }
+  if (names.length > MAX_SCREENSHOTS) {
+    return {
+      ok: false,
+      skipped: false,
+      errors: [
+        `${names.length} watch screenshots found; Apple allows at most ${MAX_SCREENSHOTS} per display type.`,
+      ],
+      plan: null,
+    };
+  }
+
+  const errors = [];
+  const shots = [];
+  for (const fileName of names) {
+    const filePath = path.join(watchDir, fileName);
+    let buffer;
+    try {
+      buffer = fs.readFileSync(filePath);
+    } catch (err) {
+      errors.push(`Cannot read ${fileName}: ${err.message}`);
+      continue;
+    }
+    const fileErrors = validateWatchScreenshotPng(buffer, fileName);
+    if (fileErrors.length > 0) {
+      errors.push(...fileErrors);
+      continue;
+    }
+    const size = readPngDimensions(buffer);
+    shots.push({
+      fileName,
+      filePath,
+      fileSize: buffer.length,
+      width: size.width,
+      height: size.height,
+      checksum: md5Hex(buffer),
+      displayType: WATCH_SCREENSHOT_DISPLAY_TYPE,
+    });
+  }
+  if (errors.length > 0) {
+    return { ok: false, skipped: false, errors, plan: null };
+  }
+
+  return {
+    ok: true,
+    skipped: false,
+    skipReason: null,
+    errors: [],
+    plan: buildScreenshotPlanFromShots({
+      directory: watchDir,
+      displayType: WATCH_SCREENSHOT_DISPLAY_TYPE,
+      shots,
+    }),
   };
 }
 

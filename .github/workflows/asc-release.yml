@@ -1,6 +1,11 @@
 # Submit or release an iOS App Store version after Xcode Cloud uploads a
 # signed TestFlight build from main. This workflow does not upload a binary.
 #
+# iPhone 6.9" (1320x2868) PNGs live in screenshots_dir or the downloaded artifact root
+# (see discoverScreenshots). Apple Watch Ultra screenshots use APP_WATCH_ULTRA (410x502 or 422x514) from
+# <resolved-iPhone-screenshot-directory>/watch/ (opaque PNGs only). Missing or empty watch/
+# skips the Watch upload without failing.
+#
 # Setup: docs/ASC_RELEASE.md
 name: ASC Release
 
@@ -72,7 +77,7 @@ on:
         type: string
         default: carbide-screenshots
       screenshot_display_type:
-        description: "AUTO detects APP_IPHONE_67 (1320x2868 or 1290x2796) or APP_IPHONE_65 (1284x2778). Or pass an App Store Connect display type."
+        description: "AUTO detects APP_IPHONE_67 (1320x2868 or 1290x2796) or APP_IPHONE_65 (1284x2778). Apple Watch uses APP_WATCH_ULTRA (410x502 or 422x514) from watch/ under the resolved iPhone folder. Or pass an App Store Connect display type for iPhone."
         required: false
         type: string
         default: AUTO

@@ -48,7 +48,7 @@ Do not commit the `.p8`. `AuthKey_*.p8` is gitignored.
 | `screenshots_dir` | sync, submit | Optional directory of `.png` files. Screenshot sync runs only when this or `screenshots_run_id` is set. |
 | `screenshots_run_id` | sync, submit | Optional GitHub Actions run ID. The workflow downloads `screenshots_artifact` with `gh run download` before the script runs. |
 | `screenshots_artifact` | sync, submit | Artifact name. Default `carbide-screenshots`, matching `.github/workflows/carbide-screenshots.yml`. |
-| `screenshot_display_type` | sync, submit | `AUTO` (default), `APP_IPHONE_67`, or `APP_IPHONE_65`. `AUTO` maps `1320x2868` and `1290x2796` to `APP_IPHONE_67`, and `1284x2778` to `APP_IPHONE_65`. |
+| `screenshot_display_type` | sync, submit | `AUTO` (default), `APP_IPHONE_67`, or `APP_IPHONE_65`. `AUTO` maps `1320x2868` and `1290x2796` to `APP_IPHONE_67`, and `1284x2778` to `APP_IPHONE_65`. Apple Watch screenshots are read from `<resolved-iPhone-screenshot-directory>/watch/` and uploaded as `APP_WATCH_ULTRA` (`410x502` for Ultra / Ultra 2 or `422x514` for Ultra 3, opaque PNG only). An empty or missing `watch/` folder skips Watch upload. |
 
 `check` prints the latest TestFlight builds (`version`, `buildNumber`, `processingState`, `uploadedDate`) and iOS App Store versions with their state (`PREPARE_FOR_SUBMISSION`, `WAITING_FOR_REVIEW`, `PENDING_DEVELOPER_RELEASE`, `READY_FOR_DISTRIBUTION`, and the legacy `READY_FOR_SALE` value when Apple still sends `appStoreState`).
 
@@ -61,7 +61,7 @@ When the plan is valid and dry run is off:
 3. If the build has no `usesNonExemptEncryption` value, sets it to `false`, matching `ITSAppUsesNonExemptEncryption` in `FitLog/Info.plist`. A value that is already true or false is left alone.
 4. When `sync_metadata` is true (the default), syncs `appInfoLocalizations` (`name`, `subtitle`, `privacyPolicyUrl`) and `appStoreVersionLocalizations` (`description`, `keywords`, `promotionalText`, `supportUrl`, `marketingUrl`, `whatsNew`) from `APP_STORE_METADATA.md`. Character limits are enforced before any write. What's New still comes from the versioned heading that matches the marketing version.
 5. When `sync_metadata` is false, sets What's New only. The first App Store version has no What's New field. Notes in `APP_STORE_METADATA.md` are used only when the heading version matches, so 1.0.1 notes are not copied onto 1.1.
-6. When screenshots are requested, replaces the matching `appScreenshotSet` in alphabetical `.png` order.
+6. When screenshots are requested, replaces the matching iPhone `appScreenshotSet` in alphabetical `.png` order, then replaces the `APP_WATCH_ULTRA` set from `watch/` when that folder contains PNGs (each `410x502` or `422x514`, no alpha).
 7. Attaches the build with `PATCH /v1/appStoreVersions/{id}/relationships/build`.
 8. Submits App Review through `reviewSubmissions` and `reviewSubmissionItems` (`submitted: true`). An open `READY_FOR_REVIEW` submission is reused only when it is empty or already contains this version and nothing else.
 
