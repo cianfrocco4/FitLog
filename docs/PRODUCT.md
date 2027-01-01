@@ -38,13 +38,9 @@ The core loop is: log every set on device, keep a rest timer running (including 
 
 **Positioning:** "The calmest, fastest strength log, with a coach that explains your progress."
 
-### Competitive contrast — internal only
+### Competitive contrast
 
-**INTERNAL ONLY. Never use this contrast or these competitor names in public copy or ASO copy**, including the App Store name, subtitle, keywords, promotional text, description, screenshots, social content, and the landing page.
-
-- Hevy = social
-- Strong = simple
-- Fitbod = AI-generated workouts
+Differentiate from social-feed-first apps, bare-bones loggers, and apps that generate workouts for you: Carbide is calm, fast, and explains progress.
 
 ### North-star activation metric
 
