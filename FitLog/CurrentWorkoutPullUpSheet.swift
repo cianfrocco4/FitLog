@@ -3097,6 +3097,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 .background(FitlogPalette.subtleFill)
                 .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                 .accessibilityLabel("Reps")
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .inlineNumericPillHitTarget {
                     numericFieldFocus = .inlineReps(logId)
                 }
@@ -5175,12 +5177,7 @@ struct CurrentWorkoutPullUpSheet: View {
         let assistedTextBinding = inlineBodyweightAssistedTextBinding(logId: logId, unit: unit)
         let repsTextBinding = inlineRepsTextBinding(logId: logId)
         /// Single compact row: ~44pt tall fields without stacking actions underneath.
-        let fieldPadding = EdgeInsets(
-            top: CarbideSpacing.pillVerticalPadding,
-            leading: CarbideSpacing.pillHorizontalPadding,
-            bottom: CarbideSpacing.pillVerticalPadding,
-            trailing: CarbideSpacing.pillHorizontalPadding
-        )
+        let fieldPadding = ActiveWorkoutSetTableColumns.inlineNumericFieldPadding()
 
         VStack(alignment: .leading, spacing: CarbideSpacing.xs) {
             if let drops = log.prefilledSetForUpcomingLog()?.dropSegments, !drops.isEmpty {
@@ -5340,11 +5337,16 @@ struct CurrentWorkoutPullUpSheet: View {
                         .focused($numericFieldFocus, equals: .inlineWeight(logId))
                         .multilineTextAlignment(.trailing)
                         .carbideTabularNumericPill()
-                        .frame(minHeight: 36)
+                        .frame(
+                            minWidth: ActiveWorkoutSetTableColumns.weightFieldMinWidth,
+                            minHeight: 36
+                        )
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
                         .accessibilityLabel("Weight, \(unitLabel)")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineWeight(logId)
                         }
@@ -5387,6 +5389,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                     .accessibilityIdentifier(FitLogA11yID.inlineCompleteSet)
                 }
+                .activeWorkoutSetRowDynamicTypeLimit()
                 if case .inlineWeight(let focusedId) = numericFieldFocus, focusedId == logId,
                    let plateLine = InlineBarbellPlateBreakdown.line(
                     isBarbell: isBarbellExercise(log),
@@ -6226,6 +6229,8 @@ struct CurrentWorkoutPullUpSheet: View {
                 exercises: dataVM.globalExercises
                ) {
                 ActiveWorkoutSetTableHeader(
+                    includesSetTypeColumn: true,
+                    includesEffortColumn: true,
                     timedReps: log.loggedSets.contains(where: { $0.setType == .timed }),
                     weightAlignment: .trailing
                 )
@@ -6446,6 +6451,7 @@ struct CurrentWorkoutPullUpSheet: View {
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(FitlogPalette.secondaryText)
                 .activeWorkoutSetNumberColumn(alignment: .center)
+            LoggedSetTypeColumnBadge(set: set)
             PreviousSetColumnCell(
                 setNumber: chronologicalSetNumber,
                 previousSet: previous,
@@ -6458,65 +6464,65 @@ struct CurrentWorkoutPullUpSheet: View {
                     )
                 }
             )
-            Button {
-                beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
-            } label: {
-                HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
-                    if let entry = set.unilateral {
-                        UnilateralLoggedSetSummary(entry: entry, unit: unit)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Text(WeightStoreConversion.formatDisplay(displayWeight))
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .activeWorkoutWeightColumn(contentAlignment: .trailing)
-                        Text(PreviousSetColumnLookup.repsColumnLabel(for: set))
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .activeWorkoutRepsColumn(
-                                timed: set.setType == .timed,
-                                contentAlignment: .center
-                            )
-                    }
-                    if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
-                        Text(badge)
-                            .carbideCaption()
-                            .fontWeight(.bold)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(chipColor(for: set.setType).opacity(InlineSetTypeBadgeContrast.badgeTintOpacity))
-                            .foregroundStyle(FitlogPalette.primaryText)
-                            .clipShape(Capsule())
-                            .accessibilityLabel(set.setType.logPickerLabel)
-                    }
-                    if let rpeLabel = loggedSetRpeLabel(set) {
-                        Text(rpeLabel)
-                            .carbideCaption()
-                            .foregroundStyle(FitlogPalette.secondaryText)
-                            .lineLimit(1)
-                    }
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(FitlogPalette.emerald)
-                        .activeWorkoutCompleteColumn()
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: .infinity, minHeight: CarbideHitTarget.minimum, alignment: .leading)
-                .contentShape(Rectangle())
+            if let entry = set.unilateral {
+                UnilateralLoggedSetSummary(entry: entry, unit: unit)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(
+                        minWidth: ActiveWorkoutSetTableColumns.weightMinWidth
+                            + ActiveWorkoutSetTableColumns.repsWidth(timed: set.setType == .timed)
+                            + ActiveWorkoutSetTableColumns.rowSpacing,
+                        alignment: .leading
+                    )
+            } else {
+                Text(WeightStoreConversion.formatDisplay(displayWeight))
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .activeWorkoutWeightColumn(contentAlignment: .trailing)
+                Text(PreviousSetColumnLookup.repsColumnLabel(for: set))
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .activeWorkoutRepsColumn(
+                        timed: set.setType == .timed,
+                        contentAlignment: .center
+                    )
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                loggedSetRowAccessibilityLabel(
-                    chronologicalSetNumber: chronologicalSetNumber,
-                    set: set,
-                    unit: unit
-                )
-            )
-            .accessibilityHint("Edits this logged set")
+            Group {
+                if let rpeLabel = loggedSetRpeLabel(set) {
+                    Text(rpeLabel)
+                        .carbideCaption()
+                        .foregroundStyle(FitlogPalette.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                } else {
+                    Color.clear
+                }
+            }
+            .activeWorkoutEffortColumn()
+            Image(systemName: "checkmark.circle.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(FitlogPalette.emerald)
+                .activeWorkoutCompleteColumn()
+                .accessibilityHidden(true)
         }
         .frame(minHeight: CarbideHitTarget.minimum)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            loggedSetRowAccessibilityLabel(
+                chronologicalSetNumber: chronologicalSetNumber,
+                set: set,
+                unit: unit
+            )
+        )
+        .accessibilityHint("Edits this logged set")
+        .accessibilityAddTraits(.isButton)
+        .activeWorkoutSetRowDynamicTypeLimit()
     }
 
     private func applyPreviousSetFillToUpcomingDraft(_ previous: LoggedSet, log: ExerciseLog) {

@@ -10,6 +10,7 @@
 import SwiftUI
 
 struct ActiveWorkoutMergedHeader: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let presentation: ActiveWorkoutHeaderPresentation
     var elapsedSnapshot: ActiveWorkoutElapsedTimerSnapshot? = nil
     var restSnapshot: ActiveWorkoutRestTimerSnapshot? = nil
@@ -134,29 +135,31 @@ struct ActiveWorkoutMergedHeader: View {
             Spacer(minLength: CarbideSpacing.sm)
 
             if presentation.showsRestSkipControls {
-                if let onAdjustRest {
-                    restControlButton(
-                        title: "−15",
-                        accessibilityLabel: "Subtract 15 seconds from rest"
-                    ) {
-                        onAdjustRest(-15)
-                    }
+                HStack(spacing: dynamicTypeSize.isAccessibilitySize ? CarbideSpacing.sm : CarbideSpacing.xs) {
+                    if let onAdjustRest {
+                        restControlButton(
+                            title: "−15",
+                            accessibilityLabel: "Subtract 15 seconds from rest"
+                        ) {
+                            onAdjustRest(-15)
+                        }
 
-                    restControlButton(
-                        title: "+15",
-                        accessibilityLabel: "Add 15 seconds to rest"
-                    ) {
-                        onAdjustRest(15)
+                        restControlButton(
+                            title: "+15",
+                            accessibilityLabel: "Add 15 seconds to rest"
+                        ) {
+                            onAdjustRest(15)
+                        }
                     }
-                }
-                if let onSkipRest {
-                    Button(action: onSkipRest) {
-                        restControlLabel("Skip")
+                    if let onSkipRest {
+                        Button(action: onSkipRest) {
+                            restControlLabel("Skip")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Skip rest")
+                        .accessibilityHint("Ends the rest timer immediately")
+                        .accessibilityIdentifier(FitLogA11yID.activeWorkoutSkipRest)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Skip rest")
-                    .accessibilityHint("Ends the rest timer immediately")
-                    .accessibilityIdentifier(FitLogA11yID.activeWorkoutSkipRest)
                 }
             }
         }
@@ -183,6 +186,7 @@ struct ActiveWorkoutMergedHeader: View {
             .fontWeight(.semibold)
             .foregroundStyle(FitlogPalette.primaryText)
             .lineLimit(1)
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.75 : 1)
             .fixedSize(horizontal: true, vertical: false)
             .carbideTapTarget()
     }

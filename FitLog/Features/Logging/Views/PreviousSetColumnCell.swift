@@ -77,7 +77,19 @@ struct ActiveWorkoutSetTableHeader: View {
     var timedReps: Bool = false
     var weightAlignment: Alignment = .center
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow(useCompactLabels: false)
+            headerRow(useCompactLabels: true)
+        }
+        .activeWorkoutSetRowDynamicTypeLimit()
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func headerRow(useCompactLabels: Bool) -> some View {
         HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
             Text("Set")
                 .activeWorkoutSetNumberColumn(alignment: .center)
@@ -88,14 +100,21 @@ struct ActiveWorkoutSetTableHeader: View {
                 .activeWorkoutPreviousColumn()
                 .accessibilityLabel(PreviousSetColumnAccessibility.headerLabel)
                 .accessibilityHint(PreviousSetColumnAccessibility.headerHint)
-            Text("Weight")
+            Text(useCompactLabels ? "Wt" : "Weight")
                 .activeWorkoutWeightColumn(contentAlignment: weightAlignment)
+                .accessibilityLabel("Weight")
             Text("Reps")
                 .activeWorkoutRepsColumn(timed: timedReps, contentAlignment: .center)
             if includesEffortColumn {
-                Color.clear
-                    .activeWorkoutEffortColumn()
-                    .accessibilityHidden(true)
+                if useCompactLabels {
+                    Text("Eff")
+                        .activeWorkoutEffortColumn()
+                        .accessibilityLabel("Effort")
+                } else {
+                    Color.clear
+                        .activeWorkoutEffortColumn()
+                        .accessibilityHidden(true)
+                }
             }
             if showsComplete {
                 Text("✓")
@@ -106,8 +125,51 @@ struct ActiveWorkoutSetTableHeader: View {
         .font(.caption2.weight(.semibold))
         .foregroundStyle(FitlogPalette.secondaryText)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .accessibilityElement(children: .contain)
+        .minimumScaleFactor(useCompactLabels ? 0.55 : 0.85)
+        .layoutPriority(dynamicTypeSize.isAccessibilitySize ? 1 : 0)
+    }
+}
+
+/// Set-type badge column for compact logged rows (aligned with upcoming `InlineSetTypeBadge`).
+struct LoggedSetTypeColumnBadge: View {
+    let set: LoggedSet
+
+    private func chipColor(for setType: ExerciseSetType) -> Color {
+        switch setType {
+        case .warmup: return FitlogPalette.caution
+        case .dropSet: return FitlogPalette.accent
+        case .failure: return FitlogPalette.destructive
+        case .timed: return FitlogPalette.accent
+        case .amrap: return FitlogPalette.highlight
+        case .working: return .secondary
+        case .intervalWork: return FitlogPalette.chartSecondary
+        case .intervalRest: return FitlogPalette.caution
+        case .steadyState: return FitlogPalette.success
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
+                Text(badge)
+                    .carbideCaption()
+                    .fontWeight(.bold)
+                    .padding(.horizontal, CarbideSpacing.xxs)
+                    .padding(.vertical, 2)
+                    .background(chipColor(for: set.setType).opacity(InlineSetTypeBadgeContrast.badgeTintOpacity), in: Capsule())
+                    .foregroundStyle(FitlogPalette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityLabel(set.setType.logPickerLabel)
+            } else {
+                Text(WorkoutSetTypeCycle.rowBadge(for: .working))
+                    .carbideCaption()
+                    .fontWeight(.bold)
+                    .padding(.horizontal, CarbideSpacing.xs)
+                    .hidden()
+            }
+        }
+        .activeWorkoutSetTypeColumn()
     }
 }
 
