@@ -8,10 +8,75 @@ struct WatchCurrentSetView: View {
     @State private var crownAccumulator: Double = 0
 
     var body: some View {
+        let presentation = WatchSetLoggingUI.activeSetPresentation(for: controller.snapshot)
         VStack(spacing: 6) {
             if showsUnreachableBanner {
                 WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
             }
+            if let rejection = controller.logRejectionMessage {
+                Text(rejection)
+                    .font(.caption2)
+                    .foregroundStyle(CarbideWatchPalette.coral)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("watch.logRejection")
+            }
+            if presentation == .cardioOnPhone {
+                cardioOnPhoneBody
+            } else {
+                strengthSetBody
+            }
+        }
+        .focusable(presentation == .strengthLogging)
+        .focused($isCrownInputFocused)
+        .digitalCrownRotation(
+            $crownAccumulator,
+            from: -100,
+            through: 100,
+            by: 1,
+            sensitivity: .medium,
+            isContinuous: false,
+            isHapticFeedbackEnabled: true
+        )
+        .onChange(of: crownAccumulator) { old, new in
+            guard presentation == .strengthLogging, controller.focusedField != nil else {
+                crownAccumulator = 0
+                return
+            }
+            let delta = new - old
+            guard delta != 0 else { return }
+            controller.applyCrownDelta(delta)
+            crownAccumulator = 0
+        }
+        .onAppear {
+            controller.syncEditableFromSnapshotIfNeeded()
+            if FitLogWatchUITestLaunch.usesDemoSnapshot, presentation == .strengthLogging {
+                isCrownInputFocused = true
+                if controller.focusedField == nil {
+                    controller.focusedField = .weight
+                }
+            }
+        }
+    }
+
+    private var cardioOnPhoneBody: some View {
+        VStack(spacing: 8) {
+            Text(controller.snapshot.exerciseName)
+                .font(.headline)
+                .foregroundStyle(CarbideWatchPalette.titanium)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("watch.exerciseName")
+            Text("Log cardio on iPhone")
+                .font(.caption)
+                .foregroundStyle(CarbideWatchPalette.steel)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("watch.cardioOnPhone")
+        }
+    }
+
+    private var strengthSetBody: some View {
+        VStack(spacing: 6) {
             Text(controller.snapshot.exerciseName)
                 .font(.headline)
                 .foregroundStyle(CarbideWatchPalette.titanium)
@@ -37,6 +102,18 @@ struct WatchCurrentSetView: View {
                 )
             }
 
+            if let disabledReason = WatchSetLoggingUI.logSetDisabledReason(
+                snapshot: controller.snapshot,
+                editableReps: controller.editableReps,
+                isLogging: controller.isLogging
+            ) {
+                Text(disabledReason)
+                    .font(.caption2)
+                    .foregroundStyle(CarbideWatchPalette.amber)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("watch.logSetDisabledReason")
+            }
+
             Button {
                 controller.logCurrentSet()
             } label: {
@@ -47,38 +124,14 @@ struct WatchCurrentSetView: View {
             }
             .buttonStyle(.borderedProminent)
             .tint(CarbideWatchPalette.ice)
-            .disabled(controller.isLogging || controller.snapshot.setIndex < 1)
+            .disabled(
+                !WatchSetLoggingUI.canLogSet(
+                    snapshot: controller.snapshot,
+                    editableReps: controller.editableReps,
+                    isLogging: controller.isLogging
+                )
+            )
             .accessibilityIdentifier("watch.logSet")
-        }
-        .focusable(true)
-        .focused($isCrownInputFocused)
-        .digitalCrownRotation(
-            $crownAccumulator,
-            from: -100,
-            through: 100,
-            by: 1,
-            sensitivity: .medium,
-            isContinuous: false,
-            isHapticFeedbackEnabled: true
-        )
-        .onChange(of: crownAccumulator) { old, new in
-            guard controller.focusedField != nil else {
-                crownAccumulator = 0
-                return
-            }
-            let delta = new - old
-            guard delta != 0 else { return }
-            controller.applyCrownDelta(delta)
-            crownAccumulator = 0
-        }
-        .onAppear {
-            controller.syncEditableFromSnapshotIfNeeded()
-            if FitLogWatchUITestLaunch.usesDemoSnapshot {
-                isCrownInputFocused = true
-                if controller.focusedField == nil {
-                    controller.focusedField = .weight
-                }
-            }
         }
     }
 

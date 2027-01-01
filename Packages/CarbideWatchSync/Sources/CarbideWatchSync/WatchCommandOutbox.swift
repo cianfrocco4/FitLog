@@ -1,9 +1,12 @@
 import Foundation
+import OSLog
 
 /// Watch-side persisted FIFO of unacked log commands.
 /// Frozen public API for Carbide 1.7 Watch MVP.
 public final class WatchCommandOutbox: @unchecked Sendable {
     public static let defaultFileName = "carbide-watch-command-outbox.json"
+
+    private static let logger = Logger(subsystem: "com.acianfrocco.FitLog", category: "CarbideWatchSync")
 
     private let fileURL: URL
     private let lock = NSLock()
@@ -57,8 +60,14 @@ public final class WatchCommandOutbox: @unchecked Sendable {
     }
 
     private static func load(from fileURL: URL) -> [WatchLogSetCommand] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? WatchSyncCodec.decodeOutbox(data)) ?? []
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            return try WatchSyncCodec.decodeOutbox(data)
+        } catch {
+            logger.error("Failed to load Watch command outbox at \(fileURL.path, privacy: .public): \(String(describing: error), privacy: .public)")
+            return []
+        }
     }
 }
 

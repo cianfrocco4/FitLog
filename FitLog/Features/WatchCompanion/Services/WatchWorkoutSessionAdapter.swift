@@ -1,6 +1,16 @@
 import CarbideWatchSync
 import Foundation
 
+/// History and display-name lookup for Watch prefill. The pull-up sheet reads the
+/// same completed sessions through its existing environment object.
+@MainActor
+protocol WatchPrefillHistorySource: AnyObject {
+    var completedSessions: [WorkoutSession] { get }
+    var globalExercises: [Exercise] { get }
+    func workout(id: UUID) -> Workout?
+    func displayName(for we: WorkoutExercise) -> String
+}
+
 /// Narrow session surface used by `WatchSessionBridge`.
 /// `CurrentWorkoutSessionViewModel` is the production adapter.
 @MainActor

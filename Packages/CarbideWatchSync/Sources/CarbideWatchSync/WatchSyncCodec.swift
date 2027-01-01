@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// JSON codec and WatchConnectivity dictionary envelope.
 /// Frozen public API for Carbide 1.7 Watch MVP.
@@ -16,7 +17,25 @@ public enum WatchSyncCodec {
         case missingPayload
         case unknownKind
         case invalidJSON
+        case missingWeightUnit
+        case unsupportedSchemaVersion
     }
+
+    public enum InboundMessage: Equatable {
+        case snapshot(WatchWorkoutSnapshot)
+        case command(WatchLogSetCommand)
+        case ack(WatchCommandAck)
+        /// Command could not be applied; phone should ack `rejected`.
+        case rejectedCommand(WatchCommandAck)
+        /// Snapshot used an unsupported schema; already logged, ignore.
+        case ignoredSnapshot
+        case ignored
+    }
+
+    private static let logger = Logger(
+        subsystem: "com.acianfrocco.FitLog",
+        category: "CarbideWatchSync"
+    )
 
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -36,7 +55,16 @@ public enum WatchSyncCodec {
     }
 
     public static func decodeSnapshot(_ data: Data) throws -> WatchWorkoutSnapshot {
-        try decoder.decode(WatchWorkoutSnapshot.self, from: data)
+        let snapshot: WatchWorkoutSnapshot
+        do {
+            snapshot = try decoder.decode(WatchWorkoutSnapshot.self, from: data)
+        } catch {
+            throw CodecError.invalidJSON
+        }
+        guard snapshot.schemaVersion == WatchWorkoutSnapshot.currentSchemaVersion else {
+            throw CodecError.unsupportedSchemaVersion
+        }
+        return snapshot
     }
 
     public static func encodeCommand(_ command: WatchLogSetCommand) throws -> Data {
@@ -44,7 +72,19 @@ public enum WatchSyncCodec {
     }
 
     public static func decodeCommand(_ data: Data) throws -> WatchLogSetCommand {
-        try decoder.decode(WatchLogSetCommand.self, from: data)
+        if payloadIsMissingWeightUnit(data) {
+            throw CodecError.missingWeightUnit
+        }
+        let command: WatchLogSetCommand
+        do {
+            command = try decoder.decode(WatchLogSetCommand.self, from: data)
+        } catch {
+            throw CodecError.invalidJSON
+        }
+        guard command.schemaVersion == WatchLogSetCommand.currentSchemaVersion else {
+            throw CodecError.unsupportedSchemaVersion
+        }
+        return command
     }
 
     public static func encodeAck(_ ack: WatchCommandAck) throws -> Data {
@@ -84,6 +124,70 @@ public enum WatchSyncCodec {
         }
     }
 
+    /// Decodes an inbound WatchConnectivity dictionary, checking schema and required unit.
+    /// Unsupported snapshots are logged (no user data) and ignored.
+    /// Commands that cannot be decoded with a unit, or that use an unsupported version, become a reject ack.
+    public static func interpretInbound(_ dictionary: [String: Any]) -> InboundMessage {
+        guard let kindRaw = dictionary[kindKey] as? String, let kind = Kind(rawValue: kindRaw) else {
+            return .ignored
+        }
+        guard let payload = dictionary[envelopeKey] as? Data else {
+            return .ignored
+        }
+        switch kind {
+        case .snapshot:
+            do {
+                return .snapshot(try decodeSnapshot(payload))
+            } catch CodecError.unsupportedSchemaVersion {
+                logger.error("Ignoring Watch snapshot with unsupported schemaVersion")
+                return .ignoredSnapshot
+            } catch {
+                logger.error("Ignoring Watch snapshot that failed to decode")
+                return .ignoredSnapshot
+            }
+        case .command:
+            do {
+                return .command(try decodeCommand(payload))
+            } catch CodecError.unsupportedSchemaVersion {
+                if let commandId = commandId(fromPayload: payload) {
+                    return .rejectedCommand(
+                        WatchCommandAck(commandId: commandId, result: .rejected(reason: "unsupportedVersion"))
+                    )
+                }
+                return .ignored
+            } catch CodecError.missingWeightUnit {
+                if let commandId = commandId(fromPayload: payload) {
+                    return .rejectedCommand(
+                        WatchCommandAck(commandId: commandId, result: .rejected(reason: "missingWeightUnit"))
+                    )
+                }
+                return .ignored
+            } catch {
+                if let commandId = commandId(fromPayload: payload) {
+                    return .rejectedCommand(
+                        WatchCommandAck(commandId: commandId, result: .rejected(reason: "undecodable"))
+                    )
+                }
+                return .ignored
+            }
+        case .ack:
+            if let ack = try? decodeAck(payload) {
+                return .ack(ack)
+            }
+            return .ignored
+        }
+    }
+
+    public static func commandId(fromPayload data: Data) -> UUID? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        if let raw = object["commandId"] as? String {
+            return UUID(uuidString: raw)
+        }
+        return nil
+    }
+
     public enum Envelope: Equatable {
         case snapshot(WatchWorkoutSnapshot)
         case command(WatchLogSetCommand)
@@ -95,5 +199,12 @@ public enum WatchSyncCodec {
             kindKey: kind.rawValue,
             envelopeKey: payload,
         ]
+    }
+
+    private static func payloadIsMissingWeightUnit(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        return object["weightUnit"] == nil
     }
 }

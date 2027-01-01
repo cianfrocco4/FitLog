@@ -35,6 +35,7 @@ struct OutboxTests {
             exerciseId: UUID(),
             setIndex: 1,
             weight: 185,
+            weightUnit: .lb,
             reps: 5
         )
         try outbox.enqueue(command)
@@ -50,6 +51,16 @@ struct OutboxTests {
         #expect(applied[0].commandId == command.commandId)
         #expect(applied[0].weight == 185)
         #expect(applied[0].reps == 5)
+        #expect(outbox.pendingCommands().isEmpty)
+    }
+
+    @Test func corruptOutboxFile_yieldsEmptyPendingQueue() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(WatchCommandOutbox.defaultFileName)
+        try Data("{not-json".utf8).write(to: file)
+        let outbox = WatchCommandOutbox(directory: directory)
         #expect(outbox.pendingCommands().isEmpty)
     }
 
@@ -85,6 +96,7 @@ struct OutboxTests {
             exerciseId: UUID(),
             setIndex: 1,
             weight: 95,
+            weightUnit: .lb,
             reps: 10
         )
         try outbox.enqueue(command)

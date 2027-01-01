@@ -2,6 +2,35 @@ import XCTest
 
 final class FitLogWatchCrownUITests: XCTestCase {
 
+    func testRejectedLog_showsUserFacingMessage() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "rejection"]
+        )
+        let rejection = app.staticTexts["watch.logRejection"]
+        XCTAssertTrue(rejection.waitForExistence(timeout: 3))
+        XCTAssertTrue(rejection.label.localizedCaseInsensitiveContains("reps must be at least 1"))
+    }
+
+    func testCardioRow_showsLogOnPhoneMessage() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "cardio"]
+        )
+        let message = app.staticTexts["watch.cardioOnPhone"]
+        XCTAssertTrue(message.waitForExistence(timeout: 3))
+        XCTAssertTrue(message.label.localizedCaseInsensitiveContains("Log cardio on iPhone"))
+        XCTAssertFalse(app.buttons["watch.logSet"].exists)
+    }
+
+    func testZeroReps_showsDisabledReasonBeforeLogSet() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "zero-reps"]
+        )
+        let reason = app.staticTexts["watch.logSetDisabledReason"]
+        XCTAssertTrue(reason.waitForExistence(timeout: 3))
+        XCTAssertTrue(reason.label.localizedCaseInsensitiveContains("Turn the Crown"))
+        XCTAssertFalse(app.buttons["watch.logSet"].isEnabled)
+    }
+
     func testDigitalCrownAdjustsWeightAndReps_clampsAtZeroAndLogsSet() {
         let app = FitLogWatchUITestSupport.launch()
         let weight = app.buttons["watch.weightField"]

@@ -3165,30 +3165,25 @@ struct CurrentWorkoutPullUpSheet: View {
 
     private func prefillInlineWeightReps(for exerciseLog: ExerciseLog) -> (weight: Double, reps: Int) {
         let unit = userPreferences.weightDisplayUnit
-        if let template = exerciseLog.prefilledSetForUpcomingLog() {
-            let w = WeightStoreConversion.displayValue(storedPounds: template.weight, unit: unit)
-            return (clampDisplayWeightForUser(w), template.reps)
-        }
-        if let prior = matchingPriorPrefillSet(for: exerciseLog) {
-            let w = WeightStoreConversion.displayValue(storedPounds: prior.weight, unit: unit)
-            return (clampDisplayWeightForUser(w), prior.reps)
-        }
-        if let last = lastLoggedSetForInlinePrefill(for: exerciseLog) {
-            let w = WeightStoreConversion.displayValue(storedPounds: last.weight, unit: unit)
-            return (clampDisplayWeightForUser(w), last.reps)
-        }
-        return (0, 0)
+        let exerciseIndex = currentVM.currentSession?.exerciseLogs.firstIndex(where: { $0.id == exerciseLog.id }) ?? 0
+        let upcomingType = draftStore.setTypeByLogId[exerciseLog.id] ?? .working
+        let prefill = UpcomingSetPrefill.weightAndReps(
+            for: exerciseLog,
+            priorSessionSets: previousSessionSets(for: exerciseLog, exerciseIndex: exerciseIndex),
+            upcomingSetType: upcomingType
+        )
+        let w = WeightStoreConversion.displayValue(storedPounds: prefill.storedPounds, unit: unit)
+        return (clampDisplayWeightForUser(w), prefill.reps)
     }
 
     /// Last in-session row that can seed the upcoming inline draft.
     /// Working drafts skip warm-ups so a Coach ramp cannot become the next working load
     /// when there is no repeat template and no prior session.
     private func lastLoggedSetForInlinePrefill(for log: ExerciseLog) -> LoggedSet? {
-        let upcomingType = draftStore.setTypeByLogId[log.id] ?? .working
-        if upcomingType == .warmup {
-            return log.loggedSets.last(where: { $0.setType == .warmup })
-        }
-        return log.loggedSets.last(where: { $0.setType != .warmup })
+        UpcomingSetPrefill.lastLoggedSet(
+            for: log,
+            upcomingSetType: draftStore.setTypeByLogId[log.id] ?? .working
+        )
     }
 
     private func suggestedRestSecondsForNextSet(exerciseLog: ExerciseLog, exerciseIndex: Int) -> Int {
@@ -6291,9 +6286,15 @@ struct CurrentWorkoutPullUpSheet: View {
     }
 
     private func previousSessionSets(for log: ExerciseLog, exerciseIndex: Int) -> [LoggedSet] {
-        priorPerformance(for: log, exerciseIndex: exerciseIndex)?.sets
-            ?? lastCompletedLog(for: log)?.loggedSets
-            ?? []
+        guard let session = currentVM.currentSession else { return [] }
+        let library = PreviousSessionPrefillLookup.libraryWorkout(for: session) { dataVM.workout(id: $0) }
+        return PreviousSessionPrefillLookup.sets(
+            for: log,
+            exerciseIndex: exerciseIndex,
+            session: session,
+            libraryWorkout: library,
+            completedSessions: dataVM.completedSessions
+        )
     }
 
     private func upcomingSetIndexLabel(for log: ExerciseLog) -> some View {
@@ -6583,53 +6584,11 @@ struct CurrentWorkoutPullUpSheet: View {
         guard let currentWorkoutId = currentVM.currentSession?.workout.id else {
             return nil
         }
-        let allSessions = dataVM.completedSessions
-
-        let matchIds: Set<UUID> = {
-            var s = Set<UUID>()
-            if let eid = currentLog.workoutExercise.exerciseId { s.insert(eid) }
-            if let sid = currentLog.workoutExercise.snapshot?.exerciseId { s.insert(sid) }
-            return s
-        }()
-        guard !matchIds.isEmpty else { return nil }
-
-        func logMatchesPastEntry(_ log: ExerciseLog) -> Bool {
-            if let eid = log.workoutExercise.exerciseId, matchIds.contains(eid) { return true }
-            if let sid = log.workoutExercise.snapshot?.exerciseId, matchIds.contains(sid) { return true }
-            return false
-        }
-
-        func latestLog(in sessions: [WorkoutSession]) -> ExerciseLog? {
-            var latest: (ExerciseLog, Date)?
-
-            for session in sessions {
-                for log in session.exerciseLogs where logMatchesPastEntry(log) {
-                    // Only consider logs that actually have sets logged.
-                    guard let lastSetTime = log.loggedSets.max(by: { $0.timestamp < $1.timestamp })?.timestamp else {
-                        continue
-                    }
-
-                    if let existing = latest {
-                        if lastSetTime > existing.1 {
-                            latest = (log, lastSetTime)
-                        }
-                    } else {
-                        latest = (log, lastSetTime)
-                    }
-                }
-            }
-
-            return latest?.0
-        }
-
-        // 1. Prefer sessions from the same workout template.
-        let sameWorkoutSessions = allSessions.filter { $0.workout.id == currentWorkoutId }
-        if let log = latestLog(in: sameWorkoutSessions) {
-            return log
-        }
-
-        // 2. Fall back to any workout that includes this exercise.
-        return latestLog(in: allSessions)
+        return PreviousSessionPrefillLookup.lastCompletedLog(
+            for: currentLog,
+            currentWorkoutId: currentWorkoutId,
+            completedSessions: dataVM.completedSessions
+        )
     }
 
     private func loggedSetRpeLabel(_ set: LoggedSet) -> String? {

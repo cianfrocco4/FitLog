@@ -7,6 +7,9 @@ enum FitLogWatchUITestLaunch {
         case currentSet = "current-set"
         case rest = "rest"
         case confirmation = "confirmation"
+        case zeroReps = "zero-reps"
+        case cardio = "cardio"
+        case rejection = "rejection"
     }
 
     static var isUITestingProcess: Bool {

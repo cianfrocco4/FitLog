@@ -19,6 +19,8 @@ final class WatchSessionController {
     var editableReps: Int = 0
     var focusedField: WatchEditableField?
     var showingLogConfirmation = false
+    /// Shown on the set screen when the iPhone rejects a queued log command.
+    var logRejectionMessage: String?
 
     private let transport: WatchTransport
     private let outbox: WatchCommandOutbox
@@ -85,8 +87,13 @@ final class WatchSessionController {
     }
 
     func logCurrentSet() {
-        guard snapshot.isActive, !isLogging, snapshot.setIndex >= 1 else { return }
+        guard WatchSetLoggingUI.canLogSet(
+            snapshot: snapshot,
+            editableReps: editableReps,
+            isLogging: isLogging
+        ) else { return }
         isLogging = true
+        logRejectionMessage = nil
         let command = WatchLogSetCommand.fromWatchSession(
             snapshot: snapshot,
             weight: editableWeight,
@@ -132,8 +139,17 @@ final class WatchSessionController {
         }
         transport.onReceiveAck = { [weak self] ack in
             Task { @MainActor in
-                try? self?.outbox.acknowledge(ack)
                 self?.lastAck = ack
+                switch ack.result {
+                case .rejected(let reason):
+                    self?.logRejectionMessage = WatchCommandRejectionMessage.userMessage(for: reason)
+                    if self?.showingLogConfirmation == true {
+                        self?.showingLogConfirmation = false
+                    }
+                case .applied, .duplicate:
+                    self?.logRejectionMessage = nil
+                }
+                try? self?.outbox.acknowledge(ack)
                 self?.refreshPendingCount()
             }
         }
@@ -172,6 +188,18 @@ final class WatchSessionController {
                 snapshot = WatchUITestDemoFixture.benchPressSnapshot()
                 syncEditableFromSnapshotIfNeeded()
             }
+        case .zeroReps:
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot(prefillReps: 8)
+            syncEditableFromSnapshotIfNeeded()
+            editableReps = 0
+            focusedField = .reps
+        case .cardio:
+            snapshot = WatchUITestDemoFixture.cardioSnapshot()
+            syncedSnapshotKey = "cardio"
+        case .rejection:
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot()
+            syncEditableFromSnapshotIfNeeded()
+            logRejectionMessage = WatchCommandRejectionMessage.userMessage(for: "invalidReps")
         case .none:
             snapshot = WatchUITestDemoFixture.benchPressSnapshot()
             syncEditableFromSnapshotIfNeeded()

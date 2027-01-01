@@ -123,6 +123,14 @@ final class WatchSessionBridge {
             return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unexpectedSetIndex"))
         }
 
+        if command.schemaVersion != WatchLogSetCommand.currentSchemaVersion {
+            return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unsupportedVersion"))
+        }
+
+        guard command.reps > 0 else {
+            return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "invalidReps"))
+        }
+
         let storedWeight = session.watchStoredPounds(displayWeight: command.weight, unit: command.weightUnit)
         let restTime = session.watchDefaultRestSeconds(exerciseIndex: exerciseIndex)
         let didLog = session.applyWatchLogSet(
@@ -177,11 +185,13 @@ final class WatchSessionBridge {
     }
 
     /// Runs WatchConnectivity command handling before the session callback returns.
+    /// `WCSession` invokes `didReceiveMessage` on a background queue (not the main queue), so blocking
+    /// the main run loop from that queue cannot self-deadlock. On the main thread we apply in-place.
     private static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
         if Thread.isMainThread {
             MainActor.assumeIsolated(work)
         } else {
-            DispatchQueue.main.sync {
+            DispatchQueue.main.asyncAndWait {
                 MainActor.assumeIsolated(work)
             }
         }

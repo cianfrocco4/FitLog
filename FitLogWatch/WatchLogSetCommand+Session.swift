@@ -13,8 +13,8 @@ extension WatchLogSetCommand {
             exerciseId: snapshot.exerciseId,
             setIndex: snapshot.setIndex,
             weight: weight,
-            reps: reps,
-            weightUnit: snapshot.weightUnit
+            weightUnit: snapshot.weightUnit,
+            reps: reps
         )
     }
 }

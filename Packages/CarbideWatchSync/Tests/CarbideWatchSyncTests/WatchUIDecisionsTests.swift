@@ -35,6 +35,59 @@ import Testing
         #expect(policy.events(whenSecondsRemaining: 0).isEmpty)
     }
 
+    @Test func setLogging_cardioSnapshot_showsPhoneMessage() {
+        let cardio = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Treadmill",
+            setIndex: 0,
+            totalSets: 0,
+            prefillWeight: 0,
+            prefillReps: 0,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(cardio))
+        #expect(WatchSetLoggingUI.activeSetPresentation(for: cardio) == .cardioOnPhone)
+        #expect(
+            WatchSetLoggingUI.logSetDisabledReason(snapshot: cardio, editableReps: 0, isLogging: false) == nil
+        )
+        #expect(!WatchSetLoggingUI.canLogSet(snapshot: cardio, editableReps: 8, isLogging: false))
+    }
+
+    @Test func setLogging_zeroReps_blocksWithReason_allowsAtZeroWeight() {
+        let strength = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Pull-Up",
+            setIndex: 1,
+            totalSets: 3,
+            prefillWeight: 0,
+            prefillReps: 8,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        #expect(WatchSetLoggingUI.canLogSet(snapshot: strength, editableReps: 8, isLogging: false))
+        #expect(WatchSetLoggingUI.canLogSet(snapshot: strength, editableReps: 0, isLogging: false) == false)
+        #expect(
+            WatchSetLoggingUI.logSetDisabledReason(snapshot: strength, editableReps: 0, isLogging: false)
+                == "Turn the Crown to set reps"
+        )
+        #expect(WatchSetLoggingUI.canLogSet(snapshot: strength, editableReps: 5, isLogging: false))
+        #expect(
+            WatchSetLoggingUI.logSetDisabledReason(snapshot: strength, editableReps: 5, isLogging: false) == nil
+        )
+    }
+
+    @Test func rejectionMessages_mapKnownReasons() {
+        #expect(WatchCommandRejectionMessage.userMessage(for: "invalidReps") == "Couldn't log: reps must be at least 1")
+        #expect(WatchCommandRejectionMessage.userMessage(for: "unsupportedVersion") == "Couldn't log: update Carbide on iPhone")
+        #expect(WatchCommandRejectionMessage.userMessage(for: "undecodable") == "Couldn't log: command unreadable")
+        #expect(WatchCommandRejectionMessage.userMessage(for: "missingWeightUnit") == "Couldn't log: missing weight unit")
+    }
+
     @Test func displayPhase_prefersConfirmationThenRestThenUnreachable() {
         let active = WatchWorkoutSnapshot(
             workoutId: UUID(),
