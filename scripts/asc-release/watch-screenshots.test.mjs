@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { describe, it } from "node:test";
 
 import {
@@ -12,6 +13,8 @@ import {
   formatScreenshotPlan,
   planScreenshotSync,
   planWatchScreenshotSync,
+  pngHasAlphaChannel,
+  validateWatchScreenshotPng,
   watchScreenshotDirectory,
 } from "./logic.mjs";
 
@@ -35,7 +38,7 @@ function pngChunk(type, data) {
   return Buffer.concat([length, typeBuf, data, crc]);
 }
 
-function makePng(width, height, { colorType = 2, bitDepth = 8 } = {}) {
+function makePng(width, height, { colorType = 2, bitDepth = 8, extraChunks = [] } = {}) {
   const bytesPerPixel = colorType === 6 ? 4 : colorType === 4 ? 2 : colorType === 2 ? 3 : 1;
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -43,10 +46,12 @@ function makePng(width, height, { colorType = 2, bitDepth = 8 } = {}) {
   ihdr[8] = bitDepth;
   ihdr[9] = colorType;
   const raw = Buffer.alloc(1 + width * height * bytesPerPixel);
+  const deflated = zlib.deflateSync(raw);
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", raw),
+    ...extraChunks,
+    pngChunk("IDAT", deflated),
     pngChunk("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -92,19 +97,32 @@ describe("Apple Watch screenshot dry-run planning", () => {
     });
   });
 
+  it("accepts valid 410x502 opaque PNGs in watch/ (Ultra and Ultra 2)", () => {
+    withFixtureDir((dir) => {
+      seedIphoneCapture(dir);
+      const watchDir = path.join(dir, WATCH_SCREENSHOT_SUBDIR);
+      fs.mkdirSync(watchDir);
+      fs.writeFileSync(path.join(watchDir, "01-session.png"), makePng(410, 502));
+      const watch = planWatchScreenshotSync({ directory: dir, iphoneDirectory: dir });
+      assert.equal(watch.ok, true, watch.errors?.join("; "));
+      assert.equal(watch.plan.screenshots[0].width, 410);
+      assert.equal(watch.plan.screenshots[0].height, 502);
+    });
+  });
+
   it("rejects wrong dimensions with a clear message", () => {
     withFixtureDir((dir) => {
       seedIphoneCapture(dir);
       const watchDir = path.join(dir, WATCH_SCREENSHOT_SUBDIR);
       fs.mkdirSync(watchDir);
-      fs.writeFileSync(path.join(watchDir, "01-bad-size.png"), makePng(410, 502));
+      fs.writeFileSync(path.join(watchDir, "01-bad-size.png"), makePng(396, 484));
       const watch = planWatchScreenshotSync({ directory: dir });
       assert.equal(watch.ok, false);
-      assert.match(watch.errors.join(" "), /must be exactly 422x514/);
+      assert.match(watch.errors.join(" "), /must be 410x502 or 422x514/);
     });
   });
 
-  it("rejects PNGs with an alpha channel", () => {
+  it("rejects PNGs with an alpha channel (RGBA color type 6)", () => {
     withFixtureDir((dir) => {
       seedIphoneCapture(dir);
       const watchDir = path.join(dir, WATCH_SCREENSHOT_SUBDIR);
@@ -114,6 +132,50 @@ describe("Apple Watch screenshot dry-run planning", () => {
       assert.equal(watch.ok, false);
       assert.match(watch.errors.join(" "), /alpha channel/);
     });
+  });
+
+  it("rejects RGB PNG with a tRNS chunk", () => {
+    const buffer = makePng(422, 514, {
+      colorType: 2,
+      extraChunks: [pngChunk("tRNS", Buffer.from([0xff, 0, 0]))],
+    });
+    assert.equal(pngHasAlphaChannel(buffer), true);
+    const errors = validateWatchScreenshotPng(buffer, "01-trns-rgb.png");
+    assert.match(errors.join(" "), /alpha channel/);
+    withFixtureDir((dir) => {
+      seedIphoneCapture(dir);
+      const watchDir = path.join(dir, WATCH_SCREENSHOT_SUBDIR);
+      fs.mkdirSync(watchDir);
+      fs.writeFileSync(path.join(watchDir, "01-trns-rgb.png"), buffer);
+      const watch = planWatchScreenshotSync({ directory: dir });
+      assert.equal(watch.ok, false);
+      assert.match(watch.errors.join(" "), /alpha channel/);
+    });
+  });
+
+  it("rejects palette PNG with a tRNS chunk", () => {
+    const buffer = makePng(422, 514, {
+      colorType: 3,
+      extraChunks: [pngChunk("tRNS", Buffer.from([0, 128]))],
+    });
+    assert.equal(pngHasAlphaChannel(buffer), true);
+    const errors = validateWatchScreenshotPng(buffer, "01-trns-palette.png");
+    assert.match(errors.join(" "), /alpha channel/);
+    withFixtureDir((dir) => {
+      seedIphoneCapture(dir);
+      const watchDir = path.join(dir, WATCH_SCREENSHOT_SUBDIR);
+      fs.mkdirSync(watchDir);
+      fs.writeFileSync(path.join(watchDir, "01-trns-palette.png"), buffer);
+      const watch = planWatchScreenshotSync({ directory: dir });
+      assert.equal(watch.ok, false);
+      assert.match(watch.errors.join(" "), /alpha channel/);
+    });
+  });
+
+  it("rejects RGBA PNG (color type 6) via pngHasAlphaChannel", () => {
+    const buffer = makePng(422, 514, { colorType: 6 });
+    assert.equal(pngHasAlphaChannel(buffer), true);
+    assert.match(validateWatchScreenshotPng(buffer, "01-rgba.png").join(" "), /alpha channel/);
   });
 
   it("skips when watch/ is missing or empty without failing iPhone planning", () => {

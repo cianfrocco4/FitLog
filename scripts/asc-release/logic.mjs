@@ -94,8 +94,17 @@ export const SCREENSHOT_DISPLAY_SIZES = {
 /** Subfolder beside the resolved iPhone screenshot directory (see planWatchScreenshotSync). */
 export const WATCH_SCREENSHOT_SUBDIR = "watch";
 export const WATCH_SCREENSHOT_DISPLAY_TYPE = "APP_WATCH_ULTRA";
+/** Ultra / Ultra 2 and Ultra 3 (series) portrait sizes accepted for APP_WATCH_ULTRA. */
+export const WATCH_SCREENSHOT_SIZES = [
+  [410, 502],
+  [422, 514],
+];
 export const WATCH_SCREENSHOT_WIDTH = 422;
 export const WATCH_SCREENSHOT_HEIGHT = 514;
+
+function isWatchScreenshotSize(width, height) {
+  return WATCH_SCREENSHOT_SIZES.some(([w, h]) => w === width && h === height);
+}
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_SCREENSHOTS = 10;
@@ -1754,9 +1763,9 @@ export function validateWatchScreenshotPng(buffer, fileName = "screenshot") {
   } catch (err) {
     return [`${fileName}: ${err.message}`];
   }
-  if (size.width !== WATCH_SCREENSHOT_WIDTH || size.height !== WATCH_SCREENSHOT_HEIGHT) {
+  if (!isWatchScreenshotSize(size.width, size.height)) {
     errors.push(
-      `${fileName} is ${size.width}x${size.height}; Apple Watch Ultra screenshots must be exactly ${WATCH_SCREENSHOT_WIDTH}x${WATCH_SCREENSHOT_HEIGHT}.`
+      `${fileName} is ${size.width}x${size.height}; Apple Watch Ultra screenshots must be 410x502 or 422x514.`
     );
   }
   try {
@@ -1978,7 +1987,7 @@ function buildScreenshotPlanFromShots({ directory, displayType, shots }) {
 }
 
 /**
- * Plan Apple Watch Ultra (APP_WATCH_ULTRA, 422x514) screenshot upload from
+ * Plan Apple Watch Ultra (APP_WATCH_ULTRA, 410x502 or 422x514) screenshot upload from
  * `<resolved-iPhone-screenshot-directory>/watch/`. Missing or empty watch/ is skipped.
  */
 export function planWatchScreenshotSync({
