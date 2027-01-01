@@ -147,9 +147,10 @@ final class WatchSessionBridge {
     }
 
     private func bindTransport() {
-        transport.onReceiveCommand = { [weak self] command in
-            Self.runOnMainActor {
+        transport.onReceiveCommand = { [weak self] command, reply in
+            Task { @MainActor in
                 self?.handle(command)
+                reply()
             }
         }
         transport.onReceiveSnapshot = { _ in }
@@ -184,16 +185,4 @@ final class WatchSessionBridge {
         }
     }
 
-    /// Runs WatchConnectivity command handling before the session callback returns.
-    /// `WCSession` invokes `didReceiveMessage` on a background queue (not the main queue), so blocking
-    /// the main run loop from that queue cannot self-deadlock. On the main thread we apply in-place.
-    private static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated(work)
-        } else {
-            DispatchQueue.main.asyncAndWait {
-                MainActor.assumeIsolated(work)
-            }
-        }
-    }
 }

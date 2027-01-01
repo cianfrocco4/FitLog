@@ -5,7 +5,8 @@ import Foundation
 public protocol WatchTransport: AnyObject {
     var isReachable: Bool { get }
 
-    var onReceiveCommand: ((WatchLogSetCommand) -> Void)? { get set }
+    /// Invoke `reply` after the command has been applied on the main actor (WCSession reply must complete within its timeout).
+    var onReceiveCommand: ((WatchLogSetCommand, @escaping @Sendable () -> Void) -> Void)? { get set }
     var onReceiveAck: ((WatchCommandAck) -> Void)? { get set }
     var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)? { get set }
     var onReachabilityChange: ((Bool) -> Void)? { get set }

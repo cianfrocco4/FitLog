@@ -31,6 +31,36 @@ final class FitLogWatchCrownUITests: XCTestCase {
         XCTAssertFalse(app.buttons["watch.logSet"].isEnabled)
     }
 
+    func testOfflineQueuedLog_showsSavedOnWatchStatus() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "offline-queued"]
+        )
+        let status = app.staticTexts["watch.logStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 3))
+        XCTAssertTrue(status.label.localizedCaseInsensitiveContains("Saved on Watch"))
+        XCTAssertFalse(app.staticTexts["watch.logConfirmation"].exists)
+    }
+
+    func testRestScreen_tapSkipsToCurrentSet() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "rest-skip"]
+        )
+        XCTAssertTrue(app.staticTexts["watch.restCountdown"].waitForExistence(timeout: 3))
+        app.tap()
+        XCTAssertTrue(app.buttons["watch.logSet"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["watch.restCountdown"].exists)
+    }
+
+    func testRejectedLog_showsBannerOnRestScreen() {
+        let app = FitLogWatchUITestSupport.launch(
+            extraArguments: ["-fitlog-watch-ui-screenshot-phase", "rest-rejection"]
+        )
+        XCTAssertTrue(app.staticTexts["watch.restCountdown"].waitForExistence(timeout: 3))
+        let rejection = app.staticTexts["watch.logRejection"]
+        XCTAssertTrue(rejection.waitForExistence(timeout: 3))
+        XCTAssertTrue(rejection.label.localizedCaseInsensitiveContains("reps must be at least 1"))
+    }
+
     func testDigitalCrownAdjustsWeightAndReps_clampsAtZeroAndLogsSet() {
         let app = FitLogWatchUITestSupport.launch()
         let weight = app.buttons["watch.weightField"]

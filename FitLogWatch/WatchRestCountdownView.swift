@@ -32,13 +32,24 @@ struct WatchRestCountdownView: View {
                         .accessibilityIdentifier("watch.restCountdown")
                 }
                 .frame(width: 120, height: 120)
-                Text(controller.snapshot.exerciseName)
+                Text(controller.displaySnapshot.exerciseName)
                     .font(.caption2)
                     .foregroundStyle(CarbideWatchPalette.steel)
                     .lineLimit(1)
+                Text("Tap to skip rest")
+                    .font(.caption2)
+                    .foregroundStyle(CarbideWatchPalette.steel)
+                    .accessibilityIdentifier("watch.restSkipHint")
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                controller.completeRestLocally()
             }
             .onChange(of: remaining) { _, newValue in
                 fireHaptics(for: newValue)
+                if newValue <= 0 {
+                    controller.completeRestLocally()
+                }
             }
             .onAppear {
                 let initial = secondsRemaining(at: Date())
@@ -50,7 +61,7 @@ struct WatchRestCountdownView: View {
     }
 
     private func secondsRemaining(at date: Date) -> Int {
-        guard let endsAt = controller.snapshot.restEndsAt else { return 0 }
+        guard let endsAt = controller.displaySnapshot.restEndsAt else { return 0 }
         return max(0, Int(ceil(endsAt.timeIntervalSince(date))))
     }
 

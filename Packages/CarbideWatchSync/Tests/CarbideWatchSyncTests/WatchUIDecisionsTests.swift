@@ -107,7 +107,7 @@ import Testing
                 snapshot: active,
                 isReachable: false,
                 pendingSyncCount: 2,
-                showingLogConfirmation: true,
+                logAckUIState: .confirmed(WatchLoggedSetSummary(weight: 135, reps: 8, weightUnit: .lb)),
                 now: now
             ) == .logConfirmation
         )
@@ -116,7 +116,7 @@ import Testing
                 snapshot: active,
                 isReachable: false,
                 pendingSyncCount: 2,
-                showingLogConfirmation: false,
+                logAckUIState: .idle,
                 now: now
             ) == .restCountdown(showsUnreachableBanner: true)
         )
@@ -137,7 +137,7 @@ import Testing
                 snapshot: noRest,
                 isReachable: false,
                 pendingSyncCount: 1,
-                showingLogConfirmation: false,
+                logAckUIState: .idle,
                 now: now
             ) == .activeSet(showsUnreachableBanner: true)
         )
@@ -153,9 +153,75 @@ import Testing
                 snapshot: .inactive,
                 isReachable: true,
                 pendingSyncCount: 0,
-                showingLogConfirmation: false,
+                logAckUIState: .idle,
                 now: now
             ) == .idleNoWorkout
+        )
+    }
+
+    @Test func logAckUI_messagesAndConfirmationGate() {
+        #expect(WatchLogAckUI.statusMessage(for: .awaitingAckReachable) == "Sending to iPhone…")
+        #expect(WatchLogAckUI.statusMessage(for: .queuedOnWatch) == "Saved on Watch — will sync to iPhone")
+        #expect(WatchLogAckUI.showsLogConfirmationScreen(for: .idle) == false)
+        let summary = WatchLoggedSetSummary(weight: 190, reps: 8, weightUnit: .lb)
+        #expect(WatchLogAckUI.showsLogConfirmationScreen(for: .confirmed(summary)) == true)
+        #expect(summary.confirmationLine == "190 lb × 8")
+    }
+
+    @Test func restAdvance_afterLoggedSet_clearsRestAndPrefills() {
+        let resting = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Bench",
+            setIndex: 2,
+            totalSets: 4,
+            prefillWeight: 135,
+            prefillReps: 8,
+            weightUnit: .lb,
+            restEndsAt: Date().addingTimeInterval(45),
+            isActive: true
+        )
+        let advanced = WatchRestAdvance.snapshotAfterRest(
+            from: resting,
+            lastLoggedSetIndex: 1,
+            lastLoggedWeight: 190,
+            lastLoggedReps: 8
+        )
+        #expect(advanced.restEndsAt == nil)
+        #expect(advanced.setIndex == 2)
+        #expect(advanced.prefillWeight == 190)
+        #expect(advanced.prefillReps == 8)
+    }
+
+    @Test func pendingCommand_blocksDuplicateLogForSameSet() {
+        let snapshot = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Bench",
+            setIndex: 1,
+            totalSets: 4,
+            prefillWeight: 135,
+            prefillReps: 8,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        let command = WatchLogSetCommand(
+            workoutId: snapshot.workoutId,
+            exerciseId: snapshot.exerciseId,
+            setIndex: 1,
+            weight: 135,
+            weightUnit: .lb,
+            reps: 8
+        )
+        #expect(WatchSetLoggingUI.hasPendingCommand(for: snapshot, in: [command]))
+        #expect(
+            WatchSetLoggingUI.canLogSet(
+                snapshot: snapshot,
+                editableReps: 8,
+                isLogging: false,
+                hasPendingCommandForCurrentSet: true
+            ) == false
         )
     }
 }

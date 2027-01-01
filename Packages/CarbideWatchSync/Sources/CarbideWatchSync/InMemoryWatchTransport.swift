@@ -2,7 +2,7 @@ import Foundation
 
 /// In-memory phone/Watch pair for unit tests. Frozen public API for Carbide 1.7 Watch MVP.
 public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
-    public var onReceiveCommand: ((WatchLogSetCommand) -> Void)?
+    public var onReceiveCommand: ((WatchLogSetCommand, @escaping @Sendable () -> Void) -> Void)?
     public var onReceiveAck: ((WatchCommandAck) -> Void)?
     public var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)?
     public var onReachabilityChange: ((Bool) -> Void)?
@@ -80,7 +80,9 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         }
         let peer = self.peer
         lock.unlock()
-        peer?.onReceiveCommand?(command)
+        if let handler = peer?.onReceiveCommand {
+            handler(command) {}
+        }
     }
 
     private func deliverAck(_ ack: WatchCommandAck) {
@@ -122,7 +124,9 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         let peer = self.peer
         lock.unlock()
         for command in commands {
-            peer?.onReceiveCommand?(command)
+            if let handler = peer?.onReceiveCommand {
+                handler(command) {}
+            }
         }
         for ack in acks {
             peer?.onReceiveAck?(ack)

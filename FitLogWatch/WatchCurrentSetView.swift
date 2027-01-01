@@ -6,19 +6,20 @@ struct WatchCurrentSetView: View {
     let showsUnreachableBanner: Bool
     @FocusState private var isCrownInputFocused: Bool
     @State private var crownAccumulator: Double = 0
+    @State private var isNormalizingCrown = false
 
     var body: some View {
-        let presentation = WatchSetLoggingUI.activeSetPresentation(for: controller.snapshot)
+        let presentation = WatchSetLoggingUI.activeSetPresentation(for: controller.displaySnapshot)
         VStack(spacing: 6) {
             if showsUnreachableBanner {
                 WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
             }
-            if let rejection = controller.logRejectionMessage {
-                Text(rejection)
+            if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
+                Text(status)
                     .font(.caption2)
-                    .foregroundStyle(CarbideWatchPalette.coral)
+                    .foregroundStyle(CarbideWatchPalette.ice)
                     .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("watch.logRejection")
+                    .accessibilityIdentifier("watch.logStatus")
             }
             if presentation == .cardioOnPhone {
                 cardioOnPhoneBody
@@ -38,6 +39,10 @@ struct WatchCurrentSetView: View {
             isHapticFeedbackEnabled: true
         )
         .onChange(of: crownAccumulator) { old, new in
+            if isNormalizingCrown {
+                isNormalizingCrown = false
+                return
+            }
             guard presentation == .strengthLogging, controller.focusedField != nil else {
                 crownAccumulator = 0
                 return
@@ -45,6 +50,7 @@ struct WatchCurrentSetView: View {
             let delta = new - old
             guard delta != 0 else { return }
             controller.applyCrownDelta(delta)
+            isNormalizingCrown = true
             crownAccumulator = 0
         }
         .onAppear {
@@ -60,7 +66,7 @@ struct WatchCurrentSetView: View {
 
     private var cardioOnPhoneBody: some View {
         VStack(spacing: 8) {
-            Text(controller.snapshot.exerciseName)
+            Text(controller.displaySnapshot.exerciseName)
                 .font(.headline)
                 .foregroundStyle(CarbideWatchPalette.titanium)
                 .lineLimit(2)
@@ -77,14 +83,14 @@ struct WatchCurrentSetView: View {
 
     private var strengthSetBody: some View {
         VStack(spacing: 6) {
-            Text(controller.snapshot.exerciseName)
+            Text(controller.displaySnapshot.exerciseName)
                 .font(.headline)
                 .foregroundStyle(CarbideWatchPalette.titanium)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("watch.exerciseName")
-            Text("Set \(controller.snapshot.setIndex) of \(controller.snapshot.totalSets)")
+            Text("Set \(controller.displaySnapshot.setIndex) of \(controller.displaySnapshot.totalSets)")
                 .font(.caption)
                 .foregroundStyle(CarbideWatchPalette.steel)
                 .accessibilityIdentifier("watch.setProgress")
@@ -93,7 +99,7 @@ struct WatchCurrentSetView: View {
                 valueButton(
                     field: .weight,
                     title: "Weight",
-                    value: "\(WatchCrownMath.formatWeight(controller.editableWeight)) \(controller.snapshot.weightUnit.rawValue)"
+                    value: "\(WatchCrownMath.formatWeight(controller.editableWeight)) \(controller.displaySnapshot.weightUnit.rawValue)"
                 )
                 valueButton(
                     field: .reps,
@@ -103,9 +109,11 @@ struct WatchCurrentSetView: View {
             }
 
             if let disabledReason = WatchSetLoggingUI.logSetDisabledReason(
-                snapshot: controller.snapshot,
+                snapshot: controller.displaySnapshot,
                 editableReps: controller.editableReps,
-                isLogging: controller.isLogging
+                isLogging: controller.isLogging,
+                hasPendingCommandForCurrentSet: controller.hasPendingCommandForCurrentSet(),
+                logAckUIState: controller.logAckUIState
             ) {
                 Text(disabledReason)
                     .font(.caption2)
@@ -126,9 +134,10 @@ struct WatchCurrentSetView: View {
             .tint(CarbideWatchPalette.ice)
             .disabled(
                 !WatchSetLoggingUI.canLogSet(
-                    snapshot: controller.snapshot,
+                    snapshot: controller.displaySnapshot,
                     editableReps: controller.editableReps,
-                    isLogging: controller.isLogging
+                    isLogging: controller.isLogging,
+                    hasPendingCommandForCurrentSet: controller.hasPendingCommandForCurrentSet()
                 )
             )
             .accessibilityIdentifier("watch.logSet")

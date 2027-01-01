@@ -13,24 +13,23 @@ struct WatchLogConfirmationView: View {
             Text("Set logged")
                 .font(.headline)
                 .foregroundStyle(CarbideWatchPalette.titanium)
-            Text(summary)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(CarbideWatchPalette.steel)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("watch.logConfirmation")
+            if let summary = controller.confirmedLogSummary {
+                Text(summary.confirmationLine)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(CarbideWatchPalette.steel)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("watch.logConfirmation")
+            }
         }
         .onAppear {
             WKInterfaceDevice.current().play(.success)
             guard !FitLogWatchUITestLaunch.freezesLogConfirmation else { return }
+            let generation = controller.logConfirmationGeneration
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
+                guard controller.logConfirmationGeneration == generation else { return }
                 controller.dismissLogConfirmation()
             }
         }
-    }
-
-    private var summary: String {
-        let weight = WatchCrownMath.formatWeight(controller.editableWeight)
-        return "\(weight) \(controller.snapshot.weightUnit.rawValue) × \(controller.editableReps)"
     }
 }

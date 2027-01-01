@@ -8,7 +8,7 @@ import WatchConnectivity
 /// `updateApplicationContext` for snapshots.
 /// Frozen public API for Carbide 1.7 Watch MVP.
 public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionDelegate, @unchecked Sendable {
-    public var onReceiveCommand: ((WatchLogSetCommand) -> Void)?
+    public var onReceiveCommand: ((WatchLogSetCommand, @escaping @Sendable () -> Void) -> Void)?
     public var onReceiveAck: ((WatchCommandAck) -> Void)?
     public var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)?
     public var onReachabilityChange: ((Bool) -> Void)?
@@ -102,8 +102,13 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
             onReceiveSnapshot?(snapshot)
             replyHandler?([:])
         case .command(let command):
-            onReceiveCommand?(command)
-            replyHandler?([:])
+            if let onReceiveCommand {
+                onReceiveCommand(command) {
+                    replyHandler?([:])
+                }
+            } else {
+                replyHandler?([:])
+            }
         case .ack(let ack):
             onReceiveAck?(ack)
             replyHandler?([:])

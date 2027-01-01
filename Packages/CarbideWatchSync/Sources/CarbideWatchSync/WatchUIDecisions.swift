@@ -99,12 +99,17 @@ public enum WatchSetLoggingUI {
     public static func logSetDisabledReason(
         snapshot: WatchWorkoutSnapshot,
         editableReps: Int,
-        isLogging: Bool
+        isLogging: Bool,
+        hasPendingCommandForCurrentSet: Bool = false,
+        logAckUIState: WatchLogAckUIState = .idle
     ) -> String? {
         switch activeSetPresentation(for: snapshot) {
         case .cardioOnPhone:
             return nil
         case .strengthLogging:
+            if hasPendingCommandForCurrentSet, let status = WatchLogAckUI.statusMessage(for: logAckUIState) {
+                return status
+            }
             if isLogging {
                 return "Sending to iPhone…"
             }
@@ -121,12 +126,129 @@ public enum WatchSetLoggingUI {
     public static func canLogSet(
         snapshot: WatchWorkoutSnapshot,
         editableReps: Int,
-        isLogging: Bool
+        isLogging: Bool,
+        hasPendingCommandForCurrentSet: Bool = false
     ) -> Bool {
-        guard snapshot.isActive, !isLogging else { return false }
+        guard snapshot.isActive, !isLogging, !hasPendingCommandForCurrentSet else { return false }
         guard activeSetPresentation(for: snapshot) == .strengthLogging else { return false }
         guard snapshot.setIndex >= 1, editableReps > 0 else { return false }
         return true
+    }
+
+    public static func hasPendingCommand(
+        for snapshot: WatchWorkoutSnapshot,
+        in pending: [WatchLogSetCommand]
+    ) -> Bool {
+        pending.contains { command in
+            command.workoutId == snapshot.workoutId
+                && command.exerciseId == snapshot.exerciseId
+                && command.setIndex == snapshot.setIndex
+        }
+    }
+}
+
+/// Weight × reps captured when the user taps Log Set (confirmation copy after ack).
+public struct WatchLoggedSetSummary: Equatable, Sendable {
+    public var weight: Double
+    public var reps: Int
+    public var weightUnit: WatchWeightUnit
+
+    public init(weight: Double, reps: Int, weightUnit: WatchWeightUnit) {
+        self.weight = weight
+        self.reps = reps
+        self.weightUnit = weightUnit
+    }
+
+    public var confirmationLine: String {
+        let formatted = WatchCrownMath.formatWeight(weight)
+        return "\(formatted) \(weightUnit.rawValue) × \(reps)"
+    }
+}
+
+/// Outcome UI after Log Set until the next log attempt (pure decisions).
+public enum WatchLogAckUIState: Equatable, Sendable {
+    case idle
+    case awaitingAckReachable
+    case queuedOnWatch
+    case confirmed(WatchLoggedSetSummary)
+}
+
+public enum WatchLogAckUI {
+    public static func showsLogConfirmationScreen(for state: WatchLogAckUIState) -> Bool {
+        if case .confirmed = state { return true }
+        return false
+    }
+
+    public static func statusMessage(for state: WatchLogAckUIState) -> String? {
+        switch state {
+        case .awaitingAckReachable:
+            return "Sending to iPhone…"
+        case .queuedOnWatch:
+            return "Saved on Watch — will sync to iPhone"
+        case .idle, .confirmed:
+            return nil
+        }
+    }
+
+    public static func afterEnqueue(isReachable: Bool) -> WatchLogAckUIState {
+        isReachable ? .awaitingAckReachable : .queuedOnWatch
+    }
+
+    public static func afterAck(
+        _ ack: WatchCommandAck,
+        summary: WatchLoggedSetSummary,
+        currentState: WatchLogAckUIState
+    ) -> WatchLogAckUIState {
+        switch ack.result {
+        case .applied, .duplicate:
+            return .confirmed(summary)
+        case .rejected:
+            return currentState == .idle ? .idle : .idle
+        }
+    }
+
+    public static func rejectionMessage(for ack: WatchCommandAck) -> String? {
+        guard case .rejected(let reason) = ack.result else { return nil }
+        return WatchCommandRejectionMessage.userMessage(for: reason)
+    }
+}
+
+public enum WatchRestAdvance {
+    /// Clears rest and ensures the upcoming set index matches the set after `lastLoggedSetIndex` when known.
+    public static func snapshotAfterRest(
+        from snapshot: WatchWorkoutSnapshot,
+        lastLoggedSetIndex: Int?,
+        lastLoggedWeight: Double,
+        lastLoggedReps: Int
+    ) -> WatchWorkoutSnapshot {
+        var next = snapshot
+        next.restEndsAt = nil
+        let targetIndex: Int
+        if let lastLoggedSetIndex {
+            targetIndex = max(snapshot.setIndex, lastLoggedSetIndex + 1)
+        } else {
+            targetIndex = snapshot.setIndex
+        }
+        next.setIndex = targetIndex
+        next.totalSets = max(snapshot.totalSets, targetIndex)
+        next.prefillWeight = lastLoggedWeight
+        next.prefillReps = lastLoggedReps
+        return next
+    }
+
+    public static func shouldClearLocalOverride(
+        phoneSnapshot: WatchWorkoutSnapshot,
+        localOverride: WatchWorkoutSnapshot,
+        now: Date
+    ) -> Bool {
+        guard phoneSnapshot.workoutId == localOverride.workoutId else { return true }
+        guard phoneSnapshot.exerciseId == localOverride.exerciseId else { return true }
+        if phoneSnapshot.setIndex > localOverride.setIndex { return true }
+        if phoneSnapshot.setIndex == localOverride.setIndex {
+            if phoneSnapshot.restEndsAt == nil { return true }
+            if let endsAt = phoneSnapshot.restEndsAt, endsAt <= now { return true }
+        }
+        return false
     }
 }
 
@@ -166,10 +288,10 @@ public enum WatchWorkoutScreenSelector {
         snapshot: WatchWorkoutSnapshot,
         isReachable: Bool,
         pendingSyncCount: Int,
-        showingLogConfirmation: Bool,
+        logAckUIState: WatchLogAckUIState,
         now: Date
     ) -> WatchWorkoutDisplayPhase {
-        if showingLogConfirmation {
+        if WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) {
             return .logConfirmation
         }
         guard snapshot.isActive else {

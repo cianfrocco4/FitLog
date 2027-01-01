@@ -6,10 +6,13 @@ enum FitLogWatchUITestLaunch {
     enum ScreenshotPhase: String {
         case currentSet = "current-set"
         case rest = "rest"
+        case restSkip = "rest-skip"
+        case restRejection = "rest-rejection"
         case confirmation = "confirmation"
         case zeroReps = "zero-reps"
         case cardio = "cardio"
         case rejection = "rejection"
+        case offlineQueued = "offline-queued"
     }
 
     static var isUITestingProcess: Bool {
@@ -32,6 +35,14 @@ enum FitLogWatchUITestLaunch {
 
     static var freezesLogConfirmation: Bool {
         screenshotPhase == .confirmation
+    }
+
+    static var simulatesOfflineLog: Bool {
+        screenshotPhase == .offlineQueued
+    }
+
+    static var simulatesImmediateLogAck: Bool {
+        usesDemoSnapshot && !simulatesOfflineLog
     }
 
     static var screenshotExportDirectory: String? {
