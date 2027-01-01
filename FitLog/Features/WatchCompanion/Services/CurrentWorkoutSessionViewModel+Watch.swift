@@ -24,12 +24,14 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         }
 
         let log = session.exerciseLogs[exerciseIndex]
-        let exerciseId = log.workoutExercise.exerciseId ?? WatchWorkoutSnapshot.inactive.exerciseId
+        let exerciseName = watchPrefillHistory?.displayName(for: log.workoutExercise)
+            ?? log.workoutExercise.snapshot?.nameAtTimeOfLog
+            ?? "Exercise"
         if watchIsCardioLoggingRow(log) {
             return WatchWorkoutSnapshot(
                 workoutId: session.id,
-                exerciseId: exerciseId,
-                exerciseName: dataManager.displayName(for: log.workoutExercise),
+                exerciseId: log.id,
+                exerciseName: exerciseName,
                 setIndex: 0,
                 totalSets: 0,
                 prefillWeight: 0,
@@ -40,21 +42,20 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
             )
         }
 
-        let upcoming = watchUpcomingPrefillSet(for: log, exerciseIndex: exerciseIndex)
-        let storedWeight = upcoming?.weight ?? 0
-        let displayWeight = watchDisplayWeight(storedPounds: storedWeight, unit: weightUnit)
-        let reps = upcoming?.reps ?? watchRecommendedReps(log.workoutExercise.recommendedReps)
+        let priorSets = watchPreviousSessionSets(for: log, exerciseIndex: exerciseIndex, session: session)
+        let prefill = UpcomingSetPrefill.weightAndReps(for: log, priorSessionSets: priorSets)
+        let displayWeight = watchDisplayWeight(storedPounds: prefill.storedPounds, unit: weightUnit)
         let loggedCount = log.loggedSets.count
         let totalSets = max(log.workoutExercise.recommendedSets, loggedCount + 1)
 
         return WatchWorkoutSnapshot(
             workoutId: session.id,
-            exerciseId: exerciseId,
-            exerciseName: dataManager.displayName(for: log.workoutExercise),
+            exerciseId: log.id,
+            exerciseName: exerciseName,
             setIndex: loggedCount + 1,
             totalSets: totalSets,
             prefillWeight: displayWeight,
-            prefillReps: max(reps, 0),
+            prefillReps: max(prefill.reps, 0),
             weightUnit: weightUnit,
             restEndsAt: restEndsAt,
             isActive: true
@@ -99,7 +100,7 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
     }
 
     func watchExerciseIndex(for exerciseId: UUID) -> Int? {
-        currentSession?.exerciseLogs.firstIndex { $0.workoutExercise.exerciseId == exerciseId }
+        currentSession?.exerciseLogs.firstIndex { $0.id == exerciseId }
     }
 
     func watchDefaultRestSeconds(exerciseIndex: Int) -> Int {
@@ -113,26 +114,8 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         if let last = log.loggedSets.last {
             return last.restTime
         }
-        guard let targetExerciseId = log.workoutExercise.exerciseId
-            ?? log.workoutExercise.snapshot?.exerciseId
-        else {
-            return log.workoutExercise.defaultRestTime
-        }
-        var latestSet: LoggedSet?
-        for pastSession in dataManager.completedSessions {
-            for pastLog in pastSession.exerciseLogs
-                where pastLog.workoutExercise.exerciseId == targetExerciseId
-                || pastLog.workoutExercise.snapshot?.exerciseId == targetExerciseId {
-                for set in pastLog.loggedSets {
-                    if let existing = latestSet {
-                        if set.timestamp > existing.timestamp { latestSet = set }
-                    } else {
-                        latestSet = set
-                    }
-                }
-            }
-        }
-        if let recent = latestSet {
+        let priorSets = watchPreviousSessionSets(for: log, exerciseIndex: exerciseIndex, session: session)
+        if let recent = priorSets.max(by: { $0.timestamp < $1.timestamp }) {
             return recent.restTime
         }
         if let override = log.sessionRestOverrideSeconds {
@@ -150,9 +133,28 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         }
     }
 
+    private func watchPreviousSessionSets(
+        for log: ExerciseLog,
+        exerciseIndex: Int,
+        session: WorkoutSession
+    ) -> [LoggedSet] {
+        guard let history = watchPrefillHistory else { return [] }
+        let library = PreviousSessionPrefillLookup.libraryWorkout(for: session) { history.workout(id: $0) }
+        return PreviousSessionPrefillLookup.sets(
+            for: log,
+            exerciseIndex: exerciseIndex,
+            session: session,
+            libraryWorkout: library,
+            completedSessions: history.completedSessions
+        )
+    }
+
     private func watchPrimaryExerciseLogIndex() -> Int? {
         guard let session = currentSession else { return nil }
         if let activeId = session.activeExerciseIds.first {
+            if let index = session.exerciseLogs.firstIndex(where: { $0.id == activeId }) {
+                return index
+            }
             return session.exerciseLogs.firstIndex { $0.workoutExercise.exerciseId == activeId }
         }
         return session.exerciseLogs.firstIndex { !$0.workoutExercise.isSlotPlaceholder }
@@ -161,29 +163,25 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
     private func watchIsCardioLoggingRow(_ log: ExerciseLog) -> Bool {
         CardioWorkoutExerciseHelpers.isCardioLoggingRow(
             log.workoutExercise,
-            exercises: dataManager.globalExercises
+            exercises: watchPrefillHistory?.globalExercises ?? []
         )
     }
 
-    /// Same upcoming-set source as the phone checkmark: repeat template, prior-session
-    /// match, then the last in-session set of the upcoming class (working skips warm-ups).
     private func watchUpcomingPrefillSet(for log: ExerciseLog, exerciseIndex: Int) -> LoggedSet? {
         if let template = log.prefilledSetForUpcomingLog() {
             return template
         }
+        guard let session = currentSession else { return nil }
         let upcomingType = watchUpcomingSetType(for: log)
         if let prior = InlineWorkoutPrefillSelection.priorSet(
             upcomingSetIndex: log.loggedSets.count,
-            priorSessionSets: watchPreviousSessionSets(for: log, exerciseIndex: exerciseIndex),
+            priorSessionSets: watchPreviousSessionSets(for: log, exerciseIndex: exerciseIndex, session: session),
             currentSets: log.loggedSets,
             upcomingSetType: upcomingType
         ) {
             return prior
         }
-        if upcomingType == .warmup {
-            return log.loggedSets.last(where: { $0.setType == .warmup })
-        }
-        return log.loggedSets.last(where: { $0.setType != .warmup })
+        return UpcomingSetPrefill.lastLoggedSet(for: log, upcomingSetType: upcomingType)
     }
 
     private func watchUpcomingSetType(for log: ExerciseLog) -> ExerciseSetType {
@@ -217,7 +215,10 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         loggedWeight: Double,
         loggedReps: Int
     ) -> UnilateralSetEntry? {
-        guard UnilateralLogging.isUnilateral(log: log, exercises: dataManager.globalExercises) else {
+        guard UnilateralLogging.isUnilateral(
+            log: log,
+            exercises: watchPrefillHistory?.globalExercises ?? []
+        ) else {
             return nil
         }
         if let source = watchUpcomingPrefillSet(for: log, exerciseIndex: exerciseIndex),
@@ -234,65 +235,6 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         )
     }
 
-    private func watchPreviousSessionSets(for log: ExerciseLog, exerciseIndex: Int) -> [LoggedSet] {
-        guard let session = currentSession else { return [] }
-        let library = PriorWorkoutSubstitutionLookup.libraryWorkout(for: session) { dataManager.workout(id: $0) }
-        if let prior = PriorWorkoutSubstitutionLookup.lastPerformance(
-            for: log,
-            exerciseIndex: exerciseIndex,
-            session: session,
-            libraryWorkout: library,
-            completedSessions: dataManager.completedSessions
-        ) {
-            return prior.sets
-        }
-        return watchLastCompletedLog(for: log)?.loggedSets ?? []
-    }
-
-    private func watchLastCompletedLog(for currentLog: ExerciseLog) -> ExerciseLog? {
-        guard let currentWorkoutId = currentSession?.workout.id else { return nil }
-        let matchIds: Set<UUID> = {
-            var ids = Set<UUID>()
-            if let exerciseId = currentLog.workoutExercise.exerciseId { ids.insert(exerciseId) }
-            if let snapshotId = currentLog.workoutExercise.snapshot?.exerciseId { ids.insert(snapshotId) }
-            return ids
-        }()
-        guard !matchIds.isEmpty else { return nil }
-
-        func logMatches(_ log: ExerciseLog) -> Bool {
-            if let exerciseId = log.workoutExercise.exerciseId, matchIds.contains(exerciseId) { return true }
-            if let snapshotId = log.workoutExercise.snapshot?.exerciseId, matchIds.contains(snapshotId) {
-                return true
-            }
-            return false
-        }
-
-        func latestLog(in sessions: [WorkoutSession]) -> ExerciseLog? {
-            var latest: (ExerciseLog, Date)?
-            for session in sessions {
-                for log in session.exerciseLogs where logMatches(log) {
-                    guard let lastSetTime = log.loggedSets.max(by: { $0.timestamp < $1.timestamp })?.timestamp else {
-                        continue
-                    }
-                    if let existing = latest {
-                        if lastSetTime > existing.1 {
-                            latest = (log, lastSetTime)
-                        }
-                    } else {
-                        latest = (log, lastSetTime)
-                    }
-                }
-            }
-            return latest?.0
-        }
-
-        let sameWorkoutSessions = dataManager.completedSessions.filter { $0.workout.id == currentWorkoutId }
-        if let log = latestLog(in: sameWorkoutSessions) {
-            return log
-        }
-        return latestLog(in: dataManager.completedSessions)
-    }
-
     private func watchDisplayWeight(storedPounds: Double, unit: WatchWeightUnit) -> Double {
         switch unit {
         case .lb:
@@ -300,13 +242,5 @@ extension CurrentWorkoutSessionViewModel: WatchWorkoutSessionAdapter {
         case .kg:
             return WeightStoreConversion.displayValue(storedPounds: storedPounds, unit: .kilograms)
         }
-    }
-
-    private func watchRecommendedReps(_ raw: String) -> Int {
-        let digits = raw.split(whereSeparator: { !$0.isNumber })
-        if let first = digits.first, let value = Int(first) {
-            return value
-        }
-        return 8
     }
 }

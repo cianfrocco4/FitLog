@@ -97,8 +97,7 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
     }
 
     private func handleIncoming(_ dictionary: [String: Any], replyHandler: (([String: Any]) -> Void)? = nil) {
-        guard let envelope = try? WatchSyncCodec.decodeEnvelope(dictionary) else { return }
-        switch envelope {
+        switch WatchSyncCodec.interpretInbound(dictionary) {
         case .snapshot(let snapshot):
             onReceiveSnapshot?(snapshot)
             replyHandler?([:])
@@ -107,6 +106,13 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
             replyHandler?([:])
         case .ack(let ack):
             onReceiveAck?(ack)
+            replyHandler?([:])
+        case .rejectedCommand(let ack):
+            Task {
+                try? await sendAck(ack)
+            }
+            replyHandler?([:])
+        case .ignoredSnapshot, .ignored:
             replyHandler?([:])
         }
     }

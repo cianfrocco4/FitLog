@@ -63,6 +63,7 @@ struct FitLogApp: App {
 
         let dm = DataManager(modelContainer: container)
         let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        vm.watchPrefillHistory = dm
         let watchBridge = WatchSessionBridge(session: vm)
         watchBridge.activateIfSupported()
         _dataVM = State(wrappedValue: dm)
@@ -367,6 +368,7 @@ struct FitLogApp: App {
         trainingLimitationsModel.reload()
         consistencyLockModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
+        freshCurrent.watchPrefillHistory = freshDM
         activeModelContainer = freshContainer
         dataVM = freshDM
         currentVM = freshCurrent
@@ -394,6 +396,7 @@ struct FitLogApp: App {
 
         let freshDM = DataManager(modelContainer: freshContainer)
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
+        freshCurrent.watchPrefillHistory = freshDM
         activeModelContainer = freshContainer
         dataVM = freshDM
         currentVM = freshCurrent

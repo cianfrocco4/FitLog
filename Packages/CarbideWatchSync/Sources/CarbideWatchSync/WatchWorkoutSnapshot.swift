@@ -7,6 +7,7 @@ public struct WatchWorkoutSnapshot: Codable, Sendable, Equatable {
 
     public var schemaVersion: Int
     public var workoutId: UUID
+    /// Workout exercise **row instance** id (`ExerciseLog.id`), not the library exercise definition id.
     public var exerciseId: UUID
     public var exerciseName: String
     /// 1-based index of the upcoming set.

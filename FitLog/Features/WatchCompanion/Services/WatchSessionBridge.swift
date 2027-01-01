@@ -123,6 +123,10 @@ final class WatchSessionBridge {
             return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unexpectedSetIndex"))
         }
 
+        if command.schemaVersion != WatchLogSetCommand.currentSchemaVersion {
+            return WatchCommandAck(commandId: command.commandId, result: .rejected(reason: "unsupportedVersion"))
+        }
+
         let storedWeight = session.watchStoredPounds(displayWeight: command.weight, unit: command.weightUnit)
         let restTime = session.watchDefaultRestSeconds(exerciseIndex: exerciseIndex)
         let didLog = session.applyWatchLogSet(

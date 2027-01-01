@@ -32,7 +32,7 @@ struct WorkoutExerciseDeletionSnapshot: Equatable {
 }
 
 @Observable @MainActor
-final class DataManager {
+final class DataManager: WatchPrefillHistorySource {
     var userWorkouts: [Workout] = []
     var globalExercises: [Exercise] = []
     private(set) var exerciseLocalDisplayNames: [UUID: String] = [:]

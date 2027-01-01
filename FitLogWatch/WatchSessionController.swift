@@ -36,8 +36,8 @@ final class WatchSessionController {
             exerciseId: snapshot.exerciseId,
             setIndex: snapshot.setIndex,
             weight: snapshot.prefillWeight,
-            reps: snapshot.prefillReps,
-            weightUnit: snapshot.weightUnit
+            weightUnit: snapshot.weightUnit,
+            reps: snapshot.prefillReps
         )
         do {
             try outbox.enqueue(command)

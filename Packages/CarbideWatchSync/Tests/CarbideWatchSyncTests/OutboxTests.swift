@@ -35,6 +35,7 @@ struct OutboxTests {
             exerciseId: UUID(),
             setIndex: 1,
             weight: 185,
+            weightUnit: .lb,
             reps: 5
         )
         try outbox.enqueue(command)
@@ -85,6 +86,7 @@ struct OutboxTests {
             exerciseId: UUID(),
             setIndex: 1,
             weight: 95,
+            weightUnit: .lb,
             reps: 10
         )
         try outbox.enqueue(command)
