@@ -34,6 +34,26 @@ Carbide is an iPhone (iOS 18+) strength-training log for people chasing hypertro
 
 The core loop is: log every set on device, keep a rest timer running (including Lock Screen / Dynamic Island Live Activity), see today's readiness, and add Premium only when AI coaching or deeper analytics are wanted. Logging does not require an account.
 
+## Positioning & activation
+
+**Positioning:** "The calmest, fastest strength log, with a coach that explains your progress."
+
+### Competitive contrast — internal only
+
+**INTERNAL ONLY. Never use this contrast or these competitor names in public copy or ASO copy**, including the App Store name, subtitle, keywords, promotional text, description, screenshots, social content, and the landing page.
+
+- Hevy = social
+- Strong = simple
+- Fitbod = AI-generated workouts
+
+### North-star activation metric
+
+A new user is activated when they log **3 workouts in their first 7 days**.
+
+### Rule
+
+Features, App Store copy, and social content should sharpen this positioning: calm, fast strength logging and a coach that explains progress.
+
 ## Five-tab map
 
 [`FitLog/MainTabView.swift`](../FitLog/MainTabView.swift) ships five tabs:
