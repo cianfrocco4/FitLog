@@ -20,12 +20,17 @@ enum ActiveWorkoutSetTableColumns {
 
     static let weightMinWidth: CGFloat = 44
 
-    static let repsWidth: CGFloat = 36
-    static let timedRepsWidth: CGFloat = 44
+    /// Inner numeric field width before pill padding.
+    static let repsFieldMinWidth: CGFloat = 36
+    /// Padded reps pill: field min width plus horizontal pill padding.
+    static let repsWidth: CGFloat = 60
+    /// Timed hold timer: `00:00` + play/pause icon + pill padding.
+    static let timedRepsWidth: CGFloat = 96
 
-    static let effortColumnWidth: CGFloat = 40
+    /// Fits `RPE 8.5` / `RIR 4.5` and the 44pt tap target.
+    static let effortColumnWidth: CGFloat = 56
 
-    static let completeWidth: CGFloat = 28
+    static let completeWidth: CGFloat = CarbideHitTarget.minimum
 
     static func repsWidth(timed: Bool) -> CGFloat {
         timed ? timedRepsWidth : repsWidth
@@ -38,7 +43,11 @@ extension View {
     }
 
     func activeWorkoutSetTypeColumn() -> some View {
-        frame(width: ActiveWorkoutSetTableColumns.setTypeBadgeWidth, alignment: .center)
+        fixedSize(horizontal: true, vertical: false)
+            .frame(
+                minWidth: ActiveWorkoutSetTableColumns.setTypeBadgeWidth,
+                alignment: .center
+            )
     }
 
     func activeWorkoutPreviousColumn() -> some View {
@@ -58,10 +67,11 @@ extension View {
     }
 
     func activeWorkoutRepsColumn(timed: Bool = false, contentAlignment: Alignment = .center) -> some View {
-        frame(
-            width: ActiveWorkoutSetTableColumns.repsWidth(timed: timed),
-            alignment: contentAlignment
-        )
+        fixedSize(horizontal: true, vertical: false)
+            .frame(
+                minWidth: ActiveWorkoutSetTableColumns.repsWidth(timed: timed),
+                alignment: contentAlignment
+            )
     }
 
     func activeWorkoutEffortColumn() -> some View {

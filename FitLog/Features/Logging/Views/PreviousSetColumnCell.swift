@@ -75,22 +75,21 @@ struct ActiveWorkoutSetTableHeader: View {
     var includesSetTypeColumn: Bool = false
     var includesEffortColumn: Bool = false
     var timedReps: Bool = false
+    var weightAlignment: Alignment = .center
 
     var body: some View {
         HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
             Text("Set")
                 .activeWorkoutSetNumberColumn(alignment: .center)
             if includesSetTypeColumn {
-                Color.clear
-                    .activeWorkoutSetTypeColumn()
-                    .accessibilityHidden(true)
+                ActiveWorkoutSetTypeHeaderSpacer()
             }
             Text("Prev")
                 .activeWorkoutPreviousColumn()
                 .accessibilityLabel(PreviousSetColumnAccessibility.headerLabel)
                 .accessibilityHint(PreviousSetColumnAccessibility.headerHint)
             Text("Weight")
-                .activeWorkoutWeightColumn(contentAlignment: .center)
+                .activeWorkoutWeightColumn(contentAlignment: weightAlignment)
             Text("Reps")
                 .activeWorkoutRepsColumn(timed: timedReps, contentAlignment: .center)
             if includesEffortColumn {
@@ -109,6 +108,21 @@ struct ActiveWorkoutSetTableHeader: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// Hidden `Work` badge metrics so the header spacer tracks Dynamic Type with `InlineSetTypeBadge`.
+private struct ActiveWorkoutSetTypeHeaderSpacer: View {
+    var body: some View {
+        Text(WorkoutSetTypeCycle.rowBadge(for: .working))
+            .carbideCaption()
+            .fontWeight(.bold)
+            .padding(.horizontal, CarbideSpacing.xs)
+            .frame(minWidth: CarbideHitTarget.minimum)
+            .minimumScaleFactor(1)
+            .hidden()
+            .activeWorkoutSetTypeColumn()
+            .accessibilityHidden(true)
     }
 }
 

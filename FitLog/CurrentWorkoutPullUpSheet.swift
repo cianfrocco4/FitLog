@@ -5353,9 +5353,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         logId: logId,
                         repsTextBinding: repsTextBinding,
                         fieldPadding: fieldPadding,
-                        minWidth: ActiveWorkoutSetTableColumns.repsWidth(
-                            timed: (draftStore.setTypeByLogId[logId] ?? .working) == .timed
-                        ),
+                        minWidth: ActiveWorkoutSetTableColumns.repsFieldMinWidth,
                         showsRepsCaption: false
                     )
                     inlineEffortColumn(logId: logId)
@@ -6227,8 +6225,11 @@ struct CurrentWorkoutPullUpSheet: View {
                 log.workoutExercise,
                 exercises: dataVM.globalExercises
                ) {
-                ActiveWorkoutSetTableHeader()
-                    .padding(.horizontal, CarbideSpacing.xxs)
+                ActiveWorkoutSetTableHeader(
+                    timedReps: log.loggedSets.contains(where: { $0.setType == .timed }),
+                    weightAlignment: .trailing
+                )
+                .padding(.horizontal, CarbideSpacing.xxs)
             }
 
             if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises),
