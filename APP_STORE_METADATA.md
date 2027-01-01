@@ -320,7 +320,6 @@ Carbide 1.7
 • New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
 • Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
 • Fixed a layout issue on the Coach tab where a line could sit behind the title
-• Aligned the Weight and Reps headers with their fields in Active Workout
 ```
 
 ---
@@ -513,7 +512,6 @@ Carbide 1.7
 • Nueva app para Apple Watch: consulta tu serie actual, ajusta el peso y las repeticiones con la Digital Crown, registra series que se sincronizan con tu iPhone y usa una cuenta regresiva de descanso con avisos de vibración
 • Corregimos el conteo de la sección "At a glance" en Historial, que a veces mostraba por error 3 de 0 sesiones planeadas
 • Corregimos un problema de diseño en la pestaña Coach, donde una línea podía quedar detrás del título
-• Alineamos los encabezados de Peso y Repeticiones con sus campos en el entrenamiento activo
 ```
 
 ### en-GB
@@ -656,7 +654,6 @@ Carbide 1.7
 • New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
 • Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
 • Fixed a layout issue on the Coach tab where a line could sit behind the title
-• Aligned the Weight and Reps headers with their fields in Active Workout
 ```
 
 ### en-CA
@@ -797,7 +794,6 @@ Carbide 1.7
 • New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
 • Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
 • Fixed a layout issue on the Coach tab where a line could sit behind the title
-• Aligned the Weight and Reps headers with their fields in Active Workout
 ```
 
 ### en-AU
@@ -940,6 +936,5 @@ Carbide 1.7
 • New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
 • Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
 • Fixed a layout issue on the Coach tab where a line could sit behind the title
-• Aligned the Weight and Reps headers with their fields in Active Workout
 ```
 
