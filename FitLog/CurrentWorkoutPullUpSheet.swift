@@ -3049,6 +3049,7 @@ struct CurrentWorkoutPullUpSheet: View {
         showsRepsCaption: Bool
     ) -> some View {
         let isTimed = (draftStore.setTypeByLogId[logId] ?? .working) == .timed
+        let repsControl = Group {
         if isTimed, timeSetTimer.isManualEditing, timeSetTimer.logId == logId || timeSetTimer.logId == nil {
             TextField("Sec", text: repsTextBinding)
                 .keyboardType(.numberPad)
@@ -3104,6 +3105,13 @@ struct CurrentWorkoutPullUpSheet: View {
                     .carbideCaption()
                     .foregroundStyle(FitlogPalette.secondaryText)
             }
+        }
+        }
+        if showsRepsCaption {
+            repsControl
+        } else {
+            repsControl
+                .activeWorkoutRepsColumn(timed: isTimed, contentAlignment: .center)
         }
     }
 
@@ -3623,13 +3631,14 @@ struct CurrentWorkoutPullUpSheet: View {
         let canLog = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
         let usedPrev = !((draftStore.leftRepsByLogId[logId] ?? 0) > 0 || (draftStore.rightRepsByLogId[logId] ?? 0) > 0) && canLog
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
                 upcomingSetIndexLabel(for: log)
                 InlineSetTypeBadge(
                     selection: inlineSetTypeBinding(logId: logId),
                     dropSetEnabled: !log.loggedSets.isEmpty,
                     setNumber: log.loggedSets.count + 1
                 )
+                .activeWorkoutSetTypeColumn()
                 upcomingPreviousSetCell(
                     exerciseIndex: exerciseIndex,
                     log: log,
@@ -3647,6 +3656,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .font(.system(size: 28))
                         .foregroundStyle(FitlogPalette.emerald)
                         .carbideTapTarget()
+                        .activeWorkoutCompleteColumn()
                 }
                 .buttonStyle(.plain)
                 .disabled(!canLog)
@@ -5183,7 +5193,11 @@ struct CurrentWorkoutPullUpSheet: View {
                             : "This set includes \(drops.count) drops from the workout you repeated"
                     )
             }
-            ActiveWorkoutSetTableHeader()
+            ActiveWorkoutSetTableHeader(
+                includesSetTypeColumn: true,
+                includesEffortColumn: true,
+                timedReps: (draftStore.setTypeByLogId[logId] ?? .working) == .timed
+            )
             if UnilateralLogging.isUnilateral(log: log, exercises: dataVM.globalExercises) {
                 unilateralInlineEntryRow(
                     exerciseIndex: exerciseIndex,
@@ -5195,13 +5209,14 @@ struct CurrentWorkoutPullUpSheet: View {
             } else if bwMode {
                 let canComplete = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
                 let usedPrev = (draftStore.repsByLogId[logId] ?? 0) <= 0 && canComplete
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .center, spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
                     upcomingSetIndexLabel(for: log)
                     InlineSetTypeBadge(
                         selection: inlineSetTypeBinding(logId: logId),
                         dropSetEnabled: !log.loggedSets.isEmpty,
                         setNumber: log.loggedSets.count + 1
                     )
+                    .activeWorkoutSetTypeColumn()
                     upcomingPreviousSetCell(
                         exerciseIndex: exerciseIndex,
                         log: log,
@@ -5225,6 +5240,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             .font(.system(size: 34))
                             .foregroundStyle(FitlogPalette.emerald)
                             .carbideTapTarget()
+                            .activeWorkoutCompleteColumn()
                     }
                     .buttonStyle(.plain)
                     .disabled(!canComplete)
@@ -5305,13 +5321,14 @@ struct CurrentWorkoutPullUpSheet: View {
             } else {
                 let canComplete = canCompleteInlineSet(exerciseIndex: exerciseIndex, log: log, logId: logId)
                 let usedPrev = (draftStore.repsByLogId[logId] ?? 0) <= 0 && canComplete
-                HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .center, spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
                     upcomingSetIndexLabel(for: log)
                     InlineSetTypeBadge(
                         selection: inlineSetTypeBinding(logId: logId),
                         dropSetEnabled: !log.loggedSets.isEmpty,
                         setNumber: log.loggedSets.count + 1
                     )
+                    .activeWorkoutSetTypeColumn()
                     upcomingPreviousSetCell(
                         exerciseIndex: exerciseIndex,
                         log: log,
@@ -5323,7 +5340,7 @@ struct CurrentWorkoutPullUpSheet: View {
                         .focused($numericFieldFocus, equals: .inlineWeight(logId))
                         .multilineTextAlignment(.trailing)
                         .carbideTabularNumericPill()
-                        .frame(minWidth: 44, minHeight: 36)
+                        .frame(minHeight: 36)
                         .padding(fieldPadding)
                         .background(FitlogPalette.subtleFill)
                         .clipShape(RoundedRectangle(cornerRadius: CarbideRadius.badge, style: .continuous))
@@ -5331,11 +5348,14 @@ struct CurrentWorkoutPullUpSheet: View {
                         .inlineNumericPillHitTarget {
                             numericFieldFocus = .inlineWeight(logId)
                         }
+                        .activeWorkoutWeightColumn(contentAlignment: .trailing)
                     inlineRepsOrTimedHoldControl(
                         logId: logId,
                         repsTextBinding: repsTextBinding,
                         fieldPadding: fieldPadding,
-                        minWidth: 36,
+                        minWidth: ActiveWorkoutSetTableColumns.repsWidth(
+                            timed: (draftStore.setTypeByLogId[logId] ?? .working) == .timed
+                        ),
                         showsRepsCaption: false
                     )
                     inlineEffortColumn(logId: logId)
@@ -5348,6 +5368,7 @@ struct CurrentWorkoutPullUpSheet: View {
                             .font(.system(size: 28))
                             .foregroundStyle(FitlogPalette.emerald)
                             .carbideTapTarget()
+                            .activeWorkoutCompleteColumn()
                     }
                     .buttonStyle(.plain)
                     .disabled(!canComplete)
@@ -6300,7 +6321,7 @@ struct CurrentWorkoutPullUpSheet: View {
         Text("\(log.loggedSets.count + 1)")
             .font(.caption.weight(.semibold).monospacedDigit())
             .foregroundStyle(FitlogPalette.secondaryText)
-            .frame(width: 28, alignment: .leading)
+            .activeWorkoutSetNumberColumn(alignment: .center)
             .accessibilityLabel("Set \(log.loggedSets.count + 1)")
     }
 
@@ -6377,6 +6398,7 @@ struct CurrentWorkoutPullUpSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel(summary)
         .accessibilityHint("Shows or hides the optional \(effortLabel) picker")
+        .activeWorkoutEffortColumn()
     }
 
     private func upcomingPreviousSetCell(
@@ -6418,11 +6440,11 @@ struct CurrentWorkoutPullUpSheet: View {
         )
         let displayWeight = WeightStoreConversion.displayValue(storedPounds: set.weight, unit: unit)
 
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
             Text("\(chronologicalSetNumber)")
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(FitlogPalette.secondaryText)
-                .frame(width: 28, alignment: .leading)
+                .activeWorkoutSetNumberColumn(alignment: .center)
             PreviousSetColumnCell(
                 setNumber: chronologicalSetNumber,
                 previousSet: previous,
@@ -6438,7 +6460,7 @@ struct CurrentWorkoutPullUpSheet: View {
             Button {
                 beginEditingSet(exerciseIndex: exerciseIndex, setIndex: setIndex)
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
                     if let entry = set.unilateral {
                         UnilateralLoggedSetSummary(entry: entry, unit: unit)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -6447,12 +6469,15 @@ struct CurrentWorkoutPullUpSheet: View {
                             .font(.caption.weight(.medium).monospacedDigit())
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                            .frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
+                            .activeWorkoutWeightColumn(contentAlignment: .trailing)
                         Text(PreviousSetColumnLookup.repsColumnLabel(for: set))
                             .font(.caption.weight(.medium).monospacedDigit())
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                            .frame(width: set.setType == .timed ? 44 : 36, alignment: .center)
+                            .activeWorkoutRepsColumn(
+                                timed: set.setType == .timed,
+                                contentAlignment: .center
+                            )
                     }
                     if let badge = WorkoutSetTypeCycle.compactBadge(for: set.setType) ?? set.setTypeBadgeLabel {
                         Text(badge)
@@ -6474,7 +6499,7 @@ struct CurrentWorkoutPullUpSheet: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(FitlogPalette.emerald)
-                        .frame(width: 28)
+                        .activeWorkoutCompleteColumn()
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity, minHeight: CarbideHitTarget.minimum, alignment: .leading)

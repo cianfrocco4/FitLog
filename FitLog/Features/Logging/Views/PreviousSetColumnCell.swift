@@ -37,7 +37,13 @@ struct PreviousSetColumnCell: View {
                 labelText
             }
         }
-        .frame(minWidth: 52, maxWidth: previousSet?.unilateral == nil ? 68 : 120, alignment: .center)
+        .frame(
+            minWidth: ActiveWorkoutSetTableColumns.previousMinWidth,
+            maxWidth: previousSet?.unilateral == nil
+                ? ActiveWorkoutSetTableColumns.previousMaxWidth
+                : 120,
+            alignment: .center
+        )
         .sensoryFeedback(.selection, trigger: fillHapticTick)
         .accessibilityIdentifier(PreviousSetColumnAccessibility.identifier(setNumber: setNumber))
         .accessibilityLabel(
@@ -66,22 +72,35 @@ struct PreviousSetColumnCell: View {
 
 struct ActiveWorkoutSetTableHeader: View {
     var showsComplete: Bool = true
+    var includesSetTypeColumn: Bool = false
+    var includesEffortColumn: Bool = false
+    var timedReps: Bool = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
             Text("Set")
-                .frame(width: 28, alignment: .leading)
+                .activeWorkoutSetNumberColumn(alignment: .center)
+            if includesSetTypeColumn {
+                Color.clear
+                    .activeWorkoutSetTypeColumn()
+                    .accessibilityHidden(true)
+            }
             Text("Prev")
-                .frame(minWidth: 52, maxWidth: 68, alignment: .center)
+                .activeWorkoutPreviousColumn()
                 .accessibilityLabel(PreviousSetColumnAccessibility.headerLabel)
                 .accessibilityHint(PreviousSetColumnAccessibility.headerHint)
             Text("Weight")
-                .frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
+                .activeWorkoutWeightColumn(contentAlignment: .center)
             Text("Reps")
-                .frame(width: 36, alignment: .center)
+                .activeWorkoutRepsColumn(timed: timedReps, contentAlignment: .center)
+            if includesEffortColumn {
+                Color.clear
+                    .activeWorkoutEffortColumn()
+                    .accessibilityHidden(true)
+            }
             if showsComplete {
                 Text("✓")
-                    .frame(width: 28, alignment: .center)
+                    .activeWorkoutCompleteColumn()
                     .accessibilityLabel("Complete")
             }
         }
@@ -95,9 +114,10 @@ struct ActiveWorkoutSetTableHeader: View {
 
 #Preview("Prev cell") {
     VStack(alignment: .leading, spacing: 8) {
-        ActiveWorkoutSetTableHeader()
-        HStack(spacing: 6) {
-            Text("1").frame(width: 28, alignment: .leading)
+        ActiveWorkoutSetTableHeader(includesSetTypeColumn: true, includesEffortColumn: true)
+        HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
+            Text("1").activeWorkoutSetNumberColumn(alignment: .center)
+            Text("Work").activeWorkoutSetTypeColumn()
             PreviousSetColumnCell(
                 setNumber: 1,
                 previousSet: LoggedSet(
@@ -111,23 +131,26 @@ struct ActiveWorkoutSetTableHeader: View {
                 unit: .pounds,
                 onFill: { _ in }
             )
-            Text("135").frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
-            Text("8").frame(width: 36)
+            Text("135").activeWorkoutWeightColumn(contentAlignment: .trailing)
+            Text("8").activeWorkoutRepsColumn()
+            Text("RPE").activeWorkoutEffortColumn()
             Image(systemName: "checkmark.circle.fill")
-                .frame(width: 28)
+                .activeWorkoutCompleteColumn()
         }
         .font(.caption.monospacedDigit())
-        HStack(spacing: 6) {
-            Text("2").frame(width: 28, alignment: .leading)
+        HStack(spacing: ActiveWorkoutSetTableColumns.rowSpacing) {
+            Text("2").activeWorkoutSetNumberColumn(alignment: .center)
+            Text("Work").activeWorkoutSetTypeColumn()
             PreviousSetColumnCell(
                 setNumber: 2,
                 previousSet: nil,
                 unit: .pounds
             )
-            Text("—").frame(minWidth: 44, maxWidth: .infinity, alignment: .trailing)
-            Text("—").frame(width: 36)
+            Text("—").activeWorkoutWeightColumn(contentAlignment: .trailing)
+            Text("—").activeWorkoutRepsColumn()
+            Text("RPE").activeWorkoutEffortColumn()
             Image(systemName: "circle")
-                .frame(width: 28)
+                .activeWorkoutCompleteColumn()
         }
         .font(.caption.monospacedDigit())
     }
