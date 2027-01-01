@@ -57,8 +57,8 @@ struct GettingStartedChecklistView: View {
                         .carbideRowTitle()
                         .foregroundStyle(FitlogPalette.primaryText)
                         .strikethrough(complete, color: FitlogPalette.secondaryText)
-                    if item == .rampIn {
-                        Text(FirstRunGuidanceCopy.checklistRampInDetail)
+                    if let detail = item.detail {
+                        Text(detail)
                             .carbideCaption()
                             .foregroundStyle(FitlogPalette.secondaryText)
                     }
@@ -76,6 +76,7 @@ struct GettingStartedChecklistView: View {
         }
         .accessibilityLabel(item.title)
         .accessibilityValue(complete ? "Done" : "Not done")
+        .accessibilityHint(item.detail ?? FirstRunGuidanceCopy.checklistItemHint)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(FitLogA11yID.gettingStartedItem(item.rawValue))
     }
@@ -89,6 +90,7 @@ struct GettingStartedChecklistView: View {
             loggedSet: false,
             finishedWorkout: false,
             triedPlan: false,
+            openedCoach: false,
             triedRampIn: false
         ),
         onDismiss: {},
@@ -97,4 +99,23 @@ struct GettingStartedChecklistView: View {
     .padding()
     .carbideScreen()
     .preferredColorScheme(.dark)
+}
+
+#Preview("Getting started light") {
+    GettingStartedChecklistView(
+        state: GettingStartedChecklistState(
+            dismissed: false,
+            startedWorkout: true,
+            loggedSet: true,
+            finishedWorkout: true,
+            triedPlan: true,
+            openedCoach: false,
+            triedRampIn: false
+        ),
+        onDismiss: {},
+        onSelect: { _ in }
+    )
+    .padding()
+    .carbideScreen()
+    .preferredColorScheme(.light)
 }

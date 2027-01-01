@@ -761,6 +761,9 @@ struct HomeView: View {
         case .tryPlan:
             userPreferences.gettingStartedTriedPlan = true
             rootTabSelection?.wrappedValue = .plan
+        case .tryCoach:
+            userPreferences.gettingStartedOpenedCoach = true
+            rootTabSelection?.wrappedValue = .coach
         case .rampIn:
             userPreferences.gettingStartedTriedRampIn = true
             rootTabSelection?.wrappedValue = .more

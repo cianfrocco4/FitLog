@@ -160,6 +160,7 @@ struct FirstRunGuidanceCoordinatorTests {
             firstSetLogged: true,
             completedSessionCount: 1,
             openedPlan: true,
+            openedCoach: true,
             triedRampIn: false
         )
         #expect(state.requiredItemsComplete)
@@ -171,6 +172,114 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!dismissed.isVisible)
     }
 
+    @Test func checklist_staysVisibleUntilCoachIsOpened() {
+        var state = GettingStartedChecklistPolicy.applyingProgress(
+            to: .fresh,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedPlan: true,
+            openedCoach: false,
+            triedRampIn: false
+        )
+        #expect(state.finishedWorkout)
+        #expect(state.triedPlan)
+        #expect(!state.openedCoach)
+        #expect(!state.requiredItemsComplete)
+        #expect(state.isVisible)
+
+        state = GettingStartedChecklistPolicy.applyingProgress(
+            to: state,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedPlan: true,
+            openedCoach: true,
+            triedRampIn: false
+        )
+        #expect(state.openedCoach)
+        #expect(state.requiredItemsComplete)
+        #expect(!state.isVisible)
+    }
+
+    @Test func checklist_ordersCoachAfterPlan() {
+        let items = GettingStartedChecklistItem.allCases
+        let plan = items.firstIndex(of: .tryPlan)
+        let coach = items.firstIndex(of: .tryCoach)
+        let ramp = items.firstIndex(of: .rampIn)
+        #expect(plan != nil && coach != nil && ramp != nil)
+        #expect(plan! < coach!)
+        #expect(coach! < ramp!)
+        #expect(GettingStartedChecklistItem.tryCoach.isOptional == false)
+        #expect(FirstRunGuidanceCopy.checklistCoach == "See a Coach tip")
+        #expect(FirstRunGuidanceCopy.checklistCoachDetail.localizedCaseInsensitiveContains("free"))
+        #expect(FirstRunGuidanceCopy.checklistCoachDetail.localizedCaseInsensitiveContains("premium"))
+        #expect(GettingStartedChecklistItem.tryCoach.detail == FirstRunGuidanceCopy.checklistCoachDetail)
+        #expect(
+            FitLogA11yID.gettingStartedItem(GettingStartedChecklistItem.tryCoach.rawValue)
+                == "fitlog.gettingStarted.item.tryCoach"
+        )
+    }
+
+    @Test @MainActor func openedCoach_defaultsTrueWhenLegacyUserAlreadyFinished() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.coach-legacy.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(prefs.gettingStartedOpenedCoach)
+        #expect(UserPreferences.resolvedOpenedCoach(from: suite))
+    }
+
+    @Test @MainActor func openedCoach_defaultsFalseForNewUser() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.coach-new.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedCoach)
+        #expect(!UserPreferences.resolvedOpenedCoach(from: suite))
+    }
+
+    @Test @MainActor func openedCoach_respectsExplicitFalseAfterFinish() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.coach-explicit.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        suite.set(false, forKey: "fitlog.gettingStarted.openedCoach")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedCoach)
+    }
+
+    @Test @MainActor func refresh_marksCoachWhenCoachTabIsSelected() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.coach-tab.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: false, loggedSetCount: 0, restBarPresented: false)
+        #expect(!prefs.gettingStartedOpenedCoach)
+
+        model.refresh(
+            preferences: prefs,
+            completedSessionCount: 1,
+            workoutInProgress: false,
+            loggedSetCount: 1,
+            restBarPresented: false,
+            onboardingPresented: false,
+            paywallPresented: false,
+            toastVisible: false,
+            currentTab: .coach,
+            todayStartVisible: false,
+            rampInActive: false
+        )
+        #expect(prefs.gettingStartedOpenedCoach)
+        #expect(model.checklist.openedCoach)
+    }
+
+    @Test func home_wiresCoachChecklistAction() throws {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let url = root.appending(path: "FitLog/HomeView.swift")
+        let home = try String(contentsOf: url, encoding: .utf8)
+        #expect(home.contains("case .tryCoach:"))
+        #expect(home.contains("gettingStartedOpenedCoach = true"))
+        #expect(home.contains("rootTabSelection?.wrappedValue = .coach"))
+    }
+
     @Test @MainActor func replayTips_resetsChecklistAndDismissedTips() {
         let suite = UserDefaults(suiteName: "fitlog.tests.replay-tips.\(UUID().uuidString)")!
         let prefs = UserPreferences(defaults: suite)
@@ -179,6 +288,7 @@ struct FirstRunGuidanceCoordinatorTests {
         prefs.gettingStartedLoggedSet = true
         prefs.gettingStartedFinishedWorkout = true
         prefs.gettingStartedTriedPlan = true
+        prefs.gettingStartedOpenedCoach = true
         prefs.gettingStartedTriedRampIn = true
         prefs.dismissFirstRunTip(.homeTab)
 
@@ -190,6 +300,7 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!prefs.gettingStartedLoggedSet)
         #expect(!prefs.gettingStartedFinishedWorkout)
         #expect(!prefs.gettingStartedTriedPlan)
+        #expect(!prefs.gettingStartedOpenedCoach)
         #expect(!prefs.gettingStartedTriedRampIn)
         #expect(prefs.dismissedFirstRunTipIDs.isEmpty)
         #expect(prefs.gettingStartedChecklistState.isVisible)

@@ -208,6 +208,7 @@ final class UserPreferences: ObservableObject {
         static let gettingStartedLoggedSet = "fitlog.gettingStarted.loggedSet"
         static let gettingStartedFinished = "fitlog.gettingStarted.finishedWorkout"
         static let gettingStartedTriedPlan = "fitlog.gettingStarted.triedPlan"
+        static let gettingStartedOpenedCoach = "fitlog.gettingStarted.openedCoach"
         static let gettingStartedTriedRampIn = "fitlog.gettingStarted.triedRampIn"
         static let gettingStartedRestStep = "fitlog.gettingStarted.restStepCompleted"
         static let dismissedFirstRunTips = "fitlog.firstRun.dismissedTips"
@@ -267,6 +268,10 @@ final class UserPreferences: ObservableObject {
         didSet { defaults.set(gettingStartedTriedPlan, forKey: Keys.gettingStartedTriedPlan) }
     }
 
+    @Published var gettingStartedOpenedCoach: Bool {
+        didSet { defaults.set(gettingStartedOpenedCoach, forKey: Keys.gettingStartedOpenedCoach) }
+    }
+
     @Published var gettingStartedTriedRampIn: Bool {
         didSet { defaults.set(gettingStartedTriedRampIn, forKey: Keys.gettingStartedTriedRampIn) }
     }
@@ -286,6 +291,7 @@ final class UserPreferences: ObservableObject {
             loggedSet: gettingStartedLoggedSet,
             finishedWorkout: gettingStartedFinishedWorkout,
             triedPlan: gettingStartedTriedPlan,
+            openedCoach: gettingStartedOpenedCoach,
             triedRampIn: gettingStartedTriedRampIn
         )
     }
@@ -432,6 +438,7 @@ final class UserPreferences: ObservableObject {
         _gettingStartedLoggedSet = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedLoggedSet))
         _gettingStartedFinishedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedFinished))
         _gettingStartedTriedPlan = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedPlan))
+        _gettingStartedOpenedCoach = Published(initialValue: Self.resolvedOpenedCoach(from: defaults))
         _gettingStartedTriedRampIn = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedRampIn))
         _gettingStartedRestStepCompleted = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedRestStep))
         let storedTips = defaults.stringArray(forKey: Keys.dismissedFirstRunTips) ?? []
@@ -514,6 +521,15 @@ final class UserPreferences: ObservableObject {
         dismissedFirstRunTipIDs.insert(tip.rawValue)
     }
 
+    /// Missing key: people who already finished a workout before this row shipped
+    /// should not see Getting started return. New users start unchecked.
+    static func resolvedOpenedCoach(from defaults: UserDefaults) -> Bool {
+        if defaults.object(forKey: Keys.gettingStartedOpenedCoach) != nil {
+            return defaults.bool(forKey: Keys.gettingStartedOpenedCoach)
+        }
+        return defaults.bool(forKey: Keys.gettingStartedFinished)
+    }
+
     /// Replay tips and erase-all restore the Getting started checklist.
     func resetFirstRunGuidance() {
         gettingStartedChecklistDismissed = false
@@ -521,6 +537,7 @@ final class UserPreferences: ObservableObject {
         gettingStartedLoggedSet = false
         gettingStartedFinishedWorkout = false
         gettingStartedTriedPlan = false
+        gettingStartedOpenedCoach = false
         gettingStartedTriedRampIn = false
         gettingStartedRestStepCompleted = false
         dismissedFirstRunTipIDs = []

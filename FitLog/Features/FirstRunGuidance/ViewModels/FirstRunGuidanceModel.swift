@@ -123,6 +123,9 @@ final class FirstRunGuidanceModel {
         if currentTab == .plan {
             preferences.gettingStartedTriedPlan = true
         }
+        if currentTab == .coach {
+            preferences.gettingStartedOpenedCoach = true
+        }
         if rampInActive {
             preferences.gettingStartedTriedRampIn = true
         }
@@ -133,6 +136,7 @@ final class FirstRunGuidanceModel {
             firstSetLogged: loggedSetCount > 0 || preferences.gettingStartedLoggedSet,
             completedSessionCount: completedSessionCount,
             openedPlan: currentTab == .plan || preferences.gettingStartedTriedPlan,
+            openedCoach: currentTab == .coach || preferences.gettingStartedOpenedCoach,
             triedRampIn: rampInActive || preferences.gettingStartedTriedRampIn
         )
         persistChecklistProgress(preferences)
@@ -212,6 +216,7 @@ final class FirstRunGuidanceModel {
         preferences.gettingStartedLoggedSet = checklist.loggedSet
         preferences.gettingStartedFinishedWorkout = checklist.finishedWorkout
         preferences.gettingStartedTriedPlan = checklist.triedPlan
+        preferences.gettingStartedOpenedCoach = checklist.openedCoach
         preferences.gettingStartedTriedRampIn = checklist.triedRampIn
     }
 

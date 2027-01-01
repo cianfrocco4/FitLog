@@ -12,6 +12,7 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
     case logSet
     case finishWorkout
     case tryPlan
+    case tryCoach
     case rampIn
 
     var id: String { rawValue }
@@ -24,7 +25,16 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
         case .logSet: return FirstRunGuidanceCopy.checklistLogSet
         case .finishWorkout: return FirstRunGuidanceCopy.checklistFinish
         case .tryPlan: return FirstRunGuidanceCopy.checklistPlan
+        case .tryCoach: return FirstRunGuidanceCopy.checklistCoach
         case .rampIn: return FirstRunGuidanceCopy.checklistRampIn
+        }
+    }
+
+    var detail: String? {
+        switch self {
+        case .tryCoach: return FirstRunGuidanceCopy.checklistCoachDetail
+        case .rampIn: return FirstRunGuidanceCopy.checklistRampInDetail
+        default: return nil
         }
     }
 }
@@ -35,6 +45,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
     var loggedSet: Bool
     var finishedWorkout: Bool
     var triedPlan: Bool
+    var openedCoach: Bool
     var triedRampIn: Bool
 
     static let fresh = GettingStartedChecklistState(
@@ -43,6 +54,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
         loggedSet: false,
         finishedWorkout: false,
         triedPlan: false,
+        openedCoach: false,
         triedRampIn: false
     )
 
@@ -52,12 +64,13 @@ struct GettingStartedChecklistState: Equatable, Sendable {
         case .logSet: return loggedSet
         case .finishWorkout: return finishedWorkout
         case .tryPlan: return triedPlan
+        case .tryCoach: return openedCoach
         case .rampIn: return triedRampIn
         }
     }
 
     var requiredItemsComplete: Bool {
-        startedWorkout && loggedSet && finishedWorkout && triedPlan
+        startedWorkout && loggedSet && finishedWorkout && triedPlan && openedCoach
     }
 
     /// Visible until the user dismisses it or every required item is done.
@@ -74,6 +87,7 @@ enum GettingStartedChecklistPolicy {
         firstSetLogged: Bool,
         completedSessionCount: Int,
         openedPlan: Bool,
+        openedCoach: Bool,
         triedRampIn: Bool
     ) -> GettingStartedChecklistState {
         var next = state
@@ -88,6 +102,9 @@ enum GettingStartedChecklistPolicy {
         }
         if openedPlan {
             next.triedPlan = true
+        }
+        if openedCoach {
+            next.openedCoach = true
         }
         if triedRampIn {
             next.triedRampIn = true
