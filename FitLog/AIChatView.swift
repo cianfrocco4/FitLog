@@ -21,6 +21,7 @@ struct AIChatView: View {
     @Environment(\.fitlogCoachDeepLink) private var coachDeepLink
     @Environment(\.fitlogRootTabSelection) private var rootTabSelection
     @Environment(\.firstRunGuidance) private var firstRunGuidance
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var viewModel = CoachChatViewModel()
     @FocusState private var isComposerFocused: Bool
@@ -36,6 +37,8 @@ struct AIChatView: View {
     @State private var weeklyCheckIn: CoachWeeklyCheckIn?
     @State private var skippedWeeklyProposalIDs: Set<UUID> = []
     @State private var weeklyCheckInStore = UserDefaultsCoachWeeklyCheckInStore()
+    /// After the check-in is shown, follow the transcript once the user sends or switches threads.
+    @State private var coachFollowsLatestMessage = false
     /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
     @State private var premiumScrollToken = 0
 
@@ -202,10 +205,57 @@ struct AIChatView: View {
 
             coachScroll
 
-            disclaimerFooter
+            if !coachDisclaimerInScrollContent {
+                disclaimerFooter
+            }
 
             composer
         }
+    }
+
+    /// Keep the weekly check-in below the large title until the user starts or switches a conversation.
+    private var coachPinsWeeklyCheckIn: Bool {
+        weeklyCheckIn != nil && !coachFollowsLatestMessage
+    }
+
+    /// At large Dynamic Type the fixed disclaimer squeezed the scroll viewport and overlapped the check-in card.
+    private var coachDisclaimerInScrollContent: Bool {
+        weeklyCheckIn != nil && dynamicTypeSize >= .accessibility3
+    }
+
+    private var coachScrollTopContentMargin: CGFloat {
+        guard coachPinsWeeklyCheckIn else { return CarbideSpacing.md }
+        if dynamicTypeSize >= .accessibility5 {
+            return CarbideSpacing.md + CarbideSpacing.xxl
+        }
+        if dynamicTypeSize >= .accessibility3 {
+            return CarbideSpacing.md + CarbideSpacing.xl
+        }
+        return CarbideSpacing.md
+    }
+
+    private var weeklyCheckInScrollAnchor: UnitPoint {
+        dynamicTypeSize >= .accessibility3
+            ? UnitPoint(x: 0.5, y: 0.06)
+            : .top
+    }
+
+    private var coachScrollBottomContentMargin: CGFloat {
+        guard weeklyCheckIn != nil, dynamicTypeSize >= .accessibility3 else {
+            return coachDisclaimerInScrollContent ? CarbideSpacing.xs : 0
+        }
+        return CarbideSpacing.sectionGap
+    }
+
+    /// Bottom anchoring is for long Premium threads; keep the weekly check-in header below the large title.
+    private var coachScrollAnchor: UnitPoint {
+        if coachPinsWeeklyCheckIn {
+            return .top
+        }
+        if entitlementStore.isPremium, !viewModel.messages.isEmpty {
+            return .bottom
+        }
+        return .top
     }
 
     private var coachScroll: some View {
@@ -213,8 +263,28 @@ struct AIChatView: View {
             ScrollView {
                 coachTranscript
             }
-            .defaultScrollAnchor(entitlementStore.isPremium ? .bottom : .top)
+            .contentMargins(.top, coachScrollTopContentMargin, for: .scrollContent)
+            .contentMargins(.bottom, coachScrollBottomContentMargin, for: .scrollContent)
+            .defaultScrollAnchor(coachScrollAnchor)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: weeklyCheckIn?.summary.weekKey) { _, weekKey in
+                coachFollowsLatestMessage = false
+                guard weekKey != nil else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(120))
+                    scrollWeeklyCheckInIntoView(proxy: proxy)
+                }
+            }
+            .onChange(of: viewModel.isSending) { _, sending in
+                guard sending else { return }
+                coachFollowsLatestMessage = true
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: viewModel.currentConversationID) { oldID, newID in
+                guard let oldID, oldID != newID else { return }
+                coachFollowsLatestMessage = true
+                scrollToBottom(proxy: proxy)
+            }
             .onChange(of: viewModel.messages.count) { _, _ in
                 guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
                 scrollToBottom(proxy: proxy)
@@ -261,6 +331,11 @@ struct AIChatView: View {
                 typingIndicator
                     .id("typing")
             }
+
+            if coachDisclaimerInScrollContent {
+                disclaimerFooter
+                    .id("coach-disclaimer")
+            }
         }
         .padding()
     }
@@ -277,6 +352,7 @@ struct AIChatView: View {
                 onAskWeek: askCoachWhyWeeklyCheckIn,
                 onDismiss: dismissWeeklyCheckIn
             )
+            .id(FitLogA11yID.coachWeeklyCheckIn)
         }
     }
 
@@ -866,7 +942,14 @@ struct AIChatView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    private func scrollWeeklyCheckInIntoView(proxy: ScrollViewProxy) {
+        withAnimation(nil) {
+            proxy.scrollTo(FitLogA11yID.coachWeeklyCheckIn, anchor: weeklyCheckInScrollAnchor)
+        }
+    }
+
     private func scrollToBottom(proxy: ScrollViewProxy) {
+        guard !coachPinsWeeklyCheckIn else { return }
         withAnimation(.easeOut(duration: 0.2)) {
             if viewModel.isSending, !viewModel.isStreaming {
                 proxy.scrollTo("typing", anchor: .bottom)

@@ -17,6 +17,15 @@ struct CoachWeeklyCheckInCard: View {
     var onDismiss: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var bodySpacing: CGFloat {
+        dynamicTypeSize >= .accessibility3 ? CarbideSpacing.sm : CarbideSpacing.md
+    }
+
+    private var summaryRowVerticalPadding: CGFloat {
+        dynamicTypeSize >= .accessibility3 ? CarbideSpacing.xxs : CarbideSpacing.pillVerticalPadding
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,7 +33,7 @@ struct CoachWeeklyCheckInCard: View {
                 .fill(FitlogPalette.cardBorder)
                 .frame(height: CarbideSpacing.hairlineDividerHeight)
 
-            VStack(alignment: .leading, spacing: CarbideSpacing.sm) {
+            VStack(alignment: .leading, spacing: bodySpacing) {
                 header
                 summaryRows
                 proposalList
@@ -33,7 +42,7 @@ struct CoachWeeklyCheckInCard: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            .padding(.vertical, 14)
+            .padding(.vertical, CarbideSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Rectangle()
@@ -137,6 +146,7 @@ struct CoachWeeklyCheckInCard: View {
             .foregroundStyle(FitlogPalette.primaryText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, summaryRowVerticalPadding)
             .carbideTapTarget()
             .accessibilityLabel(text)
     }
