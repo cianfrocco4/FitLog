@@ -716,6 +716,9 @@ struct MainTabView: View {
                 _ = FitLogSimulatedUserReviewer.run(persona, into: dataVM, tickOutcome: tickOutcome)
             }
         }
+        if FitLogUITestLaunch.isWatchWorkoutDemo {
+            FitLogWatchWorkoutDemoSeeder.apply(into: dataVM, currentVM: currentVM)
+        }
         seedUITestReadinessIfRequested()
         seedUITestCoachConversationIfRequested()
     }

@@ -29,12 +29,28 @@ final class WatchSessionController {
         outbox: WatchCommandOutbox? = nil
     ) {
         self.transport = transport
-        self.outbox = outbox ?? WatchCommandOutbox(directory: Self.storeDirectory())
+        if FitLogWatchUITestLaunch.usesDemoSnapshot {
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "carbide-watch-uitest-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            self.outbox = outbox ?? WatchCommandOutbox(directory: temp)
+        } else {
+            self.outbox = outbox ?? WatchCommandOutbox(directory: Self.storeDirectory())
+        }
         bind()
         refreshPendingCount()
         if let wcTransport = transport as? WCSessionWatchTransport {
             isReachable = wcTransport.isReachable
         }
+        applyUITestDemoIfNeeded()
+    }
+
+    static func forAppLaunch() -> WatchSessionController {
+        if FitLogWatchUITestLaunch.usesDemoSnapshot {
+            return WatchSessionController(transport: InMemoryWatchTransport(reachable: true))
+        }
+        return WatchSessionController()
     }
 
     func start() {
@@ -128,6 +144,43 @@ final class WatchSessionController {
                 try? await self?.outbox.replay(using: self?.transport ?? InMemoryWatchTransport())
                 self?.refreshPendingCount()
             }
+        }
+    }
+
+    private func applyUITestDemoIfNeeded() {
+        guard FitLogWatchUITestLaunch.usesDemoSnapshot else { return }
+        isReachable = true
+        switch FitLogWatchUITestLaunch.screenshotPhase {
+        case .rest:
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot(
+                restEndsAt: Date().addingTimeInterval(75)
+            )
+        case .confirmation:
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot(prefillWeight: 190, prefillReps: 8)
+            editableWeight = 190
+            editableReps = 8
+            showingLogConfirmation = true
+            syncedSnapshotKey = nil
+        case .currentSet:
+            if FitLogWatchUITestLaunch.isExportingAppStoreScreenshots {
+                snapshot = WatchUITestDemoFixture.benchPressSnapshot(prefillWeight: 190)
+                syncedSnapshotKey = nil
+                editableWeight = 190
+                editableReps = 8
+                focusedField = .weight
+            } else {
+                snapshot = WatchUITestDemoFixture.benchPressSnapshot()
+                syncEditableFromSnapshotIfNeeded()
+            }
+        case .none:
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot()
+            syncEditableFromSnapshotIfNeeded()
+        }
+        if FitLogWatchUITestLaunch.screenshotPhase == .confirmation {
+            return
+        }
+        if FitLogWatchUITestLaunch.screenshotPhase == .rest {
+            syncEditableFromSnapshotIfNeeded()
         }
     }
 

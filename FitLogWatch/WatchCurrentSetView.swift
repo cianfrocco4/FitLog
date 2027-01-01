@@ -4,6 +4,7 @@ import SwiftUI
 struct WatchCurrentSetView: View {
     @Bindable var controller: WatchSessionController
     let showsUnreachableBanner: Bool
+    @FocusState private var isCrownInputFocused: Bool
     @State private var crownAccumulator: Double = 0
 
     var body: some View {
@@ -50,6 +51,7 @@ struct WatchCurrentSetView: View {
             .accessibilityIdentifier("watch.logSet")
         }
         .focusable(true)
+        .focused($isCrownInputFocused)
         .digitalCrownRotation(
             $crownAccumulator,
             from: -100,
@@ -71,6 +73,12 @@ struct WatchCurrentSetView: View {
         }
         .onAppear {
             controller.syncEditableFromSnapshotIfNeeded()
+            if FitLogWatchUITestLaunch.usesDemoSnapshot {
+                isCrownInputFocused = true
+                if controller.focusedField == nil {
+                    controller.focusedField = .weight
+                }
+            }
         }
     }
 
@@ -78,6 +86,7 @@ struct WatchCurrentSetView: View {
         let selected = controller.focusedField == field
         return Button {
             controller.focusedField = field
+            isCrownInputFocused = true
         } label: {
             VStack(spacing: 2) {
                 Text(title)
@@ -100,7 +109,35 @@ struct WatchCurrentSetView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(field == .weight ? "watch.weightField" : "watch.repsField")
+        .accessibilityValue(value)
         .accessibilityLabel("\(title) \(value)")
         .accessibilityHint(selected ? "Digital Crown adjusts this value" : "Tap to focus for Crown editing")
+        .modifier(WatchUITestCrownAccessibility(field: field, controller: controller, enabled: selected))
+    }
+}
+
+/// Maps `XCUIDevice.rotateDigitalCrown` to Crown deltas in UI tests only (not used in Release).
+private struct WatchUITestCrownAccessibility: ViewModifier {
+    let field: WatchEditableField
+    let controller: WatchSessionController
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled, FitLogWatchUITestLaunch.isUITestingProcess {
+            content
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment:
+                        controller.applyCrownDelta(1)
+                    case .decrement:
+                        controller.applyCrownDelta(-1)
+                    @unknown default:
+                        break
+                    }
+                }
+        } else {
+            content
+        }
     }
 }

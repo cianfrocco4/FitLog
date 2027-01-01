@@ -117,6 +117,11 @@ enum FitLogUITestLaunch {
         )
     }
 
+    /// Paired iPhone + Watch offline proof: seeds Push A bench history at 185 lb and starts the workout.
+    static var isWatchWorkoutDemo: Bool {
+        isUITestingProcess && ProcessInfo.processInfo.arguments.contains("-fitlog-watch-workout-demo")
+    }
+
     /// Screenshot-only Coach thread. Other UI tests keep an empty Coach chat.
     static var shouldSeedCarbideScreenshotCoach: Bool { isCarbideScreenshotCapture }
 

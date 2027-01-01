@@ -21,6 +21,7 @@ struct WatchLogConfirmationView: View {
         }
         .onAppear {
             WKInterfaceDevice.current().play(.success)
+            guard !FitLogWatchUITestLaunch.freezesLogConfirmation else { return }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 controller.dismissLogConfirmation()
