@@ -36,6 +36,8 @@ struct AIChatView: View {
     @State private var weeklyCheckIn: CoachWeeklyCheckIn?
     @State private var skippedWeeklyProposalIDs: Set<UUID> = []
     @State private var weeklyCheckInStore = UserDefaultsCoachWeeklyCheckInStore()
+    /// After the check-in is shown, follow the transcript once the user sends or switches threads.
+    @State private var coachFollowsLatestMessage = false
     /// Bumped when Premium becomes active so an in-flight free layout scrolls to the latest message.
     @State private var premiumScrollToken = 0
 
@@ -208,9 +210,14 @@ struct AIChatView: View {
         }
     }
 
+    /// Keep the weekly check-in below the large title until the user starts or switches a conversation.
+    private var coachPinsWeeklyCheckIn: Bool {
+        weeklyCheckIn != nil && !coachFollowsLatestMessage
+    }
+
     /// Bottom anchoring is for long Premium threads; keep the weekly check-in header below the large title.
     private var coachScrollAnchor: UnitPoint {
-        if weeklyCheckIn != nil {
+        if coachPinsWeeklyCheckIn {
             return .top
         }
         if entitlementStore.isPremium, !viewModel.messages.isEmpty {
@@ -228,11 +235,22 @@ struct AIChatView: View {
             .defaultScrollAnchor(coachScrollAnchor)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: weeklyCheckIn?.summary.weekKey) { _, weekKey in
+                coachFollowsLatestMessage = false
                 guard weekKey != nil else { return }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(120))
                     scrollWeeklyCheckInIntoView(proxy: proxy)
                 }
+            }
+            .onChange(of: viewModel.isSending) { _, sending in
+                guard sending else { return }
+                coachFollowsLatestMessage = true
+                scrollToBottom(proxy: proxy)
+            }
+            .onChange(of: viewModel.currentConversationID) { oldID, newID in
+                guard let oldID, oldID != newID else { return }
+                coachFollowsLatestMessage = true
+                scrollToBottom(proxy: proxy)
             }
             .onChange(of: viewModel.messages.count) { _, _ in
                 guard entitlementStore.isPremium || viewModel.isSending || viewModel.isStreaming else { return }
@@ -893,7 +911,7 @@ struct AIChatView: View {
     }
 
     private func scrollToBottom(proxy: ScrollViewProxy) {
-        guard weeklyCheckIn == nil else { return }
+        guard !coachPinsWeeklyCheckIn else { return }
         withAnimation(.easeOut(duration: 0.2)) {
             if viewModel.isSending, !viewModel.isStreaming {
                 proxy.scrollTo("typing", anchor: .bottom)

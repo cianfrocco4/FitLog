@@ -33,7 +33,6 @@ struct CoachWeeklyCheckInCard: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, CarbideSpacing.screenHorizontalMargin)
             .padding(.vertical, CarbideSpacing.sm)
             .frame(maxWidth: .infinity, alignment: .leading)
 
