@@ -89,7 +89,6 @@ export const SCREENSHOT_DISPLAY_SIZES = {
     [1242, 2688],
     [2688, 1242],
   ],
-  APP_WATCH_ULTRA: [[422, 514]],
 };
 
 /** Subfolder beside the resolved iPhone screenshot directory (see planWatchScreenshotSync). */
@@ -1738,7 +1737,7 @@ export function pngHasAlphaChannel(buffer) {
     const type = buffer.toString("ascii", offset + 4, offset + 8);
     if (type === "tRNS") return true;
     if (type === "IEND") break;
-    offset += 12 + length + 4;
+    offset += 12 + length;
   }
   return false;
 }
