@@ -1,8 +1,8 @@
 # App Store Connect – copy & paste
 
-**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.5` is the current Carbide listing, and `1.6` is the upcoming Carbide release.**
+**`1.0.1` cleared App Review on Dec 18 and is live as Workout Log AI. `1.6` is the current Carbide listing, and `1.7` is the upcoming Carbide release.**
 
-The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.6` What’s New for the upcoming **1.6** version.
+The `1.0.1` and `1.1` What’s New blocks below stay in the file so `scripts/asc-release` still reads them when the marketing version is `1.0.1` or `1.1`. Use the Carbide name, subtitle, keywords, description, and URLs for the Carbide listing, and the `1.7` What’s New for the upcoming **1.7** version.
 
 Character limits are Apple’s. Counts below are Unicode scalar values inside each paste value (spaces and commas included, no trailing newline).
 
@@ -60,20 +60,22 @@ Indexed words: `lifting`, `progressive`, `overload`, `hypertrophy`, `periodizati
 
 ## Promotional text (optional, max **170** characters)
 
-Updates anytime without a new binary. **142 characters.** For the 1.6 version.
+Updates anytime without a new binary. Watch copy for 1.7; keep only while the listed app includes the Watch app. **137 characters.**
 
 ```
-New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
+New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.
 ```
 
 ---
 
 ## Description (max **4000** characters)
 
-Copy into App Store Connect → **Description** on the **1.6** version. `1.0.1` is live and should keep the listing that shipped.
+Copy into App Store Connect → **Description** on the **1.7** version. `1.0.1` is live and should keep the listing that shipped.
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.
 
 FREE — ALWAYS
 • Log workouts with a rest timer and Live Activity
@@ -188,7 +190,7 @@ Support, privacy, and terms pages are on the same GitHub Pages site and are titl
 
 ## Live — 1.0.1 (build 201)
 
-`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.6**.
+`1.0.1` cleared App Review on Dec 18 and is live as **Workout Log AI**. Recorded here so the shipped listing stays in the repo. Use the Carbide fields above for **1.7**.
 
 | Field | Paste value on the live 1.0.1 listing |
 | --- | --- |
@@ -211,7 +213,7 @@ Workout Log AI 1.0.1
 
 ## What’s new (release notes) – 1.1
 
-Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, the `1.4` block when the marketing version is `1.4`, the `1.5` block when the marketing version is `1.5`, and the `1.6` block when the marketing version is `1.6`.
+Staged draft for marketing version **1.1** only. `scripts/asc-release` selects this block when the marketing version is `1.1`, the `1.0.1` block when the marketing version is `1.0.1`, the `1.3` block when the marketing version is `1.3`, the `1.4` block when the marketing version is `1.4`, the `1.5` block when the marketing version is `1.5`, the `1.6` block when the marketing version is `1.6`, and the `1.7` block when the marketing version is `1.7`.
 
 ```
 Carbide 1.1
@@ -308,9 +310,23 @@ Training guidance in Carbide is general fitness guidance, not medical advice.
 
 ---
 
+## What’s new (release notes) – 1.7
+
+Staged draft for marketing version **1.7** only. `scripts/asc-release` selects this block when the marketing version is `1.7`.
+
+```
+Carbide 1.7
+
+• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
+• Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
+• Fixed a layout issue on the Coach tab where a line could sit behind the title
+```
+
+---
+
 ## App Review notes (paste into ASC)
 
-Paste into App Review Information → Notes for the **1.6** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
+Paste into App Review Information → Notes for the **1.7** submission. Sign in with Apple is optional. Delete Account and Erase all app data live on **More → Account**, matching the current More layout.
 
 ```
 Carbide — Review Notes (1.3)
@@ -388,16 +404,18 @@ entrenamiento,fuerza,musculacion,ejercicio,bodybuilding,powerlifting,routine,bar
 
 ## Promotional text (es-MX)
 
-**150 characters.**
+Watch copy for 1.7; keep only while the listed app includes the Watch app. **168 characters.**
 
 ```
-Nuevo en Carbide 1.6: entrenamiento activo más simple, comparte rutinas y programas, tarjetas para historias, sugerencias de Coach y Ramp-in opcional.
+Nuevo: Carbide en Apple Watch. Registra series desde tu muñeca con la Digital Crown y recibe avisos de vibración en tu descanso. Un diario de fuerza tranquilo y rápido.
 ```
 
 ## Description (es-MX)
 
 ```
 Carbide es el registro de entrenamientos para iPhone antes llamado Workout Log AI. Registra cada serie, consulta tu preparación de hoy y añade Premium solo si quieres coaching con IA y análisis más detallados.
+
+Con la app de Apple Watch, puedes consultar tu serie actual, ajustar el peso y las repeticiones con la Digital Crown, registrar series que se sincronizan con tu iPhone y usar una cuenta regresiva de descanso con avisos de vibración.
 
 GRATIS — SIEMPRE
 • Registra entrenamientos con temporizador de descanso y Live Activity
@@ -484,6 +502,18 @@ Registra más rápido, comparte tus entrenamientos y empieza de forma gradual.
 La orientación de entrenamiento en Carbide es orientación general de fitness, no consejo médico.
 ```
 
+## What’s new (release notes) – 1.7 (es-MX)
+
+Staged draft for marketing version **1.7** only. `scripts/asc-release` selects this block when the marketing version is `1.7`.
+
+```
+Carbide 1.7
+
+• Nueva app para Apple Watch: consulta tu serie actual, ajusta el peso y las repeticiones con la Digital Crown, registra series que se sincronizan con tu iPhone y usa una cuenta regresiva de descanso con avisos de vibración
+• Corregimos el conteo de la sección "At a glance" en Historial, que a veces mostraba por error 3 de 0 sesiones planeadas
+• Corregimos un problema de diseño en la pestaña Coach, donde una línea podía quedar detrás del título
+```
+
 ### en-GB
 
 United Kingdom. Name stays the Carbide `en-US` name. Subtitle and keywords use British spelling. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords keep `periodisation` and `programme` ("gym programme" appears in UK autocomplete) and follow the `en-US` keyword changes.
@@ -514,10 +544,10 @@ lifting,progressive,overload,hypertrophy,periodisation,reps,sets,weights,journal
 
 ## Promotional text (en-GB)
 
-**144 characters.**
+Watch copy for 1.7; keep only while the listed app includes the Watch app. **137 characters.**
 
 ```
-New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
+New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.
 ```
 
 ## Description (en-GB)
@@ -526,6 +556,8 @@ Identical to `en-US` except "program builder" → "programme builder".
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.
 
 FREE — ALWAYS
 • Log workouts with a rest timer and Live Activity
@@ -612,6 +644,18 @@ Log faster, share your workouts, and start gradually.
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.7 (en-GB)
+
+Staged draft for marketing version **1.7** only. `scripts/asc-release` selects this block when the marketing version is `1.7`.
+
+```
+Carbide 1.7
+
+• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
+• Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
+• Fixed a layout issue on the Coach tab where a line could sit behind the title
+```
+
 ### en-CA
 
 Canada. Identical to the proven `en-US` set. Canadian English uses the same spelling.
@@ -642,16 +686,18 @@ lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal
 
 ## Promotional text (en-CA)
 
-**142 characters.**
+Watch copy for 1.7; keep only while the listed app includes the Watch app. **137 characters.**
 
 ```
-New in Carbide 1.6: a simpler Active Workout, routine and program sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
+New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.
 ```
 
 ## Description (en-CA)
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.
 
 FREE — ALWAYS
 • Log workouts with a rest timer and Live Activity
@@ -738,6 +784,18 @@ Log faster, share your workouts, and start gradually.
 Training guidance in Carbide is general fitness guidance, not medical advice.
 ```
 
+## What’s new (release notes) – 1.7 (en-CA)
+
+Staged draft for marketing version **1.7** only. `scripts/asc-release` selects this block when the marketing version is `1.7`.
+
+```
+Carbide 1.7
+
+• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
+• Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
+• Fixed a layout issue on the Coach tab where a line could sit behind the title
+```
+
 ### en-AU
 
 Australia. Description uses "programme builder", matching the approved draft. Dec 29, 2026 ASO pass (draft): subtitle `Strength training tracker`; keywords follow the `en-US` keyword changes.
@@ -768,10 +826,10 @@ lifting,progressive,overload,hypertrophy,periodization,reps,sets,weights,journal
 
 ## Promotional text (en-AU)
 
-**144 characters.**
+Watch copy for 1.7; keep only while the listed app includes the Watch app. **137 characters.**
 
 ```
-New in Carbide 1.6: a simpler Active Workout, routine and programme sharing, workout story cards, 1-tap Coach suggestions, and optional Ramp-in.
+New: Carbide on Apple Watch. Log sets from your wrist with the Digital Crown and get haptic rest countdowns. Calm, fast strength logging.
 ```
 
 ## Description (en-AU)
@@ -780,6 +838,8 @@ Identical to `en-GB` ("programme builder").
 
 ```
 Carbide is the iPhone workout log formerly called Workout Log AI. Log every set, see today's readiness, and add Premium only when you want AI coaching and deeper analytics.
+
+With the Apple Watch app, you can see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and follow a rest countdown with haptics.
 
 FREE — ALWAYS
 • Log workouts with a rest timer and Live Activity
@@ -864,5 +924,17 @@ Log faster, share your workouts, and start gradually.
 • Training presets (optional): "Pregnancy — Conservative" and "Postpartum — Ease Back In" give general fitness suggestions
 
 Training guidance in Carbide is general fitness guidance, not medical advice.
+```
+
+## What’s new (release notes) – 1.7 (en-AU)
+
+Staged draft for marketing version **1.7** only. `scripts/asc-release` selects this block when the marketing version is `1.7`.
+
+```
+Carbide 1.7
+
+• New Apple Watch app: see your current set, adjust weight and reps with the Digital Crown, log sets that sync to your iPhone, and use a rest countdown with haptics
+• Fixed the "At a glance" count in History, which could incorrectly show "3 of 0 planned sessions"
+• Fixed a layout issue on the Coach tab where a line could sit behind the title
 ```
 
