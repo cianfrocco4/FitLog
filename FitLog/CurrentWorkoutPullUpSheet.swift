@@ -864,6 +864,9 @@ struct CurrentWorkoutPullUpSheet: View {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             expandedExerciseIndex = target
         }
+        if let exId = logs[target].workoutExercise.exerciseId {
+            currentVM.setPrimaryExercise(exerciseId: exId)
+        }
         exerciseSwipeTick += 1
     }
 
@@ -1248,7 +1251,12 @@ struct CurrentWorkoutPullUpSheet: View {
             },
             repGoal: { repGoalText(for: $0) },
             appliesReadinessOverlay: appliesReadinessOverlay,
-            onSelectExercise: { _ in
+            onSelectExercise: { idx in
+                if let logs = currentVM.currentSession?.exerciseLogs,
+                   logs.indices.contains(idx),
+                   let exId = logs[idx].workoutExercise.exerciseId {
+                    currentVM.setPrimaryExercise(exerciseId: exId)
+                }
                 if sheetDetent != FitlogWorkoutSheetDetent.expanded {
                     withAnimation(.easeInOut(duration: 0.35)) {
                         sheetDetent = FitlogWorkoutSheetDetent.expanded

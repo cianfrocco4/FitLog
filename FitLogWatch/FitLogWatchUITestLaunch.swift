@@ -34,7 +34,9 @@ enum FitLogWatchUITestLaunch {
     }
 
     static var freezesLogConfirmation: Bool {
-        screenshotPhase == .confirmation
+        // Demo UI tests assert the confirmation screen; keep it up so the
+        // 1.5s live dismiss cannot race XCTest's first existence poll.
+        usesDemoSnapshot
     }
 
     static var simulatesOfflineLog: Bool {

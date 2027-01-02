@@ -23,13 +23,13 @@ struct WatchLogConfirmationView: View {
         }
         .onAppear {
             WKInterfaceDevice.current().play(.success)
+        }
+        .task(id: controller.logConfirmationGeneration) {
             guard !FitLogWatchUITestLaunch.freezesLogConfirmation else { return }
             let generation = controller.logConfirmationGeneration
-            Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard controller.logConfirmationGeneration == generation else { return }
-                controller.dismissLogConfirmation()
-            }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard controller.logConfirmationGeneration == generation else { return }
+            controller.dismissLogConfirmation()
         }
     }
 }

@@ -160,37 +160,233 @@ import Testing
     }
 
     @Test func logAckUI_messagesAndConfirmationGate() {
-        #expect(WatchLogAckUI.statusMessage(for: .awaitingAckReachable) == "Sending to iPhone…")
-        #expect(WatchLogAckUI.statusMessage(for: .queuedOnWatch) == "Saved on Watch — will sync to iPhone")
+        #expect(WatchLogAckUI.statusMessage(for: .awaitingAckReachable) == "Sending…")
+        #expect(WatchLogAckUI.statusMessage(for: .queuedOnWatch) == "Saved — syncs to iPhone")
         #expect(WatchLogAckUI.showsLogConfirmationScreen(for: .idle) == false)
         let summary = WatchLoggedSetSummary(weight: 190, reps: 8, weightUnit: .lb)
         #expect(WatchLogAckUI.showsLogConfirmationScreen(for: .confirmed(summary)) == true)
         #expect(summary.confirmationLine == "190 lb × 8")
     }
 
-    @Test func restAdvance_afterLoggedSet_clearsRestAndPrefills() {
+    @Test func watchNeverAdvancesSetIndexWhilePhoneIsResting() {
         let resting = WatchWorkoutSnapshot(
             workoutId: UUID(),
             exerciseId: UUID(),
-            exerciseName: "Bench",
-            setIndex: 2,
-            totalSets: 4,
-            prefillWeight: 135,
+            exerciseName: "Overhead Press",
+            setIndex: 5,
+            totalSets: 5,
+            prefillWeight: 185,
             prefillReps: 8,
             weightUnit: .lb,
             restEndsAt: Date().addingTimeInterval(45),
             isActive: true
         )
-        let advanced = WatchRestAdvance.snapshotAfterRest(
-            from: resting,
-            lastLoggedSetIndex: 1,
-            lastLoggedWeight: 190,
-            lastLoggedReps: 8
+        let shown = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: resting)
+        #expect(shown.setIndex == 5)
+        #expect(shown.exerciseName == "Overhead Press")
+        #expect(shown.prefillWeight == 185)
+        #expect(WatchRestCompletion.snapshotAfterRest(from: shown).setIndex == 5)
+        #expect(
+            WatchWorkoutScreenSelector.displayPhase(
+                snapshot: shown,
+                isReachable: true,
+                pendingSyncCount: 0,
+                logAckUIState: .idle,
+                now: Date(),
+                restDismissed: true
+            ) == .activeSet(showsUnreachableBanner: false)
         )
-        #expect(advanced.restEndsAt == nil)
-        #expect(advanced.setIndex == 2)
-        #expect(advanced.prefillWeight == 190)
-        #expect(advanced.prefillReps == 8)
+        #expect(shown.setIndex == resting.setIndex)
+    }
+
+    @Test func restCompletion_showsPhoneSnapshotAsIs() {
+        let resting = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Incline Press",
+            setIndex: 2,
+            totalSets: 3,
+            prefillWeight: 135,
+            prefillReps: 10,
+            weightUnit: .lb,
+            restEndsAt: Date().addingTimeInterval(45),
+            isActive: true
+        )
+        let shown = WatchRestCompletion.snapshotAfterRest(from: resting)
+        #expect(shown == resting)
+        #expect(shown.setIndex == 2)
+        #expect(shown.exerciseName == "Incline Press")
+        #expect(shown.prefillWeight == 135)
+        #expect(shown.prefillReps == 10)
+    }
+
+    @Test func crossExerciseTransitionAfterRest_phoneSnapshotAlwaysWins() {
+        let overheadId = UUID()
+        let inclineId = UUID()
+        let treadmillId = UUID()
+        let workoutId = UUID()
+        let afterOverheadLog = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: overheadId,
+            exerciseName: "Overhead Press",
+            setIndex: 4,
+            totalSets: 4,
+            prefillWeight: 185,
+            prefillReps: 8,
+            weightUnit: .lb,
+            restEndsAt: Date().addingTimeInterval(-1),
+            isActive: true
+        )
+        let incline = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: inclineId,
+            exerciseName: "Incline Press",
+            setIndex: 2,
+            totalSets: 3,
+            prefillWeight: 135,
+            prefillReps: 10,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        let appliedIncline = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: incline)
+        #expect(appliedIncline.exerciseId == inclineId)
+        #expect(appliedIncline.setIndex == 2)
+        #expect(appliedIncline.prefillWeight == 135)
+        #expect(appliedIncline.prefillReps == 10)
+        #expect(WatchRestCompletion.snapshotAfterRest(from: appliedIncline).exerciseName == "Incline Press")
+        #expect(afterOverheadLog.prefillWeight != appliedIncline.prefillWeight)
+
+        let treadmill = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: treadmillId,
+            exerciseName: "Treadmill",
+            setIndex: 0,
+            totalSets: 0,
+            prefillWeight: 0,
+            prefillReps: 0,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        let appliedCardio = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: treadmill)
+        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(appliedCardio))
+        #expect(WatchSetLoggingUI.activeSetPresentation(for: appliedCardio) == .cardioOnPhone)
+        #expect(!WatchSetLoggingUI.canLogSet(snapshot: appliedCardio, editableReps: 8, isLogging: false))
+    }
+
+    @Test func phoneIndexBehindWatchLastLog_watchFollowsPhone() {
+        let phone = WatchWorkoutSnapshot(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            exerciseName: "Incline Press",
+            setIndex: 2,
+            totalSets: 3,
+            prefillWeight: 135,
+            prefillReps: 10,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        let lastLoggedSetIndex = 4
+        let shown = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: phone)
+        #expect(shown.setIndex == 2)
+        #expect(shown.setIndex < lastLoggedSetIndex)
+        #expect(shown.prefillWeight == 135)
+        #expect(
+            WatchSetLoggingUI.canLogSet(snapshot: shown, editableReps: shown.prefillReps, isLogging: false)
+        )
+    }
+
+    @Test func relaunchWithPendingOutbox_rebuildsSavedOrSendingStatus() {
+        #expect(WatchLogAckUI.restoredState(pendingCount: 1, isReachable: false) == .queuedOnWatch)
+        #expect(WatchLogAckUI.restoredState(pendingCount: 1, isReachable: true) == .awaitingAckReachable)
+        #expect(WatchLogAckUI.restoredState(pendingCount: 0, isReachable: true) == .idle)
+        #expect(
+            WatchSetLoggingUI.logSetDisabledReason(
+                snapshot: WatchWorkoutSnapshot(
+                    workoutId: UUID(),
+                    exerciseId: UUID(),
+                    exerciseName: "Bench",
+                    setIndex: 1,
+                    totalSets: 4,
+                    prefillWeight: 185,
+                    prefillReps: 8,
+                    weightUnit: .lb,
+                    restEndsAt: nil,
+                    isActive: true
+                ),
+                editableReps: 8,
+                isLogging: false,
+                hasPendingCommandForCurrentSet: true,
+                logAckUIState: .idle,
+                isReachable: false
+            ) == "Saved — syncs to iPhone"
+        )
+    }
+
+    @Test func reachabilityAndTimeout_switchToSavedState() {
+        #expect(WatchLogAckUI.afterEnqueue(isReachable: true) == .awaitingAckReachable)
+        #expect(WatchLogAckUI.afterEnqueue(isReachable: false) == .queuedOnWatch)
+        #expect(WatchLogAckUI.afterAckTimeout(current: .awaitingAckReachable) == .queuedOnWatch)
+        #expect(
+            WatchLogAckUI.afterReachabilityChange(
+                current: .awaitingAckReachable,
+                isReachable: false,
+                pendingCount: 1
+            ) == .queuedOnWatch
+        )
+        #expect(
+            WatchLogAckUI.afterReachabilityChange(
+                current: .queuedOnWatch,
+                isReachable: true,
+                pendingCount: 1
+            ) == .awaitingAckReachable
+        )
+        #expect(WatchLogAckUI.statusMessage(for: .queuedOnWatch) == "Saved — syncs to iPhone")
+    }
+
+    @Test func wrongSetRejection_requestsSnapshotResync() {
+        let ack = WatchCommandAck(commandId: UUID(), result: .rejected(reason: "unexpectedSetIndex"))
+        #expect(WatchLogAckUI.shouldRequestSnapshotAfterRejection(ack))
+        #expect(WatchCommandRejectionMessage.userMessage(for: "unexpectedSetIndex") == "Couldn't log: wrong set number")
+        let applied = WatchCommandAck(commandId: UUID(), result: .applied)
+        #expect(!WatchLogAckUI.shouldRequestSnapshotAfterRejection(applied))
+    }
+
+    @Test func crownEdits_keptOnlyForSameExerciseRowAndSet() {
+        let workoutId = UUID()
+        let exerciseId = UUID()
+        let current = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: exerciseId,
+            exerciseName: "Bench",
+            setIndex: 2,
+            totalSets: 4,
+            prefillWeight: 185,
+            prefillReps: 8,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        var sameSet = current
+        sameSet.prefillWeight = 190
+        #expect(
+            WatchPhoneSnapshotPolicy.shouldKeepCrownEdits(
+                current: current,
+                incoming: sameSet,
+                hasInProgressCrownEdits: true
+            )
+        )
+        var nextSet = current
+        nextSet.setIndex = 3
+        #expect(
+            !WatchPhoneSnapshotPolicy.shouldKeepCrownEdits(
+                current: current,
+                incoming: nextSet,
+                hasInProgressCrownEdits: true
+            )
+        )
     }
 
     @Test func pendingCommand_blocksDuplicateLogForSameSet() {

@@ -12,9 +12,17 @@ struct WatchRestCountdownView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = secondsRemaining(at: context.date)
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 if showsUnreachableBanner {
                     WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
+                }
+                if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(CarbideWatchPalette.ice)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("watch.logStatus")
                 }
                 Text("Rest")
                     .font(.caption)
@@ -31,14 +39,17 @@ struct WatchRestCountdownView: View {
                         .foregroundStyle(CarbideWatchPalette.titanium)
                         .accessibilityIdentifier("watch.restCountdown")
                 }
-                .frame(width: 120, height: 120)
+                .frame(width: 112, height: 112)
                 Text(controller.displaySnapshot.exerciseName)
                     .font(.caption2)
                     .foregroundStyle(CarbideWatchPalette.steel)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Tap to skip rest")
                     .font(.caption2)
                     .foregroundStyle(CarbideWatchPalette.steel)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("watch.restSkipHint")
             }
             .contentShape(Rectangle())

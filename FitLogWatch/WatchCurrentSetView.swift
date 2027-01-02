@@ -10,23 +10,40 @@ struct WatchCurrentSetView: View {
 
     var body: some View {
         let presentation = WatchSetLoggingUI.activeSetPresentation(for: controller.displaySnapshot)
-        VStack(spacing: 6) {
-            if showsUnreachableBanner {
-                WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
+        ScrollView {
+            VStack(spacing: 6) {
+                if showsUnreachableBanner {
+                    WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
+                }
+                if let waiting = controller.waitingForPhoneReason, !controller.isReachable {
+                    Text(waiting)
+                        .font(.caption2)
+                        .foregroundStyle(CarbideWatchPalette.amber)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("watch.waitingForPhone")
+                }
+                if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(CarbideWatchPalette.ice)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("watch.logStatus")
+                }
+                if presentation == .cardioOnPhone {
+                    cardioOnPhoneBody
+                } else {
+                    strengthSetBody
+                    logSetButton
+                }
             }
-            if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
-                Text(status)
-                    .font(.caption2)
-                    .foregroundStyle(CarbideWatchPalette.ice)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("watch.logStatus")
-            }
-            if presentation == .cardioOnPhone {
-                cardioOnPhoneBody
-            } else {
-                strengthSetBody
-            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 2)
+            .padding(.bottom, 4)
         }
+        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusable(presentation == .strengthLogging)
         .focused($isCrownInputFocused)
         .digitalCrownRotation(
@@ -113,35 +130,40 @@ struct WatchCurrentSetView: View {
                 editableReps: controller.editableReps,
                 isLogging: controller.isLogging,
                 hasPendingCommandForCurrentSet: controller.hasPendingCommandForCurrentSet(),
-                logAckUIState: controller.logAckUIState
-            ) {
+                logAckUIState: controller.logAckUIState,
+                isReachable: controller.isReachable
+            ), disabledReason != WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
                 Text(disabledReason)
                     .font(.caption2)
                     .foregroundStyle(CarbideWatchPalette.amber)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("watch.logSetDisabledReason")
             }
-
-            Button {
-                controller.logCurrentSet()
-            } label: {
-                Text("Log Set")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(CarbideWatchPalette.ice)
-            .disabled(
-                !WatchSetLoggingUI.canLogSet(
-                    snapshot: controller.displaySnapshot,
-                    editableReps: controller.editableReps,
-                    isLogging: controller.isLogging,
-                    hasPendingCommandForCurrentSet: controller.hasPendingCommandForCurrentSet()
-                )
-            )
-            .accessibilityIdentifier("watch.logSet")
         }
+    }
+
+    private var logSetButton: some View {
+        Button {
+            controller.logCurrentSet()
+        } label: {
+            Text("Log Set")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(CarbideWatchPalette.ice)
+        .disabled(
+            !WatchSetLoggingUI.canLogSet(
+                snapshot: controller.displaySnapshot,
+                editableReps: controller.editableReps,
+                isLogging: controller.isLogging,
+                hasPendingCommandForCurrentSet: controller.hasPendingCommandForCurrentSet()
+            )
+        )
+        .accessibilityIdentifier("watch.logSet")
+        .padding(.horizontal, 2)
     }
 
     private func valueButton(field: WatchEditableField, title: String, value: String) -> some View {
@@ -159,7 +181,7 @@ struct WatchCurrentSetView: View {
                     .foregroundStyle(CarbideWatchPalette.titanium)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(selected ? CarbideWatchPalette.card : CarbideWatchPalette.canvas)

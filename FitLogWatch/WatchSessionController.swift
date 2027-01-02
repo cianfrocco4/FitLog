@@ -22,24 +22,44 @@ final class WatchSessionController {
     var logConfirmationGeneration: UInt = 0
     var logRejectionMessage: String?
     var lastLoggedSetSummary: WatchLoggedSetSummary?
-    private var lastLoggedSetIndex: Int?
+    var restDismissed = false
+    var crownEditInProgress = false
+    /// Rest end the user skipped or that hit 0:00. A later phone rest uses a new end time.
+    private var dismissedRestEndsAt: Date?
 
-    private var localSnapshotOverride: WatchWorkoutSnapshot?
     private var pendingLogSummaries: [UUID: WatchLoggedSetSummary] = [:]
     private var pendingLogSetIndices: [UUID: Int] = [:]
     private var rejectionDismissTask: Task<Void, Never>?
+    private var ackTimeoutTask: Task<Void, Never>?
 
     private let transport: WatchTransport
     private let outbox: WatchCommandOutbox
     private var syncedSnapshotKey: String?
 
     var displaySnapshot: WatchWorkoutSnapshot {
-        localSnapshotOverride ?? snapshot
+        snapshot
     }
 
     var confirmedLogSummary: WatchLoggedSetSummary? {
         if case .confirmed(let summary) = logAckUIState {
             return summary
+        }
+        return nil
+    }
+
+    var waitingForPhoneReason: String? {
+        if case .waitingForPhone(let reason) = WatchWorkoutScreenSelector.displayPhase(
+            snapshot: displaySnapshot,
+            isReachable: isReachable,
+            pendingSyncCount: pendingSyncCount,
+            logAckUIState: logAckUIState,
+            now: Date(),
+            restDismissed: restDismissed
+        ) {
+            return reason
+        }
+        if !isReachable, restDismissed || (displaySnapshot.restEndsAt.map { $0 <= Date() } ?? false) {
+            return WatchRestCompletion.waitingReason(isReachable: false)
         }
         return nil
     }
@@ -59,10 +79,12 @@ final class WatchSessionController {
             self.outbox = outbox ?? WatchCommandOutbox(directory: Self.storeDirectory())
         }
         bind()
-        refreshPendingCount()
         if let wcTransport = transport as? WCSessionWatchTransport {
             isReachable = wcTransport.isReachable
+        } else {
+            isReachable = transport.isReachable
         }
+        restoreAckUIFromOutbox()
         applyUITestDemoIfNeeded()
     }
 
@@ -75,9 +97,15 @@ final class WatchSessionController {
 
     func start() {
         transport.activate()
-        refreshPendingCount()
+        transport.requestSnapshot()
+        restoreAckUIFromOutbox()
         Task {
             try? await outbox.replay(using: transport)
+            refreshPendingCount()
+            restoreAckUIFromOutbox()
+        }
+        if pendingSyncCount > 0 {
+            scheduleAckTimeoutIfNeeded()
         }
     }
 
@@ -89,10 +117,12 @@ final class WatchSessionController {
         editableWeight = snap.prefillWeight
         editableReps = snap.prefillReps
         focusedField = nil
+        crownEditInProgress = false
     }
 
     func applyCrownDelta(_ delta: Double) {
         guard let field = focusedField else { return }
+        crownEditInProgress = true
         switch field {
         case .weight:
             editableWeight = WatchCrownMath.applyWeightDelta(
@@ -141,8 +171,8 @@ final class WatchSessionController {
         }
         pendingLogSummaries[command.commandId] = summary
         pendingLogSetIndices[command.commandId] = command.setIndex
-        lastLoggedSetIndex = command.setIndex
         logAckUIState = WatchLogAckUI.afterEnqueue(isReachable: isReachable)
+        scheduleAckTimeoutIfNeeded()
         Task {
             try? await transport.sendCommand(command)
             refreshPendingCount()
@@ -175,24 +205,42 @@ final class WatchSessionController {
         pendingSyncCount = outbox.pendingCommands().count
     }
 
+    /// Rest ending never synthesizes a set. The Watch shows the latest iPhone snapshot as-is.
     func completeRestLocally() {
         let snap = displaySnapshot
         guard snap.isActive, snap.restEndsAt != nil else { return }
-        let weight = lastLoggedSetSummary?.weight ?? editableWeight
-        let reps = lastLoggedSetSummary?.reps ?? editableReps
-        let advanced = WatchRestAdvance.snapshotAfterRest(
-            from: snap,
-            lastLoggedSetIndex: lastLoggedSetIndex,
-            lastLoggedWeight: weight,
-            lastLoggedReps: reps
-        )
-        localSnapshotOverride = advanced
-        syncedSnapshotKey = nil
-        syncEditableFromSnapshotIfNeeded()
+        restDismissed = true
+        dismissedRestEndsAt = snap.restEndsAt
+        _ = WatchRestCompletion.snapshotAfterRest(from: snap)
+        transport.requestSnapshot()
+    }
+
+    /// When the phone rest clock hits 0, dismiss that rest end and ask for a fresh snapshot.
+    func completeRestIfElapsed(now: Date = Date()) {
+        guard let endsAt = displaySnapshot.restEndsAt, endsAt <= now else { return }
+        if restDismissed, dismissedRestEndsAt == endsAt { return }
+        completeRestLocally()
+    }
+
+    func restoreAckUIFromOutbox() {
+        refreshPendingCount()
+        guard !WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) else { return }
+        if pendingSyncCount > 0 {
+            logAckUIState = WatchLogAckUI.restoredState(
+                pendingCount: pendingSyncCount,
+                isReachable: isReachable
+            )
+        } else if case .awaitingAckReachable = logAckUIState {
+            logAckUIState = .idle
+        } else if case .queuedOnWatch = logAckUIState {
+            logAckUIState = .idle
+        }
     }
 
     private func handleIncomingAck(_ ack: WatchCommandAck, loggedSummary: WatchLoggedSetSummary?) {
         lastAck = ack
+        ackTimeoutTask?.cancel()
+        ackTimeoutTask = nil
         let summary = loggedSummary
             ?? pendingLogSummaries.removeValue(forKey: ack.commandId)
             ?? lastLoggedSetSummary
@@ -202,12 +250,13 @@ final class WatchSessionController {
             pendingLogSummaries.removeValue(forKey: ack.commandId)
             pendingLogSetIndices.removeValue(forKey: ack.commandId)
             showRejection(WatchCommandRejectionMessage.userMessage(for: reason))
+            if WatchLogAckUI.shouldRequestSnapshotAfterRejection(ack) {
+                transport.requestSnapshot()
+            }
         case .applied, .duplicate:
             if let summary {
                 lastLoggedSetSummary = summary
-                if let setIndex = pendingLogSetIndices.removeValue(forKey: ack.commandId) {
-                    lastLoggedSetIndex = setIndex
-                }
+                pendingLogSetIndices.removeValue(forKey: ack.commandId)
                 logAckUIState = .confirmed(summary)
                 logConfirmationGeneration &+= 1
                 clearRejectionBanner()
@@ -215,6 +264,9 @@ final class WatchSessionController {
         }
         try? outbox.acknowledge(ack)
         refreshPendingCount()
+        if pendingSyncCount == 0, !WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) {
+            logAckUIState = .idle
+        }
     }
 
     private func showRejection(_ message: String) {
@@ -232,30 +284,32 @@ final class WatchSessionController {
         logRejectionMessage = nil
     }
 
-    private func mergePhoneSnapshot(_ phoneSnapshot: WatchWorkoutSnapshot) {
-        if let local = localSnapshotOverride,
-           WatchRestAdvance.shouldClearLocalOverride(
-            phoneSnapshot: phoneSnapshot,
-            localOverride: local,
-            now: Date()
-           ) {
-            localSnapshotOverride = nil
+    private func applyPhoneSnapshot(_ phoneSnapshot: WatchWorkoutSnapshot) {
+        let incoming = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: phoneSnapshot)
+        let keepCrown = WatchPhoneSnapshotPolicy.shouldKeepCrownEdits(
+            current: snapshot,
+            incoming: incoming,
+            hasInProgressCrownEdits: crownEditInProgress
+        )
+        snapshot = incoming
+        // Skip applies only to the rest the Watch dismissed. Any newer phone rest
+        // (new end time) shows the countdown again, even on the same exercise.
+        if incoming.restEndsAt != dismissedRestEndsAt {
+            restDismissed = false
+            dismissedRestEndsAt = nil
         }
-        if WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) {
-            let advanced = phoneSnapshot.setIndex > snapshot.setIndex
-                || phoneSnapshot.exerciseId != snapshot.exerciseId
-            if advanced || phoneSnapshot.restEndsAt != nil {
-                logAckUIState = .idle
-            }
+        if keepCrown {
+            syncedSnapshotKey = "\(incoming.workoutId)-\(incoming.exerciseId)-\(incoming.setIndex)-\(incoming.prefillWeight)-\(incoming.prefillReps)"
+        } else {
+            syncedSnapshotKey = nil
+            syncEditableFromSnapshotIfNeeded()
         }
-        snapshot = phoneSnapshot
-        syncEditableFromSnapshotIfNeeded()
     }
 
     private func bind() {
         transport.onReceiveSnapshot = { [weak self] snapshot in
             Task { @MainActor in
-                self?.mergePhoneSnapshot(snapshot)
+                self?.applyPhoneSnapshot(snapshot)
             }
         }
         transport.onReceiveAck = { [weak self] ack in
@@ -265,10 +319,35 @@ final class WatchSessionController {
         }
         transport.onReachabilityChange = { [weak self] reachable in
             Task { @MainActor in
-                self?.isReachable = reachable
-                guard reachable else { return }
-                try? await self?.outbox.replay(using: self?.transport ?? InMemoryWatchTransport())
-                self?.refreshPendingCount()
+                guard let self else { return }
+                self.isReachable = reachable
+                self.refreshPendingCount()
+                self.logAckUIState = WatchLogAckUI.afterReachabilityChange(
+                    current: self.logAckUIState,
+                    isReachable: reachable,
+                    pendingCount: self.pendingSyncCount
+                )
+                if reachable {
+                    try? await self.outbox.replay(using: self.transport)
+                    self.transport.requestSnapshot()
+                    self.refreshPendingCount()
+                    self.scheduleAckTimeoutIfNeeded()
+                } else if self.pendingSyncCount > 0 {
+                    self.logAckUIState = .queuedOnWatch
+                }
+            }
+        }
+    }
+
+    private func scheduleAckTimeoutIfNeeded() {
+        guard case .awaitingAckReachable = logAckUIState else { return }
+        if ackTimeoutTask != nil { return }
+        ackTimeoutTask = Task {
+            try? await Task.sleep(for: .seconds(WatchLogAckUI.ackTimeoutSeconds))
+            ackTimeoutTask = nil
+            guard !Task.isCancelled else { return }
+            if case .awaitingAckReachable = logAckUIState, pendingSyncCount > 0 {
+                logAckUIState = WatchLogAckUI.afterAckTimeout(current: logAckUIState)
             }
         }
     }
@@ -331,12 +410,19 @@ final class WatchSessionController {
         case .offlineQueued:
             snapshot = WatchUITestDemoFixture.benchPressSnapshot()
             syncEditableFromSnapshotIfNeeded()
-            logAckUIState = .queuedOnWatch
+            isReachable = false
             if let transport = transport as? InMemoryWatchTransport {
                 transport.setReachable(false)
             }
+            let queued = WatchLogSetCommand.fromWatchSession(
+                snapshot: snapshot,
+                weight: snapshot.prefillWeight,
+                reps: max(snapshot.prefillReps, 1)
+            )
+            try? outbox.enqueue(queued)
+            restoreAckUIFromOutbox()
         case .none:
-            snapshot = WatchUITestDemoFixture.benchPressSnapshot()
+            snapshot = WatchUITestDemoFixture.benchPressSnapshot(prefillReps: 8)
             syncEditableFromSnapshotIfNeeded()
         }
         if FitLogWatchUITestLaunch.screenshotPhase == .confirmation {

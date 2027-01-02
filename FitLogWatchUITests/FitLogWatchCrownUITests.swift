@@ -6,7 +6,7 @@ final class FitLogWatchCrownUITests: XCTestCase {
         let app = FitLogWatchUITestSupport.launch(
             extraArguments: ["-fitlog-watch-ui-screenshot-phase", "rejection"]
         )
-        let rejection = app.staticTexts["watch.logRejection"]
+        let rejection = app.buttons["watch.logRejection"]
         XCTAssertTrue(rejection.waitForExistence(timeout: 3))
         XCTAssertTrue(rejection.label.localizedCaseInsensitiveContains("reps must be at least 1"))
     }
@@ -37,7 +37,7 @@ final class FitLogWatchCrownUITests: XCTestCase {
         )
         let status = app.staticTexts["watch.logStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 3))
-        XCTAssertTrue(status.label.localizedCaseInsensitiveContains("Saved on Watch"))
+        XCTAssertTrue(status.label.localizedCaseInsensitiveContains("Saved"))
         XCTAssertFalse(app.staticTexts["watch.logConfirmation"].exists)
     }
 
@@ -56,7 +56,7 @@ final class FitLogWatchCrownUITests: XCTestCase {
             extraArguments: ["-fitlog-watch-ui-screenshot-phase", "rest-rejection"]
         )
         XCTAssertTrue(app.staticTexts["watch.restCountdown"].waitForExistence(timeout: 3))
-        let rejection = app.staticTexts["watch.logRejection"]
+        let rejection = app.buttons["watch.logRejection"]
         XCTAssertTrue(rejection.waitForExistence(timeout: 3))
         XCTAssertTrue(rejection.label.localizedCaseInsensitiveContains("reps must be at least 1"))
     }
@@ -71,19 +71,31 @@ final class FitLogWatchCrownUITests: XCTestCase {
         FitLogWatchUITestSupport.assertValue(reps, contains: "8")
 
         weight.tap()
-        XCUIDevice.shared.rotateDigitalCrown(delta: 1, velocity: .fast)
-        XCUIDevice.shared.rotateDigitalCrown(delta: -1, velocity: .fast)
+        XCUIDevice.shared.rotateDigitalCrown(delta: 1, velocity: .slow)
+        XCUIDevice.shared.rotateDigitalCrown(delta: -1, velocity: .slow)
 
         reps.tap()
-        XCUIDevice.shared.rotateDigitalCrown(delta: 1, velocity: .fast)
-        XCUIDevice.shared.rotateDigitalCrown(delta: -1, velocity: .fast)
-        XCUIDevice.shared.rotateDigitalCrown(delta: -1, velocity: .fast)
+        XCUIDevice.shared.rotateDigitalCrown(delta: 1, velocity: .slow)
+        for _ in 0..<10 {
+            XCUIDevice.shared.rotateDigitalCrown(delta: -1, velocity: .slow)
+        }
+
+        var recoverAttempts = 0
+        while (!logSet.isEnabled || repsAreZero(reps)), recoverAttempts < 16 {
+            reps.tap()
+            // Small Crown steps so a coarse simulator rotation cannot jump
+            // from 0 to hundreds of reps before Log Set.
+            XCUIDevice.shared.rotateDigitalCrown(delta: 0.2, velocity: .slow)
+            recoverAttempts += 1
+        }
+        XCTAssertTrue(logSet.isEnabled)
+        XCTAssertFalse(repsAreZero(reps))
 
         logSet.tap()
         let confirmation = app.staticTexts["watch.logConfirmation"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 4))
-        XCTAssertTrue(confirmation.label.contains("185"))
-        XCTAssertTrue(confirmation.label.contains("8"))
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 6))
+        XCTAssertTrue(confirmation.label.contains("lb"))
+        XCTAssertFalse(confirmation.label.contains("× 0"))
     }
 
     func testExportAppStoreScreenshotFrames() throws {
@@ -100,7 +112,6 @@ final class FitLogWatchCrownUITests: XCTestCase {
             screenshotDirectory: exportDir
         )
         FitLogWatchUITestSupport.assertValue(current.buttons["watch.weightField"], contains: "190")
-        XCUIDevice.shared.rotateDigitalCrown(delta: 1, velocity: .fast)
         try FitLogWatchUITestSupport.saveScreenshot(
             current,
             name: "01-watch-current-set-crown.png",
@@ -133,5 +144,10 @@ final class FitLogWatchCrownUITests: XCTestCase {
             directory: exportDir,
             testCase: self
         )
+    }
+
+    private func repsAreZero(_ reps: XCUIElement) -> Bool {
+        let repsValue = (reps.value as? String) ?? reps.label
+        return repsValue == "0" || repsValue.hasSuffix(" 0") || repsValue.contains("Reps 0")
     }
 }

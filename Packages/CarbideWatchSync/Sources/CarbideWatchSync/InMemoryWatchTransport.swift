@@ -6,6 +6,7 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
     public var onReceiveAck: ((WatchCommandAck) -> Void)?
     public var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)?
     public var onReachabilityChange: ((Bool) -> Void)?
+    public var onSnapshotRequested: (() -> Void)?
 
     private let lock = NSLock()
     private weak var peer: InMemoryWatchTransport?
@@ -113,6 +114,28 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         if isReachableNow {
             peer?.onReceiveSnapshot?(snapshot)
         }
+    }
+
+    public func requestSnapshot() {
+        lock.lock()
+        let peer = self.peer
+        let isReachableNow = reachable
+        let localSnapshot = latestSnapshot
+        lock.unlock()
+        if isReachableNow {
+            peer?.onSnapshotRequested?()
+            if let peerSnapshot = peer?.latestSnapshotValue() {
+                onReceiveSnapshot?(peerSnapshot)
+            }
+        } else if let localSnapshot {
+            onReceiveSnapshot?(localSnapshot)
+        }
+    }
+
+    fileprivate func latestSnapshotValue() -> WatchWorkoutSnapshot? {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestSnapshot
     }
 
     private func flushQueue() {

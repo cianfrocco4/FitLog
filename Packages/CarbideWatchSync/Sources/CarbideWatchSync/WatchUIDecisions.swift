@@ -79,6 +79,7 @@ public enum WatchWorkoutDisplayPhase: Equatable, Sendable {
     case activeSet(showsUnreachableBanner: Bool)
     case restCountdown(showsUnreachableBanner: Bool)
     case logConfirmation
+    case waitingForPhone(reason: String)
 }
 
 public enum WatchActiveSetPresentation: Equatable, Sendable {
@@ -101,17 +102,30 @@ public enum WatchSetLoggingUI {
         editableReps: Int,
         isLogging: Bool,
         hasPendingCommandForCurrentSet: Bool = false,
-        logAckUIState: WatchLogAckUIState = .idle
+        logAckUIState: WatchLogAckUIState = .idle,
+        isReachable: Bool = true
     ) -> String? {
         switch activeSetPresentation(for: snapshot) {
         case .cardioOnPhone:
             return nil
         case .strengthLogging:
-            if hasPendingCommandForCurrentSet, let status = WatchLogAckUI.statusMessage(for: logAckUIState) {
-                return status
+            if canLogSet(
+                snapshot: snapshot,
+                editableReps: editableReps,
+                isLogging: isLogging,
+                hasPendingCommandForCurrentSet: hasPendingCommandForCurrentSet
+            ) {
+                return nil
+            }
+            if hasPendingCommandForCurrentSet {
+                return WatchLogAckUI.statusMessage(for: logAckUIState)
+                    ?? WatchLogAckUI.pendingStatusMessage(isReachable: isReachable)
             }
             if isLogging {
-                return "Sending to iPhone…"
+                return WatchLogAckUI.pendingStatusMessage(isReachable: isReachable)
+            }
+            if !snapshot.isActive {
+                return "Waiting for iPhone…"
             }
             if snapshot.setIndex < 1 {
                 return "Start logging on iPhone"
@@ -119,7 +133,7 @@ public enum WatchSetLoggingUI {
             if editableReps <= 0 {
                 return "Turn the Crown to set reps"
             }
-            return nil
+            return "Can't log this set"
         }
     }
 
@@ -179,12 +193,18 @@ public enum WatchLogAckUI {
         return false
     }
 
+    public static let ackTimeoutSeconds: TimeInterval = 5
+
+    public static func pendingStatusMessage(isReachable: Bool) -> String {
+        isReachable ? "Sending…" : "Saved — syncs to iPhone"
+    }
+
     public static func statusMessage(for state: WatchLogAckUIState) -> String? {
         switch state {
         case .awaitingAckReachable:
-            return "Sending to iPhone…"
+            return pendingStatusMessage(isReachable: true)
         case .queuedOnWatch:
-            return "Saved on Watch — will sync to iPhone"
+            return pendingStatusMessage(isReachable: false)
         case .idle, .confirmed:
             return nil
         }
@@ -192,6 +212,52 @@ public enum WatchLogAckUI {
 
     public static func afterEnqueue(isReachable: Bool) -> WatchLogAckUIState {
         isReachable ? .awaitingAckReachable : .queuedOnWatch
+    }
+
+    /// Rebuilds ack UI after Watch relaunch from the persisted outbox.
+    public static func restoredState(pendingCount: Int, isReachable: Bool) -> WatchLogAckUIState {
+        guard pendingCount > 0 else { return .idle }
+        return afterEnqueue(isReachable: isReachable)
+    }
+
+    public static func afterAckTimeout(current: WatchLogAckUIState) -> WatchLogAckUIState {
+        switch current {
+        case .awaitingAckReachable:
+            return .queuedOnWatch
+        case .idle, .queuedOnWatch, .confirmed:
+            return current
+        }
+    }
+
+    public static func afterReachabilityChange(
+        current: WatchLogAckUIState,
+        isReachable: Bool,
+        pendingCount: Int
+    ) -> WatchLogAckUIState {
+        guard pendingCount > 0 else {
+            switch current {
+            case .confirmed:
+                return current
+            case .idle, .awaitingAckReachable, .queuedOnWatch:
+                return .idle
+            }
+        }
+        switch current {
+        case .confirmed:
+            return current
+        case .idle, .awaitingAckReachable, .queuedOnWatch:
+            return afterEnqueue(isReachable: isReachable)
+        }
+    }
+
+    public static func shouldRequestSnapshotAfterRejection(_ ack: WatchCommandAck) -> Bool {
+        guard case .rejected(let reason) = ack.result else { return false }
+        switch reason {
+        case "unexpectedSetIndex", "setAlreadyLogged", "unknownExercise", "workoutEnded":
+            return true
+        default:
+            return false
+        }
     }
 
     public static func afterAck(
@@ -213,42 +279,53 @@ public enum WatchLogAckUI {
     }
 }
 
-public enum WatchRestAdvance {
-    /// Clears rest and ensures the upcoming set index matches the set after `lastLoggedSetIndex` when known.
-    public static func snapshotAfterRest(
-        from snapshot: WatchWorkoutSnapshot,
-        lastLoggedSetIndex: Int?,
-        lastLoggedWeight: Double,
-        lastLoggedReps: Int
-    ) -> WatchWorkoutSnapshot {
-        var next = snapshot
-        next.restEndsAt = nil
-        let targetIndex: Int
-        if let lastLoggedSetIndex {
-            targetIndex = max(snapshot.setIndex, lastLoggedSetIndex + 1)
-        } else {
-            targetIndex = snapshot.setIndex
-        }
-        next.setIndex = targetIndex
-        next.totalSets = max(snapshot.totalSets, targetIndex)
-        next.prefillWeight = lastLoggedWeight
-        next.prefillReps = lastLoggedReps
-        return next
+/// iPhone snapshots are the only source of exercise, set index, prefill, and cardio vs strength.
+public enum WatchPhoneSnapshotPolicy {
+    public static func shouldKeepCrownEdits(
+        current: WatchWorkoutSnapshot,
+        incoming: WatchWorkoutSnapshot,
+        hasInProgressCrownEdits: Bool
+    ) -> Bool {
+        guard hasInProgressCrownEdits else { return false }
+        return current.workoutId == incoming.workoutId
+            && current.exerciseId == incoming.exerciseId
+            && current.setIndex == incoming.setIndex
     }
 
-    public static func shouldClearLocalOverride(
-        phoneSnapshot: WatchWorkoutSnapshot,
-        localOverride: WatchWorkoutSnapshot,
-        now: Date
+    /// Incoming snapshots always replace Watch workout state. Crown values may be kept separately.
+    public static func appliedSnapshot(incoming: WatchWorkoutSnapshot) -> WatchWorkoutSnapshot {
+        incoming
+    }
+}
+
+public enum WatchRestCompletion {
+    public static let waitingReason = "Waiting for iPhone…"
+    public static let unreachableWaitingReason = "Waiting for iPhone… iPhone unreachable"
+
+    /// Rest ending never synthesizes set index, exercise, or prefill.
+    public static func snapshotAfterRest(from phoneSnapshot: WatchWorkoutSnapshot) -> WatchWorkoutSnapshot {
+        phoneSnapshot
+    }
+
+    public static func shouldShowWaitingForPhone(
+        snapshot: WatchWorkoutSnapshot,
+        isReachable: Bool,
+        restCompleted: Bool
     ) -> Bool {
-        guard phoneSnapshot.workoutId == localOverride.workoutId else { return true }
-        guard phoneSnapshot.exerciseId == localOverride.exerciseId else { return true }
-        if phoneSnapshot.setIndex > localOverride.setIndex { return true }
-        if phoneSnapshot.setIndex == localOverride.setIndex {
-            if phoneSnapshot.restEndsAt == nil { return true }
-            if let endsAt = phoneSnapshot.restEndsAt, endsAt <= now { return true }
-        }
-        return false
+        guard restCompleted else { return false }
+        return !snapshot.isActive || !isReachable
+    }
+
+    /// After rest, keep the last phone snapshot on screen when it is still active so offline logging remains possible.
+    public static func showsLastSnapshotAlongsideWaiting(
+        snapshot: WatchWorkoutSnapshot,
+        restCompleted: Bool
+    ) -> Bool {
+        restCompleted && snapshot.isActive
+    }
+
+    public static func waitingReason(isReachable: Bool) -> String {
+        isReachable ? waitingReason : unreachableWaitingReason
     }
 }
 
@@ -289,16 +366,25 @@ public enum WatchWorkoutScreenSelector {
         isReachable: Bool,
         pendingSyncCount: Int,
         logAckUIState: WatchLogAckUIState,
-        now: Date
+        now: Date,
+        restDismissed: Bool = false
     ) -> WatchWorkoutDisplayPhase {
         if WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) {
             return .logConfirmation
+        }
+        let restStillActive: Bool = {
+            guard !restDismissed, let endsAt = snapshot.restEndsAt else { return false }
+            return endsAt > now
+        }()
+        let restCompleted = restDismissed || (snapshot.restEndsAt.map { $0 <= now } ?? false)
+        if restCompleted, !isReachable {
+            return .waitingForPhone(reason: WatchRestCompletion.waitingReason(isReachable: false))
         }
         guard snapshot.isActive else {
             return .idleNoWorkout
         }
         let offlineBanner = !isReachable && pendingSyncCount > 0
-        if let endsAt = snapshot.restEndsAt, endsAt > now {
+        if restStillActive {
             return .restCountdown(showsUnreachableBanner: offlineBanner)
         }
         return .activeSet(showsUnreachableBanner: offlineBanner)

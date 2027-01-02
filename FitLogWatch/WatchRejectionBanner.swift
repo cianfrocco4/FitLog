@@ -12,6 +12,7 @@ struct WatchRejectionBanner: View {
                 .font(.caption2)
                 .foregroundStyle(CarbideWatchPalette.titanium)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)

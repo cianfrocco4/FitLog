@@ -318,6 +318,123 @@ struct WatchSessionBridgeTests {
         #expect(logs[1].loggedSets[0].reps == 10)
     }
 
+    @Test func watchLog_publishesFreshSnapshotForNextSet() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let pair = InMemoryWatchTransport.makePair(reachable: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var published: [WatchWorkoutSnapshot] = []
+        pair.watch.onReceiveSnapshot = { snapshot in
+            published.append(snapshot)
+        }
+
+        let bridge = WatchSessionBridge(
+            session: fixture.vm,
+            transport: pair.phone,
+            ledger: AppliedCommandLedger(directory: directory),
+            weightUnit: .lb
+        )
+        bridge.activateIfSupported()
+        published.removeAll()
+
+        let command = WatchLogSetCommand(
+            workoutId: fixture.session.id,
+            exerciseId: fixture.logId,
+            setIndex: 1,
+            weight: 135,
+            weightUnit: .lb,
+            reps: 8
+        )
+        let ack = bridge.handle(command)
+        #expect(ack.result == .applied)
+        #expect(!published.isEmpty)
+        let latest = try #require(published.last)
+        #expect(latest.exerciseId == fixture.logId)
+        #expect(latest.setIndex == 2)
+        #expect(latest.restEndsAt != nil)
+    }
+
+    @Test func exerciseSwitch_publishesNewExerciseSnapshot() throws {
+        let fixture = try makeTwoExerciseFixture()
+        fixture.vm.currentSession = fixture.session
+        let pair = InMemoryWatchTransport.makePair(reachable: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var latest: WatchWorkoutSnapshot?
+        pair.watch.onReceiveSnapshot = { snapshot in
+            latest = snapshot
+        }
+        let bridge = WatchSessionBridge(
+            session: fixture.vm,
+            transport: pair.phone,
+            ledger: AppliedCommandLedger(directory: directory),
+            weightUnit: .lb
+        )
+        bridge.activateIfSupported()
+        #expect(latest?.exerciseId == fixture.overheadLogId)
+
+        var session = fixture.session
+        session.activeExerciseIds = [fixture.inclineExerciseId]
+        fixture.vm.currentSession = session
+        bridge.publishSnapshot()
+
+        #expect(latest?.exerciseId == fixture.inclineLogId)
+        #expect(latest?.exerciseName == "Incline Press")
+        #expect(latest?.setIndex == 1)
+        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(latest!) == false)
+
+        session.activeExerciseIds = [fixture.treadmillExerciseId]
+        fixture.vm.currentSession = session
+        bridge.publishSnapshot()
+        let cardio = try #require(latest)
+        #expect(cardio.exerciseName == "Treadmill Run")
+        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(cardio))
+    }
+
+    @Test func unexpectedSetIndex_rejectionStillPublishesCurrentPhoneSnapshot() throws {
+        let fixture = try makeFixture()
+        fixture.vm.currentSession = fixture.session
+        let pair = InMemoryWatchTransport.makePair(reachable: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        var latest: WatchWorkoutSnapshot?
+        pair.watch.onReceiveSnapshot = { snapshot in
+            latest = snapshot
+        }
+        let bridge = WatchSessionBridge(
+            session: fixture.vm,
+            transport: pair.phone,
+            ledger: AppliedCommandLedger(directory: directory),
+            weightUnit: .lb
+        )
+        bridge.activateIfSupported()
+
+        let command = WatchLogSetCommand(
+            workoutId: fixture.session.id,
+            exerciseId: fixture.logId,
+            setIndex: 4,
+            weight: 185,
+            weightUnit: .lb,
+            reps: 8
+        )
+        let ack = bridge.handle(command)
+        guard case .rejected(let reason) = ack.result else {
+            Issue.record("Expected unexpectedSetIndex rejection")
+            return
+        }
+        #expect(reason == "unexpectedSetIndex")
+        #expect(latest?.setIndex == 1)
+        #expect(latest?.exerciseId == fixture.logId)
+        #expect(fixture.vm.currentSession?.exerciseLogs[0].loggedSets.isEmpty == true)
+    }
+
     private struct Fixture {
         let vm: CurrentWorkoutSessionViewModel
         let dataManager: DataManager
@@ -331,6 +448,16 @@ struct WatchSessionBridgeTests {
         let dataManager: DataManager
         let session: WorkoutSession
         let logId: UUID
+    }
+
+    private struct TwoExerciseFixture {
+        let vm: CurrentWorkoutSessionViewModel
+        let dataManager: DataManager
+        var session: WorkoutSession
+        let overheadLogId: UUID
+        let inclineLogId: UUID
+        let inclineExerciseId: UUID
+        let treadmillExerciseId: UUID
     }
 
     private struct DuplicateRowFixture {
@@ -397,6 +524,64 @@ struct WatchSessionBridgeTests {
             activeExerciseIds: [cardioExerciseId]
         )
         return CardioFixture(vm: vm, dataManager: dm, session: session, logId: logId)
+    }
+
+    private func makeTwoExerciseFixture() throws -> TwoExerciseFixture {
+        let schema = Schema(versionedSchema: FitLogSchemaV6.self)
+        let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let dm = DataManager(modelContainer: container)
+        let overheadExerciseId = UUID()
+        let inclineExerciseId = UUID()
+        let treadmillExerciseId = UUID()
+        dm.globalExercises = [
+            Exercise(id: overheadExerciseId, name: "Overhead Press", description: "", targetedMuscles: [], modality: .strength),
+            Exercise(id: inclineExerciseId, name: "Incline Press", description: "", targetedMuscles: [], modality: .strength),
+            Exercise(id: treadmillExerciseId, name: "Treadmill Run", description: "", targetedMuscles: [], modality: .cardio),
+        ]
+        let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        vm.watchPrefillHistory = dm
+        let overheadLogId = UUID()
+        let inclineLogId = UUID()
+        let treadmillLogId = UUID()
+        let overhead = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: overheadExerciseId, nameAtTimeOfLog: "Overhead Press")),
+            recommendedSets: 4,
+            recommendedReps: "8"
+        )
+        let incline = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: inclineExerciseId, nameAtTimeOfLog: "Incline Press")),
+            recommendedSets: 3,
+            recommendedReps: "10"
+        )
+        let treadmill = WorkoutExercise(
+            id: UUID(),
+            resolution: .concrete(ExerciseSnapshot(exerciseId: treadmillExerciseId, nameAtTimeOfLog: "Treadmill Run")),
+            recommendedSets: 1,
+            recommendedReps: "1"
+        )
+        let session = WorkoutSession(
+            id: UUID(),
+            workout: Workout(id: UUID(), name: "Push", exercises: [overhead, incline, treadmill]),
+            startTime: Date(),
+            exerciseLogs: [
+                ExerciseLog(id: overheadLogId, workoutExercise: overhead, loggedSets: []),
+                ExerciseLog(id: inclineLogId, workoutExercise: incline, loggedSets: []),
+                ExerciseLog(id: treadmillLogId, workoutExercise: treadmill, loggedSets: []),
+            ],
+            activeExerciseIds: [overheadExerciseId]
+        )
+        return TwoExerciseFixture(
+            vm: vm,
+            dataManager: dm,
+            session: session,
+            overheadLogId: overheadLogId,
+            inclineLogId: inclineLogId,
+            inclineExerciseId: inclineExerciseId,
+            treadmillExerciseId: treadmillExerciseId
+        )
     }
 
     private func makeDuplicateRowFixture() throws -> DuplicateRowFixture {

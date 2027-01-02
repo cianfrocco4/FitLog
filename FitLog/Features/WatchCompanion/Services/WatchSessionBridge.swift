@@ -154,8 +154,12 @@ final class WatchSessionBridge {
             }
         }
         transport.onReceiveSnapshot = { _ in }
-        transport.onReachabilityChange = { [weak self] reachable in
-            guard reachable else { return }
+        transport.onSnapshotRequested = { [weak self] in
+            Task { @MainActor in
+                self?.publishSnapshot()
+            }
+        }
+        transport.onReachabilityChange = { [weak self] _ in
             Task { @MainActor in
                 self?.publishSnapshot()
             }
@@ -175,7 +179,9 @@ final class WatchSessionBridge {
             _ = session.isInProgress
             if let observable = observableSession {
                 _ = observable.currentSession?.exerciseLogs.map(\.loggedSets.count)
+                _ = observable.currentSession?.exerciseLogs.map(\.id)
                 _ = observable.currentSession?.activeExerciseIds
+                _ = observable.restEndsAt
             }
         } onChange: { [weak self] in
             Task { @MainActor in

@@ -7,9 +7,10 @@ struct WatchUnreachableBanner: View {
         HStack(spacing: 4) {
             Image(systemName: "iphone.slash")
                 .font(.caption2)
-            Text("iPhone unreachable · \(pendingCount) pending")
+            Text(pendingCount > 0 ? "iPhone unreachable · \(pendingCount) pending" : "iPhone unreachable")
                 .font(.caption2)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(CarbideWatchPalette.steel)
         .accessibilityIdentifier("watch.unreachableBanner")

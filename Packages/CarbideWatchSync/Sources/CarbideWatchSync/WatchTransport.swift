@@ -10,11 +10,22 @@ public protocol WatchTransport: AnyObject {
     var onReceiveAck: ((WatchCommandAck) -> Void)? { get set }
     var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)? { get set }
     var onReachabilityChange: ((Bool) -> Void)? { get set }
+    var onSnapshotRequested: (() -> Void)? { get set }
 
     func activate()
     func sendCommand(_ command: WatchLogSetCommand) async throws
     func sendAck(_ ack: WatchCommandAck) async throws
     func updateSnapshot(_ snapshot: WatchWorkoutSnapshot) throws
+    /// Re-delivers the latest iPhone snapshot when the Watch needs to resync.
+    func requestSnapshot()
+}
+
+public extension WatchTransport {
+    func requestSnapshot() {}
+    var onSnapshotRequested: (() -> Void)? {
+        get { nil }
+        set { _ = newValue }
+    }
 }
 
 public enum WatchTransportError: Error, Equatable {
