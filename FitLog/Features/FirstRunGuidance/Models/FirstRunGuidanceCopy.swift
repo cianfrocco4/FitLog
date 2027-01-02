@@ -40,6 +40,8 @@ enum FirstRunGuidanceCopy {
     static let checklistDismissHint = "Hides the Getting started checklist"
 
     static let checklistStart = "Start your first workout"
+    static let checklistReadiness = "See today’s readiness"
+    static let checklistReadinessDetail = "Today’s training score. Health is optional"
     static let checklistLogSet = "Log your first set"
     static let checklistFinish = "Finish a workout"
     static let checklistPlan = "Try Plan / Build a program"

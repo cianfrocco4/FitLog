@@ -160,6 +160,7 @@ struct FirstRunGuidanceCoordinatorTests {
             firstSetLogged: true,
             completedSessionCount: 1,
             openedPlan: true,
+            openedReadiness: true,
             triedRampIn: false
         )
         #expect(state.requiredItemsComplete)
@@ -171,11 +172,111 @@ struct FirstRunGuidanceCoordinatorTests {
         #expect(!dismissed.isVisible)
     }
 
+    @Test func checklist_staysVisibleUntilReadinessIsOpened() {
+        var state = GettingStartedChecklistPolicy.applyingProgress(
+            to: .fresh,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedPlan: true,
+            openedReadiness: false,
+            triedRampIn: false
+        )
+        #expect(state.finishedWorkout)
+        #expect(state.triedPlan)
+        #expect(!state.openedReadiness)
+        #expect(!state.requiredItemsComplete)
+        #expect(state.isVisible)
+
+        state = GettingStartedChecklistPolicy.applyingProgress(
+            to: state,
+            workoutStarted: true,
+            firstSetLogged: true,
+            completedSessionCount: 1,
+            openedPlan: true,
+            openedReadiness: true,
+            triedRampIn: false
+        )
+        #expect(state.openedReadiness)
+        #expect(state.requiredItemsComplete)
+        #expect(!state.isVisible)
+    }
+
+    @Test func checklist_ordersReadinessAfterStart() {
+        let items = GettingStartedChecklistItem.allCases
+        let start = items.firstIndex(of: .startWorkout)
+        let readiness = items.firstIndex(of: .seeReadiness)
+        let log = items.firstIndex(of: .logSet)
+        #expect(start != nil && readiness != nil && log != nil)
+        #expect(start! < readiness!)
+        #expect(readiness! < log!)
+        #expect(GettingStartedChecklistItem.seeReadiness.isOptional == false)
+        #expect(FirstRunGuidanceCopy.checklistReadiness == "See today’s readiness")
+        #expect(FirstRunGuidanceCopy.checklistReadinessDetail.localizedCaseInsensitiveContains("health"))
+        #expect(FirstRunGuidanceCopy.checklistReadinessDetail.localizedCaseInsensitiveContains("optional"))
+        #expect(GettingStartedChecklistItem.seeReadiness.detail == FirstRunGuidanceCopy.checklistReadinessDetail)
+        #expect(
+            FitLogA11yID.gettingStartedItem(GettingStartedChecklistItem.seeReadiness.rawValue)
+                == "fitlog.gettingStarted.item.seeReadiness"
+        )
+    }
+
+    @Test @MainActor func openedReadiness_defaultsTrueWhenLegacyUserAlreadyFinished() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.readiness-legacy.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(prefs.gettingStartedOpenedReadiness)
+        #expect(UserPreferences.resolvedOpenedReadiness(from: suite))
+    }
+
+    @Test @MainActor func openedReadiness_defaultsFalseForNewUser() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.readiness-new.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedReadiness)
+        #expect(!UserPreferences.resolvedOpenedReadiness(from: suite))
+    }
+
+    @Test @MainActor func openedReadiness_respectsExplicitFalseAfterFinish() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.readiness-explicit.\(UUID().uuidString)")!
+        suite.set(true, forKey: "fitlog.gettingStarted.finishedWorkout")
+        suite.set(false, forKey: "fitlog.gettingStarted.openedReadiness")
+        let prefs = UserPreferences(defaults: suite)
+        #expect(!prefs.gettingStartedOpenedReadiness)
+    }
+
+    @Test @MainActor func refresh_marksReadinessFromPersistedFlag() {
+        let suite = UserDefaults(suiteName: "fitlog.tests.readiness-refresh.\(UUID().uuidString)")!
+        let prefs = UserPreferences(defaults: suite)
+        prefs.markOnboardingComplete()
+        let model = FirstRunGuidanceModel()
+
+        refresh(model, preferences: prefs, workoutInProgress: false, loggedSetCount: 0, restBarPresented: false)
+        #expect(!prefs.gettingStartedOpenedReadiness)
+        #expect(!model.checklist.openedReadiness)
+
+        prefs.gettingStartedOpenedReadiness = true
+        refresh(model, preferences: prefs, workoutInProgress: false, loggedSetCount: 0, restBarPresented: false)
+        #expect(prefs.gettingStartedOpenedReadiness)
+        #expect(model.checklist.openedReadiness)
+    }
+
+    @Test func home_wiresReadinessChecklistAction() throws {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let root = testsDir.deletingLastPathComponent()
+        let url = root.appending(path: "FitLog/HomeView.swift")
+        let home = try String(contentsOf: url, encoding: .utf8)
+        #expect(home.contains("case .seeReadiness:"))
+        #expect(home.contains("markGettingStartedReadinessOpened()"))
+        #expect(home.contains("openReadinessFromHero()"))
+        #expect(home.contains("firstRunGuidance?.checklist.openedReadiness = true"))
+    }
+
     @Test @MainActor func replayTips_resetsChecklistAndDismissedTips() {
         let suite = UserDefaults(suiteName: "fitlog.tests.replay-tips.\(UUID().uuidString)")!
         let prefs = UserPreferences(defaults: suite)
         prefs.gettingStartedChecklistDismissed = true
         prefs.gettingStartedStartedWorkout = true
+        prefs.gettingStartedOpenedReadiness = true
         prefs.gettingStartedLoggedSet = true
         prefs.gettingStartedFinishedWorkout = true
         prefs.gettingStartedTriedPlan = true
@@ -187,6 +288,7 @@ struct FirstRunGuidanceCoordinatorTests {
 
         #expect(!prefs.gettingStartedChecklistDismissed)
         #expect(!prefs.gettingStartedStartedWorkout)
+        #expect(!prefs.gettingStartedOpenedReadiness)
         #expect(!prefs.gettingStartedLoggedSet)
         #expect(!prefs.gettingStartedFinishedWorkout)
         #expect(!prefs.gettingStartedTriedPlan)

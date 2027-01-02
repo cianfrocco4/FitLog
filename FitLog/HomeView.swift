@@ -420,11 +420,17 @@ struct HomeView: View {
     }
 
     private func openReadinessFromHero() {
+        markGettingStartedReadinessOpened()
         if homeReadinessStrip.connectsHealthOnTap {
             connectAppleHealthFromHome()
         } else {
             showReadinessDetail = true
         }
+    }
+
+    private func markGettingStartedReadinessOpened() {
+        userPreferences.gettingStartedOpenedReadiness = true
+        firstRunGuidance?.checklist.openedReadiness = true
     }
 
     private func homeWorkoutEmptySearchRow(message: String) -> some View {
@@ -758,6 +764,8 @@ struct HomeView: View {
                 newWorkoutLaunchHint = nil
                 showNewWorkout = true
             }
+        case .seeReadiness:
+            openReadinessFromHero()
         case .tryPlan:
             userPreferences.gettingStartedTriedPlan = true
             rootTabSelection?.wrappedValue = .plan
@@ -1014,6 +1022,7 @@ struct HomeView: View {
             homeStackWithPresentation
         }
         .onReceive(NotificationCenter.default.publisher(for: .fitlogOpenReadinessDetail)) { _ in
+            markGettingStartedReadinessOpened()
             showReadinessDetail = true
         }
     }

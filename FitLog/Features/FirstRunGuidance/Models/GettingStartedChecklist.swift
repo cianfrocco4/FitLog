@@ -9,6 +9,7 @@ import Foundation
 
 enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Identifiable {
     case startWorkout
+    case seeReadiness
     case logSet
     case finishWorkout
     case tryPlan
@@ -21,10 +22,19 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
     var title: String {
         switch self {
         case .startWorkout: return FirstRunGuidanceCopy.checklistStart
+        case .seeReadiness: return FirstRunGuidanceCopy.checklistReadiness
         case .logSet: return FirstRunGuidanceCopy.checklistLogSet
         case .finishWorkout: return FirstRunGuidanceCopy.checklistFinish
         case .tryPlan: return FirstRunGuidanceCopy.checklistPlan
         case .rampIn: return FirstRunGuidanceCopy.checklistRampIn
+        }
+    }
+
+    var detail: String? {
+        switch self {
+        case .seeReadiness: return FirstRunGuidanceCopy.checklistReadinessDetail
+        case .rampIn: return FirstRunGuidanceCopy.checklistRampInDetail
+        default: return nil
         }
     }
 }
@@ -32,6 +42,7 @@ enum GettingStartedChecklistItem: String, Equatable, Sendable, CaseIterable, Ide
 struct GettingStartedChecklistState: Equatable, Sendable {
     var dismissed: Bool
     var startedWorkout: Bool
+    var openedReadiness: Bool
     var loggedSet: Bool
     var finishedWorkout: Bool
     var triedPlan: Bool
@@ -40,6 +51,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
     static let fresh = GettingStartedChecklistState(
         dismissed: false,
         startedWorkout: false,
+        openedReadiness: false,
         loggedSet: false,
         finishedWorkout: false,
         triedPlan: false,
@@ -49,6 +61,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
     func isComplete(_ item: GettingStartedChecklistItem) -> Bool {
         switch item {
         case .startWorkout: return startedWorkout
+        case .seeReadiness: return openedReadiness
         case .logSet: return loggedSet
         case .finishWorkout: return finishedWorkout
         case .tryPlan: return triedPlan
@@ -57,7 +70,7 @@ struct GettingStartedChecklistState: Equatable, Sendable {
     }
 
     var requiredItemsComplete: Bool {
-        startedWorkout && loggedSet && finishedWorkout && triedPlan
+        startedWorkout && openedReadiness && loggedSet && finishedWorkout && triedPlan
     }
 
     /// Visible until the user dismisses it or every required item is done.
@@ -74,6 +87,7 @@ enum GettingStartedChecklistPolicy {
         firstSetLogged: Bool,
         completedSessionCount: Int,
         openedPlan: Bool,
+        openedReadiness: Bool,
         triedRampIn: Bool
     ) -> GettingStartedChecklistState {
         var next = state
@@ -88,6 +102,9 @@ enum GettingStartedChecklistPolicy {
         }
         if openedPlan {
             next.triedPlan = true
+        }
+        if openedReadiness {
+            next.openedReadiness = true
         }
         if triedRampIn {
             next.triedRampIn = true

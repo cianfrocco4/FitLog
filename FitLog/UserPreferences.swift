@@ -205,6 +205,7 @@ final class UserPreferences: ObservableObject {
         static let onboarding = "fitlog.hasCompletedOnboarding"
         static let gettingStartedDismissed = "fitlog.gettingStarted.dismissed"
         static let gettingStartedStarted = "fitlog.gettingStarted.startedWorkout"
+        static let gettingStartedOpenedReadiness = "fitlog.gettingStarted.openedReadiness"
         static let gettingStartedLoggedSet = "fitlog.gettingStarted.loggedSet"
         static let gettingStartedFinished = "fitlog.gettingStarted.finishedWorkout"
         static let gettingStartedTriedPlan = "fitlog.gettingStarted.triedPlan"
@@ -255,6 +256,10 @@ final class UserPreferences: ObservableObject {
         didSet { defaults.set(gettingStartedStartedWorkout, forKey: Keys.gettingStartedStarted) }
     }
 
+    @Published var gettingStartedOpenedReadiness: Bool {
+        didSet { defaults.set(gettingStartedOpenedReadiness, forKey: Keys.gettingStartedOpenedReadiness) }
+    }
+
     @Published var gettingStartedLoggedSet: Bool {
         didSet { defaults.set(gettingStartedLoggedSet, forKey: Keys.gettingStartedLoggedSet) }
     }
@@ -283,6 +288,7 @@ final class UserPreferences: ObservableObject {
         GettingStartedChecklistState(
             dismissed: gettingStartedChecklistDismissed,
             startedWorkout: gettingStartedStartedWorkout,
+            openedReadiness: gettingStartedOpenedReadiness,
             loggedSet: gettingStartedLoggedSet,
             finishedWorkout: gettingStartedFinishedWorkout,
             triedPlan: gettingStartedTriedPlan,
@@ -429,6 +435,7 @@ final class UserPreferences: ObservableObject {
         _hasCompletedOnboarding = Published(initialValue: defaults.bool(forKey: Keys.onboarding))
         _gettingStartedChecklistDismissed = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedDismissed))
         _gettingStartedStartedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedStarted))
+        _gettingStartedOpenedReadiness = Published(initialValue: Self.resolvedOpenedReadiness(from: defaults))
         _gettingStartedLoggedSet = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedLoggedSet))
         _gettingStartedFinishedWorkout = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedFinished))
         _gettingStartedTriedPlan = Published(initialValue: defaults.bool(forKey: Keys.gettingStartedTriedPlan))
@@ -514,10 +521,20 @@ final class UserPreferences: ObservableObject {
         dismissedFirstRunTipIDs.insert(tip.rawValue)
     }
 
+    /// Missing key: people who already finished a workout before this row shipped
+    /// should not see Getting started return. New users start unchecked.
+    static func resolvedOpenedReadiness(from defaults: UserDefaults) -> Bool {
+        if defaults.object(forKey: Keys.gettingStartedOpenedReadiness) != nil {
+            return defaults.bool(forKey: Keys.gettingStartedOpenedReadiness)
+        }
+        return defaults.bool(forKey: Keys.gettingStartedFinished)
+    }
+
     /// Replay tips and erase-all restore the Getting started checklist.
     func resetFirstRunGuidance() {
         gettingStartedChecklistDismissed = false
         gettingStartedStartedWorkout = false
+        gettingStartedOpenedReadiness = false
         gettingStartedLoggedSet = false
         gettingStartedFinishedWorkout = false
         gettingStartedTriedPlan = false

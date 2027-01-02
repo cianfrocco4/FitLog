@@ -16,6 +16,7 @@ struct FirstRunOnboardingTests {
         prefs.markOnboardingComplete()
         prefs.gettingStartedChecklistDismissed = true
         prefs.gettingStartedStartedWorkout = true
+        prefs.gettingStartedOpenedReadiness = true
         prefs.dismissFirstRunTip(.startFirstWorkout)
         prefs.hasLoggedFirstWorkout = true
         prefs.dismissedCoachUpgradeCard = true
@@ -29,6 +30,7 @@ struct FirstRunOnboardingTests {
         #expect(!prefs.hasCompletedOnboarding)
         #expect(!prefs.gettingStartedChecklistDismissed)
         #expect(!prefs.gettingStartedStartedWorkout)
+        #expect(!prefs.gettingStartedOpenedReadiness)
         #expect(prefs.dismissedFirstRunTipIDs.isEmpty)
         #expect(!prefs.hasLoggedFirstWorkout)
         #expect(!prefs.dismissedCoachUpgradeCard)
