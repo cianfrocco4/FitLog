@@ -270,6 +270,20 @@ jobs:
             exit 1
           fi
 
+      - name: Bundle Watch App Store frames for asc-release
+        run: |
+          set -euo pipefail
+          WATCH_SRC="fastlane/screenshots/watch"
+          WATCH_DST="carbide-screenshots/watch"
+          mkdir -p "$WATCH_DST"
+          if compgen -G "${WATCH_SRC}/*.png" > /dev/null; then
+            cp -f "${WATCH_SRC}"/*.png "$WATCH_DST/"
+            echo "Copied Watch PNGs into artifact subfolder for asc-release (planWatchScreenshotSync → watch/):"
+            ls -la "$WATCH_DST"
+          else
+            echo "No committed Watch PNGs in ${WATCH_SRC}; skipping watch/ copy." >&2
+          fi
+
       - name: Upload Carbide screenshots
         if: always()
         uses: actions/upload-artifact@v4

@@ -147,14 +147,19 @@ final class WatchSessionBridge {
     }
 
     private func bindTransport() {
-        transport.onReceiveCommand = { [weak self] command in
-            Self.runOnMainActor {
+        transport.onReceiveCommand = { [weak self] command, reply in
+            Task { @MainActor in
                 self?.handle(command)
+                reply()
             }
         }
         transport.onReceiveSnapshot = { _ in }
-        transport.onReachabilityChange = { [weak self] reachable in
-            guard reachable else { return }
+        transport.onSnapshotRequested = { [weak self] in
+            Task { @MainActor in
+                self?.publishSnapshot()
+            }
+        }
+        transport.onReachabilityChange = { [weak self] _ in
             Task { @MainActor in
                 self?.publishSnapshot()
             }
@@ -174,7 +179,9 @@ final class WatchSessionBridge {
             _ = session.isInProgress
             if let observable = observableSession {
                 _ = observable.currentSession?.exerciseLogs.map(\.loggedSets.count)
+                _ = observable.currentSession?.exerciseLogs.map(\.id)
                 _ = observable.currentSession?.activeExerciseIds
+                _ = observable.restEndsAt
             }
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -184,14 +191,4 @@ final class WatchSessionBridge {
         }
     }
 
-    /// Runs WatchConnectivity command handling before the session callback returns.
-    private static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
-        if Thread.isMainThread {
-            MainActor.assumeIsolated(work)
-        } else {
-            DispatchQueue.main.sync {
-                MainActor.assumeIsolated(work)
-            }
-        }
-    }
 }

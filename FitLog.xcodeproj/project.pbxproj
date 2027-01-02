@@ -57,6 +57,13 @@
 			remoteGlobalIDString = F17A0C012F4DEC20006BE050;
 			remoteInfo = FitLogWatch;
 		};
+		F17A0C192F4DEC20006BE050 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9226B5982F4DEC1D006B04FE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F17A0C012F4DEC20006BE050;
+			remoteInfo = FitLogWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -96,6 +103,7 @@
 		D4E5F6A52F4DEC20006BE041 /* FitLogWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FitLogWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D4E5F6A62F4DEC20006BE040 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
 		F17A0C022F4DEC20006BE050 /* FitLogWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FitLogWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F17A0C162F4DEC20006BE050 /* FitLogWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FitLogWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E1A77E562F4DEC20006BE0A1 /* DeviceCheck.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = DeviceCheck.framework; path = System/Library/Frameworks/DeviceCheck.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -173,6 +181,11 @@
 			path = FitLogWatch;
 			sourceTree = "<group>";
 		};
+		F17A0C172F4DEC20006BE050 /* FitLogWatchUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FitLogWatchUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -223,6 +236,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F17A0C1C2F4DEC20006BE050 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -238,6 +258,7 @@
 				F17A0C032F4DEC20006BE050 /* FitLogWatch */,
 				9226B5B72F4DEC20006B04FE /* FitLogTests */,
 				9226B5C12F4DEC20006B04FE /* FitLogUITests */,
+				F17A0C172F4DEC20006BE050 /* FitLogWatchUITests */,
 				9226B5A12F4DEC1D006B04FE /* Products */,
 			);
 			sourceTree = "<group>";
@@ -251,6 +272,7 @@
 				F17A0C022F4DEC20006BE050 /* FitLogWatch.app */,
 				9226B5B42F4DEC20006B04FE /* FitLogTests.xctest */,
 				9226B5BE2F4DEC20006B04FE /* FitLogUITests.xctest */,
+				F17A0C162F4DEC20006BE050 /* FitLogWatchUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -418,6 +440,29 @@
 			productReference = F17A0C022F4DEC20006BE050 /* FitLogWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F17A0C182F4DEC20006BE050 /* FitLogWatchUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F17A0C1E2F4DEC20006BE050 /* Build configuration list for PBXNativeTarget "FitLogWatchUITests" */;
+			buildPhases = (
+				F17A0C1B2F4DEC20006BE050 /* Sources */,
+				F17A0C1C2F4DEC20006BE050 /* Frameworks */,
+				F17A0C1D2F4DEC20006BE050 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F17A0C1A2F4DEC20006BE050 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F17A0C172F4DEC20006BE050 /* FitLogWatchUITests */,
+			);
+			name = FitLogWatchUITests;
+			packageProductDependencies = (
+			);
+			productName = FitLogWatchUITests;
+			productReference = F17A0C162F4DEC20006BE050 /* FitLogWatchUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -474,6 +519,7 @@
 				F17A0C012F4DEC20006BE050 /* FitLogWatch */,
 				9226B5B32F4DEC20006B04FE /* FitLogTests */,
 				9226B5BD2F4DEC20006B04FE /* FitLogUITests */,
+				F17A0C182F4DEC20006BE050 /* FitLogWatchUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -515,6 +561,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F17A0C062F4DEC20006BE050 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F17A0C1D2F4DEC20006BE050 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -570,6 +623,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F17A0C1B2F4DEC20006BE050 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -597,6 +657,11 @@
 			isa = PBXTargetDependency;
 			target = F17A0C012F4DEC20006BE050 /* FitLogWatch */;
 			targetProxy = F17A0C0D2F4DEC20006BE050 /* PBXContainerItemProxy */;
+		};
+		F17A0C1A2F4DEC20006BE050 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F17A0C012F4DEC20006BE050 /* FitLogWatch */;
+			targetProxy = F17A0C192F4DEC20006BE050 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1020,6 +1085,48 @@
 			};
 			name = Release;
 		};
+		F17A0C1F2F4DEC20006BE050 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N7HAUF9TT9;
+				EXCLUDED_ARCHS = x86_64;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.7;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acianfrocco.FitLog.watchkitapp.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = FitLogWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		F17A0C202F4DEC20006BE050 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N7HAUF9TT9;
+				EXCLUDED_ARCHS = x86_64;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.7;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acianfrocco.FitLog.watchkitapp.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = FitLogWatch;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1082,6 +1189,15 @@
 			buildConfigurations = (
 				F17A0C082F4DEC20006BE050 /* Debug */,
 				F17A0C092F4DEC20006BE050 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F17A0C1E2F4DEC20006BE050 /* Build configuration list for PBXNativeTarget "FitLogWatchUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F17A0C1F2F4DEC20006BE050 /* Debug */,
+				F17A0C202F4DEC20006BE050 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

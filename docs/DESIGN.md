@@ -190,6 +190,24 @@ Carbide teaches the first session with Apple TipKit and a Home checklist. Tips n
 7. **No stacking.** Tips never share the screen with the paywall, the App Store review prompt, or a toast. Active Workout still keeps a **single bottom toast slot**. `FirstRunGuidanceCoordinator` is the pure decision for that rule.
 8. **Reduce Motion.** Checklist and tip presentation skip extra animation when Reduce Motion is on.
 
+## watchOS (FitLogWatch)
+
+The Watch companion reuses Carbide’s **dark-first** palette from `FitlogPalette` (implemented in `FitLogWatch/CarbideWatchPalette.swift` because the phone app module is not linked on watchOS).
+
+| Token | Hex | Watch role |
+| --- | --- | --- |
+| `canvas` / obsidian | `#0B0F14` | Full-screen background |
+| `card` / graphite | `#151B23` | Focused value chips |
+| `hairline` | `#26303D` | Rings and borders |
+| `titanium` | `#F3F6FA` | Primary labels and values |
+| `steel` | `#8E9BAE` | Set progress, rest label |
+| `ice` | `#38BDF8` | Log Set button, rest ring, focused field outline |
+| `emerald` | `#34D399` | Log confirmation checkmark |
+
+Typography: SF system styles with `.monospacedDigit()` on weight, reps, and the rest timer (`M:SS`). Exercise titles use `.lineLimit(2)` with `.minimumScaleFactor(0.75)` so long names truncate cleanly on 49mm watches.
+
+Interaction: tap weight or reps to focus, then use the Digital Crown in unit-aware steps (5 lb / 2.5 kg, reps ±1, clamped ≥ 0). **Log Set** is a full-width prominent control. Rest uses a single countdown ring; no duplicate chrome.
+
 ## Visual evidence for UI PRs
 
 UI pull requests need simulator screenshots, either:

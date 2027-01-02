@@ -8,14 +8,16 @@ import WatchConnectivity
 /// `updateApplicationContext` for snapshots.
 /// Frozen public API for Carbide 1.7 Watch MVP.
 public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionDelegate, @unchecked Sendable {
-    public var onReceiveCommand: ((WatchLogSetCommand) -> Void)?
+    public var onReceiveCommand: ((WatchLogSetCommand, @escaping @Sendable () -> Void) -> Void)?
     public var onReceiveAck: ((WatchCommandAck) -> Void)?
     public var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)?
     public var onReachabilityChange: ((Bool) -> Void)?
+    public var onSnapshotRequested: (() -> Void)?
 
     private let session: WCSession?
     private let lock = NSLock()
     private var activated = false
+    private var pendingSnapshot: WatchWorkoutSnapshot?
 
     public var isReachable: Bool {
         session?.isReachable ?? false
@@ -42,6 +44,7 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
         }
         if session.activationState == .activated {
             deliverApplicationContext(session.receivedApplicationContext)
+            flushPendingSnapshotIfNeeded()
         }
     }
 
@@ -57,13 +60,45 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
 
     public func updateSnapshot(_ snapshot: WatchWorkoutSnapshot) throws {
         guard let session, WCSession.isSupported() else { return }
-        let dictionary = try WatchSyncCodec.dictionary(forSnapshot: snapshot)
         if session.activationState != .activated {
+            lock.lock()
+            pendingSnapshot = snapshot
+            lock.unlock()
             session.activate()
+            return
         }
+        try publishActivatedSnapshot(snapshot, on: session)
+    }
+
+    private func publishActivatedSnapshot(_ snapshot: WatchWorkoutSnapshot, on session: WCSession) throws {
+        let dictionary = try WatchSyncCodec.dictionary(forSnapshot: snapshot)
         try session.updateApplicationContext(dictionary)
         if session.isReachable {
             session.sendMessage(dictionary, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    private func flushPendingSnapshotIfNeeded() {
+        guard let session, session.activationState == .activated else { return }
+        lock.lock()
+        let snapshot = pendingSnapshot
+        pendingSnapshot = nil
+        lock.unlock()
+        guard let snapshot else { return }
+        try? publishActivatedSnapshot(snapshot, on: session)
+    }
+
+    public func requestSnapshot() {
+        guard let session, session.activationState == .activated else { return }
+        deliverApplicationContext(session.receivedApplicationContext)
+        if session.isReachable {
+            session.sendMessage(
+                [WatchSyncCodec.kindKey: "snapshotRequest"],
+                replyHandler: { [weak self] reply in
+                    self?.handleIncoming(reply)
+                },
+                errorHandler: nil
+            )
         }
     }
 
@@ -97,13 +132,23 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
     }
 
     private func handleIncoming(_ dictionary: [String: Any], replyHandler: (([String: Any]) -> Void)? = nil) {
+        if dictionary[WatchSyncCodec.kindKey] as? String == "snapshotRequest" {
+            onSnapshotRequested?()
+            replyHandler?([:])
+            return
+        }
         switch WatchSyncCodec.interpretInbound(dictionary) {
         case .snapshot(let snapshot):
             onReceiveSnapshot?(snapshot)
             replyHandler?([:])
         case .command(let command):
-            onReceiveCommand?(command)
-            replyHandler?([:])
+            if let onReceiveCommand {
+                onReceiveCommand(command) {
+                    replyHandler?([:])
+                }
+            } else {
+                replyHandler?([:])
+            }
         case .ack(let ack):
             onReceiveAck?(ack)
             replyHandler?([:])
@@ -129,6 +174,7 @@ public final class WCSessionWatchTransport: NSObject, WatchTransport, WCSessionD
     ) {
         if activationState == .activated {
             deliverApplicationContext(session.receivedApplicationContext)
+            flushPendingSnapshotIfNeeded()
             onReachabilityChange?(session.isReachable)
         }
     }

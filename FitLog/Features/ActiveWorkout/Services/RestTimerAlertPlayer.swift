@@ -24,7 +24,13 @@ final class RestTimerAlertPlayer: NSObject, AVAudioPlayerDelegate {
     static func playRestComplete(
         defaults: UserDefaults = .standard
     ) {
-        shared.play(settings: RestTimerAlertPreferences.load(defaults: defaults))
+        var settings = RestTimerAlertPreferences.load(defaults: defaults)
+        // UI tests only. Simulator `AVAudioPlayer.prepareToPlay` can deadlock the
+        // main actor; production and ordinary simulator launches keep the chime.
+        if FitLogUITestLaunch.isUITestingProcess {
+            settings.hapticsOnly = true
+        }
+        shared.play(settings: settings)
     }
 
     func play(settings: RestTimerAlertSettings) {

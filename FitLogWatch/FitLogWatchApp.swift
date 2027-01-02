@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct FitLogWatchApp: App {
-    @State private var controller = WatchSessionController()
+    @State private var controller = WatchSessionController.forAppLaunch()
 
     var body: some Scene {
         WindowGroup {

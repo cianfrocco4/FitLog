@@ -2,10 +2,11 @@ import Foundation
 
 /// In-memory phone/Watch pair for unit tests. Frozen public API for Carbide 1.7 Watch MVP.
 public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
-    public var onReceiveCommand: ((WatchLogSetCommand) -> Void)?
+    public var onReceiveCommand: ((WatchLogSetCommand, @escaping @Sendable () -> Void) -> Void)?
     public var onReceiveAck: ((WatchCommandAck) -> Void)?
     public var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)?
     public var onReachabilityChange: ((Bool) -> Void)?
+    public var onSnapshotRequested: (() -> Void)?
 
     private let lock = NSLock()
     private weak var peer: InMemoryWatchTransport?
@@ -80,7 +81,9 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         }
         let peer = self.peer
         lock.unlock()
-        peer?.onReceiveCommand?(command)
+        if let handler = peer?.onReceiveCommand {
+            handler(command) {}
+        }
     }
 
     private func deliverAck(_ ack: WatchCommandAck) {
@@ -113,6 +116,28 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         }
     }
 
+    public func requestSnapshot() {
+        lock.lock()
+        let peer = self.peer
+        let isReachableNow = reachable
+        let localSnapshot = latestSnapshot
+        lock.unlock()
+        if isReachableNow {
+            peer?.onSnapshotRequested?()
+            if let peerSnapshot = peer?.latestSnapshotValue() {
+                onReceiveSnapshot?(peerSnapshot)
+            }
+        } else if let localSnapshot {
+            onReceiveSnapshot?(localSnapshot)
+        }
+    }
+
+    fileprivate func latestSnapshotValue() -> WatchWorkoutSnapshot? {
+        lock.lock()
+        defer { lock.unlock() }
+        return latestSnapshot
+    }
+
     private func flushQueue() {
         lock.lock()
         let commands = queuedCommands
@@ -122,7 +147,9 @@ public final class InMemoryWatchTransport: WatchTransport, @unchecked Sendable {
         let peer = self.peer
         lock.unlock()
         for command in commands {
-            peer?.onReceiveCommand?(command)
+            if let handler = peer?.onReceiveCommand {
+                handler(command) {}
+            }
         }
         for ack in acks {
             peer?.onReceiveAck?(ack)

@@ -4,6 +4,25 @@ import Testing
 
 @Suite
 struct OutboxTests {
+    @Test func inMemoryTransport_invokesReplyAfterHandlerFinishes() async throws {
+        let pair = InMemoryWatchTransport.makePair(reachable: true)
+        var replied = false
+        pair.phone.onReceiveCommand = { _, reply in
+            replied = true
+            reply()
+        }
+
+        let command = WatchLogSetCommand(
+            workoutId: UUID(),
+            exerciseId: UUID(),
+            setIndex: 1,
+            weight: 100,
+            weightUnit: .lb,
+            reps: 5
+        )
+        try await pair.watch.sendCommand(command)
+        #expect(replied)
+    }
     @Test func offlineThenReconnect_replaysOnceAndClearsAfterAck() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -14,7 +33,7 @@ struct OutboxTests {
         let ledger = AppliedCommandLedger(directory: directory.appendingPathComponent("ledger", isDirectory: true))
         var applied: [WatchLogSetCommand] = []
 
-        pair.phone.onReceiveCommand = { command in
+        pair.phone.onReceiveCommand = { command, reply in
             if ledger.record(command.commandId) {
                 applied.append(command)
                 Task {
@@ -25,6 +44,7 @@ struct OutboxTests {
                     try? await pair.phone.sendAck(WatchCommandAck(commandId: command.commandId, result: .duplicate))
                 }
             }
+            reply()
         }
         pair.watch.onReceiveAck = { ack in
             try? outbox.acknowledge(ack)
@@ -54,6 +74,16 @@ struct OutboxTests {
         #expect(outbox.pendingCommands().isEmpty)
     }
 
+    @Test func corruptOutboxFile_yieldsEmptyPendingQueue() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(WatchCommandOutbox.defaultFileName)
+        try Data("{not-json".utf8).write(to: file)
+        let outbox = WatchCommandOutbox(directory: directory)
+        #expect(outbox.pendingCommands().isEmpty)
+    }
+
     @Test func lostAckThenResend_stillAppliesOnce() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -65,7 +95,7 @@ struct OutboxTests {
         var applyCount = 0
 
         pair.phone.dropNextAck = true
-        pair.phone.onReceiveCommand = { command in
+        pair.phone.onReceiveCommand = { command, reply in
             if ledger.record(command.commandId) {
                 applyCount += 1
                 Task {
@@ -76,6 +106,7 @@ struct OutboxTests {
                     try? await pair.phone.sendAck(WatchCommandAck(commandId: command.commandId, result: .duplicate))
                 }
             }
+            reply()
         }
         pair.watch.onReceiveAck = { ack in
             try? outbox.acknowledge(ack)
