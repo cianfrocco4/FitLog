@@ -4,45 +4,53 @@ import SwiftUI
 struct WatchCurrentSetView: View {
     @Bindable var controller: WatchSessionController
     let showsUnreachableBanner: Bool
+    var showsWaitingReason: Bool = true
     @FocusState private var isCrownInputFocused: Bool
     @State private var crownAccumulator: Double = 0
     @State private var isNormalizingCrown = false
 
+    private let logStatusAnchor = "watch.logStatusAnchor"
+    private let logReasonAnchor = "watch.logReasonAnchor"
+
     var body: some View {
         let presentation = WatchSetLoggingUI.activeSetPresentation(for: controller.displaySnapshot)
-        ScrollView {
-            VStack(spacing: 6) {
-                if showsUnreachableBanner {
-                    WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 6) {
+                    if showsUnreachableBanner {
+                        WatchUnreachableBanner(pendingCount: controller.pendingSyncCount)
+                    }
+                    if showsWaitingReason, let waiting = controller.waitingForPhoneReason, !controller.isReachable {
+                        Text(waiting)
+                            .font(.caption2)
+                            .foregroundStyle(CarbideWatchPalette.amber)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("watch.waitingForPhone")
+                    }
+                    if presentation == .cardioOnPhone {
+                        cardioOnPhoneBody
+                    } else {
+                        strengthSetBody
+                        logStatusText
+                        logSetButton
+                    }
                 }
-                if let waiting = controller.waitingForPhoneReason, !controller.isReachable {
-                    Text(waiting)
-                        .font(.caption2)
-                        .foregroundStyle(CarbideWatchPalette.amber)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("watch.waitingForPhone")
-                }
-                if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
-                    Text(status)
-                        .font(.caption2)
-                        .foregroundStyle(CarbideWatchPalette.ice)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("watch.logStatus")
-                }
-                if presentation == .cardioOnPhone {
-                    cardioOnPhoneBody
-                } else {
-                    strengthSetBody
-                    logSetButton
-                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 2)
+                .padding(.bottom, 4)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 2)
-            .padding(.bottom, 4)
+            .scrollIndicators(.hidden)
+            .onChange(of: controller.logAckUIState) { _, _ in
+                scrollToVisibleStatus(proxy)
+            }
+            .onChange(of: controller.editableReps) { _, _ in
+                scrollToVisibleStatus(proxy)
+            }
+            .onAppear {
+                scrollToVisibleStatus(proxy)
+            }
         }
-        .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusable(presentation == .strengthLogging)
         .focused($isCrownInputFocused)
@@ -116,7 +124,7 @@ struct WatchCurrentSetView: View {
                 valueButton(
                     field: .weight,
                     title: "Weight",
-                    value: "\(WatchCrownMath.formatWeight(controller.editableWeight)) \(controller.displaySnapshot.weightUnit.rawValue)"
+                    value: "\(WatchCrownMath.formatWeight(controller.editableWeight)) \(controller.editableWeightUnit.rawValue)"
                 )
                 valueButton(
                     field: .reps,
@@ -139,7 +147,21 @@ struct WatchCurrentSetView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("watch.logSetDisabledReason")
+                    .id(logReasonAnchor)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var logStatusText: some View {
+        if let status = WatchLogAckUI.statusMessage(for: controller.logAckUIState) {
+            Text(status)
+                .font(.caption2)
+                .foregroundStyle(CarbideWatchPalette.ice)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("watch.logStatus")
+                .id(logStatusAnchor)
         }
     }
 
@@ -197,6 +219,14 @@ struct WatchCurrentSetView: View {
         .accessibilityLabel("\(title) \(value)")
         .accessibilityHint(selected ? "Digital Crown adjusts this value" : "Tap to focus for Crown editing")
         .modifier(WatchUITestCrownAccessibility(field: field, controller: controller, enabled: selected))
+    }
+
+    private func scrollToVisibleStatus(_ proxy: ScrollViewProxy) {
+        if WatchLogAckUI.statusMessage(for: controller.logAckUIState) != nil {
+            proxy.scrollTo(logStatusAnchor, anchor: .center)
+        } else if controller.editableReps <= 0 {
+            proxy.scrollTo(logReasonAnchor, anchor: .center)
+        }
     }
 }
 

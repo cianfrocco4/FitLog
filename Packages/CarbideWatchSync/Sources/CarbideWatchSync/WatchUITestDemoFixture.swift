@@ -1,4 +1,3 @@
-import CarbideWatchSync
 import Foundation
 
 enum WatchUITestDemoFixture {

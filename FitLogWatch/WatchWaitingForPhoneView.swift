@@ -14,7 +14,11 @@ struct WatchWaitingForPhoneView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("watch.waitingForPhone")
             if controller.displaySnapshot.isActive {
-                WatchCurrentSetView(controller: controller, showsUnreachableBanner: true)
+                WatchCurrentSetView(
+                    controller: controller,
+                    showsUnreachableBanner: true,
+                    showsWaitingReason: false
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

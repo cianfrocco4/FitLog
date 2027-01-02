@@ -1,31 +1,34 @@
-import CarbideWatchSync
 import Foundation
 import Observation
 
-enum WatchEditableField: Equatable {
+public enum WatchEditableField: Equatable, Sendable {
     case weight
     case reps
 }
 
 @Observable
 @MainActor
-final class WatchSessionController {
-    var snapshot: WatchWorkoutSnapshot = .inactive
-    var lastAck: WatchCommandAck?
-    var isLogging = false
-    var isReachable = false
-    var pendingSyncCount = 0
-    var editableWeight: Double = 0
-    var editableReps: Int = 0
-    var focusedField: WatchEditableField?
-    var logAckUIState: WatchLogAckUIState = .idle
-    var logConfirmationGeneration: UInt = 0
-    var logRejectionMessage: String?
-    var lastLoggedSetSummary: WatchLoggedSetSummary?
-    var restDismissed = false
-    var crownEditInProgress = false
+public final class WatchSessionController {
+    public var snapshot: WatchWorkoutSnapshot = .inactive
+    public var lastAck: WatchCommandAck?
+    public var isLogging = false
+    public var isReachable = false
+    public var pendingSyncCount = 0
+    public var editableWeight: Double = 0
+    public var editableReps: Int = 0
+    /// Unit the Crown-edited (or snapshot-prefilled) `editableWeight` is expressed in.
+    public var editableWeightUnit: WatchWeightUnit = .lb
+    public var focusedField: WatchEditableField?
+    public var logAckUIState: WatchLogAckUIState = .idle
+    public var logConfirmationGeneration: UInt = 0
+    public var logRejectionMessage: String?
+    public var lastLoggedSetSummary: WatchLoggedSetSummary?
+    public var restDismissed = false
+    public var crownEditInProgress = false
     /// Rest end the user skipped or that hit 0:00. A later phone rest uses a new end time.
     private var dismissedRestEndsAt: Date?
+    /// Unit in effect when the in-progress Crown edit started.
+    private var crownEditWeightUnit: WatchWeightUnit?
 
     private var pendingLogSummaries: [UUID: WatchLoggedSetSummary] = [:]
     private var pendingLogSetIndices: [UUID: Int] = [:]
@@ -36,18 +39,18 @@ final class WatchSessionController {
     private let outbox: WatchCommandOutbox
     private var syncedSnapshotKey: String?
 
-    var displaySnapshot: WatchWorkoutSnapshot {
+    public var displaySnapshot: WatchWorkoutSnapshot {
         snapshot
     }
 
-    var confirmedLogSummary: WatchLoggedSetSummary? {
+    public var confirmedLogSummary: WatchLoggedSetSummary? {
         if case .confirmed(let summary) = logAckUIState {
             return summary
         }
         return nil
     }
 
-    var waitingForPhoneReason: String? {
+    public var waitingForPhoneReason: String? {
         if case .waitingForPhone(let reason) = WatchWorkoutScreenSelector.displayPhase(
             snapshot: displaySnapshot,
             isReachable: isReachable,
@@ -64,11 +67,12 @@ final class WatchSessionController {
         return nil
     }
 
-    init(
-        transport: WatchTransport = WCSessionWatchTransport(),
+    public init(
+        transport: WatchTransport? = nil,
         outbox: WatchCommandOutbox? = nil
     ) {
-        self.transport = transport
+        let resolvedTransport = transport ?? Self.defaultTransport()
+        self.transport = resolvedTransport
         if FitLogWatchUITestLaunch.usesDemoSnapshot {
             let temp = FileManager.default.temporaryDirectory.appendingPathComponent(
                 "carbide-watch-uitest-\(UUID().uuidString)",
@@ -79,23 +83,35 @@ final class WatchSessionController {
             self.outbox = outbox ?? WatchCommandOutbox(directory: Self.storeDirectory())
         }
         bind()
-        if let wcTransport = transport as? WCSessionWatchTransport {
+        #if canImport(WatchConnectivity)
+        if let wcTransport = resolvedTransport as? WCSessionWatchTransport {
             isReachable = wcTransport.isReachable
         } else {
-            isReachable = transport.isReachable
+            isReachable = resolvedTransport.isReachable
         }
+        #else
+        isReachable = resolvedTransport.isReachable
+        #endif
         restoreAckUIFromOutbox()
         applyUITestDemoIfNeeded()
     }
 
-    static func forAppLaunch() -> WatchSessionController {
+    public static func forAppLaunch() -> WatchSessionController {
         if FitLogWatchUITestLaunch.usesDemoSnapshot {
             return WatchSessionController(transport: InMemoryWatchTransport(reachable: true))
         }
         return WatchSessionController()
     }
 
-    func start() {
+    private static func defaultTransport() -> WatchTransport {
+        #if canImport(WatchConnectivity)
+        return WCSessionWatchTransport()
+        #else
+        return InMemoryWatchTransport()
+        #endif
+    }
+
+    public func start() {
         transport.activate()
         transport.requestSnapshot()
         restoreAckUIFromOutbox()
@@ -109,40 +125,37 @@ final class WatchSessionController {
         }
     }
 
-    func syncEditableFromSnapshotIfNeeded() {
+    public func syncEditableFromSnapshotIfNeeded() {
         let snap = displaySnapshot
-        let key = "\(snap.workoutId)-\(snap.exerciseId)-\(snap.setIndex)-\(snap.prefillWeight)-\(snap.prefillReps)"
+        let key = snapshotSyncKey(snap)
         guard key != syncedSnapshotKey else { return }
-        syncedSnapshotKey = key
-        editableWeight = snap.prefillWeight
-        editableReps = snap.prefillReps
-        focusedField = nil
-        crownEditInProgress = false
+        applyPrefill(from: snap)
     }
 
-    func applyCrownDelta(_ delta: Double) {
+    public func applyCrownDelta(_ delta: Double) {
         guard let field = focusedField else { return }
         crownEditInProgress = true
+        crownEditWeightUnit = editableWeightUnit
         switch field {
         case .weight:
             editableWeight = WatchCrownMath.applyWeightDelta(
                 editableWeight,
                 delta: delta,
-                unit: displaySnapshot.weightUnit
+                unit: editableWeightUnit
             )
         case .reps:
             editableReps = WatchCrownMath.applyRepsDelta(editableReps, delta: delta)
         }
     }
 
-    func hasPendingCommandForCurrentSet() -> Bool {
+    public func hasPendingCommandForCurrentSet() -> Bool {
         WatchSetLoggingUI.hasPendingCommand(
             for: displaySnapshot,
             in: outbox.pendingCommands()
         )
     }
 
-    func logCurrentSet() {
+    public func logCurrentSet() {
         let snap = displaySnapshot
         guard WatchSetLoggingUI.canLogSet(
             snapshot: snap,
@@ -150,17 +163,23 @@ final class WatchSessionController {
             isLogging: isLogging,
             hasPendingCommandForCurrentSet: hasPendingCommandForCurrentSet()
         ) else { return }
+        // Never log a Crown number under a different unit than the one it was edited in.
+        guard editableWeightUnit == snap.weightUnit else {
+            applyPrefill(from: snap)
+            return
+        }
         isLogging = true
         clearRejectionBanner()
         let summary = WatchLoggedSetSummary(
             weight: editableWeight,
             reps: editableReps,
-            weightUnit: snap.weightUnit
+            weightUnit: editableWeightUnit
         )
         let command = WatchLogSetCommand.fromWatchSession(
             snapshot: snap,
             weight: editableWeight,
-            reps: editableReps
+            reps: editableReps,
+            weightUnit: editableWeightUnit
         )
         do {
             try outbox.enqueue(command)
@@ -186,27 +205,27 @@ final class WatchSessionController {
 
     private func simulateUITestAckIfNeeded(for command: WatchLogSetCommand, summary: WatchLoggedSetSummary) {
         guard FitLogWatchUITestLaunch.simulatesImmediateLogAck else { return }
-        handleIncomingAck(
+        ingestAck(
             WatchCommandAck(commandId: command.commandId, result: .applied),
             loggedSummary: summary
         )
     }
 
-    func dismissLogConfirmation() {
+    public func dismissLogConfirmation() {
         logAckUIState = .idle
     }
 
-    func dismissRejectionBanner() {
+    public func dismissRejectionBanner() {
         rejectionDismissTask?.cancel()
         logRejectionMessage = nil
     }
 
-    func refreshPendingCount() {
+    public func refreshPendingCount() {
         pendingSyncCount = outbox.pendingCommands().count
     }
 
     /// Rest ending never synthesizes a set. The Watch shows the latest iPhone snapshot as-is.
-    func completeRestLocally() {
+    public func completeRestLocally() {
         let snap = displaySnapshot
         guard snap.isActive, snap.restEndsAt != nil else { return }
         restDismissed = true
@@ -216,13 +235,13 @@ final class WatchSessionController {
     }
 
     /// When the phone rest clock hits 0, dismiss that rest end and ask for a fresh snapshot.
-    func completeRestIfElapsed(now: Date = Date()) {
+    public func completeRestIfElapsed(now: Date = Date()) {
         guard let endsAt = displaySnapshot.restEndsAt, endsAt <= now else { return }
         if restDismissed, dismissedRestEndsAt == endsAt { return }
         completeRestLocally()
     }
 
-    func restoreAckUIFromOutbox() {
+    public func restoreAckUIFromOutbox() {
         refreshPendingCount()
         guard !WatchLogAckUI.showsLogConfirmationScreen(for: logAckUIState) else { return }
         if pendingSyncCount > 0 {
@@ -235,6 +254,25 @@ final class WatchSessionController {
         } else if case .queuedOnWatch = logAckUIState {
             logAckUIState = .idle
         }
+    }
+
+    /// Applies an iPhone snapshot through the same path WatchConnectivity uses.
+    public func ingestSnapshot(_ phoneSnapshot: WatchWorkoutSnapshot) {
+        applyPhoneSnapshot(phoneSnapshot)
+    }
+
+    /// Applies a phone ack through the same path WatchConnectivity uses.
+    public func ingestAck(_ ack: WatchCommandAck) {
+        ingestAck(ack, loggedSummary: pendingSummary(for: ack))
+    }
+
+    /// Pending log commands currently queued on the Watch (unit tests and status UI).
+    public func pendingLogCommands() -> [WatchLogSetCommand] {
+        outbox.pendingCommands()
+    }
+
+    private func ingestAck(_ ack: WatchCommandAck, loggedSummary: WatchLoggedSetSummary?) {
+        handleIncomingAck(ack, loggedSummary: loggedSummary)
     }
 
     private func handleIncomingAck(_ ack: WatchCommandAck, loggedSummary: WatchLoggedSetSummary?) {
@@ -289,7 +327,8 @@ final class WatchSessionController {
         let keepCrown = WatchPhoneSnapshotPolicy.shouldKeepCrownEdits(
             current: snapshot,
             incoming: incoming,
-            hasInProgressCrownEdits: crownEditInProgress
+            hasInProgressCrownEdits: crownEditInProgress,
+            crownEditWeightUnit: crownEditWeightUnit ?? editableWeightUnit
         )
         snapshot = incoming
         // Skip applies only to the rest the Watch dismissed. Any newer phone rest
@@ -299,22 +338,36 @@ final class WatchSessionController {
             dismissedRestEndsAt = nil
         }
         if keepCrown {
-            syncedSnapshotKey = "\(incoming.workoutId)-\(incoming.exerciseId)-\(incoming.setIndex)-\(incoming.prefillWeight)-\(incoming.prefillReps)"
+            syncedSnapshotKey = snapshotSyncKey(incoming)
         } else {
             syncedSnapshotKey = nil
             syncEditableFromSnapshotIfNeeded()
         }
     }
 
+    private func applyPrefill(from snap: WatchWorkoutSnapshot) {
+        syncedSnapshotKey = snapshotSyncKey(snap)
+        editableWeight = snap.prefillWeight
+        editableReps = snap.prefillReps
+        editableWeightUnit = snap.weightUnit
+        focusedField = nil
+        crownEditInProgress = false
+        crownEditWeightUnit = nil
+    }
+
+    private func snapshotSyncKey(_ snap: WatchWorkoutSnapshot) -> String {
+        "\(snap.workoutId)-\(snap.exerciseId)-\(snap.setIndex)-\(snap.prefillWeight)-\(snap.prefillReps)-\(snap.weightUnit.rawValue)"
+    }
+
     private func bind() {
         transport.onReceiveSnapshot = { [weak self] snapshot in
             Task { @MainActor in
-                self?.applyPhoneSnapshot(snapshot)
+                self?.ingestSnapshot(snapshot)
             }
         }
         transport.onReceiveAck = { [weak self] ack in
             Task { @MainActor in
-                self?.handleIncomingAck(ack, loggedSummary: self?.pendingSummary(for: ack))
+                self?.ingestAck(ack)
             }
         }
         transport.onReachabilityChange = { [weak self] reachable in
@@ -381,6 +434,7 @@ final class WatchSessionController {
             snapshot = WatchUITestDemoFixture.benchPressSnapshot(prefillWeight: 190, prefillReps: 8)
             editableWeight = 190
             editableReps = 8
+            editableWeightUnit = .lb
             logAckUIState = .confirmed(WatchLoggedSetSummary(weight: 190, reps: 8, weightUnit: .lb))
             logConfirmationGeneration = 1
             syncedSnapshotKey = nil
@@ -390,6 +444,7 @@ final class WatchSessionController {
                 syncedSnapshotKey = nil
                 editableWeight = 190
                 editableReps = 8
+                editableWeightUnit = .lb
                 focusedField = .weight
             } else {
                 snapshot = WatchUITestDemoFixture.benchPressSnapshot()
@@ -417,7 +472,8 @@ final class WatchSessionController {
             let queued = WatchLogSetCommand.fromWatchSession(
                 snapshot: snapshot,
                 weight: snapshot.prefillWeight,
-                reps: max(snapshot.prefillReps, 1)
+                reps: max(snapshot.prefillReps, 1),
+                weightUnit: snapshot.weightUnit
             )
             try? outbox.enqueue(queued)
             restoreAckUIFromOutbox()

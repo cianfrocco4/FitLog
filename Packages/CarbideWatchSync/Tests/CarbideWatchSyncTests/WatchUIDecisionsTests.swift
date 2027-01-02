@@ -220,7 +220,8 @@ import Testing
         #expect(shown.prefillReps == 10)
     }
 
-    @Test func crossExerciseTransitionAfterRest_phoneSnapshotAlwaysWins() {
+    @Test @MainActor func crossExerciseTransitionAfterRest_phoneSnapshotAlwaysWins() {
+        let harness = WatchControllerHarness()
         let overheadId = UUID()
         let inclineId = UUID()
         let treadmillId = UUID()
@@ -237,6 +238,11 @@ import Testing
             restEndsAt: Date().addingTimeInterval(-1),
             isActive: true
         )
+        harness.controller.ingestSnapshot(afterOverheadLog)
+        harness.controller.completeRestLocally()
+        #expect(harness.controller.displaySnapshot.exerciseName == "Overhead Press")
+        #expect(harness.controller.displaySnapshot.setIndex == 4)
+
         let incline = WatchWorkoutSnapshot(
             workoutId: workoutId,
             exerciseId: inclineId,
@@ -249,13 +255,23 @@ import Testing
             restEndsAt: nil,
             isActive: true
         )
-        let appliedIncline = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: incline)
-        #expect(appliedIncline.exerciseId == inclineId)
-        #expect(appliedIncline.setIndex == 2)
-        #expect(appliedIncline.prefillWeight == 135)
-        #expect(appliedIncline.prefillReps == 10)
-        #expect(WatchRestCompletion.snapshotAfterRest(from: appliedIncline).exerciseName == "Incline Press")
-        #expect(afterOverheadLog.prefillWeight != appliedIncline.prefillWeight)
+        harness.controller.ingestSnapshot(incline)
+        #expect(harness.controller.displaySnapshot.exerciseId == inclineId)
+        #expect(harness.controller.displaySnapshot.exerciseName == "Incline Press")
+        #expect(harness.controller.displaySnapshot.setIndex == 2)
+        #expect(harness.controller.editableWeight == 135)
+        #expect(harness.controller.editableReps == 10)
+        #expect(harness.controller.editableWeightUnit == .lb)
+        #expect(
+            WatchWorkoutScreenSelector.displayPhase(
+                snapshot: harness.controller.displaySnapshot,
+                isReachable: harness.controller.isReachable,
+                pendingSyncCount: harness.controller.pendingSyncCount,
+                logAckUIState: harness.controller.logAckUIState,
+                now: Date(),
+                restDismissed: harness.controller.restDismissed
+            ) == .activeSet(showsUnreachableBanner: false)
+        )
 
         let treadmill = WatchWorkoutSnapshot(
             workoutId: workoutId,
@@ -269,16 +285,47 @@ import Testing
             restEndsAt: nil,
             isActive: true
         )
-        let appliedCardio = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: treadmill)
-        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(appliedCardio))
-        #expect(WatchSetLoggingUI.activeSetPresentation(for: appliedCardio) == .cardioOnPhone)
-        #expect(!WatchSetLoggingUI.canLogSet(snapshot: appliedCardio, editableReps: 8, isLogging: false))
+        harness.controller.ingestSnapshot(treadmill)
+        #expect(harness.controller.displaySnapshot.exerciseName == "Treadmill")
+        #expect(WatchWorkoutScreenSelector.isCardioCompanionSnapshot(harness.controller.displaySnapshot))
+        #expect(WatchSetLoggingUI.activeSetPresentation(for: harness.controller.displaySnapshot) == .cardioOnPhone)
+        #expect(
+            !WatchSetLoggingUI.canLogSet(
+                snapshot: harness.controller.displaySnapshot,
+                editableReps: harness.controller.editableReps,
+                isLogging: harness.controller.isLogging
+            )
+        )
     }
 
-    @Test func phoneIndexBehindWatchLastLog_watchFollowsPhone() {
-        let phone = WatchWorkoutSnapshot(
-            workoutId: UUID(),
-            exerciseId: UUID(),
+    @Test @MainActor func phoneIndexBehindWatchLastLog_watchFollowsPhone() {
+        let harness = WatchControllerHarness()
+        let workoutId = UUID()
+        let exerciseId = UUID()
+        let setFour = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: exerciseId,
+            exerciseName: "Incline Press",
+            setIndex: 4,
+            totalSets: 4,
+            prefillWeight: 135,
+            prefillReps: 10,
+            weightUnit: .lb,
+            restEndsAt: nil,
+            isActive: true
+        )
+        harness.controller.ingestSnapshot(setFour)
+        harness.controller.logCurrentSet()
+        let logged = harness.controller.pendingLogCommands().first
+        #expect(logged?.setIndex == 4)
+        if let commandId = logged?.commandId {
+            harness.controller.ingestAck(WatchCommandAck(commandId: commandId, result: .applied))
+        }
+        harness.controller.dismissLogConfirmation()
+
+        let phoneBehind = WatchWorkoutSnapshot(
+            workoutId: workoutId,
+            exerciseId: exerciseId,
             exerciseName: "Incline Press",
             setIndex: 2,
             totalSets: 3,
@@ -288,13 +335,26 @@ import Testing
             restEndsAt: nil,
             isActive: true
         )
-        let lastLoggedSetIndex = 4
-        let shown = WatchPhoneSnapshotPolicy.appliedSnapshot(incoming: phone)
-        #expect(shown.setIndex == 2)
-        #expect(shown.setIndex < lastLoggedSetIndex)
-        #expect(shown.prefillWeight == 135)
+        harness.controller.ingestSnapshot(phoneBehind)
+        #expect(harness.controller.displaySnapshot.setIndex == 2)
+        #expect(harness.controller.displaySnapshot.setIndex < 4)
+        #expect(harness.controller.editableWeight == 135)
+        #expect(harness.controller.editableReps == 10)
         #expect(
-            WatchSetLoggingUI.canLogSet(snapshot: shown, editableReps: shown.prefillReps, isLogging: false)
+            WatchSetLoggingUI.canLogSet(
+                snapshot: harness.controller.displaySnapshot,
+                editableReps: harness.controller.editableReps,
+                isLogging: false
+            )
+        )
+        #expect(
+            WatchWorkoutScreenSelector.displayPhase(
+                snapshot: harness.controller.displaySnapshot,
+                isReachable: true,
+                pendingSyncCount: harness.controller.pendingSyncCount,
+                logAckUIState: harness.controller.logAckUIState,
+                now: Date()
+            ) == .activeSet(showsUnreachableBanner: false)
         )
     }
 
@@ -387,6 +447,168 @@ import Testing
                 hasInProgressCrownEdits: true
             )
         )
+        var kgSameSet = current
+        kgSameSet.weightUnit = .kg
+        kgSameSet.prefillWeight = 84
+        #expect(
+            !WatchPhoneSnapshotPolicy.shouldKeepCrownEdits(
+                current: current,
+                incoming: kgSameSet,
+                hasInProgressCrownEdits: true,
+                crownEditWeightUnit: .lb
+            )
+        )
+    }
+
+    @Test @MainActor func crownEditLbThenKgSnapshot_discardsRawNumberAndLogsPrefillUnit() {
+        let harness = WatchControllerHarness()
+        let workoutId = UUID()
+        let exerciseId = UUID()
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 185,
+                prefillReps: 8,
+                weightUnit: .lb,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        harness.controller.focusedField = .weight
+        for _ in 0..<9 {
+            harness.controller.applyCrownDelta(1)
+        }
+        #expect(harness.controller.editableWeight == 230)
+        #expect(harness.controller.editableWeightUnit == .lb)
+
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 84,
+                prefillReps: 8,
+                weightUnit: .kg,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        #expect(harness.controller.editableWeight != 230)
+        #expect(harness.controller.editableWeight == 84)
+        #expect(harness.controller.editableWeightUnit == .kg)
+        #expect(harness.controller.displaySnapshot.weightUnit == .kg)
+        #expect(harness.controller.crownEditInProgress == false)
+
+        harness.controller.logCurrentSet()
+        let command = harness.controller.pendingLogCommands().first
+        #expect(command?.weight == 84)
+        #expect(command?.weightUnit == .kg)
+        #expect(!(command?.weight == 230 && command?.weightUnit == .kg))
+    }
+
+    @Test @MainActor func crownEditSameUnit_keepsEditedWeight() {
+        let harness = WatchControllerHarness()
+        let workoutId = UUID()
+        let exerciseId = UUID()
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 185,
+                prefillReps: 8,
+                weightUnit: .lb,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        harness.controller.focusedField = .weight
+        for _ in 0..<9 {
+            harness.controller.applyCrownDelta(1)
+        }
+        #expect(harness.controller.editableWeight == 230)
+
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 190,
+                prefillReps: 8,
+                weightUnit: .lb,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        #expect(harness.controller.editableWeight == 230)
+        #expect(harness.controller.editableWeightUnit == .lb)
+        #expect(harness.controller.crownEditInProgress)
+
+        harness.controller.logCurrentSet()
+        let command = harness.controller.pendingLogCommands().first
+        #expect(command?.weight == 230)
+        #expect(command?.weightUnit == .lb)
+    }
+
+    @Test @MainActor func crownEditKgThenLbSnapshot_discardsRawNumberAndLogsPrefillUnit() {
+        let harness = WatchControllerHarness()
+        let workoutId = UUID()
+        let exerciseId = UUID()
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 80,
+                prefillReps: 8,
+                weightUnit: .kg,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        harness.controller.focusedField = .weight
+        for _ in 0..<4 {
+            harness.controller.applyCrownDelta(1)
+        }
+        #expect(harness.controller.editableWeight == 90)
+        #expect(harness.controller.editableWeightUnit == .kg)
+
+        harness.controller.ingestSnapshot(
+            WatchWorkoutSnapshot(
+                workoutId: workoutId,
+                exerciseId: exerciseId,
+                exerciseName: "Bench",
+                setIndex: 1,
+                totalSets: 4,
+                prefillWeight: 185,
+                prefillReps: 8,
+                weightUnit: .lb,
+                restEndsAt: nil,
+                isActive: true
+            )
+        )
+        #expect(harness.controller.editableWeight != 90)
+        #expect(harness.controller.editableWeight == 185)
+        #expect(harness.controller.editableWeightUnit == .lb)
+        #expect(harness.controller.displaySnapshot.weightUnit == .lb)
+
+        harness.controller.logCurrentSet()
+        let command = harness.controller.pendingLogCommands().first
+        #expect(command?.weight == 185)
+        #expect(command?.weightUnit == .lb)
+        #expect(!(command?.weight == 90 && command?.weightUnit == .lb))
     }
 
     @Test func pendingCommand_blocksDuplicateLogForSameSet() {
@@ -419,5 +641,24 @@ import Testing
                 hasPendingCommandForCurrentSet: true
             ) == false
         )
+    }
+}
+
+@MainActor
+private struct WatchControllerHarness {
+    let directory: URL
+    let controller: WatchSessionController
+
+    init() {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "carbide-watch-controller-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        controller = WatchSessionController(
+            transport: InMemoryWatchTransport(reachable: true),
+            outbox: WatchCommandOutbox(directory: directory)
+        )
+        controller.isReachable = true
     }
 }

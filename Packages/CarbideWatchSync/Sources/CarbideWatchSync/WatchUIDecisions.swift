@@ -284,12 +284,15 @@ public enum WatchPhoneSnapshotPolicy {
     public static func shouldKeepCrownEdits(
         current: WatchWorkoutSnapshot,
         incoming: WatchWorkoutSnapshot,
-        hasInProgressCrownEdits: Bool
+        hasInProgressCrownEdits: Bool,
+        crownEditWeightUnit: WatchWeightUnit? = nil
     ) -> Bool {
         guard hasInProgressCrownEdits else { return false }
+        let editUnit = crownEditWeightUnit ?? current.weightUnit
         return current.workoutId == incoming.workoutId
             && current.exerciseId == incoming.exerciseId
             && current.setIndex == incoming.setIndex
+            && editUnit == incoming.weightUnit
     }
 
     /// Incoming snapshots always replace Watch workout state. Crown values may be kept separately.
