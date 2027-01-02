@@ -32,6 +32,8 @@ final class WorkoutTimerClock {
 final class CurrentWorkoutSessionViewModel {
     /// Injected at init; non-optional because the session VM requires it to persist sessions.
     var dataManager: DataManager
+    /// Completed-session lookup for Watch / shared prefill. Set by the app; tests assign the same store.
+    var watchPrefillHistory: (any WatchPrefillHistorySource)?
 
     var currentSession: WorkoutSession?
     var remainingRestTime: Int = 0

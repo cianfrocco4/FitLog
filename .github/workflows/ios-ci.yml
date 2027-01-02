@@ -14,6 +14,8 @@ on:
       - FitLogUITests/**
       - FitLogWidgets/**
       - FitLogLiveActivityExtension/**
+      - FitLogWatch/**
+      - Packages/**
       - Shared/**
       - FitLog.xcodeproj/**
       - FitLog.xctestplan
@@ -156,6 +158,27 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions
+
+      - name: Build Watch app
+        env:
+          DERIVED_DATA: ${{ runner.temp }}/DerivedData
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project FitLog.xcodeproj \
+            -scheme FitLogWatch \
+            -configuration Debug \
+            -destination "generic/platform=watchOS Simulator" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Run CarbideWatchSync package tests
+        run: |
+          set -euo pipefail
+          swift test --package-path Packages/CarbideWatchSync
 
       - name: Run unit tests
         env:

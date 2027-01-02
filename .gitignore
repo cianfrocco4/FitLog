@@ -8,6 +8,7 @@ xcuserdata/
 # Derived data (local)
 DerivedData/
 build/
+Packages/**/.build/
 AppStoreScreenshots/
 
 # macOS

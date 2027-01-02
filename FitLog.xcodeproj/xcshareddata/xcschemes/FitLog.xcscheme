@@ -35,6 +35,20 @@
                ReferencedContainer = "container:FitLog.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "F17A0C012F4DEC20006BE050"
+               BuildableName = "FitLogWatch.app"
+               BlueprintName = "FitLogWatch"
+               ReferencedContainer = "container:FitLog.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

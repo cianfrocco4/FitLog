@@ -1,0 +1,23 @@
+import Foundation
+
+/// Phone/Watch transport. WCSession and the in-memory fake both conform.
+/// Frozen public API for Carbide 1.7 Watch MVP.
+public protocol WatchTransport: AnyObject {
+    var isReachable: Bool { get }
+
+    var onReceiveCommand: ((WatchLogSetCommand) -> Void)? { get set }
+    var onReceiveAck: ((WatchCommandAck) -> Void)? { get set }
+    var onReceiveSnapshot: ((WatchWorkoutSnapshot) -> Void)? { get set }
+    var onReachabilityChange: ((Bool) -> Void)? { get set }
+
+    func activate()
+    func sendCommand(_ command: WatchLogSetCommand) async throws
+    func sendAck(_ ack: WatchCommandAck) async throws
+    func updateSnapshot(_ snapshot: WatchWorkoutSnapshot) throws
+}
+
+public enum WatchTransportError: Error, Equatable {
+    case notActivated
+    case encodingFailed
+    case sessionUnavailable
+}

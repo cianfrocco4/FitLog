@@ -38,6 +38,7 @@ struct FitLogApp: App {
     @State private var activeModelContainer: ModelContainer
     @State private var dataVM: DataManager
     @State private var currentVM: CurrentWorkoutSessionViewModel
+    @State private var watchBridge: WatchSessionBridge
     @State private var migrationError: Error?
     @State private var didRecordAppLaunch = false
 
@@ -62,8 +63,12 @@ struct FitLogApp: App {
 
         let dm = DataManager(modelContainer: container)
         let vm = CurrentWorkoutSessionViewModel(dataManager: dm)
+        vm.watchPrefillHistory = dm
+        let watchBridge = WatchSessionBridge(session: vm)
+        watchBridge.activateIfSupported()
         _dataVM = State(wrappedValue: dm)
         _currentVM = State(wrappedValue: vm)
+        _watchBridge = State(wrappedValue: watchBridge)
         _migrationError = State(wrappedValue: migError)
         _trainingLimitationsModel = State(initialValue: TrainingLimitationsModel())
         _consistencyLockModel = State(initialValue: ConsistencyLockModel())
@@ -158,6 +163,10 @@ struct FitLogApp: App {
                             dataVM.publishWidgetSnapshot()
                             consistencyLockModel.reload()
                             currentVM.processPendingIntentActions()
+                            watchBridge.updateWeightUnit(
+                                isKilograms: userPreferences.weightDisplayUnit == .kilograms
+                            )
+                            watchBridge.activateIfSupported()
                             if !FitLogUITestLaunch.isActive {
                                 FunnelCountsUploader.shared.scheduleUploadIfNeeded()
                                 aiService.wakeProxyHostIfNeeded()
@@ -166,6 +175,9 @@ struct FitLogApp: App {
                                     formGuideService.startKeepAlive()
                                 }
                             }
+                        }
+                        .onChange(of: userPreferences.weightDisplayUnit) { _, unit in
+                            watchBridge.updateWeightUnit(isKilograms: unit == .kilograms)
                         }
                         .onChange(of: currentVM.isInProgress) { _, inProgress in
                             if FitLogUITestLaunch.isActive { return }
@@ -195,6 +207,9 @@ struct FitLogApp: App {
             case .active:
                 currentVM.appDidBecomeActive()
                 currentVM.processPendingIntentActions()
+                watchBridge.updateWeightUnit(
+                    isKilograms: userPreferences.weightDisplayUnit == .kilograms
+                )
                 if !FitLogUITestLaunch.isActive {
                     userPreferences.recordForegroundResume()
                     FunnelCountsUploader.shared.scheduleUploadIfNeeded()
@@ -353,9 +368,11 @@ struct FitLogApp: App {
         trainingLimitationsModel.reload()
         consistencyLockModel.reload()
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
+        freshCurrent.watchPrefillHistory = freshDM
         activeModelContainer = freshContainer
         dataVM = freshDM
         currentVM = freshCurrent
+        watchBridge.attach(session: freshCurrent)
         migrationError = nil
         return true
     }
@@ -379,9 +396,11 @@ struct FitLogApp: App {
 
         let freshDM = DataManager(modelContainer: freshContainer)
         let freshCurrent = CurrentWorkoutSessionViewModel(dataManager: freshDM)
+        freshCurrent.watchPrefillHistory = freshDM
         activeModelContainer = freshContainer
         dataVM = freshDM
         currentVM = freshCurrent
+        watchBridge.attach(session: freshCurrent)
         migrationError = nil
     }
 }
